@@ -15,4 +15,5 @@ public class UploadedFile {
     @Column(name = "content_type", nullable = false, length = 32) private String contentType;
     @Column(name = "size_bytes", nullable = false) private long sizeBytes;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
+    @Column(name = "cv_name", length = 255) private String cvName;
 }

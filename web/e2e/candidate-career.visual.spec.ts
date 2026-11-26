@@ -39,9 +39,8 @@ for (const viewport of viewports) {
     await page.goto(`/candidate/jobs/${jobId}`);
     await expect(page.getByRole("heading", { level: 1, name: reactJob.title })).toBeVisible();
     await capture("02-detail");
-    const detailArticle = page.getByRole("article", { name: reactJob.title });
-    await detailArticle.getByRole("button", { name: "Ứng tuyển", exact: true }).click();
-    await expect(page.getByLabel("Chọn CV")).toBeVisible();
+    await page.getByRole("button", { name: "Ứng tuyển", exact: true }).click();
+    await expect(page.getByRole("radio", { name: "CV Backend", exact: true })).toBeVisible();
     await capture("03-apply");
     await page.keyboard.press("Escape");
 
@@ -54,7 +53,7 @@ for (const viewport of viewports) {
       return route.fulfill({ headers: cors, json: [] });
     });
     await page.goto(`/candidate/jobs/${jobId}`);
-    await detailArticle.getByRole("button", { name: "Ứng tuyển", exact: true }).click();
+    await page.getByRole("article", { name: reactJob.title }).getByRole("button", { name: "Ứng tuyển", exact: true }).click();
     await expect(page.getByText("Bạn chưa có CV để ứng tuyển.")).toBeVisible();
     await capture("06-no-cv");
     await page.keyboard.press("Escape");

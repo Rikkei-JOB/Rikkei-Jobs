@@ -7,11 +7,18 @@ import com.rikkei.jobs.profile.repository.UploadedFileRepository;
 import java.io.IOException;
 import java.nio.file.*;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -27,10 +34,35 @@ public class ProfileFileService {
         this.files = files; this.root = Path.of(directory).toAbsolutePath().normalize(); this.clock = clock;
     }
     @Transactional
-    public String upload(UUID owner, MultipartFile file) { return upload(owner, file, false); }
+    public String upload(UUID owner, MultipartFile file) { return URL_PREFIX + upload(owner, file, false, false).getId(); }
     @Transactional
-    public String uploadImage(UUID owner, MultipartFile file) { return upload(owner, file, true); }
-    private String upload(UUID owner, MultipartFile file, boolean imagesOnly) {
+    public String uploadImage(UUID owner, MultipartFile file) { return URL_PREFIX + upload(owner, file, true, false).getId(); }
+
+    public record UploadedCvSummary(UUID id, String name, long sizeBytes, Instant createdAt) { }
+    public List<UploadedCvSummary> listCvs(UUID owner) {
+        return files.findAllByUserIdAndCvNameIsNotNullOrderByCreatedAtDescIdDesc(owner).stream().map(ProfileFileService::cvSummary).toList();
+    }
+    @Transactional
+    public UploadedCvSummary uploadCv(UUID owner, MultipartFile file) { return cvSummary(upload(owner, file, false, true)); }
+
+    public Optional<Download> findCvPdf(UUID owner, UUID id) {
+        return files.findByIdAndUserIdAndCvNameIsNotNull(id, owner).map(file -> download(owner, file.getId()));
+    }
+
+    @Transactional
+    public void deleteCv(UUID owner, UUID id) {
+        var file = files.findByIdAndUserIdAndCvNameIsNotNull(id, owner).orElseThrow(ProfileFileService::notFound);
+        files.delete(file);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() { cleanup(path(file)); }
+        });
+    }
+
+    private static UploadedCvSummary cvSummary(UploadedFile file) {
+        return new UploadedCvSummary(file.getId(), file.getCvName(), file.getSizeBytes(), file.getCreatedAt());
+    }
+
+    private UploadedFile upload(UUID owner, MultipartFile file, boolean imagesOnly, boolean cv) {
         if (file.getSize() > MAX_BYTES)
             throw new ProfileFileException(413, "FILE_TOO_LARGE", "Tệp vượt quá 5MB.");
         if (file.isEmpty()) throw new BadRequestException("Vui lòng chọn tệp PDF, JPG hoặc PNG.");
@@ -40,15 +72,23 @@ public class ProfileFileService {
             byte[] bytes = file.getBytes();
             String contentType = detectType(bytes);
             if (imagesOnly && !contentType.startsWith("image/")) throw new BadRequestException("Chỉ nhận ảnh JPG hoặc PNG.");
+            if (cv) validateCv(bytes, contentType);
             var uploaded = new UploadedFile();
             uploaded.setId(UUID.randomUUID()); uploaded.setUserId(owner);
             uploaded.setContentType(contentType); uploaded.setSizeBytes(bytes.length); uploaded.setCreatedAt(clock.instant());
+            if (cv) uploaded.setCvName(cvName(file.getOriginalFilename()));
             Files.createDirectories(root);
             destination = path(uploaded);
             Files.write(destination, bytes, StandardOpenOption.CREATE_NEW);
             written = true;
+            Path savedPath = destination;
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCompletion(int status) {
+                    if (status == STATUS_ROLLED_BACK) cleanup(savedPath);
+                }
+            });
             files.saveAndFlush(uploaded);
-            return URL_PREFIX + uploaded.getId();
+            return uploaded;
         } catch (IOException ex) {
             if (written) cleanup(destination);
             throw new ProfileFileException(503, "FILE_STORAGE_UNAVAILABLE", "Không lưu được tệp. Vui lòng thử lại.");
@@ -69,7 +109,7 @@ public class ProfileFileService {
     public Download download(UUID owner, UUID id) {
         var file = files.findByIdAndUserId(id, owner).orElseThrow(ProfileFileService::notFound);
         try {
-            return new Download(Files.readAllBytes(path(file)), file.getContentType(), id + extension(file.getContentType()));
+            return new Download(Files.readAllBytes(path(file)), file.getContentType(), file.getCvName() == null ? id + extension(file.getContentType()) : file.getCvName());
         } catch (NoSuchFileException ex) { throw notFound(); }
         catch (IOException ex) {
             throw new ProfileFileException(503, "FILE_STORAGE_UNAVAILABLE", "Không đọc được tệp. Vui lòng thử lại.");
@@ -77,6 +117,22 @@ public class ProfileFileService {
     }
     private Path path(UploadedFile file) {
         return root.resolve(file.getId() + extension(file.getContentType()));
+    }
+    private static void validateCv(byte[] bytes, String contentType) {
+        if (!contentType.equals("application/pdf")) throw new BadRequestException("CV phải là tệp PDF.");
+        try (var document = PDDocument.load(bytes)) {
+            if (document.isEncrypted() || document.getNumberOfPages() < 1) throw new IOException("Unreadable CV");
+        } catch (IOException ex) {
+            throw new BadRequestException("Không đọc được PDF. Vui lòng chọn CV hợp lệ, có trang và không đặt mật khẩu.");
+        }
+    }
+    private static String cvName(String original) {
+        String name = original == null ? "CV.pdf" : original.replace('\\', '/');
+        name = name.substring(name.lastIndexOf('/') + 1).replaceAll("[\\p{Cntrl}]", "").strip();
+        if (name.isBlank()) name = "CV.pdf";
+        if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) name += ".pdf";
+        if (name.length() > 255) name = name.substring(0, 251) + ".pdf";
+        return name;
     }
     private static String extension(String type) {
         return switch (type) { case "application/pdf" -> ".pdf"; case "image/jpeg" -> ".jpg"; case "image/png" -> ".png";
@@ -96,7 +152,7 @@ public class ProfileFileService {
     private static ResourceNotFoundException notFound() { return new ResourceNotFoundException("Không tìm thấy tệp."); }
     private static void cleanup(Path path) {
         try { Files.deleteIfExists(path); }
-        catch (IOException ignored) { /* Keep unreferenced files for manual storage reconciliation. */ }
+        catch (IOException ex) { LoggerFactory.getLogger(ProfileFileService.class).error("Unreferenced profile file requires cleanup: {}", path); }
     }
     public record Download(byte[] bytes, String contentType, String filename) { }
 }
