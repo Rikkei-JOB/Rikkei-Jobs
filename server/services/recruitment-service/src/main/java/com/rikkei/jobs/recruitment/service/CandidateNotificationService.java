@@ -30,6 +30,20 @@ public class CandidateNotificationService {
             """, UUID.randomUUID(), userId, applicationId, eventKey, type, title, body, href, Timestamp.from(now));
     }
 
+    /**
+     * DN-03: thông báo gắn với một lời mời chứ không phải một đơn — ứng viên chưa nộp gì cả.
+     * Bảng cho phép đúng một trong hai cột trỏ đi (ràng buộc ck_notification_target).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void publishInvitation(UUID userId, UUID invitationId, String eventKey, String title,
+        String body, String href, Instant now) {
+        jdbc.update("""
+            insert into recruitment.candidate_notifications
+              (id,user_id,application_id,invitation_id,event_key,type,title,body,href,created_at)
+            values (?,?,null,?,?,'JOB_INVITATION',?,?,?,?) on conflict(user_id,event_key) do nothing
+            """, UUID.randomUUID(), userId, invitationId, eventKey, title, body, href, Timestamp.from(now));
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void statusChanged(Application application, UUID historyId, ApplicationStatus target, Instant now) {
         String label = switch (target) {
