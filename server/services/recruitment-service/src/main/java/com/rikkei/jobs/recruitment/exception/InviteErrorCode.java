@@ -11,7 +11,8 @@ public enum InviteErrorCode {
     INVITE_MESSAGE_LENGTH("Lời nhắn phải từ 50 đến 500 ký tự."),
     INVITE_LOW_MATCH("Điểm khớp chưa đủ để gửi lời mời."),
     INVITE_QUOTA_FULL("JD này đã dùng hết hạn mức lời mời."),
-    INVITE_NOT_ACCEPTING("Ứng viên hiện không nhận lời mời.");
+    INVITE_NOT_ACCEPTING("Ứng viên hiện không nhận lời mời."),
+    INVITE_ALREADY_ANSWERED("Lời mời này đã được trả lời.");
 
     private final String message;
 

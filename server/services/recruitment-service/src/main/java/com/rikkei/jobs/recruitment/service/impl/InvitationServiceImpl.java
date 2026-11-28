@@ -1,11 +1,21 @@
 package com.rikkei.jobs.recruitment.service.impl;
 
+import com.rikkei.jobs.common.config.exception.BadRequestException;
+import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.recruitment.config.InvitationException;
+import com.rikkei.jobs.recruitment.config.InviteProperties;
 import com.rikkei.jobs.recruitment.dto.request.CreateInvitationRequest;
 import com.rikkei.jobs.recruitment.dto.request.InvitabilityRequest;
+import com.rikkei.jobs.recruitment.dto.request.UpdateInvitationPrefsRequest;
 import com.rikkei.jobs.recruitment.dto.response.InvitabilityResponse;
 import com.rikkei.jobs.recruitment.dto.response.InvitationCreatedResponse;
+import com.rikkei.jobs.recruitment.dto.response.InvitationFeedResponse;
+import com.rikkei.jobs.recruitment.dto.response.InvitationItemResponse;
+import com.rikkei.jobs.recruitment.dto.response.InvitationPrefsResponse;
+import com.rikkei.jobs.recruitment.entity.InvitationBlock;
 import com.rikkei.jobs.recruitment.entity.InvitationNotificationOutbox;
+import com.rikkei.jobs.recruitment.entity.InvitationPrefLevel;
+import com.rikkei.jobs.recruitment.entity.InvitationPrefs;
 import com.rikkei.jobs.recruitment.entity.InvitationStatus;
 import com.rikkei.jobs.recruitment.entity.JobInvitation;
 import com.rikkei.jobs.recruitment.exception.InviteErrorCode;
@@ -19,6 +29,9 @@ import com.rikkei.jobs.recruitment.service.InvitationGate;
 import com.rikkei.jobs.recruitment.service.InvitationService;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,6 +40,9 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +51,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class InvitationServiceImpl implements InvitationService {
 
+    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
+    /** Trùng với enum cấp độ JD của company-service (DN-02). */
+    private static final Set<String> JOB_LEVELS =
+        Set.of("INTERN", "FRESHER", "JUNIOR", "MIDDLE", "SENIOR");
+
     private final JobInvitationRepository invitations;
     private final InvitationBlockRepository blocks;
     private final InvitationPrefsRepository prefs;
@@ -42,6 +63,7 @@ public class InvitationServiceImpl implements InvitationService {
     private final InvitationNotificationOutboxRepository outbox;
     private final CandidateNotificationService notifications;
     private final InvitationGate gate;
+    private final InviteProperties properties;
     private final JdbcTemplate jdbc;
     private final Clock clock;
 
@@ -96,6 +118,130 @@ public class InvitationServiceImpl implements InvitationService {
             return new InvitabilityResponse.Item(userId, accepting, accepting ? null : "NOT_ACCEPTING");
         }).toList();
         return new InvitabilityResponse(items);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public InvitationFeedResponse listMine(UUID userId, String status, int page, int size) {
+        if (page < 1 || size < 1 || size > 100) {
+            throw new BadRequestException("page phải từ 1, size từ 1 đến 100.");
+        }
+        var pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        Page<JobInvitation> found = status == null || status.isBlank()
+            ? invitations.findByUserId(userId, pageable)
+            : invitations.findByUserIdAndStatus(userId, parseStatus(status), pageable);
+        LocalDate today = LocalDate.ofInstant(clock.instant(), VIETNAM);
+        List<InvitationItemResponse> items = found.getContent().stream()
+            .map(i -> toItem(i, today)).toList();
+        return new InvitationFeedResponse(items, found.getTotalElements(), page, size,
+            invitations.countByUserIdAndStatus(userId, InvitationStatus.SENT));
+    }
+
+    @Override
+    @Transactional
+    public void decline(UUID userId, UUID invitationId, boolean blockCompany) {
+        // Lời mời của người khác trả 404 chứ không 403: không xác nhận giúp ai rằng id đó có tồn tại.
+        JobInvitation invitation = invitations.findById(invitationId)
+            .filter(i -> i.getUserId().equals(userId))
+            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lời mời"));
+        if (invitation.getStatus() != InvitationStatus.SENT) {
+            throw new InvitationException(InviteErrorCode.INVITE_ALREADY_ANSWERED);
+        }
+        Instant now = clock.instant();
+        invitation.setStatus(InvitationStatus.DECLINED);
+        invitation.setRespondedAt(now);
+        invitations.save(invitation);
+        if (blockCompany && !blocks.existsByUserIdAndCompanyId(userId, invitation.getCompanyId())) {
+            InvitationBlock block = new InvitationBlock();
+            block.setUserId(userId);
+            block.setCompanyId(invitation.getCompanyId());
+            block.setCreatedAt(now);
+            blocks.save(block);
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public InvitationPrefsResponse prefs(UUID userId) {
+        return new InvitationPrefsResponse(pausedUntil(userId), List.copyOf(allowedLevels(userId)),
+            blockedCompanies(userId));
+    }
+
+    @Override
+    @Transactional
+    public InvitationPrefsResponse updatePrefs(UUID userId, UpdateInvitationPrefsRequest request) {
+        Instant now = clock.instant();
+        Instant pausedUntil = request.pausedUntil();
+        // Quá khứ không phải lỗi, chỉ là đã hết tạm nghỉ. Nhưng quá 90 ngày thì đây là nút tắt hẳn trá hình.
+        if (pausedUntil != null && pausedUntil.isAfter(now.plus(properties.getMaxPauseDays(), ChronoUnit.DAYS))) {
+            throw new BadRequestException(
+                "Tạm nghỉ tối đa " + properties.getMaxPauseDays() + " ngày. Muốn dừng hẳn thì gỡ công khai hồ sơ.");
+        }
+        List<String> levels = request.levels() == null ? List.of() : request.levels();
+        for (String level : levels) {
+            if (!JOB_LEVELS.contains(level)) {
+                throw new BadRequestException("Cấp độ không hợp lệ: " + level);
+            }
+        }
+
+        InvitationPrefs row = prefs.findByUserId(userId).orElseGet(() -> {
+            InvitationPrefs fresh = new InvitationPrefs();
+            fresh.setUserId(userId);
+            return fresh;
+        });
+        row.setPausedUntil(pausedUntil);
+        row.setUpdatedAt(now);
+        prefs.saveAndFlush(row);
+
+        // Thay toàn bộ danh sách cấp độ, không cộng dồn: PUT là thay thế.
+        prefLevels.deleteByUserId(userId);
+        prefLevels.flush();
+        for (String level : levels.stream().distinct().toList()) {
+            InvitationPrefLevel entry = new InvitationPrefLevel();
+            entry.setUserId(userId);
+            entry.setLevel(level);
+            prefLevels.save(entry);
+        }
+        return new InvitationPrefsResponse(pausedUntil, levels.stream().distinct().toList(),
+            blockedCompanies(userId));
+    }
+
+    @Override
+    @Transactional
+    public void unblock(UUID userId, UUID companyId) {
+        blocks.deleteByUserIdAndCompanyId(userId, companyId);
+    }
+
+    private InvitationItemResponse toItem(JobInvitation i, LocalDate today) {
+        boolean expired = i.getJobDeadline() != null && i.getJobDeadline().isBefore(today);
+        return new InvitationItemResponse(i.getId(), i.getJobId(), i.getJobTitle(), i.getCompanyName(),
+            i.getJobLevel(), i.getJobDeadline(), i.getMessage(), i.getMatchScore(), i.getStatus().name(),
+            expired, i.getCreatedAt(), i.getRespondedAt(),
+            "/candidate/applications/new?jobId=" + i.getJobId());
+    }
+
+    /** Tên công ty lấy từ chính lời mời đã nhận, không gọi sang company-service. */
+    private List<InvitationPrefsResponse.BlockedCompany> blockedCompanies(UUID userId) {
+        var blocked = blocks.findByUserIdOrderByCreatedAtDesc(userId);
+        if (blocked.isEmpty()) {
+            return List.of();
+        }
+        var names = invitations.findByUserIdAndCompanyIdIn(userId,
+                blocked.stream().map(InvitationBlock::getCompanyId).toList()).stream()
+            .collect(java.util.stream.Collectors.toMap(JobInvitation::getCompanyId,
+                JobInvitation::getCompanyName, (a, b) -> a));
+        return blocked.stream()
+            .map(b -> new InvitationPrefsResponse.BlockedCompany(b.getCompanyId(),
+                names.getOrDefault(b.getCompanyId(), ""), b.getCreatedAt()))
+            .toList();
+    }
+
+    private InvitationStatus parseStatus(String status) {
+        try {
+            return InvitationStatus.valueOf(status);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Trạng thái không hợp lệ: " + status);
+        }
     }
 
     private InvitationGate.Input inputFor(CreateInvitationRequest request, Instant now) {

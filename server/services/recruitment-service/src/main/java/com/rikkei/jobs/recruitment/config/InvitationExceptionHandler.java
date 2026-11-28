@@ -9,7 +9,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {
-    com.rikkei.jobs.recruitment.controller.InternalInvitationController.class})
+    com.rikkei.jobs.recruitment.controller.InternalInvitationController.class,
+    com.rikkei.jobs.recruitment.controller.CandidateInvitationController.class})
 public class InvitationExceptionHandler {
 
     @ExceptionHandler(InvitationException.class)
