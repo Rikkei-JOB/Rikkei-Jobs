@@ -18,6 +18,7 @@ import java.util.UUID;
 import com.rikkei.jobs.company.client.ApplicationClient;
 import com.rikkei.jobs.company.client.IdentityClient;
 import com.rikkei.jobs.company.client.ProfileSkillClient;
+import com.rikkei.jobs.company.client.ApplicationStatsClient;
 import com.rikkei.jobs.company.client.InvitationClient;
 import com.rikkei.jobs.company.client.PublicCandidateClient;
 import com.rikkei.jobs.company.repository.MatchScoreRepository;
@@ -60,6 +61,7 @@ public abstract class CompanyApiTestSupport {
     @MockBean protected ApplicationClient applications;
     @MockBean protected PublicCandidateClient publicCandidates;
     @MockBean protected InvitationClient invitations;
+    @MockBean protected ApplicationStatsClient applicationStats;
 
     @DynamicPropertySource
     static void uploadDir(DynamicPropertyRegistry registry) {

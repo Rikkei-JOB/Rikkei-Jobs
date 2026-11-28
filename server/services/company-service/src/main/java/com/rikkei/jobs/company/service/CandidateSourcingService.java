@@ -2,6 +2,7 @@ package com.rikkei.jobs.company.service;
 
 import com.rikkei.jobs.company.dto.response.CandidateSearchResponse;
 import com.rikkei.jobs.company.dto.response.InviteCreatedResponse;
+import com.rikkei.jobs.company.dto.response.JobApplicationStatsResponse;
 import java.util.List;
 import java.util.UUID;
 
@@ -24,4 +25,7 @@ public interface CandidateSourcingService {
      */
     InviteCreatedResponse invite(UUID hrUserId, UUID jobId, UUID candidateId, String message,
         String authorization);
+
+    /** Bảng JD của HR kèm số đơn theo trạng thái. Không thay GET /companies/me/jobs/summary của DN-02. */
+    JobApplicationStatsResponse applicationStats(UUID hrUserId, String authorization);
 }

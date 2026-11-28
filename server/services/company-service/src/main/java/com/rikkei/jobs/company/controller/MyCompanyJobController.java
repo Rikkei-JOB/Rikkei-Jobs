@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MyCompanyJobController {
 
     private final JobService jobService;
+    private final com.rikkei.jobs.company.service.CandidateSourcingService sourcing;
 
     @Operation(
             summary = "Danh sách JD của công ty mình",
@@ -56,5 +57,19 @@ public class MyCompanyJobController {
     @PreAuthorize(Roles.HR)
     public JobStatusSummary summary(@AuthenticationPrincipal AuthPrincipal principal) {
         return jobService.summaryMine(principal.getUserId());
+    }
+
+    @GetMapping("/application-stats")
+    @PreAuthorize(com.rikkei.jobs.common.config.security.principle.Roles.HR)
+    @io.swagger.v3.oas.annotations.Operation(
+            summary = "Số đơn ứng tuyển theo từng JD của công ty mình",
+            description = "Vai trò: HR. Mỗi JD một dòng, counts đủ 6 khoá trạng thái (không đếm WITHDRAWN), "
+                    + "kèm số lời mời đã gửi và số đã thành đơn. Đây KHÔNG phải /summary của DN-02: endpoint đó "
+                    + "đếm JD theo trạng thái JD. 503 khi recruitment-service không sẵn sàng.")
+    public com.rikkei.jobs.company.dto.response.JobApplicationStatsResponse applicationStats(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @org.springframework.web.bind.annotation.RequestHeader(
+                    org.springframework.http.HttpHeaders.AUTHORIZATION) String authorization) {
+        return sourcing.applicationStats(principal.getUserId(), authorization);
     }
 }

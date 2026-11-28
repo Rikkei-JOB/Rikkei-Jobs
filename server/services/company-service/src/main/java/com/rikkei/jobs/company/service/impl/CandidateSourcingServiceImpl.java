@@ -4,12 +4,14 @@ import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.company.client.CatalogSkill;
 import com.rikkei.jobs.company.client.ApplicationClient;
+import com.rikkei.jobs.company.client.ApplicationStatsClient;
 import com.rikkei.jobs.company.client.InvitationClient;
 import com.rikkei.jobs.company.client.PublicCandidateClient;
 import com.rikkei.jobs.company.client.SkillCatalogClient;
 import com.rikkei.jobs.company.dto.response.CandidateCardResponse;
 import com.rikkei.jobs.company.dto.response.CandidateSearchResponse;
 import com.rikkei.jobs.company.dto.response.InviteCreatedResponse;
+import com.rikkei.jobs.company.dto.response.JobApplicationStatsResponse;
 import com.rikkei.jobs.company.dto.response.MatchResponse.SkillMatchResponse;
 import com.rikkei.jobs.company.config.AppProperties;
 import com.rikkei.jobs.company.config.exception.CompanyErrorCode;
@@ -55,10 +57,15 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CandidateSourcingServiceImpl implements CandidateSourcingService {
 
+    /** HR quan tâm người đang trong quy trình, nên đơn đã rút không nằm trong bất kỳ khoá nào. */
+    private static final Map<String, Long> ZERO_COUNTS = Map.of("SUBMITTED", 0L, "SCREENING", 0L,
+        "INTERVIEW", 0L, "OFFER", 0L, "HIRED", 0L, "REJECTED", 0L);
+
     private final PublicCandidateClient publicCandidates;
     private final SkillCatalogClient skillCatalog;
     private final ApplicationClient applications;
     private final InvitationClient invitations;
+    private final ApplicationStatsClient applicationStats;
     private final ShortlistRepository shortlists;
     private final JobSkillRepository jobSkills;
     private final JobRepository jobs;
@@ -205,6 +212,28 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
             job.getLevel() == null ? null : job.getLevel().name(), job.getDeadline(), message,
             result.score(), hrUserId), authorization);
         return new InviteCreatedResponse(created.invitationId(), created.status());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public JobApplicationStatsResponse applicationStats(UUID hrUserId, String authorization) {
+        Company company = companies.findMine(hrUserId);
+        List<Job> own = jobs.findByCompanyIdOrderByUpdatedAtDesc(company.getId());
+        if (own.isEmpty()) {
+            return new JobApplicationStatsResponse(List.of());
+        }
+        // Chỉ hỏi về JD của chính công ty mình; recruitment không được dùng để dò JD của công ty khác.
+        Map<UUID, ApplicationStatsClient.JobStats> stats =
+            applicationStats.statsFor(own.stream().map(Job::getId).toList(), authorization);
+        List<JobApplicationStatsResponse.Item> items = own.stream().map(job -> {
+            ApplicationStatsClient.JobStats row = stats.get(job.getId());
+            return new JobApplicationStatsResponse.Item(job.getId(), job.getTitle(),
+                job.getStatus() == null ? null : job.getStatus().name(), job.getDeadline(),
+                row == null ? ZERO_COUNTS : row.counts(),
+                row == null ? 0 : row.invitedCount(),
+                row == null ? 0 : row.appliedFromInviteCount());
+        }).toList();
+        return new JobApplicationStatsResponse(items);
     }
 
     /** Chỉ JD đã duyệt và còn hạn mới mời được; hạn tính theo giờ Việt Nam như mọi chỗ khác của DN-02. */
