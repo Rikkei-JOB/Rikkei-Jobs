@@ -90,8 +90,8 @@ export default function JobCandidatesPage() {
         </TabsList>
 
         {tab === "suggested" ? (
-          <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-background p-4">
-            <label className="flex items-center gap-2 text-sm" htmlFor="min-score">
+          <div className="flex flex-wrap items-start gap-4 rounded-xl border bg-background p-4">
+            <label className="flex items-center gap-2 py-1 text-sm" htmlFor="min-score">
               Điểm khớp tối thiểu
               <input
                 id="min-score"
@@ -104,7 +104,7 @@ export default function JobCandidatesPage() {
                 className="w-20 rounded-md border px-2 py-1 text-sm"
               />
             </label>
-            <label className="flex items-center gap-2 text-sm" htmlFor="skill-filter">
+            <label className="flex items-start gap-2 text-sm" htmlFor="skill-filter">
               Kỹ năng
               <select
                 id="skill-filter"
@@ -113,6 +113,7 @@ export default function JobCandidatesPage() {
                 onChange={(event) =>
                   setSkillIds(Array.from(event.target.selectedOptions, (option) => option.value))
                 }
+                size={4}
                 className="min-w-40 rounded-md border px-2 py-1 text-sm"
               >
                 {(skills.data ?? []).map((skill) => (

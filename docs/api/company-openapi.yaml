@@ -466,6 +466,228 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /companies/me/jobs/application-stats:
+    get:
+      tags: [job]
+      summary: HR xem so don ung tuyen theo tung JD (DN-03)
+      description: >-
+        Vai tro HR. KHONG thay /companies/me/jobs/summary - endpoint do dem JD theo trang thai JD,
+        con day dem don theo trang thai don. counts du 6 khoa, KHONG dem WITHDRAWN vi HR quan tam
+        nguoi dang trong quy trinh. Kem invitedCount va appliedFromInviteCount cua DN-03.
+        Cong ty LOCKED van xem duoc. 503 khi recruitment-service khong san sang.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Moi JD mot dong
+          content:
+            application/json:
+              example:
+                items:
+                  - jobId: 00000000-0000-0000-0003-000000000006
+                    title: Backend Developer Java
+                    status: APPROVED
+                    deadline: '2027-01-03'
+                    counts: { SUBMITTED: 8, SCREENING: 0, INTERVIEW: 3, OFFER: 1, HIRED: 0, REJECTED: 0 }
+                    invitedCount: 18
+                    appliedFromInviteCount: 3
+        '404':
+          description: NOT_FOUND - HR chua gan voi cong ty nao
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - khong goi duoc recruitment-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /jobs/{jobId}/candidates:
+    get:
+      tags: [job]
+      summary: HR tim ung vien phu hop voi JD (DN-03)
+      description: >-
+        Vai tro HR. Chi ung vien nam trong profile.public_candidate_ids (HS-05). Sap theo diem khop
+        giam dan, diem bang nhau thi theo ten. KHONG BAO GIO tra email, phone, dob, address (UT-03).
+        truncated=true khi tap ung vien cong khai vuot tran tinh diem (mac dinh 500);
+        noSkills=true khi JD chua co ky nang nao nen moi diem deu bang 0.
+        invitableReason la NOT_ACCEPTING cho MOI ly do thuoc ve ung vien - giao dien khong duoc doan them.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: minScore, in: query, schema: { type: integer, minimum: 0, maximum: 100 } }
+        - name: skillIds
+          in: query
+          description: Danh sach UUID ngan boi dau phay; id la hoac trung bi bo qua, khong loi
+          schema: { type: string }
+        - { name: page, in: query, schema: { type: integer, default: 1, minimum: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200':
+          description: Danh sach the ung vien
+          content:
+            application/json:
+              example:
+                items:
+                  - userId: 277b8034-5739-4e6c-9834-004b7f844324
+                    fullName: Nguyen Van An
+                    headline: Fresher Java
+                    program: IOC
+                    className: K62-CNTT
+                    matchScore: 78
+                    belowMinimum: false
+                    met: [{ skill: Java, required: true, minScore: 80, candidateScore: 82.1 }]
+                    missing: [{ skill: SQL, required: true, minScore: 90, candidateScore: 81.2 }]
+                    shortlisted: false
+                    invited: false
+                    applied: false
+                    invitable: true
+                    invitableReason: null
+                total: 24
+                page: 1
+                size: 20
+                truncated: false
+                noSkills: false
+        '400':
+          description: BAD_REQUEST - minScore ngoai 0-100 hoac page/size sai
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - JD khong ton tai hoac thuoc cong ty khac (cung mot loi)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - khong goi duoc profile-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /jobs/{jobId}/invite/{candidateId}:
+    post:
+      tags: [job]
+      summary: HR moi ung vien ung tuyen (DN-03)
+      description: >-
+        Vai tro HR. company kiem nhung gi no biet (ung vien con cong khai, diem khop >= 50,
+        JD APPROVED va con han, cong ty khong khoa, loi nhan 50-500 KY TU, chua nop don)
+        roi moi goi recruitment - noi quyet dinh cuoi cung ve han muc va quyen lam phien.
+        Nam ly do thuoc ve ung vien deu tra dung mot ma INVITE_NOT_ACCEPTING voi dung mot cau,
+        de HR khong suy ra duoc ung vien da chan minh, dang tam nghi hay da day hop loi moi.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { message: Chao ban, ho so cua ban rat hop voi vi tri nay nhe }
+      responses:
+        '201':
+          description: Da gui loi moi
+          content:
+            application/json:
+              example: { invitationId: 9f1c2d3e-0000-0000-0000-000000000001, status: SENT }
+        '400':
+          description: VALIDATION_ERROR - loi nhan duoi 50 hoac tren 500 ky tu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: COMPANY_LOCKED hoac FORBIDDEN
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - JD khong thuoc cong ty minh, hoac ung vien khong con cong khai ho so
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: >-
+            INVITE_LOW_MATCH, INVITE_QUOTA_FULL, INVITE_JOB_NOT_OPEN, INVITE_DUPLICATE,
+            INVITE_ALREADY_APPLIED, hoac INVITE_NOT_ACCEPTING (mot cau trung tinh cho 5 ly do khac nhau)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - khong goi duoc recruitment-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /jobs/{jobId}/shortlist:
+    get:
+      tags: [job]
+      summary: HR xem danh sach quan tam cua JD (DN-03)
+      description: >-
+        Vai tro HR. Tra cung hinh dang the ung vien nhu man tim kiem, kem diem khop.
+        Dung chung ca cong ty, khong rieng tung HR. Cong ty LOCKED van xem duoc.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200':
+          description: Danh sach the ung vien da quan tam
+        '404':
+          description: NOT_FOUND - JD khong thuoc cong ty minh
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /jobs/{jobId}/shortlist/{candidateId}:
+    post:
+      tags: [job]
+      summary: HR them ung vien vao danh sach quan tam (DN-03)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201':
+          description: Da them
+          content:
+            application/json:
+              example: { shortlisted: true }
+        '403':
+          description: COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - JD khong thuoc cong ty minh
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: SHORTLIST_DUPLICATE - ung vien da co trong danh sach
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [job]
+      summary: HR bo ung vien khoi danh sach quan tam (DN-03)
+      description: Idempotent - go nguoi khong co trong danh sach van tra 204.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204':
+          description: Da go
+        '403':
+          description: COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - JD khong thuoc cong ty minh
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /companies/me/jobs/summary:
     get:
       tags: [job]
