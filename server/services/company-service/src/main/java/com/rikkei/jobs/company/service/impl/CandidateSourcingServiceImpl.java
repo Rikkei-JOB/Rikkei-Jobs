@@ -4,12 +4,20 @@ import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.company.client.CatalogSkill;
 import com.rikkei.jobs.company.client.ApplicationClient;
+import com.rikkei.jobs.company.client.InvitationClient;
 import com.rikkei.jobs.company.client.PublicCandidateClient;
 import com.rikkei.jobs.company.client.SkillCatalogClient;
 import com.rikkei.jobs.company.dto.response.CandidateCardResponse;
 import com.rikkei.jobs.company.dto.response.CandidateSearchResponse;
+import com.rikkei.jobs.company.dto.response.InviteCreatedResponse;
 import com.rikkei.jobs.company.dto.response.MatchResponse.SkillMatchResponse;
+import com.rikkei.jobs.company.config.AppProperties;
+import com.rikkei.jobs.company.config.exception.CompanyErrorCode;
+import com.rikkei.jobs.company.config.exception.CompanyException;
+import com.rikkei.jobs.company.entity.Company;
+import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
+import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.entity.JobSkill;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
@@ -20,6 +28,9 @@ import com.rikkei.jobs.company.util.MatchCalculator;
 import com.rikkei.jobs.company.util.MatchCalculator.JobSkillInput;
 import com.rikkei.jobs.company.util.MatchCalculator.MatchResult;
 import com.rikkei.jobs.company.util.MatchCalculator.SkillMatch;
+import com.rikkei.jobs.company.util.JobRules;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -47,10 +58,13 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
     private final PublicCandidateClient publicCandidates;
     private final SkillCatalogClient skillCatalog;
     private final ApplicationClient applications;
+    private final InvitationClient invitations;
     private final ShortlistRepository shortlists;
     private final JobSkillRepository jobSkills;
     private final JobRepository jobs;
     private final CompanyService companies;
+    private final AppProperties properties;
+    private final Clock clock;
 
     @Override
     @Transactional(readOnly = true)
@@ -111,21 +125,95 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
 
         int from = Math.min((page - 1) * size, scored.size());
         int to = Math.min(from + size, scored.size());
-        List<CandidateCardResponse> items = scored.subList(from, to).stream()
+        List<Scored> visible = scored.subList(from, to);
+
+        // Chỉ hỏi recruitment về những người đang hiện trên trang, không về cả tập vừa tính điểm.
+        Map<UUID, InvitationClient.Invitability> permission = visible.isEmpty() ? Map.of()
+            : invitations.invitability(new InvitationClient.InvitabilityRequest(job.getCompanyId(),
+                job.getId(), job.getLevel() == null ? null : job.getLevel().name(),
+                visible.stream().map(s -> s.candidate().userId()).toList()), authorization);
+
+        List<CandidateCardResponse> items = visible.stream()
             .map(s -> card(job, s.candidate(), s.result(), shortlisted.contains(s.candidate().userId()),
-                authorization))
+                permission.get(s.candidate().userId()), authorization))
             .toList();
         return new CandidateSearchResponse(items, scored.size(), page, size, truncated, false);
     }
 
     private CandidateCardResponse card(Job job, PublicCandidateClient.Candidate candidate,
-        MatchResult result, boolean shortlisted, String authorization) {
+        MatchResult result, boolean shortlisted, InvitationClient.Invitability permission,
+        String authorization) {
         boolean applied = applications.hasApplied(job.getId(), candidate.userId(), authorization);
-        // invited/invitable do Task 8 đổ vào sau khi hỏi recruitment; ở đây chưa biết nên để trung tính.
+        boolean invited = permission != null && "ALREADY_INVITED".equals(permission.reason());
+        String reason = null;
+        if (applied) {
+            reason = "ALREADY_APPLIED";
+        } else if (result.score() < properties.getInvite().getMinMatchScore()) {
+            reason = "LOW_MATCH";
+        } else if (permission != null && !permission.invitable()) {
+            reason = permission.reason();
+        }
         return new CandidateCardResponse(candidate.userId(), candidate.fullName(), candidate.avatarUrl(),
             candidate.headline(), candidate.program(), candidate.className(),
             result.score(), result.belowMinimum(), skills(result.met()), skills(result.missing()),
-            shortlisted, false, applied, !applied, applied ? "ALREADY_APPLIED" : null);
+            shortlisted, invited, applied, reason == null, reason);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public InviteCreatedResponse invite(UUID hrUserId, UUID jobId, UUID candidateId, String message,
+        String authorization) {
+        Company company = companies.findMine(hrUserId);
+        if (company.getStatus() == CompanyStatus.LOCKED) {
+            throw new CompanyException(CompanyErrorCode.COMPANY_LOCKED);
+        }
+        Job job = jobs.findByIdAndCompanyId(jobId, company.getId())
+            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy JD"));
+
+        int length = message == null ? 0 : message.codePointCount(0, message.length());
+        // Đếm theo ký tự, không phải byte: 50 ký tự tiếng Việt có dấu là hơn 50 byte UTF-8.
+        if (message == null || message.isBlank()
+            || length < properties.getInvite().getMessageMin()
+            || length > properties.getInvite().getMessageMax()) {
+            throw new BadRequestException("Lời nhắn phải từ " + properties.getInvite().getMessageMin()
+                + " đến " + properties.getInvite().getMessageMax() + " ký tự.");
+        }
+        if (!openForInvites(job)) {
+            throw new CompanyException(CompanyErrorCode.INVITE_JOB_NOT_OPEN);
+        }
+        if (applications.hasApplied(job.getId(), candidateId, authorization)) {
+            throw new CompanyException(CompanyErrorCode.INVITE_ALREADY_APPLIED);
+        }
+
+        // Một lời gọi vừa kiểm ứng viên còn công khai hay không, vừa lấy điểm kỹ năng để tính điểm khớp.
+        // HR hoàn toàn có thể giữ userId từ lần tìm trước, sau khi ứng viên đã gỡ hồ sơ xuống.
+        PublicCandidateClient.Candidate candidate =
+            publicCandidates.search(Set.of(), Set.of(candidateId), authorization).items().stream()
+                .filter(c -> c.userId().equals(candidateId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy ứng viên"));
+
+        List<JobSkill> required = jobSkills.findByJobId(job.getId());
+        MatchResult result = MatchCalculator.calculate(toInputs(required, authorization),
+            candidate.verifiedScores());
+        if (result.score() < properties.getInvite().getMinMatchScore()) {
+            throw new CompanyException(CompanyErrorCode.INVITE_LOW_MATCH);
+        }
+
+        InvitationClient.Created created = invitations.create(new InvitationClient.CreateRequest(
+            job.getId(), candidateId, company.getId(), company.getName(), job.getTitle(),
+            job.getLevel() == null ? null : job.getLevel().name(), job.getDeadline(), message,
+            result.score(), hrUserId), authorization);
+        return new InviteCreatedResponse(created.invitationId(), created.status());
+    }
+
+    /** Chỉ JD đã duyệt và còn hạn mới mời được; hạn tính theo giờ Việt Nam như mọi chỗ khác của DN-02. */
+    private boolean openForInvites(Job job) {
+        if (job.getStatus() != JobStatus.APPROVED || job.getDeadline() == null) {
+            return false;
+        }
+        LocalDate today = JobRules.today(clock);
+        return !job.getDeadline().isBefore(today);
     }
 
     private List<JobSkillInput> toInputs(List<JobSkill> required, String authorization) {

@@ -1,6 +1,7 @@
 package com.rikkei.jobs.company.service;
 
 import com.rikkei.jobs.company.dto.response.CandidateSearchResponse;
+import com.rikkei.jobs.company.dto.response.InviteCreatedResponse;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,4 +17,11 @@ public interface CandidateSourcingService {
 
     /** Cùng bộ thẻ đầy đủ như tìm kiếm, nhưng nguồn là danh sách quan tâm của JD. */
     CandidateSearchResponse shortlist(UUID hrUserId, UUID jobId, int page, int size, String authorization);
+
+    /**
+     * Gửi lời mời. company kiểm những gì nó biết (ứng viên còn công khai, điểm khớp, trạng thái và hạn JD,
+     * công ty khoá, độ dài lời nhắn, đã nộp đơn) rồi mới gọi recruitment — nơi quyết định cuối cùng.
+     */
+    InviteCreatedResponse invite(UUID hrUserId, UUID jobId, UUID candidateId, String message,
+        String authorization);
 }
