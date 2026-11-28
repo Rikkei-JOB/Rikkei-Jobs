@@ -8,6 +8,7 @@ import { Alert } from "@/app/components/ui/alert"
 import { TaskBanner } from "@/app/components/ui/task-banner"
 import { Button } from "@/app/components/ui/button"
 import { JobTable } from "@/app/components/job/job-table"
+import { useJobApplicationStats } from "@/hooks/use-job-application-stats"
 import { clearJobListNotice, peekJobListNotice } from "@/app/components/job/job-flash"
 import { JobStats } from "@/app/components/job/job-stats"
 import type { JobRowFeedback } from "@/app/components/job/job-row-menu"
@@ -51,6 +52,7 @@ function HrJobsView() {
   const { data: company } = useMyCompany(allowed)
   const { data: summary } = useMyJobSummary(allowed)
   const { data, error, isPending, isFetching, refetch } = useMyJobs(status, page, allowed)
+  const applicationStats = useJobApplicationStats(allowed)
 
   if (!allowed) return null
 
@@ -103,7 +105,7 @@ function HrJobsView() {
 
       {data && !error ? (
         <div className={isFetching ? "opacity-60" : undefined}>
-          <JobTable items={data.items} companyLocked={locked} onFeedback={setFeedback} />
+          <JobTable items={data.items} companyLocked={locked} onFeedback={setFeedback} stats={applicationStats.byJob} />
           <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
             <span>
               {data.total} tin tuyển dụng · Trang {data.page}/{lastPage}
