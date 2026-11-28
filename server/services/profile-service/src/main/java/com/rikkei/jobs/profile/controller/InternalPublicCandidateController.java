@@ -47,9 +47,9 @@ public class InternalPublicCandidateController {
     @GetMapping("/public-candidates")
     @PreAuthorize("isAuthenticated()")
     public PublicCandidates publicCandidates(
-        @RequestParam(required = false) List<UUID> skillIds,
-        @RequestParam(required = false) List<UUID> userIds,
-        @RequestParam(required = false, defaultValue = "500") int limit,
+        @RequestParam(name = "skillIds", required = false) List<UUID> skillIds,
+        @RequestParam(name = "userIds", required = false) List<UUID> userIds,
+        @RequestParam(name = "limit", required = false, defaultValue = "500") int limit,
         @RequestHeader(value = "X-Internal-Key", required = false) String provided) {
 
         if (key == null || key.isBlank() || provided == null || !MessageDigest.isEqual(
