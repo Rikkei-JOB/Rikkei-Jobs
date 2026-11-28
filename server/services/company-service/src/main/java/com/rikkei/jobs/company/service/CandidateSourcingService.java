@@ -1,0 +1,19 @@
+package com.rikkei.jobs.company.service;
+
+import com.rikkei.jobs.company.dto.response.CandidateSearchResponse;
+import java.util.List;
+import java.util.UUID;
+
+public interface CandidateSourcingService {
+
+    /**
+     * Tìm ứng viên công khai hợp với JD, sắp theo điểm khớp giảm dần.
+     *
+     * @param skillIds rỗng nghĩa là không lọc theo kỹ năng
+     */
+    CandidateSearchResponse search(UUID hrUserId, UUID jobId, Integer minScore, List<UUID> skillIds,
+        int page, int size, String authorization);
+
+    /** Cùng bộ thẻ đầy đủ như tìm kiếm, nhưng nguồn là danh sách quan tâm của JD. */
+    CandidateSearchResponse shortlist(UUID hrUserId, UUID jobId, int page, int size, String authorization);
+}

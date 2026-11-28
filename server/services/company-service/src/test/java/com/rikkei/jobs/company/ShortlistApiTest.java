@@ -11,13 +11,25 @@ import com.rikkei.jobs.company.entity.Company;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.entity.JobStatus;
+import com.rikkei.jobs.company.client.PublicCandidateClient;
 import com.rikkei.jobs.company.support.CompanyApiTestSupport;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** DN-03: danh sách quan tâm theo JD, dùng chung trong công ty. */
 class ShortlistApiTest extends CompanyApiTestSupport {
+
+    /** GET danh sách quan tâm trả thẻ ứng viên đầy đủ, nên phải có dữ liệu hồ sơ công khai tương ứng. */
+    private void profileKnows(UUID candidateId) {
+        org.mockito.Mockito.when(publicCandidates.search(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+            .thenReturn(new PublicCandidateClient.Result(List.of(new PublicCandidateClient.Candidate(
+                candidateId, "Ứng viên", null, null, "IOC", "K62-CNTT", Map.<UUID, BigDecimal>of())), false));
+    }
 
     private String hr(UUID userId) {
         return "Bearer " + token(userId, Role.HR);
@@ -43,6 +55,7 @@ class ShortlistApiTest extends CompanyApiTestSupport {
         linkHr(HR1, company.getId());
         Job job = saveJob(company.getId(), JobStatus.APPROVED);
         UUID candidate = UUID.randomUUID();
+        profileKnows(candidate);
 
         add(job.getId(), candidate, HR1).andExpect(status().isCreated())
             .andExpect(jsonPath("$.shortlisted").value(true));
@@ -94,6 +107,7 @@ class ShortlistApiTest extends CompanyApiTestSupport {
         linkHr(HR2, company.getId());
         Job job = saveJob(company.getId(), JobStatus.APPROVED);
         UUID candidate = UUID.randomUUID();
+        profileKnows(candidate);
 
         add(job.getId(), candidate, HR1).andExpect(status().isCreated());
 

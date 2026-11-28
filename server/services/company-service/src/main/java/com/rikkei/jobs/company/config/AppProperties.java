@@ -15,6 +15,27 @@ public class AppProperties {
     private Internal internal = new Internal();
     private Upload upload = new Upload();
     private DevData devData = new DevData();
+    private Search search = new Search();
+    private Invite invite = new Invite();
+
+    @Getter
+    @Setter
+    public static class Search {
+        /**
+         * DN-03: trần số ứng viên tính điểm cho mỗi lần tìm. Phải tính cả tập rồi mới sắp theo điểm khớp được,
+         * nên đây là chỗ NT-16 sẽ tối ưu sau. Vượt trần thì vẫn trả 200 kèm cờ truncated.
+         */
+        private int candidateLimit = 500;
+    }
+
+    @Getter
+    @Setter
+    public static class Invite {
+        /** Dưới ngưỡng này company-service chặn ngay, không gọi sang recruitment. */
+        private int minMatchScore = 50;
+        private int messageMin = 50;
+        private int messageMax = 500;
+    }
 
     @Getter
     @Setter
