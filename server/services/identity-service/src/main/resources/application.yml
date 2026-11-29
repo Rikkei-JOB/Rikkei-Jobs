@@ -18,6 +18,12 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    # Nhieu nguoi them migration song song tren cac nhanh khac nhau roi merge vao `test`.
+    # Khong bat out-of-order thi ai da chay nhanh merge TRUOC se khong khoi dong duoc khi nhanh
+    # merge SAU mang theo so nho hon (Flyway bao "resolved migration not applied").
+    # Cac migration cua du an deu doc lap (them bang moi) nen thu tu ap dung khong quan trong.
+    # Moi truong can chat (production) dat FLYWAY_OUT_OF_ORDER=false.
+    out-of-order: ${FLYWAY_OUT_OF_ORDER:true}
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}

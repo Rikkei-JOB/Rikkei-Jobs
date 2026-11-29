@@ -77,6 +77,12 @@ abstract class ApplicationIntegrationSupport {
         jdbc.update("delete from recruitment.interview_rounds");
         jdbc.update("delete from recruitment.application_notification_outbox");
         jdbc.update("delete from recruitment.application_status_history");
+        // DN-03: lời mời trỏ sang applications nên phải xoá trước; thông báo tự rơi theo ON DELETE CASCADE.
+        jdbc.update("delete from recruitment.candidate_notifications");
+        jdbc.update("delete from recruitment.job_invitations");
+        jdbc.update("delete from recruitment.invitation_pref_levels");
+        jdbc.update("delete from recruitment.invitation_prefs");
+        jdbc.update("delete from recruitment.invitation_blocks");
         jdbc.update("delete from recruitment.applications");
         when(clock.instant()).thenReturn(NOW);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);

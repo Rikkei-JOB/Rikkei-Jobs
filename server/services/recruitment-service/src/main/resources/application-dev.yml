@@ -1,0 +1,8 @@
+# Chi dung khi phat trien / demo. Bat bang SPRING_PROFILES_ACTIVE=dev.
+# Khong bat profile nay tren moi truong dung chung hoac production.
+spring:
+  flyway:
+    # Chi o profile dev. Khi doi qua lai giua cac nhanh, DB dev con giu migration cua nhanh kia;
+    # khong bo qua thi service khong khoi dong duoc du code hoan toan dung.
+    # Production KHONG dat cai nay: o do mot migration bien mat la dau hieu that su dang lo.
+    ignore-migration-patterns: "*:missing"

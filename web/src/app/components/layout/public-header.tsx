@@ -31,7 +31,7 @@ function candidateItems(hrefs: string[]): NavLink[] {
 const CANDIDATE_NAV: (NavLink | NavGroup)[] = [
   JOBS,
   COMPANIES,
-  { label: "Ứng tuyển", items: candidateItems(["/candidate/applications", "/candidate/interviews"]) },
+  { label: "Ứng tuyển", items: candidateItems(["/candidate/applications", "/candidate/invitations", "/candidate/interviews"]) },
   // UT-03: lịch sử doanh nghiệp xem thông tin liên hệ nằm cùng nhóm hồ sơ (như khung ứng viên cũ).
   { label: "Hồ sơ", items: candidateItems(["/candidate/profile", "/candidate/cvs", "/candidate/contact-access-logs"]) },
   { label: "Phát triển", items: candidateItems(["/candidate/roadmap", "/candidate/assistant"]) },

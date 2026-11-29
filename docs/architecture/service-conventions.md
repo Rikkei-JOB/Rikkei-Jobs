@@ -112,6 +112,26 @@ Thêm một chức năng:
 
 ## 6. Cơ sở dữ liệu và API nội bộ
 
+**Hai người cùng thêm migration vào một service.** Chuyện này xảy ra liên tục vì mỗi người làm một task trên một nhánh riêng rồi merge vào `test`. Hai tình huống hay gặp:
+
+- Nhánh A và nhánh B cùng chọn số `V6`. Người merge sau **đổi số của mình lên** (ví dụ `V7`), không đổi số của người đã merge trước.
+- Bạn chạy nhánh A (có `V6`), rồi chuyển sang nhánh B (không có `V6`). DB dev của bạn giữ lại `V6` và Flyway từ chối khởi động.
+
+Cấu hình đã xử lý sẵn cả hai, không cần ai thao tác tay:
+
+| Thiết lập | Ở đâu | Vì sao |
+| --- | --- | --- |
+| `spring.flyway.out-of-order: true` | `application.yml` của identity, profile, company, recruitment | Nhánh merge sau mang số nhỏ hơn vẫn chạy được trên DB đã có số lớn hơn. Đặt `FLYWAY_OUT_OF_ORDER=false` nếu môi trường cần chặt |
+| `spring.flyway.ignore-migration-patterns: "*:missing"` | **chỉ** `application-dev.yml` | Đổi qua lại giữa các nhánh không làm hỏng DB dev. Production không đặt: ở đó một migration biến mất là dấu hiệu thật sự đáng lo |
+
+Các migration của dự án đều độc lập (mỗi cái thêm bảng mới), nên thứ tự áp dụng không quan trọng. Nếu bạn viết một migration **phụ thuộc** vào migration của người khác (sửa bảng họ vừa tạo), đừng dựa vào `out-of-order` — nói với nhóm và chốt thứ tự merge.
+
+DB test dùng chung `rikkei_jobs_test` sống lâu trên máy nên cũng dính tình huống thứ hai. Nó là DB dùng một lần, tạo lại là xong:
+
+```powershell
+docker exec rikkei-postgres psql -U postgres -c "DROP DATABASE IF EXISTS rikkei_jobs_test" -c "CREATE DATABASE rikkei_jobs_test"
+```
+
 **Schema riêng cho mỗi service dùng Flyway.** Service mới dùng Postgres tạo schema theo tên của mình, đặt `spring.jpa.properties.hibernate.default_schema` và `spring.flyway.schemas`/`default-schema` cùng giá trị, ví dụ company-service: biến `COMPANY_DB_SCHEMA` (mặc định `company`). Flyway tự tạo schema và chạy `V1__...sql` trong đó, nên câu SQL migration không ghi tên schema và chỉ dùng cú pháp chạy được cả trên PostgreSQL lẫn H2 `MODE=PostgreSQL` (test dùng H2). Các service có thể dùng chung một DB nhưng không đọc bảng của nhau; tham chiếu sang service khác chỉ bằng ID (ví dụ `company_hr.user_id` là `users.id` của identity, không có khoá ngoại chéo schema).
 
 **API nội bộ giữa service (`/internal/**`).** Dành cho service gọi service (company-service → identity-service; recruitment-service → company-service `GET /internal/jobs/{jobId}/application-context` từ DN-02), không dành cho trình duyệt:

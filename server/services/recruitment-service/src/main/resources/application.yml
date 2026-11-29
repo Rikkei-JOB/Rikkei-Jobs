@@ -19,6 +19,12 @@ spring:
     schemas: recruitment
     default-schema: recruitment
     locations: classpath:db/migration
+    # Nhieu nguoi them migration song song tren cac nhanh khac nhau roi merge vao `test`.
+    # Khong bat out-of-order thi ai da chay nhanh merge TRUOC se khong khoi dong duoc khi nhanh
+    # merge SAU mang theo so nho hon (Flyway bao "resolved migration not applied").
+    # Cac migration cua du an deu doc lap (them bang moi) nen thu tu ap dung khong quan trong.
+    # Moi truong can chat (production) dat FLYWAY_OUT_OF_ORDER=false.
+    out-of-order: ${FLYWAY_OUT_OF_ORDER:true}
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
@@ -56,6 +62,16 @@ app:
     # Must equal identity-service's JWT_SECRET: tokens are issued there and only verified here.
     secret: ${JWT_SECRET:your_super_secret_jwt_key_at_least_256_bits_long_rikkei_jobs}
 
+  # DN-03: nguong bao ve ung vien khoi bi lam phien. Phai khop voi app.invite.* cua company-service,
+  # neu lech thi hai service tu choi o hai cho khac nhau va HR thay hai ma loi khac nhau.
+  invite:
+    min-match-score: ${INVITE_MIN_MATCH_SCORE:50}
+    per-job-quota: ${INVITE_PER_JOB_QUOTA:30}
+    max-pending-per-candidate: ${INVITE_MAX_PENDING_PER_CANDIDATE:5}
+    company-cooldown-days: ${INVITE_COMPANY_COOLDOWN_DAYS:30}
+    message-min: ${INVITE_MESSAGE_MIN:50}
+    message-max: ${INVITE_MESSAGE_MAX:500}
+    max-pause-days: ${INVITE_MAX_PAUSE_DAYS:90}
 management:
   health:
     mail:

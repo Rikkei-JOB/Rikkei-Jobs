@@ -93,6 +93,8 @@ Quyền:
 - JD của công ty khác và id không tồn tại cho **cùng một** 404 `NOT_FOUND` "Không tìm thấy JD" (lọc bằng `findByIdAndCompanyId`).
 - Công ty `LOCKED` (từ DN-07): HR của công ty bị khoá nhận 401 `ACCOUNT_DISABLED` "Công ty của bạn đang bị khoá, liên hệ cán bộ tuyển dụng" ở **mọi** endpoint, kể cả `GET` (`HrLockedFilter` chạy trước controller). Trước DN-07 là `GET` 200 và ghi 403 `COMPANY_LOCKED`; nhánh 403 còn giữ trong code làm lớp phòng thủ thứ hai.
 
+**Phân biệt với DN-03:** `GET /companies/me/jobs/summary` đếm **JD theo trạng thái JD**. DN-03 thêm `GET /companies/me/jobs/application-stats` đếm **đơn ứng tuyển theo trạng thái đơn** cho từng JD — hai endpoint khác nhau, không thay thế nhau. Xem [DN-03](DN-03-candidate-sourcing.md).
+
 Hai trường mới của `JobSummary` (làm lại giao diện DN-05): `requiredSkillCount` là số kỹ năng bắt buộc của JD; `rejectReason` chỉ khác `null` khi `REJECTED`. `GET /companies/me/jobs/summary` đếm JD của công ty theo trạng thái (đủ 5 khoá, trạng thái không có JD là 0); `expiringSoon` là số JD `APPROVED` có hạn nộp từ hôm nay đến hôm nay + 7 ngày (tính theo giờ Việt Nam). HR của công ty `LOCKED` nhận 401 như mọi endpoint khác (DN-07).
 
 Body `JobRequest`: `title` (bắt buộc), `position`, `level`, `type`, `quantity`, `city`, `address`, `workMode`, `salaryMin`, `salaryMax`, `description`, `requirements`, `benefits`, `deadline` (`yyyy-MM-dd`), `skills` tuỳ chọn `[{skillId, required, minScore}]`.

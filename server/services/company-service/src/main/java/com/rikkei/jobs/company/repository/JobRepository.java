@@ -22,6 +22,9 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
 
     Page<Job> findByCompanyId(UUID companyId, Pageable pageable);
 
+    /** DN-03: bảng thống kê đơn cần mọi JD của công ty, không phân trang. */
+    java.util.List<Job> findByCompanyIdOrderByUpdatedAtDesc(UUID companyId);
+
     Page<Job> findByCompanyIdAndStatus(UUID companyId, JobStatus status, Pageable pageable);
 
     /** Mỗi dòng là [companyId, số JD]; công ty không có JD phù hợp sẽ không xuất hiện. */
