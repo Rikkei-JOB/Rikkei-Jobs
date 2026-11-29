@@ -19,6 +19,7 @@ import { ApiError, getErrorMessage } from "@/services/api";
 import type { CandidateProfile } from "@/interface/candidate-profile";
 import { ProfileAvatar } from "@/app/components/profile/avatar";
 import { PublicationPanel } from "./publication-panel";
+import { InvitationPrefsCard } from "@/app/components/invitation/invitation-prefs-card";
 
 const CONTROL_CLASS = "w-full min-w-0 rounded-md border border-input bg-input/20 px-2 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50 aria-invalid:border-destructive md:text-xs/relaxed";
 const FIELDS = ["fullName", "email", "dob", "gender", "phone", "address", "headline", "summary"] as const;
@@ -92,6 +93,8 @@ export function PersonalProfile() {
       <PersonalProfileForm initialProfile={profile} onSaved={setProfile} />
     </FormDialog> : null}
     <PublicationPanel initialProfile={profile} />
+    {/* DN-03: các mức "nói không" phải nằm ngay cạnh chỗ ứng viên đã bật công khai hồ sơ. */}
+    <InvitationPrefsCard />
     </>
   );
 }

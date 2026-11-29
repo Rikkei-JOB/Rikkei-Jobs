@@ -72,7 +72,11 @@ export default function CandidateInvitationsPage() {
               <span className="text-xs text-muted-foreground">
                 {invitation.expired ? "Đã hết hạn nộp" : STATUS_LABEL[invitation.status]}
               </span>
-              {invitation.status === "SENT" && !invitation.expired ? (
+              {/*
+                Lời mời hết hạn vẫn phải từ chối được: nó chiếm một chỗ trong hộp lời mời của ứng viên,
+                và nếu không có nút này thì không có cách nào dọn.
+              */}
+              {invitation.status === "SENT" ? (
                 <span className="flex gap-2">
                   <Button
                     variant="outline"
@@ -82,13 +86,15 @@ export default function CandidateInvitationsPage() {
                   >
                     Từ chối
                   </Button>
-                  <Link
-                    href={invitation.applyHref}
-                    data-testid={`apply-${invitation.id}`}
-                    className="inline-flex items-center rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground"
-                  >
-                    Ứng tuyển
-                  </Link>
+                  {invitation.expired ? null : (
+                    <Link
+                      href={invitation.applyHref}
+                      data-testid={`apply-${invitation.id}`}
+                      className="inline-flex items-center rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground"
+                    >
+                      Ứng tuyển
+                    </Link>
+                  )}
                 </span>
               ) : null}
             </div>

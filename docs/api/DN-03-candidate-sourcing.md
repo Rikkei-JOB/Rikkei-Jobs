@@ -35,7 +35,7 @@ Mọi hạn mức bảo vệ ứng viên đều là phép đếm trên bảng l�
 | Lời nhắn có người viết | 50–500 **ký tự** | `app.invite.message-min/max` | cả hai |
 | Hạn mức mỗi JD | 30 lời mời đang chờ | `app.invite.per-job-quota` | recruitment |
 | Không mời lại cùng JD | một cặp (JD, ứng viên) chỉ một lời mời, vĩnh viễn | — | recruitment (`UNIQUE`) |
-| Nguội giữa các JD | 30 ngày cho cùng công ty + cùng ứng viên | `app.invite.company-cooldown-days` | recruitment |
+| Nguội giữa các JD | 30 ngày cho cùng công ty + cùng ứng viên, **chỉ tính lời mời chưa được trả lời** | `app.invite.company-cooldown-days` | recruitment |
 | Ứng viên còn công khai | nằm trong `profile.public_candidate_ids` | — | company |
 | Chưa nộp đơn cho JD này | — | — | company |
 
@@ -47,7 +47,7 @@ Từ chối ở một JD là **vĩnh viễn cho JD đó**. Nguội 30 ngày ch�
 
 | Mức | Cách dùng | Lưu ở |
 | --- | --- | --- |
-| **Mặc định, không cần làm gì** | tối đa 5 lời mời đang chờ cùng lúc | đếm trên `job_invitations` |
+| **Mặc định, không cần làm gì** | tối đa 5 lời mời đang chờ cùng lúc; lời mời đã quá hạn nộp **không** chiếm chỗ | đếm trên `job_invitations` |
 | Từng lời mời | nút Từ chối, không bắt nêu lý do | `job_invitations.status` |
 | Từng công ty | ô tích ngay trong hộp từ chối | `invitation_blocks` |
 | Tạm nghỉ | 14 / 30 / 90 ngày, tự hết hạn, không cho quá 90 | `invitation_prefs.paused_until` |
@@ -65,7 +65,7 @@ Năm lý do thuộc về ứng viên — chặn công ty, đang tạm nghỉ, l�
 
 Thân phản hồi của cả năm trường hợp giống nhau từng ký tự; test `responseNeverRevealsWhichRule` so sánh nguyên văn để canh điều đó. Hồ sơ vẫn xem được bình thường — công khai vẫn là công khai (HS-05), chỉ kênh làm phiền bị đóng.
 
-Hai lý do **được** nói thẳng vì chúng nói về HR chứ không về ứng viên: `INVITE_LOW_MATCH` và `INVITE_QUOTA_FULL`.
+Hai lý do **được** nói thẳng vì chúng nói về HR chứ không về ứng viên: `INVITE_LOW_MATCH` và `INVITE_QUOTA_FULL`. Cả hai hiện ngay trên thẻ ứng viên, để HR không viết xong 50 ký tự rồi mới bị từ chối.
 
 ## 4. API
 
@@ -109,7 +109,7 @@ Chỉ `CANDIDATE`. Lời mời của người khác trả **404 chứ không 403
 | `GET /internal/profiles/public-candidates?skillIds=&userIds=&limit=` | profile | tìm kiếm, và kiểm một người còn công khai hay không |
 | `GET /internal/applications/stats?jobIds=` | recruitment | bảng JD, kèm `invitedCount` / `appliedFromInviteCount` |
 | `POST /internal/invitations` | recruitment | nơi quyết định cuối cùng |
-| `POST /internal/invitations/invitability` | recruitment | chỉ để vẽ giao diện, không phải lời hứa |
+| `POST /internal/invitations/invitability` | recruitment | chỉ để vẽ giao diện, không phải lời hứa; trả kèm `applied` mỗi người và `quotaFull` của JD trong **một** lời gọi cho cả trang |
 
 `public-candidates` **không phân trang**: sắp theo điểm khớp nên phải lấy cả tập rồi mới sắp được, phân trang ở nguồn sẽ cho thứ tự sai. Nhận `limit` (mặc định và trần 500) và báo `truncated`.
 
@@ -149,6 +149,12 @@ npm.cmd --prefix web run dev
 ```
 
 Chạy từ gốc repo thì đặt `COMPANY_UPLOAD_DIR` trỏ `server/services/company-service/data/uploads`, nếu không logo công ty sẽ vỡ ảnh.
+
+**Nếu bạn đã từng chạy test nhánh này trước ngày 29/11/2026**, DB test còn lưu migration `V6__shortlists` cũ của company (nay đã đổi số thành `V7` để nhường V6 cho DN-07). Flyway sẽ báo "applied migration not resolved locally: 6". Tạo lại DB test là xong:
+
+```powershell
+docker exec rikkei-postgres psql -U postgres -c "DROP DATABASE IF EXISTS rikkei_jobs_test" -c "CREATE DATABASE rikkei_jobs_test"
+```
 
 Test backend của recruitment cần DB riêng: `UT01_TEST_DB_URL=jdbc:postgresql://localhost:5432/rikkei_jobs_test`, `UT01_TEST_DB_USER`/`PASSWORD=postgres`, và `-Dspring.datasource.hikari.maximum-pool-size=2`. **Không bao giờ trỏ test vào `rikkei_jobs`.**
 

@@ -57,6 +57,7 @@ public class InvitationServiceImpl implements InvitationService {
         Set.of("INTERN", "FRESHER", "JUNIOR", "MIDDLE", "SENIOR");
 
     private final JobInvitationRepository invitations;
+    private final com.rikkei.jobs.recruitment.repository.ApplicationRepository applications;
     private final InvitationBlockRepository blocks;
     private final InvitationPrefsRepository prefs;
     private final InvitationPrefLevelRepository prefLevels;
@@ -71,6 +72,9 @@ public class InvitationServiceImpl implements InvitationService {
     @Transactional
     public InvitationCreatedResponse create(CreateInvitationRequest request) {
         Instant now = clock.instant();
+        if (request.matchScore() < 0 || request.matchScore() > 100) {
+            throw new BadRequestException("matchScore phải từ 0 đến 100.");
+        }
         // Khoá theo JD trước khi đếm hạn mức: hai HR bấm cùng lúc không được cùng vượt qua ngưỡng 30.
         lockJob(request.jobId());
 
@@ -99,13 +103,22 @@ public class InvitationServiceImpl implements InvitationService {
     public InvitabilityResponse invitability(InvitabilityRequest request) {
         List<UUID> userIds = request.userIds() == null ? List.of() : request.userIds();
         if (userIds.isEmpty()) {
-            return new InvitabilityResponse(List.of());
+            return new InvitabilityResponse(List.of(), false);
         }
         Set<UUID> invited = new HashSet<>(invitations.findInvitedUserIds(request.jobId(), userIds));
+        // Hỏi một lần cho cả trang thay vì một lần cho mỗi ứng viên: 20 lượt gọi mạng tuần tự với timeout
+        // 5 giây mỗi lượt có thể treo trang gần 100 giây.
+        Set<UUID> applied = new HashSet<>(applications.findApplicantUserIds(request.jobId(), userIds));
+        boolean quotaFull = invitations.countByJobIdAndStatus(request.jobId(), InvitationStatus.SENT)
+            >= properties.getPerJobQuota();
         Instant now = clock.instant();
         List<InvitabilityResponse.Item> items = userIds.stream().distinct().map(userId -> {
+            boolean hasApplied = applied.contains(userId);
+            if (hasApplied) {
+                return new InvitabilityResponse.Item(userId, false, "ALREADY_APPLIED", true);
+            }
             if (invited.contains(userId)) {
-                return new InvitabilityResponse.Item(userId, false, "ALREADY_INVITED");
+                return new InvitabilityResponse.Item(userId, false, "ALREADY_INVITED", false);
             }
             // Chỉ hỏi về phía ứng viên: điểm khớp, hạn mức JD và lời nhắn là việc của company-service.
             boolean accepting = gate.accepting(InvitationGate.Input.builder()
@@ -115,9 +128,9 @@ public class InvitationServiceImpl implements InvitationService {
                 .jobLevel(request.jobLevel()).lastCompanyInviteAt(lastCompanyInvite(request.companyId(), userId))
                 .existing(Optional.empty()).message(null).now(now)
                 .build());
-            return new InvitabilityResponse.Item(userId, accepting, accepting ? null : "NOT_ACCEPTING");
+            return new InvitabilityResponse.Item(userId, accepting, accepting ? null : "NOT_ACCEPTING", false);
         }).toList();
-        return new InvitabilityResponse(items);
+        return new InvitabilityResponse(items, quotaFull);
     }
 
     @Override
@@ -173,7 +186,10 @@ public class InvitationServiceImpl implements InvitationService {
         Instant now = clock.instant();
         Instant pausedUntil = request.pausedUntil();
         // Quá khứ không phải lỗi, chỉ là đã hết tạm nghỉ. Nhưng quá 90 ngày thì đây là nút tắt hẳn trá hình.
-        if (pausedUntil != null && pausedUntil.isAfter(now.plus(properties.getMaxPauseDays(), ChronoUnit.DAYS))) {
+        // Cộng một giờ dung sai: nút "90 ngày" của giao diện nằm đúng trên biên, máy người dùng chạy nhanh hơn
+        // máy chủ vài giây là đủ để họ nhận 400 mà không có cách nào sửa.
+        Instant latestPause = now.plus(properties.getMaxPauseDays(), ChronoUnit.DAYS).plus(1, ChronoUnit.HOURS);
+        if (pausedUntil != null && pausedUntil.isAfter(latestPause)) {
             throw new BadRequestException(
                 "Tạm nghỉ tối đa " + properties.getMaxPauseDays() + " ngày. Muốn dừng hẳn thì gỡ công khai hồ sơ.");
         }
@@ -265,12 +281,28 @@ public class InvitationServiceImpl implements InvitationService {
      * Khoá tư vấn theo jobId trong transaction. Không khoá hàng JD vì JD thuộc company-service;
      * khoá này chỉ cần đủ để hai lần đếm hạn mức không chạy chồng nhau.
      */
+    private static boolean isDuplicateInvitation(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                && violation.getConstraintName() != null
+                && violation.getConstraintName().toLowerCase(java.util.Locale.ROOT)
+                    .contains("job_invitations_job_id_user_id_key")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void lockJob(UUID jobId) {
         jdbc.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,3003))", Object.class, jobId.toString());
     }
 
     private long pendingFor(UUID userId) {
-        return invitations.countByUserIdAndStatus(userId, InvitationStatus.SENT);
+        return invitations.countLivePending(userId, InvitationStatus.SENT, today());
+    }
+
+    private LocalDate today() {
+        return LocalDate.ofInstant(clock.instant(), VIETNAM);
     }
 
     private Instant pausedUntil(UUID userId) {
@@ -281,9 +313,15 @@ public class InvitationServiceImpl implements InvitationService {
         return new LinkedHashSet<>(prefLevels.findByUserId(userId).stream().map(l -> l.getLevel()).toList());
     }
 
-    /** Lời mời gần nhất của cùng công ty, bất kể JD nào: dùng cho khoảng nguội 30 ngày. */
+    /**
+     * Lời mời gần nhất của cùng công ty mà ứng viên CHƯA trả lời, bất kể JD nào (spec 5.2).
+     *
+     * <p>Tính cả lời mời đã trả lời thì một ứng viên vừa hào hứng ứng tuyển sẽ bị báo là "không nhận lời mời"
+     * suốt 30 ngày sau đó — đúng ngược với điều cần đạt.
+     */
     private Optional<Instant> lastCompanyInvite(UUID companyId, UUID userId) {
-        return invitations.findFirstByCompanyIdAndUserIdOrderByCreatedAtDesc(companyId, userId)
+        return invitations
+            .findFirstByCompanyIdAndUserIdAndStatusOrderByCreatedAtDesc(companyId, userId, InvitationStatus.SENT)
             .map(JobInvitation::getCreatedAt);
     }
 
@@ -306,7 +344,11 @@ public class InvitationServiceImpl implements InvitationService {
             // Khoá duy nhất (job_id, user_id) là chốt chặn cuối cùng nếu hai request lọt qua cùng lúc.
             return invitations.saveAndFlush(invitation);
         } catch (DataIntegrityViolationException e) {
-            throw new InvitationException(InviteErrorCode.INVITE_DUPLICATE);
+            // Chỉ vi phạm khoá duy nhất mới là "đã có lời mời". Bắt mọi lỗi ràng buộc sẽ che mất bug sau này.
+            if (isDuplicateInvitation(e)) {
+                throw new InvitationException(InviteErrorCode.INVITE_DUPLICATE);
+            }
+            throw e;
         }
     }
 

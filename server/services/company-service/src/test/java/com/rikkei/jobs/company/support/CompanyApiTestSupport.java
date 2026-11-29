@@ -84,7 +84,8 @@ public abstract class CompanyApiTestSupport {
             .thenReturn(new PublicCandidateClient.Result(java.util.List.of(), false));
         // Mặc định recruitment không chặn ai; test nào cần chặn thì tự khai báo.
         org.mockito.Mockito.when(invitations.invitability(org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.anyString())).thenReturn(java.util.Map.of());
+                org.mockito.ArgumentMatchers.anyString()))
+            .thenReturn(new InvitationClient.InvitabilityResult(java.util.Map.of(), false));
         matchScores.deleteAll();
         jobSkills.deleteAll();
         jobs.deleteAll();

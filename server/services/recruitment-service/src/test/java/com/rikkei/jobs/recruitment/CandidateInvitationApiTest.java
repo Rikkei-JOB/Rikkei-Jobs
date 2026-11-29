@@ -200,6 +200,19 @@ class CandidateInvitationApiTest extends ApplicationIntegrationSupport {
             .andExpect(status().isBadRequest());
     }
 
+    /**
+     * Review #5: nút "90 ngày" của giao diện nằm đúng trên biên của máy chủ. Máy người dùng chạy nhanh hơn
+     * máy chủ vài giây là đủ để nhận 400 mà họ không có cách nào sửa.
+     */
+    @Test
+    void pauseExactlyAtMaxIsAccepted() throws Exception {
+        String ninetyDays = NOW.plus(90, ChronoUnit.DAYS).plusSeconds(90).toString();
+
+        mvc.perform(put(PREFS).header("Authorization", candidate()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"pausedUntil\":\"" + ninetyDays + "\",\"levels\":[]}"))
+            .andExpect(status().isOk());
+    }
+
     @Test
     void unknownLevelIs400() throws Exception {
         mvc.perform(put(PREFS).header("Authorization", candidate()).contentType(MediaType.APPLICATION_JSON)

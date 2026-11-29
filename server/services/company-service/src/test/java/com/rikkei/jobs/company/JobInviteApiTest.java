@@ -42,6 +42,16 @@ import org.springframework.test.web.servlet.ResultActions;
 /** DN-03: HR gửi lời mời. company kiểm "có hợp không", recruitment kiểm "có được phép làm phiền không". */
 class JobInviteApiTest extends CompanyApiTestSupport {
 
+    /** 17:30Z ngày 28/11/2026 = 00:30 ngày 29/11 ở Hà Nội: biên múi giờ nằm đúng giữa hai mốc. */
+    @org.springframework.boot.test.context.TestConfiguration
+    static class FixedClock {
+        @org.springframework.context.annotation.Bean
+        @org.springframework.context.annotation.Primary
+        Clock fixedClock() {
+            return Clock.fixed(java.time.Instant.parse("2026-11-28T17:30:00Z"), java.time.ZoneOffset.UTC);
+        }
+    }
+
     private static final UUID JAVA = UUID.fromString("00000000-0000-0000-0001-000000000001");
     private static final String MESSAGE =
         "Chào bạn, mình thấy hồ sơ của bạn rất hợp với vị trí Backend Java bên mình, mong bạn xem qua.";
@@ -56,14 +66,15 @@ class JobInviteApiTest extends CompanyApiTestSupport {
     void seed() {
         company = saveCompany("1000000001", CompanyStatus.ACTIVE);
         linkHr(HR1, company.getId());
-        job = jobWith(JobStatus.APPROVED, LocalDate.now(clock.withZone(
-            com.rikkei.jobs.company.util.JobRules.ZONE)).plusDays(30));
+        job = jobWith(JobStatus.APPROVED,
+            com.rikkei.jobs.company.util.JobRules.today(clock).plusDays(30));
         candidate = UUID.randomUUID();
         when(skillCatalog.skills(anyString())).thenReturn(List.of(new CatalogSkill(JAVA, "JAVA", "Java")));
         when(applications.hasApplied(any(), any(), anyString())).thenReturn(false);
         when(invitations.create(any(), anyString()))
             .thenReturn(new InvitationClient.Created(UUID.randomUUID(), "SENT"));
-        when(invitations.invitability(any(), anyString())).thenReturn(Map.of());
+        when(invitations.invitability(any(), anyString()))
+            .thenReturn(new InvitationClient.InvitabilityResult(Map.of(), false));
         candidateScores(new BigDecimal("95"));
     }
 
@@ -131,30 +142,28 @@ class JobInviteApiTest extends CompanyApiTestSupport {
 
     @Test
     void draftJobCannotInvite() throws Exception {
-        Job draft = jobWith(JobStatus.DRAFT, LocalDate.now(clock.withZone(
-            com.rikkei.jobs.company.util.JobRules.ZONE)).plusDays(30));
+        Job draft = jobWith(JobStatus.DRAFT, com.rikkei.jobs.company.util.JobRules.today(clock).plusDays(30));
 
         invite(draft.getId(), candidate, MESSAGE).andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("INVITE_JOB_NOT_OPEN"));
         verify(invitations, never()).create(any(), anyString());
     }
 
-    /** Review Focus 2: biên hạn nộp theo giờ Việt Nam. */
+    /**
+     * Review Focus 2 / Review #9: biên hạn nộp phải tính theo giờ Việt Nam, không theo múi giờ máy chạy test.
+     *
+     * <p>Mốc dưới đây là 17:30Z ngày 28/11 — tức 00:30 ngày 29/11 ở Hà Nội. Một JD hết hạn 28/11 vì thế đã
+     * quá hạn theo giờ Việt Nam dù theo UTC vẫn còn là hôm nay. Test cũ dựng ngày mong đợi bằng đúng biểu
+     * thức mà code sản phẩm dùng nên không thể bắt được lỗi múi giờ.
+     */
     @Test
-    void approvedJobOnDeadlineDayCanInvite() throws Exception {
-        Job today = jobWith(JobStatus.APPROVED,
-            LocalDate.now(clock.withZone(com.rikkei.jobs.company.util.JobRules.ZONE)));
+    void deadlineBoundaryFollowsVietnamTimeNotUtc() throws Exception {
+        Job yesterdayInHanoi = jobWith(JobStatus.APPROVED, LocalDate.of(2026, 11, 28));
+        Job todayInHanoi = jobWith(JobStatus.APPROVED, LocalDate.of(2026, 11, 29));
 
-        invite(today.getId(), candidate, MESSAGE).andExpect(status().isCreated());
-    }
-
-    @Test
-    void jobPastDeadlineCannotInvite() throws Exception {
-        Job expired = jobWith(JobStatus.APPROVED, LocalDate.now(clock.withZone(
-            com.rikkei.jobs.company.util.JobRules.ZONE)).minusDays(1));
-
-        invite(expired.getId(), candidate, MESSAGE).andExpect(status().isConflict())
+        invite(yesterdayInHanoi.getId(), candidate, MESSAGE).andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("INVITE_JOB_NOT_OPEN"));
+        invite(todayInHanoi.getId(), candidate, MESSAGE).andExpect(status().isCreated());
     }
 
     @Test
@@ -233,8 +242,9 @@ class JobInviteApiTest extends CompanyApiTestSupport {
 
     @Test
     void searchCardCarriesInvitability() throws Exception {
-        when(invitations.invitability(any(), anyString())).thenReturn(Map.of(
-            candidate, new InvitationClient.Invitability(false, "NOT_ACCEPTING")));
+        when(invitations.invitability(any(), anyString())).thenReturn(
+            new InvitationClient.InvitabilityResult(
+                Map.of(candidate, new InvitationClient.Invitability(false, "NOT_ACCEPTING", false)), false));
 
         mvc.perform(get("/jobs/" + job.getId() + "/candidates")
                 .header("Authorization", "Bearer " + token(HR1, Role.HR)))

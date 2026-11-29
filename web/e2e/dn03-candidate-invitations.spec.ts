@@ -115,7 +115,7 @@ test("DN-03 ứng viên xem lời mời, không thấy danh tính người gửi
   await expect(page.locator("body")).not.toContainText(hrUserId);
 });
 
-test("DN-03 lời mời hết hạn không ứng tuyển được", async ({ page }) => {
+test("DN-03 lời mời hết hạn không ứng tuyển được nhưng vẫn từ chối được", async ({ page }) => {
   await signIn(page);
   const state = freshState();
   state.items = [invitation({ id: expiredId, expired: true })];
@@ -125,6 +125,8 @@ test("DN-03 lời mời hết hạn không ứng tuyển được", async ({ pag
 
   await expect(page.getByText("Đã hết hạn nộp")).toBeVisible();
   await expect(page.getByTestId(`apply-${expiredId}`)).toHaveCount(0);
+  // Không có nút từ chối thì lời mời hết hạn nằm lại mãi; ứng viên không có cách nào dọn hộp của mình.
+  await expect(page.getByTestId(`decline-${expiredId}`)).toBeVisible();
 });
 
 test("DN-03 từ chối kèm chặn công ty", async ({ page }) => {

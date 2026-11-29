@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.company.client.CatalogSkill;
+import com.rikkei.jobs.company.client.InvitationClient;
 import com.rikkei.jobs.company.client.PublicCandidateClient;
 import com.rikkei.jobs.company.config.exception.CompanyErrorCode;
 import com.rikkei.jobs.company.config.exception.CompanyException;
@@ -147,7 +148,10 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
                 .post("/jobs/" + job.getId() + "/shortlist/" + one.userId())
                 .header("Authorization", "Bearer " + token(HR1, Role.HR)))
             .andExpect(status().isCreated());
-        when(applications.hasApplied(eq(job.getId()), eq(two.userId()), anyString())).thenReturn(true);
+        // applied giờ đến từ một lời gọi invitability cho cả trang, không phải một lời gọi mỗi ứng viên.
+        when(invitations.invitability(any(), anyString())).thenReturn(
+            new InvitationClient.InvitabilityResult(
+                Map.of(two.userId(), new InvitationClient.Invitability(false, "ALREADY_APPLIED", true)), false));
 
         search("").andExpect(status().isOk())
             .andExpect(jsonPath("$.items[?(@.fullName=='Quan tâm')].shortlisted").value(true))
@@ -160,7 +164,9 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
     void appliedCandidateStillListed() throws Exception {
         var applied = candidate("Đã nộp", Map.of(JAVA, new BigDecimal("95")));
         candidatesAre(false, applied);
-        when(applications.hasApplied(eq(job.getId()), eq(applied.userId()), anyString())).thenReturn(true);
+        when(invitations.invitability(any(), anyString())).thenReturn(
+            new InvitationClient.InvitabilityResult(
+                Map.of(applied.userId(), new InvitationClient.Invitability(false, "ALREADY_APPLIED", true)), false));
 
         search("").andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
     }
@@ -208,6 +214,45 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
 
         search("?skillIds=" + JAVA + "," + JAVA).andExpect(status().isOk())
             .andExpect(jsonPath("$.total").value(1));
+    }
+
+    /** Review #3: page quá lớn làm (page-1)*size tràn kiểu int rồi subList ném ra 500. */
+    @Test
+    void hugePageNumberIsEmptyNot500() throws Exception {
+        candidatesAre(false, candidate("An", Map.of(JAVA, new BigDecimal("95"))));
+
+        search("?page=30000000&size=100").andExpect(status().isOk())
+            .andExpect(jsonPath("$.items.length()").value(0))
+            .andExpect(jsonPath("$.total").value(1));
+    }
+
+    /** Review #4: hỏi "ai đã nộp đơn" một lần cho cả trang, không một lần cho mỗi ứng viên. */
+    @Test
+    void appliedComesFromBatchedInvitabilityNotPerCandidate() throws Exception {
+        var one = candidate("Đã nộp", Map.of(JAVA, new BigDecimal("95")));
+        candidatesAre(false, one);
+        when(invitations.invitability(any(), anyString())).thenReturn(
+            new InvitationClient.InvitabilityResult(
+                Map.of(one.userId(), new InvitationClient.Invitability(false, "ALREADY_APPLIED", true)), false));
+
+        search("").andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].applied").value(true))
+            .andExpect(jsonPath("$.items[0].invitable").value(false));
+
+        org.mockito.Mockito.verify(applications, org.mockito.Mockito.never())
+            .hasApplied(any(), any(), anyString());
+    }
+
+    /** Review #6: hạn mức của JD là chuyện của JD, nói thẳng để HR khỏi viết 50 ký tự rồi mới bị từ chối. */
+    @Test
+    void quotaFullShowsOnEveryCard() throws Exception {
+        candidatesAre(false, candidate("An", Map.of(JAVA, new BigDecimal("95"))));
+        when(invitations.invitability(any(), anyString()))
+            .thenReturn(new InvitationClient.InvitabilityResult(Map.of(), true));
+
+        search("").andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].invitable").value(false))
+            .andExpect(jsonPath("$.items[0].invitableReason").value("QUOTA_FULL"));
     }
 
     @Test

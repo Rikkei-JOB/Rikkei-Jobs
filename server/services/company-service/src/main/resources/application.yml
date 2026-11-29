@@ -19,6 +19,12 @@ spring:
     schemas: ${COMPANY_DB_SCHEMA:company}
     default-schema: ${COMPANY_DB_SCHEMA:company}
     locations: classpath:db/migration
+    # Nhieu nguoi them migration song song tren cac nhanh khac nhau roi merge vao `test`.
+    # Khong bat out-of-order thi ai da chay nhanh merge TRUOC se khong khoi dong duoc khi nhanh
+    # merge SAU mang theo so nho hon (Flyway bao "resolved migration not applied").
+    # Cac migration cua du an deu doc lap (them bang moi) nen thu tu ap dung khong quan trong.
+    # Moi truong can chat (production) dat FLYWAY_OUT_OF_ORDER=false.
+    out-of-order: ${FLYWAY_OUT_OF_ORDER:true}
   servlet:
     multipart:
       max-file-size: 3MB
@@ -41,6 +47,13 @@ app:
     # Must equal identity-service's JWT_SECRET: tokens are issued there and only verified here.
     secret: ${JWT_SECRET:your_super_secret_jwt_key_at_least_256_bits_long_rikkei_jobs}
 
+  # DN-03: company chan som nhung gi no biet. Phai khop voi app.invite.* cua recruitment-service.
+  invite:
+    min-match-score: ${INVITE_MIN_MATCH_SCORE:50}
+    message-min: ${INVITE_MESSAGE_MIN:50}
+    message-max: ${INVITE_MESSAGE_MAX:500}
+  search:
+    candidate-limit: ${SEARCH_CANDIDATE_LIMIT:500}
 management:
   endpoints:
     web:

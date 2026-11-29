@@ -20,6 +20,22 @@ public interface JobInvitationRepository extends JpaRepository<JobInvitation, UU
     /** Trần "hộp lời mời" của ứng viên. */
     long countByUserIdAndStatus(UUID userId, InvitationStatus status);
 
+    /**
+     * Trần hộp lời mời chỉ tính lời mời còn sống: lời mời đã quá hạn nộp không được chiếm chỗ vĩnh viễn,
+     * nếu không ứng viên lờ 5 lời mời rồi để chúng hết hạn là bị khoá hẳn, không ai mời được nữa.
+     */
+    @Query("""
+        select count(i) from JobInvitation i
+        where i.userId = :userId and i.status = :status
+          and (i.jobDeadline is null or i.jobDeadline >= :today)
+        """)
+    long countLivePending(@Param("userId") UUID userId, @Param("status") InvitationStatus status,
+                          @Param("today") java.time.LocalDate today);
+
+    /** Khoảng nguội chỉ áp cho lời mời CHƯA được trả lời; người vừa ứng tuyển không bị coi là khó gần. */
+    Optional<JobInvitation> findFirstByCompanyIdAndUserIdAndStatusOrderByCreatedAtDesc(
+        UUID companyId, UUID userId, InvitationStatus status);
+
     Optional<JobInvitation> findByJobIdAndUserId(UUID jobId, UUID userId);
 
     Optional<JobInvitation> findFirstByCompanyIdAndUserIdOrderByCreatedAtDesc(UUID companyId, UUID userId);

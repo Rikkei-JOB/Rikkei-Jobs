@@ -73,7 +73,7 @@ public class HttpInvitationClient implements InvitationClient {
     }
 
     @Override
-    public Map<UUID, Invitability> invitability(InvitabilityRequest request, String authorization) {
+    public InvitabilityResult invitability(InvitabilityRequest request, String authorization) {
         requireKey();
         try {
             JsonNode body = restClient.post()
@@ -87,13 +87,14 @@ public class HttpInvitationClient implements InvitationClient {
                 log.error("recruitment-service trả kết quả invitability sai định dạng");
                 throw unavailable();
             }
-            Map<UUID, Invitability> result = new LinkedHashMap<>();
+            Map<UUID, Invitability> byUser = new LinkedHashMap<>();
             for (JsonNode node : body.get("items")) {
-                result.put(UUID.fromString(node.get("userId").asText()),
+                byUser.put(UUID.fromString(node.get("userId").asText()),
                         new Invitability(node.path("invitable").asBoolean(false),
-                                node.hasNonNull("reason") ? node.get("reason").asText() : null));
+                                node.hasNonNull("reason") ? node.get("reason").asText() : null,
+                                node.path("applied").asBoolean(false)));
             }
-            return result;
+            return new InvitabilityResult(byUser, body.path("quotaFull").asBoolean(false));
         } catch (CompanyException e) {
             throw e;
         } catch (Exception e) {

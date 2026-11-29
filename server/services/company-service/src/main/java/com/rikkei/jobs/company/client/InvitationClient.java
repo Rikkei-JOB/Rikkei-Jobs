@@ -21,10 +21,16 @@ public interface InvitationClient {
 
     record InvitabilityRequest(UUID companyId, UUID jobId, String jobLevel, List<UUID> userIds) {}
 
-    /** {@code reason}: null, NOT_ACCEPTING hoặc ALREADY_INVITED — không bao giờ nhiều hơn thế. */
-    record Invitability(boolean invitable, String reason) {}
+    /** {@code reason}: null, NOT_ACCEPTING, ALREADY_INVITED hoặc ALREADY_APPLIED — không bao giờ nhiều hơn. */
+    record Invitability(boolean invitable, String reason, boolean applied) {}
+
+    /**
+     * {@code quotaFull} là chuyện của JD chứ không của ứng viên, nên nói thẳng được mà không lộ gì.
+     * {@code applied} đi kèm để company khỏi hỏi "người này nộp đơn chưa" một lần cho mỗi ứng viên.
+     */
+    record InvitabilityResult(Map<UUID, Invitability> byUser, boolean quotaFull) {}
 
     Created create(CreateRequest request, String authorization);
 
-    Map<UUID, Invitability> invitability(InvitabilityRequest request, String authorization);
+    InvitabilityResult invitability(InvitabilityRequest request, String authorization);
 }

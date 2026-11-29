@@ -542,6 +542,8 @@ paths:
                     applied: false
                     invitable: true
                     invitableReason: null
+                      # LOW_MATCH / QUOTA_FULL noi thang vi chung noi ve HR va ve JD;
+                      # NOT_ACCEPTING la mot cau trung tinh cho MOI ly do thuoc ve ung vien.
                 total: 24
                 page: 1
                 size: 20

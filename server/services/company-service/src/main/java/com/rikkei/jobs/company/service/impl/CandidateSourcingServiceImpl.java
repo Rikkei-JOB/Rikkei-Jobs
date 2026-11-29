@@ -130,33 +130,43 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
                 .thenComparing(s -> s.candidate().userId()))
             .toList();
 
-        int from = Math.min((page - 1) * size, scored.size());
-        int to = Math.min(from + size, scored.size());
+        // (page - 1) * size tràn kiểu int khi page rất lớn; ép sang long rồi mới cắt về kích thước tập.
+        int from = (int) Math.min((long) (page - 1) * size, scored.size());
+        int to = (int) Math.min((long) from + size, scored.size());
         List<Scored> visible = scored.subList(from, to);
 
-        // Chỉ hỏi recruitment về những người đang hiện trên trang, không về cả tập vừa tính điểm.
-        Map<UUID, InvitationClient.Invitability> permission = visible.isEmpty() ? Map.of()
+        // Chỉ hỏi recruitment về những người đang hiện trên trang, và hỏi đúng một lần cho cả trang.
+        InvitationClient.InvitabilityResult permission = visible.isEmpty()
+            ? new InvitationClient.InvitabilityResult(Map.of(), false)
             : invitations.invitability(new InvitationClient.InvitabilityRequest(job.getCompanyId(),
                 job.getId(), job.getLevel() == null ? null : job.getLevel().name(),
                 visible.stream().map(s -> s.candidate().userId()).toList()), authorization);
 
         List<CandidateCardResponse> items = visible.stream()
-            .map(s -> card(job, s.candidate(), s.result(), shortlisted.contains(s.candidate().userId()),
-                permission.get(s.candidate().userId()), authorization))
+            .map(s -> card(s.candidate(), s.result(), shortlisted.contains(s.candidate().userId()),
+                permission.byUser().get(s.candidate().userId()), permission.quotaFull()))
             .toList();
         return new CandidateSearchResponse(items, scored.size(), page, size, truncated, false);
     }
 
-    private CandidateCardResponse card(Job job, PublicCandidateClient.Candidate candidate,
-        MatchResult result, boolean shortlisted, InvitationClient.Invitability permission,
-        String authorization) {
-        boolean applied = applications.hasApplied(job.getId(), candidate.userId(), authorization);
+    /**
+     * Thứ tự lý do giữ nguyên tinh thần của gate: nói về chính ứng viên trước khi nói về JD, nhưng
+     * mọi lý do thuộc về quyền riêng tư của ứng viên vẫn chỉ là một chữ NOT_ACCEPTING.
+     */
+    private CandidateCardResponse card(PublicCandidateClient.Candidate candidate, MatchResult result,
+        boolean shortlisted, InvitationClient.Invitability permission, boolean quotaFull) {
+        boolean applied = permission != null && permission.applied();
         boolean invited = permission != null && "ALREADY_INVITED".equals(permission.reason());
         String reason = null;
         if (applied) {
             reason = "ALREADY_APPLIED";
         } else if (result.score() < properties.getInvite().getMinMatchScore()) {
             reason = "LOW_MATCH";
+        } else if (invited) {
+            reason = "ALREADY_INVITED";
+        } else if (quotaFull) {
+            // Hạn mức là chuyện của JD: nói thẳng để HR khỏi viết xong 50 ký tự mới bị từ chối.
+            reason = "QUOTA_FULL";
         } else if (permission != null && !permission.invitable()) {
             reason = permission.reason();
         }

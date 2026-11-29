@@ -76,6 +76,27 @@ class InternalInvitationApiTest extends ApplicationIntegrationSupport {
             Timestamp.from(NOW.minus(daysAgo, ChronoUnit.DAYS)));
     }
 
+    /** Lời mời đã quá hạn nộp: vẫn SENT nhưng ứng viên không còn ứng tuyển được. */
+    private void expiredInvitation(UUID jobId, UUID userId) {
+        jdbc.update("""
+            insert into recruitment.job_invitations
+              (id, job_id, user_id, company_id, company_name, job_title, job_level, job_deadline,
+               message, match_score, status, invited_by, created_at)
+            values (?,?,?,?,'Công ty A','JD cũ','JUNIOR',?,?,70,'SENT',?,?)
+            """, UUID.randomUUID(), jobId, userId, company, java.time.LocalDate.of(2029, 12, 31), MESSAGE,
+            UUID.randomUUID(), Timestamp.from(NOW.minus(40, ChronoUnit.DAYS)));
+    }
+
+    private void saveApplication(UUID jobId, UUID userId) {
+        jdbc.update("""
+            insert into recruitment.applications
+              (id, job_id, user_id, company_id, job_title, company_name, cv_id, cv_snapshot_url,
+               cover_letter, status, created_at, updated_at)
+            values (?,?,?,?,'Java Developer','Company A',?,'/cv',null,'SUBMITTED',?,?)
+            """, UUID.randomUUID(), jobId, userId, company, UUID.randomUUID(),
+            Timestamp.from(NOW), Timestamp.from(NOW));
+    }
+
     private long rowCount(String table) {
         return jdbc.queryForObject("select count(*) from recruitment." + table, Long.class);
     }
@@ -253,6 +274,92 @@ class InternalInvitationApiTest extends ApplicationIntegrationSupport {
             .andExpect(jsonPath("$.items[?(@.userId=='" + blocked + "')].reason").value("NOT_ACCEPTING"))
             .andExpect(jsonPath("$.items[?(@.userId=='" + invited + "')].reason").value("ALREADY_INVITED"))
             .andExpect(jsonPath("$.items[?(@.userId=='" + free + "')].invitable").value(true));
+    }
+
+    /**
+     * Review #1: nguội 30 ngày chỉ áp cho lời mời CHƯA được trả lời (spec 5.2).
+     * Ứng viên vừa hào hứng ứng tuyển mà bị báo "không nhận lời mời" suốt 30 ngày là sai hẳn.
+     */
+    @Test
+    void appliedInvitationDoesNotStartCooldown() throws Exception {
+        existingInvitation(UUID.randomUUID(), user, InvitationStatus.APPLIED, 5);
+
+        create(job, user).andExpect(status().isCreated());
+    }
+
+    @Test
+    void declinedInvitationOnAnotherJobDoesNotStartCooldown() throws Exception {
+        existingInvitation(UUID.randomUUID(), user, InvitationStatus.DECLINED, 5);
+
+        create(job, user).andExpect(status().isCreated());
+    }
+
+    /**
+     * Review #2: lời mời quá hạn nộp không được chiếm chỗ vĩnh viễn trong hộp 5 lời mời.
+     * Nếu không, ứng viên lờ 5 lời mời rồi để chúng hết hạn là bị khoá hẳn, không ai mời được nữa.
+     */
+    @Test
+    void expiredInvitationsDoNotFillTheInbox() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            expiredInvitation(UUID.randomUUID(), user);
+        }
+
+        create(job, user).andExpect(status().isCreated());
+    }
+
+    /** Review #8: lỗi ràng buộc khác không được báo nhầm thành "đã có lời mời". */
+    @Test
+    void matchScoreOutOfRangeIs400NotDuplicate() throws Exception {
+        mvc.perform(post(CREATE).header("Authorization", hr()).header("X-Internal-Key", KEY)
+                .contentType(MediaType.APPLICATION_JSON).content(createBody(job, user, MESSAGE, 101)))
+            .andExpect(status().isBadRequest());
+    }
+
+    /** Review #4: company cần biết ai đã nộp đơn mà không phải gọi một lần cho mỗi ứng viên. */
+    @Test
+    void invitabilityReportsAppliedWithoutExtraCalls() throws Exception {
+        UUID applied = UUID.randomUUID();
+        saveApplication(job, applied);
+        UUID free = UUID.randomUUID();
+
+        mvc.perform(post(INVITABILITY).header("Authorization", hr()).header("X-Internal-Key", KEY)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"companyId":"%s","jobId":"%s","jobLevel":"JUNIOR","userIds":["%s","%s"]}
+                    """.formatted(company, job, applied, free)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[?(@.userId=='" + applied + "')].applied").value(true))
+            .andExpect(jsonPath("$.items[?(@.userId=='" + applied + "')].invitable").value(false))
+            .andExpect(jsonPath("$.items[?(@.userId=='" + free + "')].applied").value(false));
+    }
+
+    /** Review #6: hạn mức của JD là chuyện của JD, nói thẳng được mà không lộ gì về ứng viên. */
+    @Test
+    void invitabilityReportsJobQuotaFull() throws Exception {
+        for (int i = 0; i < 30; i++) {
+            existingInvitation(job, UUID.randomUUID(), InvitationStatus.SENT, 1);
+        }
+
+        mvc.perform(post(INVITABILITY).header("Authorization", hr()).header("X-Internal-Key", KEY)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"companyId":"%s","jobId":"%s","jobLevel":"JUNIOR","userIds":["%s"]}
+                    """.formatted(company, job, user)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.quotaFull").value(true));
+    }
+
+    @Test
+    void invitabilityQuotaNotFullBelowThreshold() throws Exception {
+        existingInvitation(job, UUID.randomUUID(), InvitationStatus.SENT, 1);
+
+        mvc.perform(post(INVITABILITY).header("Authorization", hr()).header("X-Internal-Key", KEY)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"companyId":"%s","jobId":"%s","jobLevel":"JUNIOR","userIds":["%s"]}
+                    """.formatted(company, job, user)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.quotaFull").value(false));
     }
 
     @Test
