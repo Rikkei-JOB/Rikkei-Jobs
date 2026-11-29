@@ -10,8 +10,11 @@ public enum CompanyErrorCode {
     EXTERNAL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Không kết nối được dịch vụ tài khoản, vui lòng thử lại"),
     JOB_NOT_EDITABLE(HttpStatus.CONFLICT, "JD đang chờ duyệt hoặc đã đóng, không sửa được"),
     INVALID_JOB_STATUS(HttpStatus.CONFLICT, "Trạng thái JD không cho phép thao tác này"),
+    // DN-07: cán bộ duyệt JD.
+    JOB_EXPIRED(HttpStatus.CONFLICT, "JD đã quá hạn nộp, hãy trả lại để HR sửa hạn nộp"),
+    // DN-03: danh sách quan tâm và lời mời ứng tuyển.
     SHORTLIST_DUPLICATE(HttpStatus.CONFLICT, "Ứng viên đã có trong danh sách quan tâm"),
-    // DN-03: hai lý do nói về HR được nói thẳng…
+    // Hai lý do nói về HR được nói thẳng…
     INVITE_LOW_MATCH(HttpStatus.CONFLICT, "Điểm khớp chưa đủ để gửi lời mời"),
     INVITE_QUOTA_FULL(HttpStatus.CONFLICT, "JD này đã dùng hết hạn mức lời mời"),
     INVITE_JOB_NOT_OPEN(HttpStatus.CONFLICT, "JD chưa được duyệt hoặc đã hết hạn nhận hồ sơ"),

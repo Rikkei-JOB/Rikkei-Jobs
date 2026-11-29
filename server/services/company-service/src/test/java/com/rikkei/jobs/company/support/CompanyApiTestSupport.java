@@ -22,6 +22,7 @@ import com.rikkei.jobs.company.client.ApplicationStatsClient;
 import com.rikkei.jobs.company.client.InvitationClient;
 import com.rikkei.jobs.company.client.PublicCandidateClient;
 import com.rikkei.jobs.company.repository.MatchScoreRepository;
+import com.rikkei.jobs.company.repository.CompanyActionRepository;
 import com.rikkei.jobs.company.client.SkillCatalogClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +39,8 @@ import org.springframework.test.web.servlet.MockMvc;
     "spring.datasource.username=sa",
     "spring.datasource.password=",
     "app.jwt.secret=test_secret_test_secret_test_secret_test_secret",
-    "app.dev-data.enabled=false"
+    "app.dev-data.enabled=false",
+    "app.jobs.auto-close.enabled=false"
 })
 @AutoConfigureMockMvc
 public abstract class CompanyApiTestSupport {
@@ -55,6 +57,7 @@ public abstract class CompanyApiTestSupport {
     @Autowired protected JobRepository jobs;
     @Autowired protected JobSkillRepository jobSkills;
     @Autowired protected MatchScoreRepository matchScores;
+    @Autowired protected CompanyActionRepository companyActions;
     @MockBean protected IdentityClient identity;
     @MockBean protected SkillCatalogClient skillCatalog;
     @MockBean protected ProfileSkillClient profileSkills;
@@ -87,6 +90,7 @@ public abstract class CompanyApiTestSupport {
                 org.mockito.ArgumentMatchers.anyString()))
             .thenReturn(new InvitationClient.InvitabilityResult(java.util.Map.of(), false));
         matchScores.deleteAll();
+        companyActions.deleteAll();
         jobSkills.deleteAll();
         jobs.deleteAll();
         companyHrs.deleteAll();

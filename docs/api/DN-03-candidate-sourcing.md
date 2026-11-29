@@ -31,7 +31,7 @@ Mọi hạn mức bảo vệ ứng viên đều là phép đếm trên bảng l�
 | Điều kiện | Ngưỡng mặc định | Property | Kiểm ở |
 | --- | --- | --- | --- |
 | Điểm khớp đủ cao | `>= 50` | `app.invite.min-match-score` | company |
-| JD đang nhận hồ sơ | `APPROVED`, hạn nộp chưa qua, công ty không `LOCKED` | — | company |
+| JD đang nhận hồ sơ | `APPROVED`, hạn nộp chưa qua (công ty `LOCKED` đã bị chặn từ trước bởi `HrLockedFilter`) | — | company |
 | Lời nhắn có người viết | 50–500 **ký tự** | `app.invite.message-min/max` | cả hai |
 | Hạn mức mỗi JD | 30 lời mời đang chờ | `app.invite.per-job-quota` | recruitment |
 | Không mời lại cùng JD | một cặp (JD, ứng viên) chỉ một lời mời, vĩnh viễn | — | recruitment (`UNIQUE`) |
@@ -88,7 +88,9 @@ Thẻ ứng viên **không có** `email`, `phone`, `dob`, `address` (UT-03). `me
 
 `counts` chỉ gồm 6 trạng thái; **`WITHDRAWN` không được đếm** — HR quan tâm người đang trong quy trình.
 
-Quyền: `@PreAuthorize(Roles.HR)` trên từng method. JD của công ty khác và JD không tồn tại trả **cùng một** 404. Công ty `LOCKED`: đọc được, không ghi được.
+Quyền: `@PreAuthorize(Roles.HR)` trên từng method. JD của công ty khác và JD không tồn tại trả **cùng một** 404.
+
+Công ty `LOCKED` (quy tắc của DN-07): HR nhận **401 `ACCOUNT_DISABLED`** ở mọi endpoint, kể cả `GET`, do `HrLockedFilter` chặn trước controller. Nhánh 403 `COMPANY_LOCKED` trong service vẫn giữ làm lớp phòng thủ thứ hai nhưng qua HTTP không ai chạm tới.
 
 ### 4.2 Ứng viên — recruitment-service
 
@@ -178,7 +180,7 @@ E2E dùng Edge trên máy Windows: `$env:UT01_BROWSER_CHANNEL='msedge'`.
 | 12 | Lời nhắn 49 ký tự → lỗi; 50 ký tự **tiếng Việt có dấu** → 201 | `messageTooShortIsRejected`, `vietnameseMessageCountsCharsNotBytes`, `vietnameseMessageAt50CharsIs201` |
 | 13 | Biên hạn nộp theo giờ Việt Nam: đúng ngày hạn mời được, hôm sau thì không | `approvedJobOnDeadlineDayCanInvite`, `jobPastDeadlineCannotInvite` |
 | 14 | HR công ty B gọi JD của A → 404 | `otherCompanyJobIs404` (ở cả 4 lớp test của company) |
-| 15 | Công ty `LOCKED`: xem được, ghi trả 403 | `lockedCompanyCannotWriteButCanRead`, `lockedCompanyIs403` |
+| 15 | Công ty `LOCKED`: 401 `ACCOUNT_DISABLED` ở mọi endpoint (quy tắc DN-07) | `lockedCompanyIs401Everywhere`, `lockedCompanyIs401` (×2) |
 | 16 | Ứng viên đã gỡ công khai → mời trả 404, không gọi recruitment | `JobInviteApiTest.nonPublicCandidateIs404` |
 | 17 | `truncated` ở biên đúng bằng `limit` | `truncatedFalseWhenExactlyAtLimit`, `truncatedTrueWhenOverLimit` |
 | 18 | Tham số lọc rác: `minScore` âm/>100 → 400; `skillIds` lạ hoặc trùng → bỏ qua | `negativeMinScoreIs400`, `minScoreOver100Is400`, `unknownSkillIdIsIgnored`, `duplicateSkillIdsAreDeduped` |

@@ -138,17 +138,22 @@ class ShortlistApiTest extends CompanyApiTestSupport {
         list(UUID.randomUUID(), HR1).andExpect(status().isNotFound());
     }
 
+    /**
+     * DN-07 đổi quy tắc toàn hệ thống: HR của công ty bị khoá nhận 401 ACCOUNT_DISABLED ở MỌI endpoint,
+     * do HrLockedFilter chặn trước khi vào controller. Nhánh 403 COMPANY_LOCKED trong service vẫn giữ
+     * làm lớp phòng thủ thứ hai, nhưng qua HTTP thì không ai chạm tới nó nữa.
+     */
     @Test
-    void lockedCompanyCannotWriteButCanRead() throws Exception {
+    void lockedCompanyIs401Everywhere() throws Exception {
         Company company = saveCompany("1000000001", CompanyStatus.LOCKED);
         linkHr(HR1, company.getId());
         Job job = saveJob(company.getId(), JobStatus.APPROVED);
         UUID candidate = UUID.randomUUID();
 
-        add(job.getId(), candidate, HR1).andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("COMPANY_LOCKED"));
-        remove(job.getId(), candidate, HR1).andExpect(status().isForbidden());
-        list(job.getId(), HR1).andExpect(status().isOk());
+        add(job.getId(), candidate, HR1).andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
+        remove(job.getId(), candidate, HR1).andExpect(status().isUnauthorized());
+        list(job.getId(), HR1).andExpect(status().isUnauthorized());
     }
 
     @Test

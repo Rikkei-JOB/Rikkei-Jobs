@@ -131,14 +131,19 @@ class JobApplicationStatsApiTest extends CompanyApiTestSupport {
         stats(UUID.randomUUID()).andExpect(status().isNotFound());
     }
 
+    /**
+     * DN-07 đổi quy tắc toàn hệ thống: HR của công ty bị khoá nhận 401 ACCOUNT_DISABLED ở MỌI endpoint,
+     * do HrLockedFilter chặn trước khi vào controller. Nhánh 403 COMPANY_LOCKED trong service vẫn giữ
+     * làm lớp phòng thủ thứ hai, nhưng qua HTTP thì không ai chạm tới nó nữa.
+     */
     @Test
-    void lockedCompanyStillReads() throws Exception {
+    void lockedCompanyIs401() throws Exception {
         Company company = saveCompany("1000000001", CompanyStatus.LOCKED);
         linkHr(HR1, company.getId());
         saveJob(company.getId(), JobStatus.APPROVED);
-        recruitmentSays(Map.of());
 
-        stats(HR1).andExpect(status().isOk());
+        stats(HR1).andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
     }
 
     @Test
