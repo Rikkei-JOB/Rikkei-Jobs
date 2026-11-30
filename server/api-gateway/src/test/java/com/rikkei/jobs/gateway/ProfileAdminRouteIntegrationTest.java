@@ -66,8 +66,8 @@ class ProfileAdminRouteIntegrationTest {
             "/api/v1/admin/data-reports?status=OPEN, /admin/data-reports",
             "/api/v1/admin/change-logs?entity=SKILL, /admin/change-logs",
             "/api/v1/me/data-reports, /me/data-reports",
-            "/api/v1/score-weights, /score-weights",
-            "/api/v1/evaluation-templates, /evaluation-templates"
+            "/api/v1/score-weights, /score-weights"
+            // GET /api/v1/evaluation-templates thuộc assessment-service (DG-01), xem AssessmentRouteIntegrationTest.
     })
     void adminRoutesReachProfileService(String gatewayPath, String servicePath) throws Exception {
         HttpResponse<String> response = get(gatewayPath);

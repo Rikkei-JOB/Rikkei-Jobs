@@ -15,6 +15,7 @@
 - **Cán bộ (`STAFF`)** xem danh sách công ty (tìm theo tên hoặc mã số thuế, lọc trạng thái, phân trang), mở chi tiết một công ty, **khoá / mở khoá** từng tài khoản HR (khoá bắt buộc có lý do) và thêm HR mới.
 - **HR** sửa hồ sơ công ty, đổi logo (có xem trước ngay và báo trạng thái lưu) và nút **"Xem như ứng viên"** để xem trang công ty như ứng viên thấy.
 - HR bị cán bộ khoá thì mất quyền ngay, kể cả khi token còn hạn: gọi API bị 401 `ACCOUNT_DISABLED`, giao diện đưa về `/login`; đăng nhập báo "Tài khoản đã bị khoá".
+- **Cập nhật DN-07**: cán bộ khoá / mở khoá **cả công ty** trên cùng trang chi tiết (banner, tab "JD của công ty" và "Lịch sử thao tác"); xem [DN-07-job-review.md](DN-07-job-review.md). Mục này chỉ ghi phần chạm vào màn và hợp đồng của DN-05.
 
 ## 2. Cơ sở dữ liệu
 
@@ -38,17 +39,18 @@ Qua gateway `http://localhost:8080/api/v1` (gateway bỏ `/api/v1`). Route `comp
 
 | Endpoint | Vai trò | Thành công | Lỗi chính |
 | --- | --- | --- | --- |
-| `GET /staff/companies?q=&status=&page=&size=` | `STAFF` | 200 `PageResponse<StaffCompanyItem>` | 400 `BAD_REQUEST` (page/size/status sai) |
-| `GET /staff/companies/{id}` | `STAFF` | 200 `StaffCompanyDetail` (kèm `hrAccounts`) | 404 `NOT_FOUND`, 503 `EXTERNAL_UNAVAILABLE` |
+| `GET /staff/companies?q=&status=&page=&size=` | `STAFF` | 200 `PageResponse<StaffCompanyItem>` (thêm `logoUrl`, `city`, `size` để hiện logo và dòng phụ) | 400 `BAD_REQUEST` (page/size/status sai) |
+| `GET /staff/companies/{id}` | `STAFF` | 200 `StaffCompanyDetail` (kèm `hrAccounts`; DN-07 thêm `lock`) | 404 `NOT_FOUND`, 503 `EXTERNAL_UNAVAILABLE` |
 | `POST /staff/hr-accounts/{userId}/lock` body `{reason}` | `STAFF` | 200 `StaffHrAccount` | 400 `VALIDATION_ERROR` (lý do trống / > 500 ký tự), 404 `NOT_FOUND`, 503 |
 | `POST /staff/hr-accounts/{userId}/unlock` | `STAFF` | 200 `StaffHrAccount` | 404 `NOT_FOUND`, 503 |
+| DN-07: `POST /staff/companies/{id}/lock` body `{reason}`, `POST /staff/companies/{id}/unlock`, `GET /staff/companies/{id}/history` | `STAFF` | 200 `StaffCompanyDetail` / `PageResponse<CompanyActionItem>` | xem [DN-07](DN-07-job-review.md) |
 
 Các endpoint DN-01 (`POST /staff/companies`, `POST /staff/companies/{id}/hr-accounts`, `GET|PUT /companies/me`, logo) giữ nguyên, xem [DN-01](DN-01-company-hr.md). Mọi endpoint còn có 401 `UNAUTHORIZED`, 403 `FORBIDDEN` (không phải STAFF), 403 `MUST_CHANGE_PASSWORD`.
 
 Quy tắc dữ liệu:
 
 - **Danh sách**: `q` tìm theo tên hoặc mã số thuế, không phân biệt hoa thường nhưng **phân biệt dấu tiếng Việt**; `%` và `_` trong `q` được thoát nên tìm đúng nghĩa đen. `status` là `ACTIVE` hoặc `LOCKED` (trạng thái **công ty**). `page` từ 1 (mặc định 1), `size` mặc định 20, tối đa 100. Sắp xếp `createdAt` giảm dần. `hrCount` là số HR của công ty; `jdCount` là số JD của công ty ở **mọi trạng thái trừ `DRAFT`** (từ DN-02, đếm bằng một truy vấn gom nhóm cho cả trang, xem [DN-02](DN-02-jobs.md)); trước DN-02 trường này luôn 0.
-- **Chi tiết**: gồm mọi field của `CompanyResponse` và `hrAccounts[]` (`userId`, `email`, `fullName`, `status`, `lockedReason`, `lockedAt`, `tempLockedUntil`), sắp xếp theo email. company-service lấy trạng thái từ identity qua API nội bộ; HR có trong `company_hr` nhưng không còn ở identity bị bỏ khỏi danh sách (ghi log WARN).
+- **Chi tiết**: gồm mọi field của `CompanyResponse` và `hrAccounts[]` (`userId`, `email`, `fullName`, `status`, `lockedReason`, `lockedAt`, `tempLockedUntil`, và từ DN-07 `companyLocked`), sắp xếp theo email. Từ DN-07, `status` của HR chỉ nói về **khoá riêng** (`LOCKED` khi và chỉ khi `lockedAt != null`; company-service không chép thẳng `status` của identity nữa vì ở đó `LOCKED` gồm cả khoá theo công ty), còn `companyLocked` là cờ khoá theo công ty; chi tiết có thêm `lock {lockedAt, reason, lockedBy {id, fullName}}` (null khi công ty `ACTIVE`). company-service lấy trạng thái từ identity qua API nội bộ; HR có trong `company_hr` nhưng không còn ở identity bị bỏ khỏi danh sách (ghi log WARN).
 - **Khoá**: `reason` bắt buộc, cắt khoảng trắng rồi không được rỗng, tối đa 500 ký tự. Khoá lại tài khoản đã khoá vẫn trả 200 (cập nhật lý do). `userId` không phải HR của một công ty nào → 404.
 - **Mở khoá**: xoá `locked_reason`, `locked_at`, `locked_until`, đưa bộ đếm sai mật khẩu về 0. Tài khoản không bị cán bộ khoá thì không đổi gì và trả 200.
 - **Thứ tự ghi**: identity trước, rồi chép `locked_at` về `company_hr`. Identity lỗi thì bản sao không đổi (503). Cả hai bước nằm ngoài transaction.
@@ -62,16 +64,21 @@ Cùng khoá `X-Internal-Key` như DN-01 (thiếu hoặc sai → 401 `INVALID_SER
 | `PATCH /internal/users/{id}/lock` body `{reason}` | Khoá HR, trả `InternalUserStatusResponse` | 400 `VALIDATION_ERROR`, 404 `NOT_FOUND` (không có user), 409 `CONFLICT` (không phải HR) |
 | `PATCH /internal/users/{id}/unlock` | Mở khoá HR, trả `InternalUserStatusResponse` | 404, 409 như trên |
 | `POST /internal/users/lookup` body `{userIds}` | Tra cứu hàng loạt, trả mảng `InternalUserStatusResponse` | 400 `VALIDATION_ERROR` (rỗng hoặc > 100 id); id không có bị bỏ qua |
+| DN-07: `POST /internal/users/company-lock` body `{userIds, locked}` | Bật / tắt cờ khoá theo công ty (`users.company_locked_at`) cho 1–100 HR, trả mảng `InternalUserStatusResponse`; id không phải HR bị bỏ qua | 400 `VALIDATION_ERROR` |
 
-`POST /internal/users` (tạo HR) vẫn trả `InternalUserResponse` như DN-01; chỉ ba endpoint trên dùng `InternalUserStatusResponse` (`userId`, `email`, `fullName`, `role`, `companyId`, `status`, `lockedReason`, `lockedAt`, `tempLockedUntil`).
+`POST /internal/users` (tạo HR) vẫn trả `InternalUserResponse` như DN-01; các endpoint trên dùng `InternalUserStatusResponse` (`userId`, `email`, `fullName`, `role`, `companyId`, `status`, `lockedReason`, `lockedAt`, `tempLockedUntil`, `companyLocked`). Từ DN-07, `status` ở đây là `LOCKED` khi bị khoá riêng **hoặc** khoá theo công ty; `unlock` riêng không xoá cờ khoá theo công ty.
 
 ### Mã lỗi `ACCOUNT_DISABLED` ("Tài khoản đã bị khoá")
 
 | Ở đâu | HTTP |
 | --- | --- |
-| `POST /auth/login` (kể cả khi nhập sai mật khẩu, không tăng bộ đếm), `POST /auth/sso` | **403** |
+| `POST /auth/login` (chỉ khi mật khẩu đúng), `POST /auth/sso` | **403** |
 | Bộ lọc JWT của identity-service (mọi đường dẫn, kể cả `/auth/**`, đọc DB mỗi request) | **401** |
-| `HrLockedFilter` của company-service (đọc `company_hr.locked_at` mỗi request) | **401** |
+| `HrLockedFilter` của company-service (đọc `company_hr.locked_at` và từ DN-07 cả `companies.status` mỗi request, một truy vấn join) | **401** |
+
+Từ DN-07, HR thuộc công ty bị khoá cũng nhận `ACCOUNT_DISABLED` ở mọi điểm trên; message khi đăng nhập / SSO là "Công ty của bạn đang bị khoá, liên hệ cán bộ tuyển dụng" (khoá riêng giữ "Tài khoản đã bị khoá"), quên mật khẩu cũng bị chặn như khoá riêng.
+
+Đăng nhập sai mật khẩu vào tài khoản bị cán bộ khoá trả 401 `INVALID_CREDENTIALS` và tăng bộ đếm như mọi tài khoản khác, để không ai dò được email nào đang bị khoá. Mở khoá đưa bộ đếm về 0.
 
 Quên mật khẩu với tài khoản bị khoá vẫn trả 200 nhưng **không** cấp token và không gửi thư; đặt lại mật khẩu cũ không mở khoá. Khoá cán bộ khác khoá tạm: `ACCOUNT_LOCKED` (429) vẫn là khoá 15 phút do sai mật khẩu.
 
@@ -79,12 +86,16 @@ Quên mật khẩu với tài khoản bị khoá vẫn trả 200 nhưng **không
 
 ## 4. Giao diện
 
+**Khung điều hướng (làm lại)**: STAFF dùng `ManagerShell`, thanh ngang màu đỏ Rikkei thay cho menu dọc, gom nhóm: "Duyệt ▾" (Duyệt hồ sơ, Duyệt JD) · Đơn ứng tuyển · Doanh nghiệp · Ghép thực tập · "Hệ thống ▾" (Đồng bộ dữ liệu, Báo cáo); menu tài khoản có "Đăng xuất"; từ 768px trở xuống thanh thu thành nút ☰. HR dùng thanh ngang `HrShell` của UT-02 (mục "Thông tin công ty" và "Đổi mật khẩu" nằm trong menu tài khoản); các trang DN của HR dùng đầu trang `hr-page-heading` của khung đó và cách gọi "Tin tuyển dụng". Màu của khung cán bộ nằm trong token `.admin-theme`; token này cũng áp lên `body` khi có `HrShell` để hộp thoại của trang HR có màu đỏ. Mentor, admin và ứng viên giữ giao diện cũ.
+
+**Đầu trang công ty (`CompanyHeader`)**: viền đỏ 4px phía trên, logo, tên và dòng thông tin (ngành • quy mô • thành phố • website); dùng chung ở `/hr/company`, trang xem trước và chi tiết công ty của STAFF.
+
 | Trang | Vai trò | Nội dung |
 | --- | --- | --- |
-| `/staff/companies` | STAFF | Bảng công ty (tên, MST, trạng thái, số HR, số JD); ô tìm debounce 300 ms, lọc trạng thái, phân trang 20 dòng; `q`, `status`, `page` nằm trên URL; nút **"+ Tạo công ty"** mở hộp thoại (Tên công ty *, Mã số thuế * 10 hoặc 13 chữ số, Ngành, Quy mô, Địa chỉ, Thành phố, Website, Giới thiệu) gọi `POST /staff/companies` của DN-01; trùng mã số thuế báo "Mã số thuế đã tồn tại" ngay trong hộp; tạo xong chuyển sang trang chi tiết để thêm HR |
-| `/staff/companies/[id]` | STAFF | Thông tin công ty, bảng HR với trạng thái; nút Khoá (hộp thoại bắt buộc lý do), Mở khoá, Thêm HR |
-| `/hr/company` | HR | Hai cột: form sửa hồ sơ + thẻ tóm tắt; logo xem trước ngay khi chọn, báo trạng thái lưu; nút "Xem như ứng viên" |
-| `/hr/company/preview` | HR | Trang công ty như ứng viên thấy, luôn tải lại bản đã lưu |
+| `/staff/companies` | STAFF | Danh sách gọn: mỗi dòng có logo, tên, dòng phụ (thành phố, quy mô), MST, trạng thái, số HR, số JD; ô tìm debounce 300 ms, lọc trạng thái, phân trang 20 dòng; `q`, `status`, `page` nằm trên URL; nút **"+ Tạo công ty"** mở hộp thoại (Tên công ty *, Mã số thuế * 10 hoặc 13 chữ số, Ngành, Quy mô, Địa chỉ, Thành phố, Website, Giới thiệu) gọi `POST /staff/companies` của DN-01; trùng mã số thuế báo "Mã số thuế đã tồn tại" ngay trong hộp; tạo xong chuyển sang trang chi tiết để thêm HR |
+| `/staff/companies/[id]` | STAFF | `CompanyHeader`, thông tin công ty, mục "Tài khoản HR (n)" với trạng thái; nút Khoá (hộp thoại bắt buộc lý do), Mở khoá, Thêm HR. **DN-07**: nút "Khoá công ty" / "Mở khoá" cạnh "+ Thêm HR"; banner đỏ khi công ty bị khoá; ba tab "Tài khoản HR (n)" (thêm nhãn "Khoá theo công ty"; nút khoá / mở khoá riêng vẫn theo `status` riêng), "JD của công ty", "Lịch sử thao tác", tab lưu trên URL `?tab=hr\|jobs\|history` |
+| `/hr/company` | HR | `CompanyHeader` rồi ba tab Giới thiệu / Thông tin liên hệ / Việc làm đang tuyển (n), chung một form và một thanh lưu dính đáy; logo xem trước ngay khi chọn, báo trạng thái lưu; nút "Xem như ứng viên". Công ty bị khoá hiện "Công ty đang bị khoá, ứng viên hiện không thấy việc làm" |
+| `/hr/company/preview` | HR | Trang công ty như ứng viên thấy (cùng `CompanyHeader`, danh sách việc làm đang tuyển thật), luôn tải lại bản đã lưu |
 
 Khi token của HR đã bị khoá, request kế tiếp trả 401 và axios đưa về `/login`. Các endpoint đăng nhập công khai không gắn bearer cũ, để token của tài khoản bị khoá không làm hỏng việc đăng nhập bằng tài khoản khác.
 
@@ -149,12 +160,28 @@ Các lớp test nằm ở `server/services/company-service/src/test` và `server
 - mở khoá hr2 → hr2 đăng nhập lại được;
 - HR sửa hồ sơ, đổi logo (xem trước rồi "Dùng ảnh này"), lưu, "Xem như ứng viên" hiện đúng bản đã lưu.
 
+**Ảnh minh chứng** (giao diện sau khi làm lại — DN-05 UI refresh, chụp ngày 2026-11-25; riêng ảnh đăng nhập bị khoá giữ từ lần chạy 2026-11-17. Công ty A trên DB dev tên "RikkeiSoft"):
+
+| Tiêu chí | Ảnh | Nội dung |
+| --- | --- | --- |
+| — | ![Thanh ngang cán bộ](screenshots/DN-05/staff-topbar.png) | staff1: thanh ngang, nhóm "Duyệt ▾" đang mở (Duyệt hồ sơ, Duyệt JD), mục "Doanh nghiệp" đang chọn (chữ đỏ, gạch chân) |
+| 6 | ![Danh sách công ty](screenshots/DN-05/company-list.png) | `/staff/companies`: ô tìm + lọc trạng thái + "3 công ty" một hàng; mỗi dòng có logo hoặc chữ cái đầu, dòng phụ "thành phố · quy mô", nhãn "Hoạt động" xanh |
+| 6 | ![Tìm theo mã số thuế](screenshots/DN-05/find-company-by-taxID.png) | Tìm `0101234567` ra đúng RikkeiSoft ("1 công ty") |
+| — | ![Tạo công ty trùng mã số thuế](screenshots/DN-05/create-company-dialog.png) | Hộp "Tạo công ty" nhập mã số thuế `0101234567` đã có: báo "Mã số thuế đã tồn tại" ngay dưới ô, không tạo công ty |
+| 4 | ![Khoá không lý do](screenshots/DN-05/lock-reason-required.png) | Trang chi tiết RikkeiSoft (đầu trang công ty), khoá `hr-new1` để trống lý do: "Vui lòng nhập lý do khoá" |
+| 1 | ![Khoá thành công](screenshots/DN-05/account-locked-successful.png) | "Đã khoá tài khoản `hr-new1@rikkeijobs.test`"; dòng HR "Đã khoá" (đỏ) kèm thời điểm, lý do, nút "Mở khoá"; HR khác "Hoạt động" (xanh). Đã mở khoá lại sau khi chụp |
+| 2 | ![Đăng nhập bị khoá](screenshots/DN-05/login-account-locked.png) | hr-new1 đăng nhập: "Tài khoản đã bị khoá" |
+| 5 | ![Xem như ứng viên](screenshots/DN-05/hr-company-preview.png) | Trang xem trước: đầu trang công ty, Giới thiệu, Thông tin liên hệ, "Việc làm đang tuyển (2)" dạng thẻ với tin thật (JD6, JD7) |
+| 5 | ![Rời trang khi chưa lưu](screenshots/DN-05/hr-company-unsaved-confirm.png) | `/hr/company` đang sửa ô Ngành chưa lưu, bấm "Xem như ứng viên": hộp "Rời trang khi chưa lưu?" ("Ở lại" / "Vẫn xem trước") |
+
+Tiêu chí 3 (mở khoá rồi đăng nhập lại) không chụp lại; đã kiểm ở lần chạy 2026-11-17 phía trên và có test tự động ở mục 6.
+
 ## 8. Khác với thiết kế ban đầu
 
 - Phân trang sai (`page < 1`, `size < 1` hoặc `> 100`) trả 400 `BAD_REQUEST` (`BadRequestException`), không phải `VALIDATION_ERROR`; `status` không hợp lệ cũng 400.
 - Lock / unlock / lookup nội bộ trả `InternalUserStatusResponse`; chỉ `POST /internal/users` giữ `InternalUserResponse`.
 - Chỉ identity và company-service chặn HR bị khoá (xem khung ở mục 3).
-- Chưa có thao tác khoá cả công ty trên giao diện cán bộ; `status` của công ty chỉ dùng để lọc và hiển thị.
+- Khoá cả công ty chưa có ở DN-05 (lúc đó `status` của công ty chỉ dùng để lọc và hiển thị); DN-07 đã thêm, xem [DN-07-job-review.md](DN-07-job-review.md).
 
 ## 9. Checklist nộp PR
 

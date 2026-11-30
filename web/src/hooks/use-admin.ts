@@ -1,7 +1,9 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { adminService, dataReportService } from "@/services/admin.service";
+import { useAuthStore } from "@/hooks/use-auth-store";
+import { adminService, dataReportService, type AdminUserQuery } from "@/services/admin.service";
+import { skillService } from "@/services/skill.service";
 import type {
   ChangeLogQuery,
   CreateSkillPayload,
@@ -134,5 +136,48 @@ export function useCreateDataReport() {
     mutationFn: ({ evidenceId, content }: { evidenceId: string; content: string }) =>
       dataReportService.create(evidenceId, content),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.myReports }),
+  });
+}
+
+const root = (userId: string | undefined) => ["admin", userId ?? null] as const;
+
+export function useAdminUsers(query: AdminUserQuery) {
+  const userId = useAuthStore(state => state.user?.id);
+  return useQuery({ queryKey: [...root(userId), "users", query], queryFn: () => adminService.users(query), enabled: Boolean(userId), placeholderData: keepPreviousData });
+}
+
+export function useAdminUserSummary() {
+  const userId = useAuthStore(state => state.user?.id);
+  return useQuery({ queryKey: [...root(userId), "users-summary"], queryFn: adminService.userSummary, enabled: Boolean(userId) });
+}
+
+/** Khoá / mở khoá xong làm mới danh sách và số đếm. */
+export function useToggleUserLock() {
+  const client = useQueryClient();
+  const userId = useAuthStore(state => state.user?.id);
+  return useMutation({
+    mutationFn: (action: { id: string; lock: true; reason: string } | { id: string; lock: false }) =>
+      action.lock ? adminService.lockUser(action.id, action.reason) : adminService.unlockUser(action.id),
+    onSettled: () => client.invalidateQueries({ queryKey: root(userId) }),
+  });
+}
+
+/** Danh mục kỹ năng (GET /skills công khai); dùng chung khoá cache với bảng việc làm. */
+export function useSkillCatalogAdmin() {
+  return useQuery({ queryKey: ["job-board", "skills"], queryFn: skillService.getCatalog, staleTime: 60_000 });
+}
+
+export function useSaveSkill() {
+  const client = useQueryClient();
+  return useMutation({
+    // active bỏ trống: backend giữ trạng thái bật/tắt hiện có (màn này chỉ sửa tên, nhóm).
+    mutationFn: (input: { id?: string; code: string; name: string; group: string; active?: boolean }) =>
+      input.id
+        ? adminService.updateSkill(input.id, { name: input.name, group: input.group, active: input.active })
+        : adminService.createSkill({ code: input.code, name: input.name, group: input.group }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["job-board", "skills"] });
+      void client.invalidateQueries({ queryKey: adminKeys.all });
+    },
   });
 }

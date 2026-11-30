@@ -11,9 +11,31 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class AppProperties {
     private Identity identity = new Identity();
     private Profile profile = new Profile();
+    private Recruitment recruitment = new Recruitment();
     private Internal internal = new Internal();
     private Upload upload = new Upload();
     private DevData devData = new DevData();
+    private Search search = new Search();
+    private Invite invite = new Invite();
+
+    @Getter
+    @Setter
+    public static class Search {
+        /**
+         * DN-03: trần số ứng viên tính điểm cho mỗi lần tìm. Phải tính cả tập rồi mới sắp theo điểm khớp được,
+         * nên đây là chỗ NT-16 sẽ tối ưu sau. Vượt trần thì vẫn trả 200 kèm cờ truncated.
+         */
+        private int candidateLimit = 500;
+    }
+
+    @Getter
+    @Setter
+    public static class Invite {
+        /** Dưới ngưỡng này company-service chặn ngay, không gọi sang recruitment. */
+        private int minMatchScore = 50;
+        private int messageMin = 50;
+        private int messageMax = 500;
+    }
 
     @Getter
     @Setter
@@ -29,8 +51,14 @@ public class AppProperties {
 
     @Getter
     @Setter
+    public static class Recruitment {
+        private String baseUrl = "http://localhost:8083";
+    }
+
+    @Getter
+    @Setter
     public static class Internal {
-        /** Khoá X-Internal-Key khi gọi /internal/** của identity-service. */
+        /** Khoá X-Internal-Key khi gọi /internal/** của identity, profile và recruitment-service. */
         private String serviceKey = "";
     }
 

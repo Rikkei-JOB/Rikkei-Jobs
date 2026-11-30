@@ -19,7 +19,7 @@ ADMIN cấu hình hệ thống mà không cần sửa code. Mọi lần sửa d�
 - **Báo dữ liệu sai.** Ứng viên báo một bằng chứng sai. ADMIN xem, sửa bằng chứng nếu cần, rồi đóng báo cáo kèm kết quả. Ứng viên thấy kết quả ngay trong hồ sơ.
 - **Lịch sử thay đổi.** Lọc theo loại dữ liệu và khoảng ngày.
 
-## 2. Cơ sở dữ liệu (`V9__nt12_admin.sql`, schema `profile`)
+## 2. Cơ sở dữ liệu (`V17__nt12_admin.sql`, schema `profile`)
 
 | Bảng | Ghi chú |
 | --- | --- |
@@ -87,7 +87,7 @@ docker compose --env-file .env -f infra/compose.yaml up -d postgres
 cd mock && npm ci && npm start                                                                  # :9000
 mvn -f server/pom.xml install -DskipTests
 mvn -f server/services/identity-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"   # :8081
-mvn -f server/services/profile-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"    # :8082, migrate tới V9
+mvn -f server/services/profile-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"    # :8082, migrate tới V17
 mvn -f server/services/company-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"    # :8085
 mvn -f server/api-gateway/pom.xml spring-boot:run                                                  # :8080
 cd web && npm run dev -- --port 3000

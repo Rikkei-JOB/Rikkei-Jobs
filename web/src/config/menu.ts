@@ -4,17 +4,22 @@ import {
   Briefcase,
   Building2,
   ClipboardCheck,
+  CalendarDays,
+  Contact,
   FileCheck2,
   FileText,
   GraduationCap,
+  History,
+  LayoutDashboard,
   Handshake,
   Map,
   RefreshCw,
   Send,
-  Settings,
+  Sparkles,
   UserRound,
   UserSearch,
   Users,
+  MailOpen,
   type LucideIcon,
 } from "lucide-react";
 import type { Role } from "@/interface/auth";
@@ -32,23 +37,36 @@ export interface MenuItem {
  */
 export const ROLE_MENU: Record<Role, MenuItem[]> = {
   CANDIDATE: [
+    { label: "Lịch sử xem liên hệ", href: "/candidate/contact-access-logs", icon: Users },
     { label: "Hồ sơ", href: "/candidate/profile", icon: UserRound },
+    { label: "CV của tôi", href: "/candidate/cvs", icon: FileText },
     { label: "Việc làm", href: "/candidate/jobs", icon: Briefcase },
     { label: "Ứng tuyển", href: "/candidate/applications", icon: Send },
-    { label: "Offer", href: "/candidate/offers", icon: Handshake },
+    { label: "Lời mời", href: "/candidate/invitations", icon: MailOpen },
+    { label: "Phỏng vấn", href: "/candidate/interviews", icon: CalendarDays },
     { label: "Lộ trình", href: "/candidate/roadmap", icon: Map },
     { label: "Trợ lý AI", href: "/candidate/assistant", icon: Bot },
   ],
   HR: [
+    { label: "Tổng quan", href: "/hr", icon: LayoutDashboard },
     { label: "Công ty", href: "/hr/company", icon: Building2 },
-    { label: "JD", href: "/hr/jobs", icon: FileText },
-    { label: "Tuyển dụng", href: "/hr/recruitment", icon: UserSearch },
+    { label: "Tin tuyển dụng", href: "/hr/jobs", icon: FileText },
+    { label: "Hồ sơ ứng tuyển", href: "/hr/recruitment", icon: UserSearch },
+    { label: "Lịch phỏng vấn", href: "/hr/interviews", icon: CalendarDays },
     { label: "Thực tập sinh", href: "/hr/interns", icon: GraduationCap },
   ],
-  MENTOR: [{ label: "Cần đánh giá", href: "/mentor/reviews", icon: ClipboardCheck }],
+  MENTOR: [
+    { label: "Tổng quan", href: "/mentor", icon: LayoutDashboard },
+    { label: "Lịch phỏng vấn", href: "/mentor/schedule", icon: CalendarDays },
+    { label: "Đánh giá", href: "/mentor/reviews", icon: ClipboardCheck },
+  ],
   STAFF: [
-    { label: "Duyệt hồ sơ", href: "/staff/profiles", icon: Users },
+    { label: "Tổng quan", href: "/staff", icon: LayoutDashboard },
+    { label: "Duyệt hồ sơ", href: "/staff/profile-reviews", icon: Users },
     { label: "Duyệt JD", href: "/staff/jobs", icon: FileCheck2 },
+    // UT-03: icon riêng để không trùng "Duyệt hồ sơ" trên rail của cán bộ.
+    { label: "Mở liên hệ", href: "/staff/contact-requests", icon: Contact },
+    { label: "Nhật ký liên hệ", href: "/staff/contact-access-logs", icon: History },
     { label: "Đơn ứng tuyển", href: "/staff/applications", icon: UserSearch },
     { label: "Doanh nghiệp", href: "/staff/companies", icon: Building2 },
     { label: "Ghép thực tập", href: "/staff/internships", icon: Handshake },
@@ -56,8 +74,11 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Báo cáo", href: "/staff/reports", icon: BarChart3 },
   ],
   ADMIN: [
-    { label: "Quản trị", href: "/admin/settings", icon: Settings },
+    { label: "Tổng quan", href: "/admin", icon: LayoutDashboard },
+    { label: "Tài khoản", href: "/admin/users", icon: Users },
+    { label: "Duyệt JD", href: "/admin/jobs", icon: FileCheck2 },
     { label: "Đơn ứng tuyển", href: "/admin/applications", icon: UserSearch },
+    { label: "Kỹ năng", href: "/admin/skills", icon: Sparkles },
   ],
 };
 
@@ -65,3 +86,31 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
 export function findMenuItem(role: Role, pathname: string): MenuItem | undefined {
   return ROLE_MENU[role].find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
 }
+
+export interface NavGroup {
+  label: string;
+  items: MenuItem[];
+}
+
+const pick = (role: Role, ...hrefs: string[]): MenuItem[] =>
+  hrefs.map((href) => ROLE_MENU[role].find((item) => item.href === href)!);
+
+/** Nhóm menu: cán bộ (rail icon, ngăn cách theo nhóm) và quản trị (sidebar có tiêu đề nhóm). */
+export const ROLE_NAV_GROUPS: Partial<Record<Role, NavGroup[]>> = {
+  STAFF: [
+    { label: "Tổng quan", items: pick("STAFF", "/staff") },
+    { label: "Duyệt", items: pick("STAFF", "/staff/profile-reviews", "/staff/jobs", "/staff/contact-requests") },
+    ...pick("STAFF", "/staff/applications", "/staff/companies", "/staff/internships").map((item) => ({
+      label: item.label,
+      items: [item],
+    })),
+    { label: "Hệ thống", items: pick("STAFF", "/staff/sync", "/staff/reports", "/staff/contact-access-logs") },
+  ],
+  // Nhóm mục ở sidebar quản trị (AdminShell).
+  ADMIN: [
+    { label: "Tổng quan", items: pick("ADMIN", "/admin") },
+    { label: "Người dùng", items: pick("ADMIN", "/admin/users") },
+    { label: "Kiểm duyệt", items: pick("ADMIN", "/admin/jobs", "/admin/applications") },
+    { label: "Danh mục", items: pick("ADMIN", "/admin/skills") },
+  ],
+};

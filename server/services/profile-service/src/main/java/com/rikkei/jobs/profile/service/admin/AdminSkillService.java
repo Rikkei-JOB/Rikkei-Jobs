@@ -67,12 +67,14 @@ public class AdminSkillService {
         Skill skill = find(id);
         String name = request.name().strip();
         String group = request.group().strip();
+        // Không gửi active (màn chỉ sửa tên, nhóm) thì giữ trạng thái bật/tắt hiện tại.
+        boolean active = request.active() == null ? skill.isActive() : request.active();
         changeLog.record(ChangeEntity.SKILL, id, "name", skill.getName(), name, request.reason(), adminId);
         changeLog.record(ChangeEntity.SKILL, id, "group", skill.getGroup(), group, request.reason(), adminId);
-        changeLog.record(ChangeEntity.SKILL, id, "active", skill.isActive(), request.active(), request.reason(), adminId);
+        changeLog.record(ChangeEntity.SKILL, id, "active", skill.isActive(), active, request.reason(), adminId);
         skill.setName(name);
         skill.setGroup(group);
-        skill.setActive(request.active());
+        skill.setActive(active);
         return view(skills.save(skill), inUse(id));
     }
 

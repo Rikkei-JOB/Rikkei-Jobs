@@ -13,8 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service @RequiredArgsConstructor
 public class ApplicationTransitionServiceImpl implements ApplicationTransitionService {
     private final ApplicationRepository applications;
+    private final com.rikkei.jobs.recruitment.service.InterviewLifecycleService interviewLifecycle;
     private final ApplicationStatusHistoryRepository histories;
     private final ApplicationStatusNotificationRepository statusNotifications;
+    private final CandidateNotificationService candidateNotifications;
     private final InterviewRoundRepository rounds;
     private final ApplicationStatusPolicy policy;
     private final OfferEligibilityPolicy offerEligibility;
@@ -50,12 +52,14 @@ public class ApplicationTransitionServiceImpl implements ApplicationTransitionSe
         var history = new ApplicationStatusHistory();
         history.setId(UUID.randomUUID()); history.setApplicationId(a.getId()); history.setFromStatus(a.getStatus());
         history.setToStatus(target); history.setActorId(actorId); history.setNote(note); history.setCreatedAt(now);
+        if (a.getStatus() == ApplicationStatus.INTERVIEW && target != ApplicationStatus.INTERVIEW) interviewLifecycle.cancelForApplication(a.getId(), now);
         a.setStatus(target); a.setUpdatedAt(now); histories.saveAndFlush(history);
         var notification = new ApplicationStatusNotification();
         notification.setId(UUID.randomUUID()); notification.setStatusHistoryId(history.getId());
         notification.setApplicationId(a.getId()); notification.setUserId(a.getUserId());
         notification.setStatus("PENDING"); notification.setCreatedAt(now); notification.setNextAttemptAt(now);
         statusNotifications.save(notification);
+        candidateNotifications.statusChanged(a, history.getId(), target, now);
         return applications.saveAndFlush(a);
     }
 }

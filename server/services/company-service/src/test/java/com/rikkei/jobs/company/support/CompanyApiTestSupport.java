@@ -15,7 +15,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
+import com.rikkei.jobs.company.client.ApplicationClient;
 import com.rikkei.jobs.company.client.IdentityClient;
+import com.rikkei.jobs.company.client.ProfileSkillClient;
+import com.rikkei.jobs.company.client.ApplicationStatsClient;
+import com.rikkei.jobs.company.client.InvitationClient;
+import com.rikkei.jobs.company.client.PublicCandidateClient;
+import com.rikkei.jobs.company.repository.MatchScoreRepository;
+import com.rikkei.jobs.company.repository.CompanyActionRepository;
 import com.rikkei.jobs.company.client.SkillCatalogClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,7 +39,8 @@ import org.springframework.test.web.servlet.MockMvc;
     "spring.datasource.username=sa",
     "spring.datasource.password=",
     "app.jwt.secret=test_secret_test_secret_test_secret_test_secret",
-    "app.dev-data.enabled=false"
+    "app.dev-data.enabled=false",
+    "app.jobs.auto-close.enabled=false"
 })
 @AutoConfigureMockMvc
 public abstract class CompanyApiTestSupport {
@@ -48,8 +56,15 @@ public abstract class CompanyApiTestSupport {
     @Autowired protected CompanyHrRepository companyHrs;
     @Autowired protected JobRepository jobs;
     @Autowired protected JobSkillRepository jobSkills;
+    @Autowired protected MatchScoreRepository matchScores;
+    @Autowired protected CompanyActionRepository companyActions;
     @MockBean protected IdentityClient identity;
     @MockBean protected SkillCatalogClient skillCatalog;
+    @MockBean protected ProfileSkillClient profileSkills;
+    @MockBean protected ApplicationClient applications;
+    @MockBean protected PublicCandidateClient publicCandidates;
+    @MockBean protected InvitationClient invitations;
+    @MockBean protected ApplicationStatsClient applicationStats;
 
     @DynamicPropertySource
     static void uploadDir(DynamicPropertyRegistry registry) {
@@ -66,6 +81,16 @@ public abstract class CompanyApiTestSupport {
 
     @BeforeEach
     void cleanTables() {
+        // DN-03: mặc định profile-service không trả ứng viên nào, test nào cần thì tự khai báo.
+        org.mockito.Mockito.when(publicCandidates.search(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+            .thenReturn(new PublicCandidateClient.Result(java.util.List.of(), false));
+        // Mặc định recruitment không chặn ai; test nào cần chặn thì tự khai báo.
+        org.mockito.Mockito.when(invitations.invitability(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString()))
+            .thenReturn(new InvitationClient.InvitabilityResult(java.util.Map.of(), false));
+        matchScores.deleteAll();
+        companyActions.deleteAll();
         jobSkills.deleteAll();
         jobs.deleteAll();
         companyHrs.deleteAll();

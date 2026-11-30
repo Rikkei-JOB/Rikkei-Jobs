@@ -51,11 +51,13 @@ Qua gateway `http://localhost:8080/api/v1` (gateway bỏ `/api/v1`, service map 
 | `POST /staff/companies` | `STAFF` | 201 `CompanyResponse` | 400 `VALIDATION_ERROR` (`errors.taxCode`...), 409 `CONFLICT` (trùng mã số thuế) |
 | `POST /staff/companies/{id}/hr-accounts` | `STAFF` | 201 `HrAccountResponse` | 404 `NOT_FOUND`, 403 `COMPANY_LOCKED`, 409 `CONFLICT` (email đã dùng), 503 `EXTERNAL_UNAVAILABLE` |
 | `GET /companies/me` | `HR` | 200 `CompanyResponse` | 404 `NOT_FOUND` (HR chưa gán công ty) |
-| `PUT /companies/me` | `HR` | 200 `CompanyResponse` | 400 `VALIDATION_ERROR`, 403 `COMPANY_LOCKED` |
-| `POST /companies/me/logo` (multipart, phần `file`) | `HR` | 200 `CompanyResponse` | 400 `FILE_TOO_LARGE` / `INVALID_FILE_TYPE`, 403 `COMPANY_LOCKED` |
+| `PUT /companies/me` | `HR` | 200 `CompanyResponse` | 400 `VALIDATION_ERROR`, 401 `ACCOUNT_DISABLED` (công ty bị khoá, DN-07) |
+| `POST /companies/me/logo` (multipart, phần `file`) | `HR` | 200 `CompanyResponse` | 400 `FILE_TOO_LARGE` / `INVALID_FILE_TYPE`, 401 `ACCOUNT_DISABLED` (công ty bị khoá, DN-07) |
 | `GET /companies/logos/{fileName}` | công khai | 200 ảnh | 404 `NOT_FOUND` |
 
 Mọi endpoint có token còn thêm: 401 `UNAUTHORIZED`, 403 `FORBIDDEN` (sai vai trò), 403 `MUST_CHANGE_PASSWORD`. Đường dẫn không tồn tại → 404 `NOT_FOUND`, sai phương thức → 405 `METHOD_NOT_ALLOWED`, sai `Content-Type` → 415 `UNSUPPORTED_MEDIA_TYPE`.
+
+Công ty bị khoá (DN-07, [DN-07-job-review.md](DN-07-job-review.md)): HR của công ty `LOCKED` không đăng nhập được (identity trả 403 `ACCOUNT_DISABLED` "Công ty của bạn đang bị khoá, liên hệ cán bộ tuyển dụng") và token đang còn hạn bị `HrLockedFilter` chặn 401 `ACCOUNT_DISABLED` ở **mọi** endpoint của company-service, kể cả `GET /companies/me`. Trước DN-07, HR của công ty `LOCKED` vẫn đọc được và chỉ nhận 403 `COMPANY_LOCKED` khi ghi; nhánh 403 này còn giữ trong code làm lớp phòng thủ thứ hai nhưng HR không còn chạm tới. `POST /staff/companies/{id}/hr-accounts` cho công ty bị khoá vẫn trả 403 `COMPANY_LOCKED`.
 
 Quy tắc dữ liệu:
 
@@ -76,7 +78,8 @@ STAFF ──POST /staff/companies/{id}/hr-accounts──▶ company-service
    company-service ──POST /internal/users (X-Internal-Key)──▶ identity-service
        identity: tạo user HR (mật khẩu tạm ngẫu nhiên, mustChangePassword=true), gửi email tới MailHog
        (gửi email lỗi → rollback, trả 503 MAIL_UNAVAILABLE, không để lại user)
-   company-service: ghi company_hr(user_id, company_id)
+   company-service: ghi company_hr(user_id, company_id) trong transaction ngắn giữ khoá dòng công ty,
+       kiểm lại LOCKED trước khi ghi (DN-07; công ty vừa bị khoá → 403 COMPANY_LOCKED, xoá user vừa tạo)
        ghi lỗi → gọi DELETE /internal/users/{id} để hoàn tác
 HR nhận email → đăng nhập → bị chuyển /change-password → đổi mật khẩu → vào /hr/company
 ```
@@ -153,6 +156,17 @@ Tên lớp test ở cột cuối là các lớp trong `server/services/company-s
   - hr1 sửa Công ty A trên `/hr/company` (hai cột); `PUT /companies/{B}` → 404; `PUT /companies/me` kèm id B chỉ đổi A, hr2 vẫn thấy B nguyên vẹn;
   - đổi logo thành công; ảnh trên 2MB bị chặn trên giao diện và 4b trả 400 `FILE_TOO_LARGE`;
   - đăng xuất rồi đăng nhập hr2 trong cùng tab thấy Công ty B; API nội bộ: thiếu khoá → 401 (5a), gọi qua gateway → 404 (5b).
+
+**Ảnh minh chứng** (giao diện sau khi làm lại — DN-05 UI refresh, chụp ngày 2026-11-25; riêng ảnh MailHog giữ từ lần chạy 2026-11-12. Công ty A trên DB dev tên "RikkeiSoft", mã số thuế `0101234567`):
+
+| Tiêu chí | Ảnh | Nội dung |
+| --- | --- | --- |
+| 1 | ![Tạo công ty](screenshots/DN-01/staff-create-company.png) | staff1 ở `/staff/companies` (thanh ngang cán bộ) mở hộp "Tạo công ty" đã điền đủ thông tin, nút "Tạo công ty" đỏ (gọi `POST /staff/companies` của DN-01) |
+| 1 | ![Thêm HR](screenshots/DN-01/staff-add-hr.png) | Trang chi tiết RikkeiSoft (đầu trang công ty có logo, "+ Thêm HR") với hộp "Thêm tài khoản HR" đang điền email và họ tên |
+| 1 | ![Email mật khẩu tạm](screenshots/DN-01/mailhog-temp-password.png) | MailHog nhận email "Tài khoản HR Rikkei Jobs của bạn" có mật khẩu tạm và yêu cầu đổi mật khẩu lần đầu |
+| 3, 4 | ![Sửa hồ sơ công ty](screenshots/DN-01/hr-company-edit.png) | hr1 ở `/hr/company` trong khung HR: tab "Giới thiệu", chọn logo mới hiện "Hiện tại" / "Ảnh mới" kèm "Dùng ảnh này", thanh lưu báo "Đã lưu lúc 15:29" |
+
+Các ca 409 trùng email, 404 sửa công ty khác và logo quá 2 MB không chụp lại; đã kiểm ở lần chạy 2026-11-12 phía trên và có test tự động ở mục 7.
 
 ## 9. Checklist nộp PR
 

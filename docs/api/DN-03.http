@@ -1,0 +1,202 @@
+# DN-03 - request mau (IntelliJ HTTP Client hoac VS Code REST Client).
+# Chay truoc: Postgres, MailHog, mock (9000), identity + profile + recruitment + company (profile dev), gateway (8080).
+# Dat INTERNAL_SERVICE_KEY=dev-internal-key o profile, recruitment va company.
+# Xem docs/api/DN-03-candidate-sourcing.md muc 7 "Cach chay"; moi request doi chieu muc 8 "Ca kiem thu".
+
+@gw = http://localhost:8080/api/v1
+@profile = http://localhost:8082
+@recruitment = http://localhost:8083
+@internalKey = dev-internal-key
+# JD mau cua DN-06 (Cong ty A, APPROVED, co day du ky nang)
+@jd6 = 00000000-0000-0000-0003-000000000006
+@jd7 = 00000000-0000-0000-0003-000000000007
+@JAVA = 00000000-0000-0000-0001-000000000001
+@SQL = 00000000-0000-0000-0001-000000000003
+
+### Dang nhap HR (lay token cho cac request duoi)
+# @name hrLogin
+POST {{gw}}/auth/login
+Content-Type: application/json
+
+{"email": "hr1@rikkeijobs.test", "password": "Test@123"}
+
+> {% client.global.set("hrToken", response.body.accessToken); %}
+
+### Dang nhap ung vien qua SSO dev (can profile dev cua identity)
+# @name ticket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{"lmsUserId": "lms-sv-001"}
+
+### Doi ve lay token ung vien
+# @name candidateLogin
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{"ticket": "{{ticket.response.body.ticket}}"}
+
+> {% client.global.set("candidateToken", response.body.accessToken); %}
+
+### --- HR: bang JD kem so don theo trang thai (ca 21: KHONG thay /summary) ---
+GET {{gw}}/companies/me/jobs/application-stats
+Authorization: Bearer {{hrToken}}
+
+### Endpoint cu cua DN-02 van giu nguyen y nghia (dem JD theo trang thai JD)
+GET {{gw}}/companies/me/jobs/summary
+Authorization: Bearer {{hrToken}}
+
+### --- HR: tim ung vien hop voi JD6, sap theo diem khop giam dan (ca 3) ---
+GET {{gw}}/jobs/{{jd6}}/candidates
+Authorization: Bearer {{hrToken}}
+
+### Loc theo diem toi thieu va ky nang
+GET {{gw}}/jobs/{{jd6}}/candidates?minScore=70&skillIds={{JAVA}},{{SQL}}&page=1&size=20
+Authorization: Bearer {{hrToken}}
+
+### minScore ngoai 0-100 -> 400 (ca 18)
+GET {{gw}}/jobs/{{jd6}}/candidates?minScore=101
+Authorization: Bearer {{hrToken}}
+
+### skillIds khong co that -> van 200, bo qua (ca 18)
+GET {{gw}}/jobs/{{jd6}}/candidates?skillIds=11111111-1111-1111-1111-111111111111
+Authorization: Bearer {{hrToken}}
+
+### --- HR: danh sach quan tam (dung chung ca cong ty) ---
+# Thay <userId> bang id ung vien lay tu ket qua tim kiem o tren.
+POST {{gw}}/jobs/{{jd6}}/shortlist/<userId>
+Authorization: Bearer {{hrToken}}
+
+### Them lan hai -> 409 SHORTLIST_DUPLICATE
+POST {{gw}}/jobs/{{jd6}}/shortlist/<userId>
+Authorization: Bearer {{hrToken}}
+
+### Xem danh sach quan tam (tra the ung vien day du, co diem khop)
+GET {{gw}}/jobs/{{jd6}}/shortlist
+Authorization: Bearer {{hrToken}}
+
+### Bo khoi danh sach quan tam (idempotent -> 204)
+DELETE {{gw}}/jobs/{{jd6}}/shortlist/<userId>
+Authorization: Bearer {{hrToken}}
+
+### --- HR: moi ung tuyen ---
+# Loi nhan 50-500 KY TU (khong phai byte). Chuoi duoi dung 50 ky tu tieng Viet co dau (ca 12).
+POST {{gw}}/jobs/{{jd6}}/invite/<userId>
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{"message": "Chào bạn, hồ sơ của bạn rất hợp với vị trí này nhé"}
+
+### Loi nhan qua ngan -> 400 (ca 12)
+POST {{gw}}/jobs/{{jd6}}/invite/<userId>
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{"message": "Quá ngắn"}
+
+### Moi lai cung JD -> 409 INVITE_DUPLICATE (ca 7)
+POST {{gw}}/jobs/{{jd6}}/invite/<userId>
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{"message": "Chào bạn, hồ sơ của bạn rất hợp với vị trí này nhé"}
+
+### Moi ung vien da go ho so cong khai -> 404 (ca 16)
+POST {{gw}}/jobs/{{jd6}}/invite/11111111-1111-1111-1111-111111111111
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{"message": "Chào bạn, hồ sơ của bạn rất hợp với vị trí này nhé"}
+
+### --- Ung vien: xem loi moi cua minh ---
+GET {{gw}}/recruitment/me/invitations
+Authorization: Bearer {{candidateToken}}
+
+### Loc theo trang thai
+GET {{gw}}/recruitment/me/invitations?status=DECLINED
+Authorization: Bearer {{candidateToken}}
+
+### Tu choi mot loi moi, khong bat neu ly do (thay <invitationId>)
+POST {{gw}}/recruitment/me/invitations/<invitationId>/decline
+Authorization: Bearer {{candidateToken}}
+Content-Type: application/json
+
+{"blockCompany": false}
+
+### Tu choi va chan luon cong ty do (muc giua trong bon muc noi "khong")
+POST {{gw}}/recruitment/me/invitations/<invitationId>/decline
+Authorization: Bearer {{candidateToken}}
+Content-Type: application/json
+
+{"blockCompany": true}
+
+### Tu choi lan hai -> 409 INVITE_ALREADY_ANSWERED
+POST {{gw}}/recruitment/me/invitations/<invitationId>/decline
+Authorization: Bearer {{candidateToken}}
+Content-Type: application/json
+
+{"blockCompany": false}
+
+### Loi moi cua nguoi khac -> 404 (khong phai 403)
+POST {{gw}}/recruitment/me/invitations/70000000-0000-0000-0000-0000000000ff/decline
+Authorization: Bearer {{candidateToken}}
+Content-Type: application/json
+
+{"blockCompany": false}
+
+### --- Ung vien: tuy chon nhan loi moi ---
+GET {{gw}}/recruitment/me/invitation-prefs
+Authorization: Bearer {{candidateToken}}
+
+### Tam nghi 30 ngay va chi nhan cap do Fresher/Junior
+PUT {{gw}}/recruitment/me/invitation-prefs
+Authorization: Bearer {{candidateToken}}
+Content-Type: application/json
+
+{"pausedUntil": "2027-01-15T00:00:00Z", "levels": ["FRESHER", "JUNIOR"]}
+
+### Tam nghi qua 90 ngay -> 400 (ca 19)
+PUT {{gw}}/recruitment/me/invitation-prefs
+Authorization: Bearer {{candidateToken}}
+Content-Type: application/json
+
+{"pausedUntil": "2030-01-01T00:00:00Z", "levels": []}
+
+### Cap do khong hop le -> 400
+PUT {{gw}}/recruitment/me/invitation-prefs
+Authorization: Bearer {{candidateToken}}
+Content-Type: application/json
+
+{"pausedUntil": null, "levels": ["KHONG_CO_THAT"]}
+
+### Bo chan mot cong ty (idempotent -> 204)
+DELETE {{gw}}/recruitment/me/invitation-blocks/00000000-0000-0000-0000-0000000000a1
+Authorization: Bearer {{candidateToken}}
+
+### --- API noi bo (goi thang vao service, khong qua gateway) ---
+### Danh sach ung vien cong khai; KHONG phan trang vi phai tinh diem ca tap roi moi sap duoc
+GET {{profile}}/internal/profiles/public-candidates?limit=500
+Authorization: Bearer {{hrToken}}
+X-Internal-Key: {{internalKey}}
+
+### Loc theo mot nguoi cu the: dung de kiem ung vien con cong khai hay khong
+GET {{profile}}/internal/profiles/public-candidates?userIds=<userId>
+Authorization: Bearer {{hrToken}}
+X-Internal-Key: {{internalKey}}
+
+### Thieu khoa -> 401
+GET {{profile}}/internal/profiles/public-candidates
+Authorization: Bearer {{hrToken}}
+
+### So don theo JD, kem so loi moi (mot loi goi cho ca hai)
+GET {{recruitment}}/internal/applications/stats?jobIds={{jd6}},{{jd7}}
+Authorization: Bearer {{hrToken}}
+X-Internal-Key: {{internalKey}}
+
+### Hoi truoc ai moi duoc (chi de ve giao dien, khong phai loi hua)
+POST {{recruitment}}/internal/invitations/invitability
+Authorization: Bearer {{hrToken}}
+X-Internal-Key: {{internalKey}}
+Content-Type: application/json
+
+{"companyId": "00000000-0000-0000-0000-0000000000a1", "jobId": "{{jd6}}", "jobLevel": "JUNIOR", "userIds": ["<userId>"]}

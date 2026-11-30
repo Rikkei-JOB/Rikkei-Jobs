@@ -1,10 +1,12 @@
 import type { ApplicationHistoryItem, ApplicationStatus } from "@/interface/application";
 import type { Offer } from "@/interface/offer";
+import type { InterviewSlot, InterviewSchedule } from "@/interface/interview";
 
 export type RoundResult = "PENDING" | "PASS" | "FAIL";
 export interface InterviewRound {
   id: string; applicationId: string; roundNo: number; name: string; interviewerEmail: string;
   scheduledAt: string | null; result: RoundResult; score: number | null; note: string | null; createdAt: string;
+  slots?: InterviewSlot[]; schedule?: InterviewSchedule | null;
 }
 export interface RoundRevision {
   id: string; roundId: string; actorId: string; oldResult: RoundResult; newResult: RoundResult;
@@ -16,6 +18,8 @@ export interface MatchSkill {
 export interface MatchScore {
   score: number; belowMinimum: boolean; met: MatchSkill[]; missing: MatchSkill[];
 }
+export type MatchStatus = "AVAILABLE" | "UNAVAILABLE" | "NOT_REQUESTED";
+export interface MatchLookupResponse { matchStatus: MatchStatus; match: MatchScore | null }
 export interface HrApplicationSummary {
   id: string; jobId: string; jobTitle: string; companyId: string; companyName: string;
   userId: string; candidateName: string; status: ApplicationStatus; createdAt: string; updatedAt: string;
@@ -24,9 +28,9 @@ export interface HrApplicationPage { items: HrApplicationSummary[]; total: numbe
 export interface HrApplicationDetail {
   id: string; jobId: string; jobTitle: string; companyId: string; companyName: string;
   status: ApplicationStatus; createdAt: string; updatedAt: string;
-  candidate: { userId: string; fullName: string; email: string; phone?: string | null };
+  candidate: { userId: string; fullName: string; email: string | null; phone?: string | null };
   cvId: string; cvSnapshotUrl: string; coverLetter: string | null;
-  match: MatchScore | null; rounds: InterviewRound[]; roundRevisions: RoundRevision[];
+  match: MatchScore | null; matchStatus?: MatchStatus; rounds: InterviewRound[]; roundRevisions: RoundRevision[];
   history: ApplicationHistoryItem[]; allowedTransitions: ApplicationStatus[];
   offer: Offer | null;
   onboardConfirmedAt: string | null;

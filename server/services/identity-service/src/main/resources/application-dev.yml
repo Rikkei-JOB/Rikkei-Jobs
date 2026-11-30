@@ -9,3 +9,10 @@ app:
   dev-data:
     # Seeds the sample accounts (@rikkeijobs.test, password Test@123).
     enabled: ${DEV_DATA_ENABLED:true}
+
+spring:
+  flyway:
+    # Chi o profile dev. Khi doi qua lai giua cac nhanh, DB dev con giu migration cua nhanh kia;
+    # khong bo qua thi service khong khoi dong duoc du code hoan toan dung.
+    # Production KHONG dat cai nay: o do mot migration bien mat la dau hieu that su dang lo.
+    ignore-migration-patterns: "*:missing"

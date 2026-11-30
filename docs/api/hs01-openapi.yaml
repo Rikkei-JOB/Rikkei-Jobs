@@ -36,7 +36,7 @@ paths:
       summary: Read an owner's or a published profile's skills
       description: |
         Requires a valid JWT. The owner can always read their own skills.
-        Other users can read only when profile.skill_profile_states has consented=true AND approved=true.
+        Other users can read only when the owner appears in the HS-05 public_candidate_ids scope (PUBLIC with active consent).
         Missing and private profiles produce the same 404 response. Roles do not bypass this privacy rule.
       parameters:
         - name: userId
@@ -125,9 +125,9 @@ components:
                   recordedAt: '2026-10-01T08:00:00Z'
                   verified: true
             - skill:
-                id: 00000000-0000-0000-0001-000000000017
-                code: ENGLISH
-                name: Tiếng Anh
+                id: 00000000-0000-0000-0001-000000000018
+                code: COMMUNICATION
+                name: Giao tiếp
                 group: Soft skills
               verifiedScore: null
               selfScore: 65

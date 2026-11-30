@@ -4,6 +4,7 @@ import com.rikkei.jobs.profile.dto.SkillProfileView;
 import com.rikkei.jobs.profile.dto.SkillProfileView.EvidenceView;
 import com.rikkei.jobs.profile.dto.SkillProfileView.SkillInfo;
 import com.rikkei.jobs.profile.dto.VerifiedSkillRecord;
+import com.rikkei.jobs.profile.dto.MentorSkillRecord;
 import com.rikkei.jobs.profile.dto.SelfSkillRequest;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.profile.entity.*;
@@ -58,6 +59,56 @@ public class SkillProfileService {
         }
         lockProfile(userId);
         applyRecords(userId, records, Map.of());
+        return recomputeFromEvidences(userId);
+    }
+
+    /** Thay thế cả nhóm bằng chứng MENTOR của một phiếu đánh giá (sourceRef bắt đầu bằng evaluationRef + ":"). */
+    @Transactional
+    public List<SkillProfileView> importMentorEvidence(UUID userId, String evaluationRef,
+                                                       List<MentorSkillRecord> records) {
+        requireUser(userId);
+        if (evaluationRef == null || evaluationRef.isBlank() || records == null
+                || records.stream().anyMatch(Objects::isNull)) {
+            throw new BadRequestException("Phiếu đánh giá hoặc danh sách bằng chứng không hợp lệ.");
+        }
+        String prefix = evaluationRef + ":";
+        Map<String, UUID> skillByCode = skills.findAll().stream()
+                .collect(Collectors.toMap(Skill::getCode, Skill::getId));
+        Set<EvidenceKey> seen = new HashSet<>();
+        for (MentorSkillRecord r : records) {
+            UUID skillId = r.skillCode() == null ? null : skillByCode.get(r.skillCode());
+            if (skillId == null) {
+                throw new BadRequestException("Mã kỹ năng không tồn tại: " + r.skillCode());
+            }
+            if (r.score() == null || r.weight() == null || r.recordedAt() == null || r.title() == null
+                    || r.sourceRef() == null || !r.sourceRef().startsWith(prefix)) {
+                throw new BadRequestException("Bằng chứng mentor thiếu dữ liệu hoặc sourceRef không thuộc phiếu đánh giá.");
+            }
+            if (!seen.add(new EvidenceKey(skillId, EvidenceSource.MENTOR, r.sourceRef()))) {
+                throw new BadRequestException("Bằng chứng mentor bị lặp: " + r.sourceRef());
+            }
+        }
+        lockProfile(userId);
+        evidences.deleteAll(evidences.findAllByUserId(userId).stream()
+                .filter(e -> e.getSource() == EvidenceSource.MENTOR && e.getSourceRef().startsWith(prefix))
+                .toList());
+        evidences.flush(); // Xoá khoá cũ trước khi chèn lại cùng (user, skill, source, sourceRef).
+        List<SkillEvidence> created = new ArrayList<>();
+        for (MentorSkillRecord r : records) {
+            SkillEvidence e = new SkillEvidence();
+            e.setUserId(userId);
+            e.setSkillId(skillByCode.get(r.skillCode()));
+            e.setSource(EvidenceSource.MENTOR);
+            e.setSourceRef(r.sourceRef());
+            e.setTitle(r.title());
+            e.setScore(r.score());
+            e.setWeight(r.weight());
+            e.setRecordedAt(r.recordedAt());
+            e.setVerified(true);
+            e.setExternalRecordId(null);
+            created.add(e);
+        }
+        evidences.saveAll(created);
         return recomputeFromEvidences(userId);
     }
 

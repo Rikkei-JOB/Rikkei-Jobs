@@ -10,9 +10,11 @@ import { skillService } from "@/services/skill.service";
 import { getErrorMessage } from "@/services/api";
 import type { Skill, SkillProfileItem } from "@/interface/skill";
 
+import { PRIMARY_CTA, SECONDARY_CTA, SECTION_TITLE } from "@/app/components/profile/display";
+import { SelectMenu } from "@/app/components/ui/select-menu";
+
 type Row = { skillId: string; score: string };
 type RowError = { skillId?: string; score?: string };
-const SELECT_CLASS = "h-7 w-full min-w-0 rounded-md border border-input bg-input/20 px-2 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50 md:text-xs/relaxed";
 const toRows = (skills: SkillProfileItem[]): Row[] => skills.filter(item => item.selfScore !== null)
   .map(item => ({ skillId: item.skill.id, score: String(item.selfScore) }));
 
@@ -62,8 +64,8 @@ export function SelfSkills({ onSaved }: { onSaved: () => void }) {
 
   return <Card>
     <CardHeader>
-      <h2 className="text-lg font-semibold">Kỹ năng tự đánh giá</h2>
-      <p className="text-xs text-muted-foreground">Điểm tự khai từ 0–100, không làm thay đổi điểm xác minh từ LMS hoặc các nguồn khác.</p>
+      <h2 className={SECTION_TITLE}>Kỹ năng tự đánh giá</h2>
+      <p className="text-xs text-muted-foreground">Điểm tự khai từ 0–100, không làm thay đổi điểm xác minh từ LMS hoặc các nguồn khác. Thang tham chiếu: dưới 40 Cơ bản · 40–69 Khá · 70–84 Tốt · từ 85 Xuất sắc.</p>
     </CardHeader>
     <CardContent className="space-y-4">
       {loadError ? <div className="space-y-2"><Alert variant="destructive">{loadError}</Alert>
@@ -75,23 +77,21 @@ export function SelfSkills({ onSaved }: { onSaved: () => void }) {
               : rows.length === 0 ? <p className="text-sm text-muted-foreground">Chưa chọn kỹ năng tự khai. Lưu danh sách trống để bỏ toàn bộ kỹ năng tự khai.</p> : null}
             {rows.map((row, index) => <div key={index} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start">
               <FormField label={`Kỹ năng ${index + 1}`} htmlFor={`self-skill-${index}`} error={errors[index]?.skillId}>
-                <select id={`self-skill-${index}`} className={SELECT_CLASS} value={row.skillId} aria-invalid={Boolean(errors[index]?.skillId)}
+                <SelectMenu id={`self-skill-${index}`} value={row.skillId} aria-invalid={Boolean(errors[index]?.skillId)} placeholder="Chọn kỹ năng"
                   aria-describedby={errors[index]?.skillId ? `self-skill-${index}-error` : undefined}
-                  onChange={event => change(rows.map((item, at) => at === index ? { ...item, skillId: event.target.value } : item))}>
-                  <option value="">Chọn kỹ năng</option>
-                  {catalog.filter(skill => skill.active !== false || skill.id === row.skillId).map(skill => <option key={skill.id} value={skill.id} disabled={rows.some((item, at) => at !== index && item.skillId === skill.id)}>{skill.name} · {skill.group}</option>)}
-                </select>
+                  onValueChange={value => change(rows.map((item, at) => at === index ? { ...item, skillId: value } : item))}
+                  options={catalog.filter(skill => skill.active !== false || skill.id === row.skillId).map(skill => ({ value: skill.id, label: `${skill.name} · ${skill.group}`, disabled: rows.some((item, at) => at !== index && item.skillId === skill.id) }))} />
               </FormField>
               <FormField label={`Điểm tự đánh giá ${index + 1}`} htmlFor={`self-score-${index}`} error={errors[index]?.score}>
                 <Input id={`self-score-${index}`} type="number" min={0} max={100} step={1} value={row.score} aria-invalid={Boolean(errors[index]?.score)}
                   aria-describedby={errors[index]?.score ? `self-score-${index}-error` : undefined}
                   onChange={event => change(rows.map((item, at) => at === index ? { ...item, score: event.target.value } : item))} />
               </FormField>
-              <Button type="button" variant="outline" className="sm:mt-6" aria-label={`Bỏ kỹ năng ${index + 1}`} onClick={() => change(rows.filter((_, at) => at !== index))}>Bỏ</Button>
+              <Button type="button" variant="outline" className={`sm:mt-6 ${SECONDARY_CTA}`} aria-label={`Bỏ kỹ năng ${index + 1}`} onClick={() => change(rows.filter((_, at) => at !== index))}>Bỏ</Button>
             </div>)}
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={catalog.length === 0 || rows.length >= catalog.length} onClick={() => change([...rows, { skillId: "", score: "" }])}>Thêm kỹ năng tự khai</Button>
-              <Button type="submit" disabled={catalog.length === 0}>{saving ? "Đang lưu..." : "Lưu kỹ năng tự khai"}</Button>
+              <Button type="button" variant="outline" className={SECONDARY_CTA} disabled={catalog.length === 0 || rows.length >= catalog.length} onClick={() => change([...rows, { skillId: "", score: "" }])}>Thêm kỹ năng tự khai</Button>
+              <Button type="submit" className={PRIMARY_CTA} disabled={catalog.length === 0}>{saving ? "Đang lưu..." : "Lưu kỹ năng tự khai"}</Button>
             </div>
           </fieldset>
           {saveError ? <Alert variant="destructive">{saveError}</Alert> : null}

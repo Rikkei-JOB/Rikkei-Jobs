@@ -16,9 +16,38 @@ import type {
   TemplatePayload,
   UpdateSkillPayload,
 } from "@/interface/admin";
+import type { Role } from "@/interface/auth";
+import type { PageResult } from "@/interface/company";
 
-/** API trang Quản trị (NT-12), chỉ ADMIN: profile-service qua gateway /api/v1/admin/... */
+/** Một tài khoản trong trang quản trị. status LOCKED = bị cán bộ/quản trị khoá. */
+export interface AdminUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: Role;
+  lmsUserId: string | null;
+  companyId: string | null;
+  status: "ACTIVE" | "LOCKED";
+  lockedReason: string | null;
+  lockedAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserSummary { total: number; locked: number; byRole: Record<Role, number> }
+
+export interface AdminUserQuery { q?: string; role?: Role; status?: "ACTIVE" | "LOCKED"; page: number; size?: number }
+
+/**
+ * API quản trị, chỉ ADMIN: tài khoản ở identity-service (/admin/users); kỹ năng, trọng số, mẫu phiếu, báo sai, nhật ký
+ * ở profile-service (NT-12). Gọi qua gateway /api/v1/admin/...
+ */
 export const adminService = {
+  users: async (query: AdminUserQuery) =>
+    (await api.get<PageResult<AdminUser>>("/admin/users", { params: { ...query, q: query.q || undefined } })).data,
+  userSummary: async () => (await api.get<AdminUserSummary>("/admin/users/summary")).data,
+  lockUser: async (id: string, reason: string) => (await api.patch<AdminUser>(`/admin/users/${id}/lock`, { reason })).data,
+  unlockUser: async (id: string) => (await api.patch<AdminUser>(`/admin/users/${id}/unlock`)).data,
+
   listSkills: async () => (await api.get<AdminSkill[]>("/admin/skills")).data,
   createSkill: async (payload: CreateSkillPayload) => (await api.post<AdminSkill>("/admin/skills", payload)).data,
   updateSkill: async (id: string, payload: UpdateSkillPayload) =>

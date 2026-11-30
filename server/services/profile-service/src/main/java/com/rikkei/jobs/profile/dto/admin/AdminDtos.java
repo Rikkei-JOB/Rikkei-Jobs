@@ -39,11 +39,11 @@ public final class AdminDtos {
             @NotBlank @Size(max = 100) String group,
             @Size(max = 500) String reason) { }
 
-    /** Mã kỹ năng không đổi được (JD và ánh xạ nguồn tham chiếu theo id/mã). */
+    /** Mã kỹ năng không đổi được (JD và ánh xạ nguồn tham chiếu theo id/mã). active bỏ trống thì giữ nguyên. */
     public record UpdateSkillRequest(
             @NotBlank @Size(max = 255) String name,
             @NotBlank @Size(max = 100) String group,
-            @NotNull Boolean active,
+            Boolean active,
             @Size(max = 500) String reason) { }
 
     public record DeleteSkillResult(UUID id, boolean deleted, boolean deactivated, String message) { }

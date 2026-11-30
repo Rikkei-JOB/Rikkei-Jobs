@@ -29,7 +29,8 @@ export interface CreateSkillPayload {
 export interface UpdateSkillPayload {
   name: string;
   group: string;
-  active: boolean;
+  /** Bỏ trống thì giữ trạng thái hiện tại. */
+  active?: boolean;
   reason?: string;
 }
 

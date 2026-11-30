@@ -9,7 +9,7 @@ Gateway dùng tiền tố `http://localhost:8080/api/v1`; service nhận `/profi
 | Method | Đường dẫn sau tiền tố gateway | Quyền / hành vi |
 | --- | --- | --- |
 | GET | `/profiles/me/skills` | `CANDIDATE`; lấy UUID từ JWT |
-| GET | `/profiles/{userId}/skills` | Có JWT; chủ sở hữu đọc được; người khác cần cả `consented=true` và `approved=true` |
+| GET | `/profiles/{userId}/skills` | Chủ hồ sơ đọc bằng JWT. Với người xem khác, HS-05 kiểm tra hồ sơ trong `profile.public_candidate_ids`. |
 | POST | `/profiles/me/skills/recompute` | `CANDIDATE`; không có request body; tính lại từ dữ liệu nguồn đã lưu của chính người gọi |
 
 Thành công trả thẳng mảng JSON, không bọc `data` hoặc phân trang. Mỗi phần tử có `skill {id, code, name, group}`, `verifiedScore`, `selfScore`, `level` và `evidences [{source, title, score, recordedAt, verified}]`. Danh sách sắp theo nhóm/mã kỹ năng; bằng chứng theo ngày giảm dần.
@@ -135,7 +135,7 @@ Fixture chính: `server/services/profile-service/src/main/resources/hs01/candida
 
 | Tài khoản LMS | Kết quả sau seed mới |
 | --- | --- |
-| `lms-sv-001` | 9 kỹ năng: 8 có điểm xác thực, ENGLISH chỉ tự khai 65 (`verifiedScore=null`, `level=null`) |
+| `lms-sv-001` | 9 kỹ năng: 8 có điểm xác thực, COMMUNICATION (Giao tiếp) chỉ tự khai 65 (ENGLISH bỏ khỏi danh mục ở V15) (`verifiedScore=null`, `level=null`) |
 | `lms-sv-002` | 7 kỹ năng; không tự tạo thực tập |
 | `lms-sv-003` | 4 kỹ năng; không tự tạo thực tập |
 
