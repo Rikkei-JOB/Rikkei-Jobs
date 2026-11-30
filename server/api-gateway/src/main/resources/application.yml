@@ -21,6 +21,11 @@ spring:
           uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
           predicates: ["Path=/api/v1/auth/**,/api/v1/admin/users,/api/v1/admin/users/**"]
           filters: [StripPrefix=2]
+        # Phải đứng TRƯỚC route profile: /api/v1/profiles/*/evaluations thuộc assessment, còn phần còn lại của /profiles/** thuộc profile (khớp đầu tiên thắng).
+        - id: assessment
+          uri: ${ASSESSMENT_SERVICE_URL:http://localhost:8087}
+          predicates: ["Path=/api/v1/assessment/**,/api/v1/evaluation-templates,/api/v1/evaluation-templates/**,/api/v1/evaluations,/api/v1/evaluations/**,/api/v1/profiles/*/evaluations"]
+          filters: [StripPrefix=2]
         - id: profile
           uri: ${PROFILE_SERVICE_URL:http://localhost:8082}
           predicates: ["Path=/api/v1/profile/**,/api/v1/profiles/**,/api/v1/files,/api/v1/files/**,/api/v1/skills,/api/v1/skills/**,/api/v1/admin/skills,/api/v1/admin/skills/**,/api/v1/staff/profile-reviews,/api/v1/staff/profiles/**,/api/v1/staff/sync/**,/api/v1/staff/sync-runs/**,/api/v1/staff/external-records/**"]
@@ -40,10 +45,6 @@ spring:
         - id: internship
           uri: ${INTERNSHIP_SERVICE_URL:http://localhost:8086}
           predicates: [Path=/api/v1/internship/**]
-          filters: [StripPrefix=2]
-        - id: assessment
-          uri: ${ASSESSMENT_SERVICE_URL:http://localhost:8087}
-          predicates: [Path=/api/v1/assessment/**]
           filters: [StripPrefix=2]
         - id: ai
           uri: ${AI_SERVICE_URL:http://localhost:8088}
