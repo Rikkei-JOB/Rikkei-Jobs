@@ -17,4 +17,11 @@ public interface EvaluationService {
 
     /** Xem chi tiết một phiếu đánh giá; MENTOR chỉ xem được phiếu do chính mình tạo. */
     EvaluationResponse get(UUID id, AuthPrincipal principal);
+
+    /**
+     * Gửi phiếu: chốt SUBMITTED và ghi bằng chứng kỹ năng sang profile-service trước khi commit.
+     *
+     * @param authorizationHeader header Authorization của mentor, chuyển tiếp nguyên văn sang profile-service
+     */
+    EvaluationResponse submit(UUID id, AuthPrincipal principal, String authorizationHeader);
 }
