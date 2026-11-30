@@ -15,8 +15,9 @@ import java.util.UUID;
 public interface PublicJobService {
 
     /** Bộ lọc tìm tin; trường null là không lọc. sort: "newest" (mặc định) hoặc "salary". */
-    record JobQuery(String q, List<UUID> skillIds, String city, JobLevel level, WorkMode workMode, JobType type,
-                    Long salaryFrom, Long salaryTo, UUID companyId, String sort, int page, int size) {
+    record JobQuery(String q, List<UUID> qSkillIds, String position, List<UUID> skillIds, String city, JobLevel level,
+                    WorkMode workMode, JobType type, Long salaryFrom, Long salaryTo, UUID companyId, String sort,
+                    int page, int size) {
     }
 
     PageResponse<PublicJobItem> search(JobQuery query);

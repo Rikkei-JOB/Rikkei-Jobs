@@ -19,6 +19,7 @@ import com.rikkei.jobs.company.support.CompanyApiTestSupport;
 import com.rikkei.jobs.company.util.JobRules;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,7 @@ class PublicJobApiTest extends CompanyApiTestSupport {
         Company locked = saveCompany("2000000002", CompanyStatus.LOCKED);
 
         backend = job(active, "Java Backend Developer", JobStatus.APPROVED, today.plusDays(10), 15_000_000L, 25_000_000L);
+        backend.setPosition("Backend Developer");
         backend.setLevel(JobLevel.JUNIOR);
         backend.setWorkMode(WorkMode.HYBRID);
         backend.setCity("Hà Nội");
@@ -54,11 +56,18 @@ class PublicJobApiTest extends CompanyApiTestSupport {
         frontend.setCity("TP. Hồ Chí Minh");
         jobs.save(frontend);
         jobSkills.save(new JobSkill(frontend.getId(), REACT, true, 50));
+        jobSkills.save(new JobSkill(frontend.getId(), JAVA, false, 40));
 
         job(active, "Tin nháp", JobStatus.DRAFT, today.plusDays(5), null, null);
-        job(active, "Tin chờ duyệt", JobStatus.PENDING, today.plusDays(5), null, null);
-        job(active, "Tin hết hạn", JobStatus.APPROVED, today.minusDays(1), null, null);
-        job(locked, "Tin của công ty bị khoá", JobStatus.APPROVED, today.plusDays(5), null, null);
+        for (Job hidden : List.of(
+                job(active, "Tin chờ duyệt", JobStatus.PENDING, today.plusDays(5), null, null),
+                job(active, "Tin hết hạn", JobStatus.APPROVED, today.minusDays(1), null, null),
+                job(locked, "Tin của công ty bị khoá", JobStatus.APPROVED, today.plusDays(5), null, null))) {
+            hidden.setPosition("Backend Developer");
+            hidden.setCity("Hà Nội");
+            jobs.save(hidden);
+            jobSkills.save(new JobSkill(hidden.getId(), JAVA, true, 60));
+        }
     }
 
     private Job job(Company company, String title, JobStatus status, LocalDate deadline, Long min, Long max) {
@@ -97,10 +106,119 @@ class PublicJobApiTest extends CompanyApiTestSupport {
                 .andExpect(jsonPath("$.items[*].title", contains("Java Backend Developer")));
         mvc.perform(get("/public/jobs").param("q", "sông hồng")).andExpect(jsonPath("$.total").value(2));
         // Từ khoá không khớp chữ nào nhưng frontend gửi kèm id kỹ năng React.
-        mvc.perform(get("/public/jobs").param("q", "reactjs").param("skillIds", REACT.toString()))
+        mvc.perform(get("/public/jobs").param("q", "reactjs").param("qSkillIds", REACT.toString()))
                 .andExpect(jsonPath("$.items[*].title", contains("Frontend Engineer")))
                 .andExpect(jsonPath("$.items[0].skills[0].skillId").value(REACT.toString()));
         mvc.perform(get("/public/jobs").param("q", "100%")).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void filtersByPosition() throws Exception {
+        mvc.perform(get("/public/jobs").param("position", "backend"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].title", contains("Java Backend Developer")));
+        mvc.perform(get("/public/jobs").param("position", "BACKEND DEV"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].title", contains("Java Backend Developer")));
+        // frontend có position NULL nên bị loại dù tiêu đề chứa "Engineer".
+        mvc.perform(get("/public/jobs").param("position", "Engineer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void positionEscapesLikeWildcards() throws Exception {
+        mvc.perform(get("/public/jobs").param("position", "100%"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/public/jobs").param("position", "_"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void skillIdsKeepsJobsWithAnyListedSkill() throws Exception {
+        mvc.perform(get("/public/jobs").param("skillIds", REACT.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].title", contains("Frontend Engineer")));
+        // frontend có JAVA là kỹ năng ưu tiên nên cả hai JD đều khớp.
+        mvc.perform(get("/public/jobs").param("skillIds", JAVA.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items[*].title", containsInAnyOrder("Java Backend Developer", "Frontend Engineer")));
+        mvc.perform(get("/public/jobs").param("skillIds", REACT + "," + JAVA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items[*].title", containsInAnyOrder("Java Backend Developer", "Frontend Engineer")));
+        mvc.perform(get("/public/jobs").param("skillIds", UUID.randomUUID().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void skillIdsCombineWithOtherFilters() throws Exception {
+        mvc.perform(get("/public/jobs").param("skillIds", JAVA.toString()).param("city", "hồ chí minh"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].title", contains("Frontend Engineer")));
+        mvc.perform(get("/public/jobs").param("skillIds", JAVA.toString()).param("level", "JUNIOR"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].title", contains("Java Backend Developer")));
+        mvc.perform(get("/public/jobs").param("skillIds", REACT.toString()).param("position", "backend"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void qSkillIdsOnlyWidenKeyword() throws Exception {
+        mvc.perform(get("/public/jobs").param("q", "reactjs").param("qSkillIds", REACT.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].title", contains("Frontend Engineer")));
+        mvc.perform(get("/public/jobs").param("q", "reactjs").param("qSkillIds", REACT.toString())
+                        .param("skillIds", JAVA.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].title", contains("Frontend Engineer")));
+        mvc.perform(get("/public/jobs").param("q", "backend").param("qSkillIds", REACT.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items[*].title", containsInAnyOrder("Java Backend Developer", "Frontend Engineer")));
+        mvc.perform(get("/public/jobs").param("q", "backend").param("qSkillIds", REACT.toString())
+                        .param("skillIds", REACT.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].title", contains("Frontend Engineer")));
+        mvc.perform(get("/public/jobs").param("qSkillIds", REACT.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].title", contains("Frontend Engineer")));
+    }
+
+    @Test
+    void emptySkillIdsMeansNoFilter() throws Exception {
+        mvc.perform(get("/public/jobs").param("skillIds", ""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2));
+        mvc.perform(get("/public/jobs").param("qSkillIds", ""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2));
+    }
+
+    @Test
+    void invalidSkillIdIsBadRequest() throws Exception {
+        mvc.perform(get("/public/jobs").param("skillIds", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+        mvc.perform(get("/public/jobs").param("qSkillIds", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+    }
+
+    @Test
+    void hiddenJobsStayHiddenUnderEveryFilter() throws Exception {
+        mvc.perform(get("/public/jobs")
+                        .param("position", "backend")
+                        .param("city", "hà nội")
+                        .param("skillIds", JAVA.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[*].title", contains("Java Backend Developer")));
     }
 
     @Test

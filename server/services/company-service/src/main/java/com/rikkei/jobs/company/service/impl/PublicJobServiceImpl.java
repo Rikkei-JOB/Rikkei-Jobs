@@ -1,9 +1,11 @@
 package com.rikkei.jobs.company.service.impl;
 
+import static com.rikkei.jobs.company.repository.PublicJobSpecifications.anySkill;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.cityContains;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.equal;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.keyword;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.ordered;
+import static com.rikkei.jobs.company.repository.PublicJobSpecifications.positionContains;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.salaryOverlaps;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.visible;
 
@@ -32,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -69,7 +72,9 @@ public class PublicJobServiceImpl implements PublicJobService {
             throw new BadRequestException("Kiểu sắp xếp không hợp lệ.");
         }
         Specification<Job> spec = Specification.where(visible(JobRules.today(clock)))
-                .and(keyword(likePattern(q.q()), q.skillIds()))
+                .and(keyword(likePattern(q.q()), ids(q.qSkillIds())))
+                .and(positionContains(likePattern(q.position())))
+                .and(anySkill(ids(q.skillIds())))
                 .and(cityContains(likePattern(q.city())))
                 .and(equal("level", q.level()))
                 .and(equal("workMode", q.workMode()))
@@ -156,5 +161,14 @@ public class PublicJobServiceImpl implements PublicJobService {
         String escaped = value.trim().toLowerCase(Locale.ROOT)
                 .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
         return "%" + escaped + "%";
+    }
+
+    /** Bỏ phần tử null (khi tham số truy vấn để trống); danh sách rỗng -> null (không lọc). */
+    private static List<UUID> ids(List<UUID> raw) {
+        if (raw == null) {
+            return null;
+        }
+        List<UUID> cleaned = raw.stream().filter(Objects::nonNull).toList();
+        return cleaned.isEmpty() ? null : cleaned;
     }
 }

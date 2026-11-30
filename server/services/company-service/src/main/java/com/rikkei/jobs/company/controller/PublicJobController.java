@@ -36,15 +36,19 @@ public class PublicJobController {
 
     @Operation(
             summary = "Tìm việc làm",
-            description = "Không cần đăng nhập. q khớp tiêu đề, vị trí, tên công ty; hoặc JD có một trong skillIds "
-                    + "(frontend đổi từ khoá thành id kỹ năng theo GET /skills). city khớp một phần, không phân biệt hoa "
-                    + "thường. salaryFrom/salaryTo (VND) lọc khoảng lương giao nhau. sort: newest (mặc định) hoặc salary. "
-                    + "page từ 1, size tối đa 100.")
+            description = "Không cần đăng nhập. q khớp tiêu đề, vị trí hoặc tên công ty; hoặc JD có một trong "
+                    + "qSkillIds (frontend đổi từ khoá thành id kỹ năng theo GET /skills). position khớp một phần, "
+                    + "không phân biệt hoa thường; JD không ghi vị trí bị loại. skillIds lọc JD có ít nhất một kỹ năng "
+                    + "trong danh sách (bắt buộc hoặc ưu tiên), kết hợp AND với các bộ lọc khác. city khớp một phần, "
+                    + "không phân biệt hoa thường. salaryFrom/salaryTo (VND) lọc khoảng lương giao nhau. "
+                    + "sort: newest (mặc định) hoặc salary. page từ 1, size tối đa 100.")
     @ApiResponse(responseCode = "200", description = "Trang tin {items, total, page, size}")
-    @ApiResponse(responseCode = "400", description = "BAD_REQUEST: phân trang, enum hoặc sort không hợp lệ")
+    @ApiResponse(responseCode = "400", description = "BAD_REQUEST: phân trang, UUID, enum hoặc sort không hợp lệ")
     @GetMapping("/jobs")
     public PageResponse<PublicJobItem> search(
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) List<UUID> qSkillIds,
+            @RequestParam(required = false) String position,
             @RequestParam(required = false) List<UUID> skillIds,
             @RequestParam(required = false) String city,
             @RequestParam(required = false) JobLevel level,
@@ -56,8 +60,8 @@ public class PublicJobController {
             @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return publicJobService.search(new JobQuery(q, skillIds, city, level, workMode, type, salaryFrom, salaryTo,
-                companyId, sort, page, size));
+        return publicJobService.search(new JobQuery(q, qSkillIds, position, skillIds, city, level, workMode, type,
+                salaryFrom, salaryTo, companyId, sort, page, size));
     }
 
     @Operation(summary = "Chi tiết việc làm", description = "Không cần đăng nhập. JD chưa duyệt, đã đóng, hết hạn "
