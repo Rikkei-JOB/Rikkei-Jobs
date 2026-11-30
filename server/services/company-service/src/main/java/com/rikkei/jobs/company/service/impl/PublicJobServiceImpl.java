@@ -11,7 +11,10 @@ import static com.rikkei.jobs.company.repository.PublicJobSpecifications.visible
 
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
+import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
+import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.common.dto.response.PageResponse;
+import com.rikkei.jobs.company.config.exception.CompanyException;
 import com.rikkei.jobs.company.dto.response.JobSkillResponse;
 import com.rikkei.jobs.company.dto.response.PublicCompanyDetail;
 import com.rikkei.jobs.company.dto.response.PublicCompanyItem;
@@ -39,12 +42,14 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PublicJobServiceImpl implements PublicJobService {
@@ -60,11 +65,12 @@ public class PublicJobServiceImpl implements PublicJobService {
     private final JobRepository jobRepository;
     private final JobSkillRepository jobSkillRepository;
     private final CompanyRepository companyRepository;
+    private final JobListMatcher matcher;
     private final Clock clock;
 
+    /** Cố ý không dùng @Transactional ở search: lời gọi HTTP sang profile-service không được nằm trong transaction DB. */
     @Override
-    @Transactional(readOnly = true)
-    public PageResponse<PublicJobItem> search(JobQuery q) {
+    public PageResponse<PublicJobItem> search(JobQuery q, AuthPrincipal viewer, String authorization) {
         if (q.page() < 1 || q.size() < 1 || q.size() > 100) {
             throw new BadRequestException("Phân trang không hợp lệ.");
         }
@@ -84,18 +90,45 @@ public class PublicJobServiceImpl implements PublicJobService {
                 .and(ordered("salary".equals(q.sort())));
         Page<Job> page = jobRepository.findAll(spec, PageRequest.of(q.page() - 1, q.size()));
 
-        List<UUID> jobIds = page.getContent().stream().map(Job::getId).toList();
-        Map<UUID, List<JobSkillResponse>> skills = jobIds.isEmpty() ? Map.of()
-                : jobSkillRepository.findByJobIdIn(jobIds).stream().sorted(SKILL_ORDER).collect(Collectors.groupingBy(
+        List<Job> content = page.getContent();
+        Map<UUID, Integer> scores;
+        if (isCandidate(viewer) && !content.isEmpty()) {
+            List<UUID> jobIds = content.stream().map(Job::getId).toList();
+            try {
+                scores = matcher.scores(jobIds, viewer.getUserId(), authorization);
+            } catch (CompanyException e) {
+                log.warn("Không tính được điểm khớp cho danh sách việc làm: {}", e.getMessage());
+                scores = Map.of();
+            }
+        } else {
+            scores = Map.of();
+        }
+
+        return PageResponse.of(page, items(content, scores));
+    }
+
+    private static boolean isCandidate(AuthPrincipal viewer) {
+        return viewer != null && viewer.getRole() == Role.CANDIDATE;
+    }
+
+    private List<PublicJobItem> items(List<Job> jobs, Map<UUID, Integer> scores) {
+        if (jobs.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> jobIds = jobs.stream().map(Job::getId).toList();
+        Map<UUID, List<JobSkillResponse>> skills = jobSkillRepository.findByJobIdIn(jobIds).stream()
+                .sorted(SKILL_ORDER)
+                .collect(Collectors.groupingBy(
                         JobSkill::getJobId, Collectors.mapping(PublicJobServiceImpl::skill, Collectors.toList())));
         Map<UUID, Company> companies = companyRepository.findAllById(
-                        page.getContent().stream().map(Job::getCompanyId).distinct().toList())
+                        jobs.stream().map(Job::getCompanyId).distinct().toList())
                 .stream().collect(Collectors.toMap(Company::getId, Function.identity()));
 
-        return PageResponse.of(page, page.getContent().stream().map(job -> new PublicJobItem(
+        return jobs.stream().map(job -> new PublicJobItem(
                 job.getId(), job.getTitle(), job.getLevel(), job.getType(), job.getWorkMode(), job.getCity(),
                 job.getSalaryMin(), job.getSalaryMax(), job.getDeadline(), job.getCreatedAt(),
-                skills.getOrDefault(job.getId(), List.of()), summary(companies.get(job.getCompanyId())), null)).toList());
+                skills.getOrDefault(job.getId(), List.of()), summary(companies.get(job.getCompanyId())),
+                scores.get(job.getId()))).toList();
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.rikkei.jobs.company.service;
 
+import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.dto.response.PageResponse;
 import com.rikkei.jobs.company.dto.response.PublicCompanyDetail;
 import com.rikkei.jobs.company.dto.response.PublicCompanyItem;
@@ -20,7 +21,8 @@ public interface PublicJobService {
                     int page, int size) {
     }
 
-    PageResponse<PublicJobItem> search(JobQuery query);
+    /** Tìm việc làm công khai; ứng viên đã đăng nhập nhận thêm matchScore, viewer/authorization có thể null. */
+    PageResponse<PublicJobItem> search(JobQuery query, AuthPrincipal viewer, String authorization);
 
     PublicJobDetail get(UUID jobId);
 
