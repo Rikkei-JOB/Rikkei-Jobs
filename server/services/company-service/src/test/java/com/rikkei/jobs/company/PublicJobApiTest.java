@@ -86,7 +86,8 @@ class PublicJobApiTest extends CompanyApiTestSupport {
                 .andExpect(jsonPath("$.items[*].title", containsInAnyOrder("Java Backend Developer", "Frontend Engineer")))
                 .andExpect(jsonPath("$.items[0].company.name").value("Công ty Sông Hồng"))
                 .andExpect(jsonPath("$.items[0].company.taxCode").doesNotExist())
-                .andExpect(jsonPath("$.items[0].status").doesNotExist());
+                .andExpect(jsonPath("$.items[0].status").doesNotExist())
+                .andExpect(jsonPath("$.items[0].matchScore").doesNotExist());
     }
 
     /** DN-07: token sai hay token hợp lệ của ứng viên đều không chặn trang công khai. */

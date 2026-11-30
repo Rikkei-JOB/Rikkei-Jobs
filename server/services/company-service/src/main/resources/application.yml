@@ -57,6 +57,9 @@ app:
     message-max: ${INVITE_MESSAGE_MAX:500}
   search:
     candidate-limit: ${SEARCH_CANDIDATE_LIMIT:500}
+  # DN-04: tran so JD moi nhat khop bo loc duoc tinh diem va xep khi sort=match.
+  job-board:
+    match-sort-limit: ${JOB_BOARD_MATCH_SORT_LIMIT:1000}
 management:
   endpoints:
     web:

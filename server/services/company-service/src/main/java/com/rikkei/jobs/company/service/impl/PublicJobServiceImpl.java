@@ -95,7 +95,7 @@ public class PublicJobServiceImpl implements PublicJobService {
         return PageResponse.of(page, page.getContent().stream().map(job -> new PublicJobItem(
                 job.getId(), job.getTitle(), job.getLevel(), job.getType(), job.getWorkMode(), job.getCity(),
                 job.getSalaryMin(), job.getSalaryMax(), job.getDeadline(), job.getCreatedAt(),
-                skills.getOrDefault(job.getId(), List.of()), summary(companies.get(job.getCompanyId())))).toList());
+                skills.getOrDefault(job.getId(), List.of()), summary(companies.get(job.getCompanyId())), null)).toList());
     }
 
     @Override

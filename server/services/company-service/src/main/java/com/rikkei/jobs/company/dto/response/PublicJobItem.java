@@ -8,7 +8,11 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** Một dòng trong GET /public/jobs. skills như JobResponse: chỉ id, frontend ghép tên với GET /skills. */
+/**
+ * Một dòng trong GET /public/jobs. skills như JobResponse: chỉ id, frontend ghép tên với GET /skills.
+ *
+ * @param matchScore Điểm khớp 0–100 với ứng viên đang đăng nhập; null với khách hoặc khi không tính được (DN-04)
+ */
 public record PublicJobItem(
         UUID id,
         String title,
@@ -21,5 +25,6 @@ public record PublicJobItem(
         LocalDate deadline,
         Instant createdAt,
         List<JobSkillResponse> skills,
-        PublicCompanySummary company) {
+        PublicCompanySummary company,
+        Integer matchScore) {
 }
