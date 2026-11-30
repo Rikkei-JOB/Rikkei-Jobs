@@ -1448,13 +1448,16 @@ paths:
         Không cần đăng nhập; token thiếu hoặc sai vẫn 200. Token hợp lệ vẫn đi qua các bộ lọc chung: token mustChangePassword
         → 403, token của HR thuộc công ty đang bị khoá → 401 ACCOUNT_DISABLED (HrLockedFilter chạy trước controller; phía web
         axios đưa về /login). Chỉ JD hiện với ứng viên (APPROVED, deadline >= hôm nay giờ Việt Nam hoặc không ghi hạn, công ty
-        ACTIVE). q khớp tiêu đề, vị trí hoặc tên công ty; hoặc JD có một trong skillIds (frontend đổi từ khoá thành id kỹ năng
-        theo GET /skills). city khớp một phần, không phân biệt hoa thường. salaryFrom/salaryTo (VND) lọc khoảng lương giao nhau;
-        JD không ghi lương bị loại khi có lọc lương. sort: newest (mặc định, createdAt giảm dần) hoặc salary. page từ 1,
-        size tối đa 100.
+        ACTIVE). q khớp tiêu đề, vị trí hoặc tên công ty; hoặc JD có một trong qSkillIds (frontend đổi từ khoá thành id kỹ năng
+        theo GET /skills). position khớp một phần, không phân biệt hoa thường; JD không ghi vị trí bị loại. skillIds: JD có ít nhất
+        một kỹ năng trong danh sách (bắt buộc hoặc ưu tiên), kết hợp AND với các bộ lọc khác (DN-04). city khớp một phần, không phân
+        biệt hoa thường. salaryFrom/salaryTo (VND) lọc khoảng lương giao nhau; JD không ghi lương bị loại khi có lọc lương. sort:
+        newest (mặc định, createdAt giảm dần) hoặc salary. page từ 1, size tối đa 100.
       security: []
       parameters:
         - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: qSkillIds, in: query, required: false, schema: { type: array, items: { type: string, format: uuid } }, style: form, explode: true }
+        - { name: position, in: query, required: false, schema: { type: string } }
         - { name: skillIds, in: query, required: false, schema: { type: array, items: { type: string, format: uuid } }, style: form, explode: true }
         - { name: city, in: query, required: false, schema: { type: string } }
         - { name: level, in: query, required: false, schema: { $ref: '#/components/schemas/JobLevel' } }
@@ -1473,7 +1476,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PublicJobPage' }
         '400':
-          description: BAD_REQUEST - page/size ngoài khoảng, enum sai giá trị hoặc sort không hợp lệ
+          description: BAD_REQUEST - page/size ngoài khoảng, enum sai giá trị hoặc sort không hợp lệ; skillIds/qSkillIds không phải UUID
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

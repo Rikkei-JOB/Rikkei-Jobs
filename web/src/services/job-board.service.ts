@@ -105,11 +105,11 @@ export const jobBoardService = {
   },
 
   async search(filters: BoardFilters, page: number, size: number, catalog: Skill[], companyId?: string): Promise<Page<BoardJob>> {
-    const skillIds = filters.q ? matchingSkillIds(filters.q, catalog) : [];
+    const qSkillIds = filters.q ? matchingSkillIds(filters.q, catalog) : [];
     const { data } = await api.get<Page<ApiJob>>("/public/jobs", {
       params: {
         q: filters.q.trim() || undefined,
-        skillIds: skillIds.length ? skillIds.join(",") : undefined,
+        qSkillIds: qSkillIds.length ? qSkillIds.join(",") : undefined,
         city: filters.city === "all" ? undefined : filters.city,
         level: filters.level === "all" ? undefined : filters.level,
         workMode: filters.workMode === "all" ? undefined : filters.workMode,
