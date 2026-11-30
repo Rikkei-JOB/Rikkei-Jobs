@@ -85,7 +85,7 @@ evaluation_templates
 evaluation_criteria
   id             uuid  PK
   template_id    uuid  NOT NULL  FK -> evaluation_templates(id)
-  skill_code     varchar NOT NULL         -- mã kỹ năng HS-01 (JAVA, SPRING, ...); không FK chéo service
+  skill_code     varchar NOT NULL         -- mã kỹ năng HS-01 (JAVA, SPRING_BOOT, ...); không FK chéo service
   description    varchar NOT NULL
   weight         numeric(20,12) NOT NULL CHECK (weight > 0)
   -- ràng buộc: không lặp (template_id, skill_code)? -> KHÔNG. Cho phép nhiều tiêu chí cùng skill.
@@ -123,7 +123,7 @@ Ghi chú:
 
 Hai template mẫu — seed **tất định** vì dùng `skill_code`:
 
-1. **"Java Backend – Thực tập"**, `context=INTERNSHIP`, tiêu chí: `JAVA`, `SPRING` (Spring Boot), `SQL`, `GIT`, `TEAMWORK` (Làm việc nhóm) — trọng số gợi ý 1.0 mỗi tiêu chí (chốt khi plan, đối chiếu 20 mã trong docs/conventions.md).
+1. **"Java Backend – Thực tập"**, `context=INTERNSHIP`, tiêu chí: `JAVA`, `SPRING_BOOT` (mã thật trong catalog, không phải `SPRING`), `SQL`, `GIT`, `TEAMWORK` (Làm việc nhóm) — trọng số 1.0 mỗi tiêu chí.
 2. **"Phỏng vấn kỹ thuật chung"**, `context=INTERVIEW`, tiêu chí: tập kỹ năng phỏng vấn chung (chốt mã khi plan).
 
 > **Việc builder cần làm:** đối chiếu tên 5 kỹ năng với đúng `skill_code` trong `docs/conventions.md` (20 mã) trước khi viết seed; nếu một kỹ năng trong đề không có mã tương ứng, báo lại thay vì bịa mã.

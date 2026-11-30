@@ -10,6 +10,10 @@ erDiagram
     companies ||..o{ users : "company_id (HR)"
     users ||--o{ password_reset_tokens : "user_id"
     companies ||--o{ company_hr : "company_id"
+    evaluation_templates ||--o{ evaluation_criteria : "template_id"
+    evaluation_templates ||--o{ evaluations : "template_id"
+    evaluations ||--o{ evaluation_scores : "evaluation_id"
+    evaluation_criteria ||--o{ evaluation_scores : "criterion_id"
     companies ||--o{ jobs : "company_id"
     jobs ||--o{ job_skills : "job_id (ON DELETE CASCADE)"
     companies ||--o{ company_actions : "company_id"
@@ -260,6 +264,44 @@ erDiagram
         VARCHAR ticket PK
         TIMESTAMPTZ used_at
     }
+
+    evaluation_templates {
+        UUID id PK
+        VARCHAR name
+        VARCHAR position "vị trí/ngành áp dụng, có thể NULL"
+        VARCHAR context "INTERNSHIP | INTERVIEW"
+        BOOLEAN active
+    }
+
+    evaluation_criteria {
+        UUID id PK
+        UUID template_id FK
+        VARCHAR skill_code "mã kỹ năng của profile-service, không FK"
+        VARCHAR description
+        NUMERIC weight "> 0"
+    }
+
+    evaluations {
+        UUID id PK
+        UUID template_id FK
+        UUID user_id "ứng viên (identity users.id), không FK"
+        UUID mentor_id "mentor tạo phiếu (identity users.id), không FK"
+        VARCHAR context "INTERNSHIP | INTERVIEW"
+        UUID batch_id "đợt thực tập, chưa kiểm ở DG-01"
+        UUID interview_round_id "vòng phỏng vấn, chưa kiểm ở DG-01"
+        VARCHAR status "DRAFT | SUBMITTED"
+        TEXT overall_comment
+        TIMESTAMPTZ submitted_at
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    evaluation_scores {
+        UUID evaluation_id PK "FK evaluations.id, ON DELETE CASCADE"
+        UUID criterion_id PK "FK evaluation_criteria.id"
+        INT score "0..100"
+        TEXT comment
+    }
 ```
 
 ## Bảng theo service
@@ -275,6 +317,8 @@ erDiagram
 | profile-service | `profile` | `skills`, `skill_mappings`, `skill_evidences`, `skill_scores`, `external_records`, `skill_profile_states` | `V1__skill_profile.sql` → `V3__external_records_and_profile_state.sql` | HS-01 |
 | profile-service | `profile` | `manual_overrides`, `sync_runs`; thêm `source_key`, `payload`, `synced_at` vào `external_records` | `V8__nt05_external_sync.sql` | NT-05 |
 | recruitment-service | `recruitment` | `applications`, `application_status_history`, `application_notification_outbox`, `interview_rounds`, `interview_round_revisions`, `application_status_notification_outbox` | `V1__applications.sql` → `V3__status_notification_outbox.sql` | UT-01, UT-02 |
+| assessment-service | `assessment` | `evaluation_templates`, `evaluation_criteria`, `evaluations`, `evaluation_scores` | `V1__evaluations.sql` | DG-01 |
+| assessment-service | `assessment` | seed 2 mẫu phiếu (Java Backend – Thực tập, Phỏng vấn kỹ thuật chung) | `V2__seed_templates.sql` | DG-01 |
 
 ### Quan hệ tuyển dụng UT-02
 

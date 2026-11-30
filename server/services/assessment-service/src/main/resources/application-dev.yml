@@ -1,0 +1,8 @@
+# Chỉ dùng khi phát triển / demo. Bật bằng SPRING_PROFILES_ACTIVE=dev
+# Không bật profile này trên môi trường dùng chung hoặc production.
+spring:
+  flyway:
+    # Chi o profile dev. Khi doi qua lai giua cac nhanh, DB dev con giu migration cua nhanh kia;
+    # khong bo qua thi service khong khoi dong duoc du code hoan toan dung.
+    # Production KHONG dat cai nay: o do mot migration bien mat la dau hieu that su dang lo.
+    ignore-migration-patterns: "*:missing"

@@ -12,6 +12,17 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      hibernate.default_schema: ${ASSESSMENT_DB_SCHEMA:assessment}
+  flyway:
+    enabled: true
+    schemas: ${ASSESSMENT_DB_SCHEMA:assessment}
+    default-schema: ${ASSESSMENT_DB_SCHEMA:assessment}
+    locations: classpath:db/migration
+    # Nhieu nguoi them migration song song tren cac nhanh khac nhau roi merge vao `test`;
+    # khong bat out-of-order thi nhanh merge SAU mang so nho hon se khong khoi dong duoc.
+    # Moi truong can chat (production) dat FLYWAY_OUT_OF_ORDER=false.
+    out-of-order: ${FLYWAY_OUT_OF_ORDER:true}
 
 app:
   jwt:
