@@ -2,11 +2,13 @@ package com.rikkei.jobs.assessment.service.impl;
 
 import com.rikkei.jobs.assessment.client.MentorSkillRecord;
 import com.rikkei.jobs.assessment.client.ProfileEvidenceClient;
+import com.rikkei.jobs.assessment.client.PublicProfileClient;
 import com.rikkei.jobs.assessment.config.EvaluationValidationException;
 import com.rikkei.jobs.assessment.dto.request.CreateEvaluationRequest;
 import com.rikkei.jobs.assessment.dto.request.ScoreInput;
 import com.rikkei.jobs.assessment.dto.request.UpdateEvaluationRequest;
 import com.rikkei.jobs.assessment.dto.response.EvaluationResponse;
+import com.rikkei.jobs.assessment.dto.response.ProfileEvaluationResponse;
 import com.rikkei.jobs.assessment.entity.Evaluation;
 import com.rikkei.jobs.assessment.entity.EvaluationCriterion;
 import com.rikkei.jobs.assessment.entity.EvaluationScore;
@@ -24,6 +26,7 @@ import com.rikkei.jobs.common.config.exception.ConflictException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.config.security.access.OwnershipGuard;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
+import com.rikkei.jobs.common.config.security.principle.Role;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashSet;
@@ -57,6 +60,7 @@ public class EvaluationServiceImpl implements EvaluationService {
     private final EvaluationCriterionRepository criterionRepository;
     private final EvaluationMapper evaluationMapper;
     private final ProfileEvidenceClient profileEvidenceClient;
+    private final PublicProfileClient publicProfileClient;
 
     public EvaluationServiceImpl(
             @Lazy EvaluationRepository evaluationRepository,
@@ -64,13 +68,15 @@ public class EvaluationServiceImpl implements EvaluationService {
             @Lazy EvaluationTemplateRepository templateRepository,
             @Lazy EvaluationCriterionRepository criterionRepository,
             EvaluationMapper evaluationMapper,
-            ProfileEvidenceClient profileEvidenceClient) {
+            ProfileEvidenceClient profileEvidenceClient,
+            PublicProfileClient publicProfileClient) {
         this.evaluationRepository = evaluationRepository;
         this.scoreRepository = scoreRepository;
         this.templateRepository = templateRepository;
         this.criterionRepository = criterionRepository;
         this.evaluationMapper = evaluationMapper;
         this.profileEvidenceClient = profileEvidenceClient;
+        this.publicProfileClient = publicProfileClient;
     }
 
     @Override
@@ -272,5 +278,65 @@ public class EvaluationServiceImpl implements EvaluationService {
                 throw new BadRequestException("Danh sách điểm chứa tiêu chí bị trùng lặp");
             }
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProfileEvaluationResponse> listProfileEvaluations(
+            UUID userId, AuthPrincipal principal, String authorizationHeader) {
+        if (!canViewProfileEvaluations(userId, principal, authorizationHeader)) {
+            throw new ResourceNotFoundException(EVALUATION_NOT_FOUND);
+        }
+        List<Evaluation> evaluations = evaluationRepository
+                .findByUserIdAndStatusOrderBySubmittedAtDesc(userId, EvaluationStatus.SUBMITTED);
+        if (evaluations.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> templateIds = evaluations.stream().map(Evaluation::getTemplateId).collect(Collectors.toSet());
+        Map<UUID, String> templateNames = templateRepository.findAllById(templateIds).stream()
+                .collect(Collectors.toMap(EvaluationTemplate::getId, EvaluationTemplate::getName));
+        Map<UUID, EvaluationCriterion> criteria = criterionRepository.findByTemplateIdIn(templateIds).stream()
+                .collect(Collectors.toMap(EvaluationCriterion::getId, Function.identity()));
+        Map<UUID, List<EvaluationScore>> scoresByEvaluation = scoreRepository
+                .findByIdEvaluationIdIn(evaluations.stream().map(Evaluation::getId).toList()).stream()
+                .collect(Collectors.groupingBy(s -> s.getId().getEvaluationId()));
+
+        return evaluations.stream()
+                .map(e -> ProfileEvaluationResponse.builder()
+                        .evaluationId(e.getId())
+                        .mentorId(e.getMentorId())
+                        .context(e.getContext())
+                        .submittedAt(e.getSubmittedAt())
+                        .templateName(templateNames.get(e.getTemplateId()))
+                        .overallComment(e.getOverallComment())
+                        .scores(scoresByEvaluation.getOrDefault(e.getId(), List.of()).stream()
+                                .filter(s -> criteria.containsKey(s.getId().getCriterionId()))
+                                .map(s -> {
+                                    EvaluationCriterion c = criteria.get(s.getId().getCriterionId());
+                                    return ProfileEvaluationResponse.ScoreItem.builder()
+                                            .skillCode(c.getSkillCode())
+                                            .description(c.getDescription())
+                                            .score(s.getScore())
+                                            .weight(c.getWeight())
+                                            .comment(s.getComment())
+                                            .build();
+                                })
+                                .toList())
+                        .build())
+                .toList();
+    }
+
+    private boolean canViewProfileEvaluations(UUID userId, AuthPrincipal principal, String authorizationHeader) {
+        if (principal == null || principal.getUserId() == null || principal.getRole() == null) {
+            return false;
+        }
+        if (Objects.equals(principal.getUserId(), userId)) {
+            return true;
+        }
+        Role role = principal.getRole();
+        if (role == Role.STAFF || role == Role.ADMIN) {
+            return true;
+        }
+        return role == Role.HR && publicProfileClient.isPublic(userId, authorizationHeader);
     }
 }
