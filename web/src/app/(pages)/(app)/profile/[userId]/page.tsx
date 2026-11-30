@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { useAuthStore } from "@/hooks/use-auth-store";
 import { ROLE_HOME } from "@/config/roles";
 import { SkillProfile } from "@/app/components/skills/skill-profile";
+import { MentorEvaluations } from "@/app/components/evaluations/mentor-evaluations";
 import { Portfolio } from "@/app/components/profile/portfolio";
 
 /**
@@ -30,6 +31,7 @@ export default function CandidateProfilePage({
         <span>Quay lại trang chủ</span>
       </Link>
       <SkillProfile userId={userId} readOnly={true} />
+      <MentorEvaluations userId={userId} />
       <Portfolio userId={userId} />
     </div>
   );
