@@ -1,6 +1,7 @@
 package com.rikkei.jobs.assessment.controller;
 
 import com.rikkei.jobs.assessment.dto.request.CreateEvaluationRequest;
+import com.rikkei.jobs.assessment.dto.request.UpdateEvaluationRequest;
 import com.rikkei.jobs.assessment.dto.response.EvaluationResponse;
 import com.rikkei.jobs.assessment.service.EvaluationService;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
@@ -18,13 +19,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Qua gateway: {@code /api/v1/evaluations/**} (DG-01).
- * Mentor tạo phiếu đánh giá nháp (DRAFT) và xem chi tiết phiếu.
+ * Mentor tạo nháp, cập nhật nháp (DRAFT) và xem chi tiết phiếu đánh giá.
  */
 @Tag(name = "Phiếu đánh giá")
 @RestController
@@ -53,6 +55,31 @@ public class EvaluationController {
             @AuthenticationPrincipal AuthPrincipal principal) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(evaluationService.create(request, principal));
+    }
+
+    @Operation(
+            summary = "Cập nhật phiếu đánh giá nháp",
+            description = "Vai trò: MENTOR. Sửa phiếu đánh giá khi đang ở trạng thái DRAFT và chỉ phiếu do chính "
+                    + "mình tạo (phiếu của mentor khác trả 404 như khi không tồn tại). Thay toàn bộ danh sách điểm "
+                    + "theo tiêu chí và nhận xét chung.")
+    @ApiResponse(responseCode = "200", description = "Phiếu đánh giá sau khi cập nhật")
+    @ApiResponse(
+            responseCode = "400",
+            description = "VALIDATION_ERROR: dữ liệu đầu vào không hợp lệ (errors theo trường); "
+                    + "BAD_REQUEST: tiêu chí không thuộc mẫu phiếu, tiêu chí trùng lặp hoặc id sai định dạng")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: vai trò không được gọi API này")
+    @ApiResponse(
+            responseCode = "404",
+            description = "NOT_FOUND: không tìm thấy phiếu đánh giá hoặc phiếu không thuộc mentor đang gọi")
+    @ApiResponse(responseCode = "409", description = "CONFLICT: phiếu đã gửi, không thể sửa")
+    @PutMapping("/{id}")
+    @PreAuthorize(Roles.MENTOR)
+    public EvaluationResponse updateEvaluation(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateEvaluationRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return evaluationService.update(id, request, principal);
     }
 
     @Operation(
