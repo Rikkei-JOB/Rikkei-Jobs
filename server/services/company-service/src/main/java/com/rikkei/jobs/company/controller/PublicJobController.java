@@ -47,7 +47,10 @@ public class PublicJobController {
                     + "không phân biệt hoa thường; JD không ghi vị trí bị loại. skillIds lọc JD có ít nhất một kỹ năng "
                     + "trong danh sách (bắt buộc hoặc ưu tiên), kết hợp AND với các bộ lọc khác. city khớp một phần, "
                     + "không phân biệt hoa thường. salaryFrom/salaryTo (VND) lọc khoảng lương giao nhau. "
-                    + "sort: newest (mặc định) hoặc salary. page từ 1, size tối đa 100.")
+                    + "sort: newest (mặc định), salary hoặc match. match xếp theo điểm khớp giảm dần (bằng điểm thì mới "
+                    + "nhất trước), chỉ xét tối đa matchSortLimit JD mới nhất thoả bộ lọc; chỉ có tác dụng với ứng viên "
+                    + "đã đăng nhập (vai trò khác coi như newest) và trả 503 nếu không lấy được kỹ năng từ hồ sơ. "
+                    + "page từ 1, size tối đa 100.")
     @ApiResponse(responseCode = "200", description = "Trang tin {items, total, page, size}")
     @ApiResponse(responseCode = "400", description = "BAD_REQUEST: phân trang, UUID, enum hoặc sort không hợp lệ")
     @GetMapping("/jobs")

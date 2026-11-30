@@ -14,6 +14,7 @@ import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.common.dto.response.PageResponse;
+import com.rikkei.jobs.company.config.AppProperties;
 import com.rikkei.jobs.company.config.exception.CompanyException;
 import com.rikkei.jobs.company.dto.response.JobSkillResponse;
 import com.rikkei.jobs.company.dto.response.PublicCompanyDetail;
@@ -66,6 +67,7 @@ public class PublicJobServiceImpl implements PublicJobService {
     private final JobSkillRepository jobSkillRepository;
     private final CompanyRepository companyRepository;
     private final JobListMatcher matcher;
+    private final AppProperties appProperties;
     private final Clock clock;
 
     /** Cố ý không dùng @Transactional ở search: lời gọi HTTP sang profile-service không được nằm trong transaction DB. */
@@ -74,10 +76,12 @@ public class PublicJobServiceImpl implements PublicJobService {
         if (q.page() < 1 || q.size() < 1 || q.size() > 100) {
             throw new BadRequestException("Phân trang không hợp lệ.");
         }
-        if (q.sort() != null && !q.sort().equals("newest") && !q.sort().equals("salary")) {
+        String sort = q.sort();
+        if (sort != null && !sort.equals("newest") && !sort.equals("salary") && !sort.equals("match")) {
             throw new BadRequestException("Kiểu sắp xếp không hợp lệ.");
         }
-        Specification<Job> spec = Specification.where(visible(JobRules.today(clock)))
+        // Mọi điều kiện lọc/hiển thị dựng một lần, dùng chung cho cả ba kiểu sắp để luật hiển thị không lệch nhau.
+        Specification<Job> filters = Specification.where(visible(JobRules.today(clock)))
                 .and(keyword(likePattern(q.q()), ids(q.qSkillIds())))
                 .and(positionContains(likePattern(q.position())))
                 .and(anySkill(ids(q.skillIds())))
@@ -86,9 +90,15 @@ public class PublicJobServiceImpl implements PublicJobService {
                 .and(equal("workMode", q.workMode()))
                 .and(equal("type", q.type()))
                 .and(equal("companyId", q.companyId()))
-                .and(salaryOverlaps(q.salaryFrom(), q.salaryTo()))
-                .and(ordered("salary".equals(q.sort())));
-        Page<Job> page = jobRepository.findAll(spec, PageRequest.of(q.page() - 1, q.size()));
+                .and(salaryOverlaps(q.salaryFrom(), q.salaryTo()));
+
+        // sort=match chỉ có nghĩa với ứng viên; các vai trò khác coi như newest.
+        if ("match".equals(sort) && isCandidate(viewer)) {
+            return searchByMatch(q, viewer, authorization, filters);
+        }
+
+        Page<Job> page = jobRepository.findAll(
+                filters.and(ordered("salary".equals(sort))), PageRequest.of(q.page() - 1, q.size()));
 
         List<Job> content = page.getContent();
         Map<UUID, Integer> scores;
@@ -105,6 +115,34 @@ public class PublicJobServiceImpl implements PublicJobService {
         }
 
         return PageResponse.of(page, items(content, scores));
+    }
+
+    /**
+     * sort=match: lấy tối đa matchSortLimit JD mới nhất thoả bộ lọc, chấm điểm một lần rồi xếp và cắt trang
+     * trong bộ nhớ. Lỗi profile-service không bị nuốt (503), vì thứ tự trả về phụ thuộc vào điểm.
+     */
+    private PageResponse<PublicJobItem> searchByMatch(
+            JobQuery q, AuthPrincipal viewer, String authorization, Specification<Job> filters) {
+        int limit = Math.max(1, appProperties.getJobBoard().getMatchSortLimit());
+        List<Job> jobs = jobRepository.findAll(filters.and(ordered(false)), PageRequest.of(0, limit)).getContent();
+        if (jobs.isEmpty()) {
+            return new PageResponse<>(List.of(), 0, q.page(), q.size());
+        }
+        Map<UUID, Integer> scores = matcher.scores(
+                jobs.stream().map(Job::getId).toList(), viewer.getUserId(), authorization);
+
+        // Điểm giảm dần, rồi mới nhất trước, rồi id giảm dần để thứ tự ổn định giữa các lần gọi.
+        List<Job> ranked = jobs.stream()
+                .sorted(Comparator
+                        .comparingInt((Job j) -> scores.getOrDefault(j.getId(), 0)).reversed()
+                        .thenComparing(Job::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(Job::getId, Comparator.reverseOrder()))
+                .toList();
+
+        // (page - 1) * size có thể tràn int khi page rất lớn; tính bằng long rồi mới ép về kích thước tập.
+        int from = (int) Math.min((long) (q.page() - 1) * q.size(), ranked.size());
+        int to = (int) Math.min((long) from + q.size(), ranked.size());
+        return new PageResponse<>(items(ranked.subList(from, to), scores), ranked.size(), q.page(), q.size());
     }
 
     private static boolean isCandidate(AuthPrincipal viewer) {
