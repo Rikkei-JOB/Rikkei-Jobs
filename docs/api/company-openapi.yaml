@@ -1452,8 +1452,12 @@ paths:
         theo GET /skills). position khớp một phần, không phân biệt hoa thường; JD không ghi vị trí bị loại. skillIds: JD có ít nhất
         một kỹ năng trong danh sách (bắt buộc hoặc ưu tiên), kết hợp AND với các bộ lọc khác (DN-04). city khớp một phần, không phân
         biệt hoa thường. salaryFrom/salaryTo (VND) lọc khoảng lương giao nhau; JD không ghi lương bị loại khi có lọc lương. sort:
-        newest (mặc định, createdAt giảm dần) hoặc salary. page từ 1, size tối đa 100.
-      security: []
+        newest (mặc định, createdAt giảm dần), salary hoặc match. sort=match chỉ có tác dụng với ứng viên đăng nhập (điểm khớp DN-06
+        tính từ điểm kỹ năng đã xác minh, giảm dần; hoà điểm thì mới đăng trước); người khác coi như newest. Chỉ xếp tối đa
+        app.job-board.match-sort-limit (mặc định 1000) JD mới nhất khớp bộ lọc; total bằng số JD đã xếp. Ứng viên đăng nhập nhận
+        matchScore ở mọi kiểu sắp xếp; nếu profile-service lỗi thì newest/salary vẫn trả danh sách không có matchScore, còn match trả
+        503. page từ 1, size tối đa 100.
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - { name: q, in: query, required: false, schema: { type: string } }
         - { name: qSkillIds, in: query, required: false, schema: { type: array, items: { type: string, format: uuid } }, style: form, explode: true }
@@ -1466,7 +1470,7 @@ paths:
         - { name: salaryFrom, in: query, required: false, schema: { type: integer, format: int64 } }
         - { name: salaryTo, in: query, required: false, schema: { type: integer, format: int64 } }
         - { name: companyId, in: query, required: false, schema: { type: string, format: uuid } }
-        - { name: sort, in: query, required: false, schema: { type: string, enum: [newest, salary], default: newest } }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [newest, salary, match], default: newest } }
         - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
@@ -1477,6 +1481,11 @@ paths:
               schema: { $ref: '#/components/schemas/PublicJobPage' }
         '400':
           description: BAD_REQUEST - page/size ngoài khoảng, enum sai giá trị hoặc sort không hợp lệ; skillIds/qSkillIds không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - chỉ khi sort=match và không lấy được điểm kỹ năng từ profile-service
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1907,6 +1916,7 @@ components:
           description: Sắp required trước, rồi minScore giảm dần; không có tên kỹ năng
           items: { $ref: '#/components/schemas/JobSkill' }
         company: { $ref: '#/components/schemas/PublicCompanySummary' }
+        matchScore: { type: integer, minimum: 0, maximum: 100, nullable: true, description: "Điểm khớp 0–100 với ứng viên đăng nhập (công thức docs/matching.md); vắng với khách, vai trò khác hoặc khi không tính được." }
     PublicJobPage:
       type: object
       properties:
