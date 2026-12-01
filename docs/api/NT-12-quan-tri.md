@@ -4,8 +4,8 @@
 | --- | --- |
 | Mã task | T023304 |
 | Nhánh | `feature/NT-12-quan-tri-he-thong` |
-| Backend | `profile-service` (bảng, API `/admin/*`, `/me/data-reports`, `/score-weights`, `/evaluation-templates`), `common-core` (chặn `/admin/**` cho ADMIN ở tầng URL), `api-gateway` (route mới) |
-| Frontend | `web/src/app/(pages)/(app)/admin/settings`, `web/src/app/components/admin/*`, nút "Báo dữ liệu sai" ở `web/src/app/components/skills/*` |
+| Backend | `profile-service` (bảng, API `/admin/*`, `/me/data-reports`, `/score-weights`, `POST /internal/change-logs`), `assessment-service` (API `/admin/evaluation-templates` trên bảng mẫu phiếu của DG-01), `common-core` (chặn `/admin/**` cho ADMIN ở tầng URL), `api-gateway` (route mới) |
+| Frontend | Trang trong khung quản trị: `/admin/skills`, `/admin/score-weights`, `/admin/evaluation-templates`, `/admin/data-reports`, `/admin/change-logs` (`web/src/app/components/admin/*`); nút "Báo dữ liệu sai" ở `web/src/app/components/skills/*` |
 | Phụ thuộc | HS-01 (`skills`, `skill_evidences`), NT-05 (sửa tay bản ghi nguồn), DG-01, DG-03 (xem mục 3) |
 
 ## 1. Mục tiêu
@@ -14,36 +14,34 @@ ADMIN cấu hình hệ thống mà không cần sửa code. Mọi lần sửa d�
 
 - **Danh mục kỹ năng.** Thêm, sửa tên và nhóm, bật/tắt. Kỹ năng đã có dữ liệu (bằng chứng, điểm hoặc ánh xạ nguồn) không xoá cứng được, chỉ tắt. Kỹ năng tắt không chọn mới được ở form JD và ở phần kỹ năng tự khai, nhưng bằng chứng và điểm cũ vẫn giữ nguyên và vẫn hiện trên hồ sơ.
 - **Trọng số nguồn điểm.** Gồm LMS, EXAM, INTERNSHIP, MENTOR. Phải gửi đủ 4 nguồn và tổng đúng bằng 100.
-- **Mẫu phiếu đánh giá.** Mỗi mẫu kèm danh sách tiêu chí (tên, mô tả, trọng số %, thang điểm, thứ tự).
+- **Mẫu phiếu đánh giá.** Mẫu của DG-01 (assessment-service): tên, vị trí áp dụng, bối cảnh (thực tập hoặc phỏng vấn), bật/tắt, danh sách tiêu chí theo thứ tự (kỹ năng, mô tả, trọng số tương đối). Mẫu đã có phiếu chấm thì không đổi được tiêu chí và bối cảnh, chỉ nhân bản thành mẫu mới.
 - **Sửa hồ sơ, sửa bằng chứng.** Bắt buộc nhập lý do. Mỗi trường thay đổi ghi một dòng `change_logs` gồm giá trị cũ và mới.
 - **Báo dữ liệu sai.** Ứng viên báo một bằng chứng sai. ADMIN xem, sửa bằng chứng nếu cần, rồi đóng báo cáo kèm kết quả. Ứng viên thấy kết quả ngay trong hồ sơ.
 - **Lịch sử thay đổi.** Lọc theo loại dữ liệu và khoảng ngày.
 
-## 2. Cơ sở dữ liệu (`V17__nt12_admin.sql`, schema `profile`)
+## 2. Cơ sở dữ liệu
+
+`profile-service`, `V17__nt12_admin.sql` (schema `profile`):
 
 | Bảng | Ghi chú |
 | --- | --- |
 | `skills.active` | Cột mới, mặc định `TRUE`. |
 | `score_weights(source PK, weight, updated_by, updated_at)` | Seed: LMS 30, EXAM 30, INTERNSHIP 25, MENTOR 15. CHECK chặn từng giá trị ngoài 0–100. Ràng buộc tổng bằng 100 kiểm ở API. |
-| `evaluation_templates`, `evaluation_criteria` | Tên mẫu là duy nhất. Xoá mẫu thì xoá theo các tiêu chí. Seed mẫu "Đánh giá thực tập cuối kỳ" với 3 tiêu chí 40/30/30. |
-| `change_logs(id, entity, entity_id, field, old_value, new_value, reason, admin_id, created_at)` | Chỉ thêm. `entity_id` kiểu text để ghi được cả khoá không phải UUID (ví dụ `LMS`). |
+| `change_logs(id, entity, entity_id, field, old_value, new_value, reason, admin_id, created_at)` | Chỉ thêm. `entity_id` kiểu text để ghi được cả khoá không phải UUID (ví dụ `LMS`). Nhật ký mẫu phiếu do assessment-service ghi qua `POST /internal/change-logs`. |
 | `data_reports(id, user_id, evidence_id, evidence_title, skill_name, content, status, resolution, resolved_by, resolved_at, created_at)` | Nếu bằng chứng bị xoá (nguồn ngoài không còn bản ghi) thì `evidence_id` thành `NULL`, tên vẫn giữ ở `evidence_title`. CHECK: báo cáo đã đóng phải có `resolution`, `resolved_by`, `resolved_at`. |
+
+`assessment-service`, `V3__admin_template_management.sql` (schema `assessment`): thêm `evaluation_criteria.sort_order` (thứ tự do ADMIN sắp; tiêu chí seed của DG-01 để 0 và vẫn xếp theo id). Bảng `evaluation_templates`, `evaluation_criteria` là của DG-01, NT-12 không tạo bảng mẫu phiếu riêng.
 
 Sơ đồ quan hệ: [docs/database/erd.md](../database/erd.md).
 
 ## 3. Dùng chung với DG-01, DG-03
 
-DG-01 và DG-03 chưa có trên `test`, nên NT-12 tạo trước các bảng `score_weights`, `evaluation_templates`, `evaluation_criteria`. Ba quy ước khi hai task này làm tiếp:
-
-1. **Đọc qua API, không đọc thẳng bảng.** Các bảng nằm trong schema `profile` của profile-service. Service khác gọi:
-   - `GET /api/v1/score-weights`: trọng số hiện hành.
-   - `GET /api/v1/evaluation-templates`: các mẫu phiếu đang bật kèm tiêu chí.
-
-   Vai trò được gọi: MENTOR, STAFF, ADMIN.
-2. **Mở rộng bằng migration mới.** Cần thêm cột thì viết `ALTER TABLE` trong một migration mới của profile-service, không `CREATE` lại bảng.
-3. **Phiếu đã chấm giữ bản chụp tiêu chí.** Phiếu đánh giá của DG-01 lưu `template_id` kèm bản chụp tiêu chí lúc chấm. ADMIN sửa mẫu là thay toàn bộ tiêu chí, nên phiếu cũ không được phụ thuộc vào mẫu hiện tại.
-
-Trọng số mới được lưu và mở API đọc. Việc gộp điểm theo trọng số là phần của DG-03. NT-12 không đổi cách HS-01 tính điểm kỹ năng.
+- **Mẫu phiếu (DG-01).** Lưu ở assessment-service. Mentor đọc mẫu đang bật ở `GET /api/v1/evaluation-templates`, ADMIN quản lý ở `/api/v1/admin/evaluation-templates` (cùng service). Điểm của phiếu đã chấm trỏ thẳng tới id tiêu chí, nên:
+  - mẫu đã có phiếu (nháp hoặc đã nộp) không đổi được tiêu chí hay bối cảnh (409), chỉ đổi tên, vị trí, bật/tắt;
+  - muốn đổi tiêu chí thì nhân bản thành mẫu mới rồi tắt mẫu cũ;
+  - xoá mẫu đã có phiếu thì chỉ tắt.
+- **Nhật ký một chỗ.** assessment-service ghi nhật ký vào `change_logs` của profile-service qua `POST /internal/change-logs` (khoá `X-Internal-Key` và token ADMIN chuyển tiếp; người sửa lấy từ token). Ghi nhật ký lỗi thì thay đổi rollback và API trả 503 `EXTERNAL_UNAVAILABLE`.
+- **Trọng số (DG-03).** DG-03 chưa có trên `test`, nên bảng `score_weights` ở profile-service. Service khác đọc `GET /api/v1/score-weights` (MENTOR, STAFF, ADMIN), không đọc thẳng bảng; cần thêm cột thì viết `ALTER TABLE` trong migration mới. Việc gộp điểm theo trọng số là phần của DG-03; NT-12 không đổi cách HS-01 tính điểm kỹ năng.
 
 ## 4. API
 
@@ -53,12 +51,12 @@ Qua gateway, có tiền tố `/api/v1`. Mọi `/admin/*` chỉ ADMIN được g�
 | --- | --- | --- |
 | GET | `/admin/skills` | Gồm cả kỹ năng đã tắt. `inUse=true` nghĩa là đã có dữ liệu. |
 | POST | `/admin/skills` | `{code, name, group, reason?}`. Mã được viết hoa; trùng mã trả 409. |
-| PUT | `/admin/skills/{id}` | `{name, group, active, reason?}`. Mã không đổi được. |
+| PUT | `/admin/skills/{id}` | `{name, group, active?, reason?}`. Mã không đổi được; bỏ `active` thì giữ trạng thái hiện tại. |
 | DELETE | `/admin/skills/{id}?reason=` | Đã có dữ liệu thì trả `{deleted:false, deactivated:true}`; chưa có thì xoá hẳn. |
 | GET | `/admin/score-weights` | |
 | PUT | `/admin/score-weights` | `{weights:[{source, weight}], reason?}`. Tổng khác 100 trả 400 `VALIDATION_ERROR`, `errors.weights`. |
-| GET, POST | `/admin/evaluation-templates` | Body `{name, description?, active?, criteria:[{name, description?, weight, maxScore}], reason?}`. Tối thiểu 1 tiêu chí, tối đa 50. |
-| GET, PUT, DELETE | `/admin/evaluation-templates/{id}` | PUT thay toàn bộ tiêu chí. |
+| GET, POST | `/admin/evaluation-templates` | assessment-service. Body `{name, position?, context: INTERNSHIP\|INTERVIEW, active?, criteria:[{skillCode, description, weight}], reason?}`. 1–50 tiêu chí, mỗi kỹ năng một tiêu chí (400), tên trùng 409. GET kèm `inUse`. |
+| GET, PUT, DELETE | `/admin/evaluation-templates/{id}` | PUT thay toàn bộ tiêu chí; mẫu `inUse` đổi tiêu chí hoặc bối cảnh trả 409. DELETE trả `{deleted, deactivated, message}`: mẫu `inUse` chỉ tắt. |
 | GET, PUT | `/admin/profiles/{userId}` | PUT gồm các trường hồ sơ HS-02 kèm **`reason` bắt buộc**. Chỉ ghi nhật ký những trường thực sự đổi. |
 | GET | `/admin/evidences?userId=` | Bằng chứng kỹ năng của một ứng viên. |
 | PUT | `/admin/evidences/{id}` | `{score?, title?, reason}`, **`reason` bắt buộc**, `score` thang 0–100. Bằng chứng tự khai không sửa được (400). |
@@ -67,7 +65,8 @@ Qua gateway, có tiền tố `/api/v1`. Mọi `/admin/*` chỉ ADMIN được g�
 | GET | `/admin/change-logs?entity=&entityId=&from=&to=&page=&size=` | `from`, `to` dạng `yyyy-MM-dd`, tính theo giờ Việt Nam, gồm cả ngày `to`. |
 | POST | `/me/data-reports` | Chỉ CANDIDATE. `{evidenceId, content}`. Bằng chứng của người khác trả 404. Mỗi bằng chứng chỉ có một báo cáo đang chờ (409). |
 | GET | `/me/data-reports` | Báo cáo của tôi kèm kết quả. |
-| GET | `/score-weights`, `/evaluation-templates` | MENTOR, STAFF, ADMIN. Dành cho DG-03 và DG-01. |
+| GET | `/score-weights` | MENTOR, STAFF, ADMIN. Dành cho DG-03. (`GET /evaluation-templates` của mentor do assessment-service phục vụ.) |
+| POST | `/internal/change-logs` | Nội bộ, gateway không mở. assessment-service ghi nhật ký mẫu phiếu; chỉ nhận `entity=EVALUATION_TEMPLATE`. |
 
 **Sửa bằng chứng từ nguồn ngoài.** Bằng chứng sinh từ bản ghi đồng bộ (NT-05) được sửa ở bản ghi gốc, dùng cơ chế sửa tay của NT-05 (`manual_overrides`). Nhờ vậy lần đồng bộ sau không ghi đè. Điểm 0–100 được đổi sang thang của nguồn và làm tròn 2 chữ số thập phân. Một bản ghi gốc có thể ánh xạ sang nhiều kỹ năng (ví dụ JAVA01 sang Java 70% và SQL 30%), nên sửa ở đây đổi mọi bằng chứng sinh từ bản ghi đó.
 
@@ -76,7 +75,7 @@ Qua gateway, có tiền tố `/api/v1`. Mọi `/admin/*` chỉ ADMIN được g�
 - Mỗi bằng chứng trong hồ sơ có thêm `id`, dùng để báo sai.
 - `PUT /profiles/me/self-skills` từ chối kỹ năng đã tắt nếu ứng viên chưa khai trước đó.
 
-OpenAPI: Swagger UI `http://localhost:8080/api/docs`, chọn **profile-service**, nhóm **Quản trị (NT-12)**, **Báo dữ liệu sai (NT-12)**, **Cấu hình đánh giá (NT-12)**.
+OpenAPI: Swagger UI `http://localhost:8080/api/docs`. **profile-service**: nhóm **Quản trị (NT-12)**, **Báo dữ liệu sai (NT-12)**, **Cấu hình đánh giá (NT-12)**. **assessment-service**: nhóm **Quản trị mẫu phiếu đánh giá (NT-12)**.
 
 ## 5. Cách chạy
 
