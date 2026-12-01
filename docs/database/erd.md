@@ -16,6 +16,8 @@ erDiagram
     evaluation_criteria ||--o{ evaluation_scores : "criterion_id"
     companies ||--o{ jobs : "company_id"
     jobs ||--o{ job_skills : "job_id (ON DELETE CASCADE)"
+    jobs ||--o{ job_views : "job_id (ON DELETE CASCADE)"
+    users ||..o{ job_views : "user_id (không FK, NULL = khách)"
     companies ||--o{ company_actions : "company_id"
     jobs ||..o{ company_actions : "target_id (*_JD, không FK)"
     skills ||..o{ job_skills : "skill_id (profile-service)"
@@ -102,6 +104,13 @@ erDiagram
         UUID skill_id PK "skills.id của profile-service, không FK"
         BOOLEAN required "bắt buộc | ưu tiên"
         INT min_score "1..100"
+    }
+
+    job_views {
+        UUID id PK
+        UUID job_id FK "jobs.id, ON DELETE CASCADE"
+        UUID user_id "identity UUID, NULL = khách"
+        TIMESTAMPTZ viewed_at
     }
 
     uploaded_files {
@@ -313,12 +322,16 @@ erDiagram
 | company-service | `company` | thêm `locked_at` vào `company_hr` | `V2__company_hr_lock.sql` | DN-05 |
 | company-service | `company` | `jobs`, `job_skills` | `V3__jobs.sql` | DN-02 |
 | company-service | `company` | `company_actions` (lịch sử thao tác của cán bộ, chỉ thêm); chỉ mục `idx_jobs_status_deadline (status, deadline)`; backfill `jobs.reviewed_at` | `V6__job_review.sql` | DN-07 |
+| company-service | `company` | chỉ mục `idx_jobs_city (city)` và `idx_job_skills_skill_id (skill_id)` | `V8__job_board_indexes.sql` | DN-04 |
+| company-service | `company` | `job_views` (lượt xem chi tiết JD) và chỉ mục `idx_job_views_job_viewed (job_id, viewed_at)` | `V9__job_views.sql` | DN-04 |
 | identity-service | `public` | thêm `company_locked_at` vào `users` (khoá theo công ty, tách khỏi `locked_at` khoá riêng) | `V3__company_lock.sql` | DN-07 |
 | profile-service | `profile` | `skills`, `skill_mappings`, `skill_evidences`, `skill_scores`, `external_records`, `skill_profile_states` | `V1__skill_profile.sql` → `V3__external_records_and_profile_state.sql` | HS-01 |
 | profile-service | `profile` | `manual_overrides`, `sync_runs`; thêm `source_key`, `payload`, `synced_at` vào `external_records` | `V8__nt05_external_sync.sql` | NT-05 |
 | recruitment-service | `recruitment` | `applications`, `application_status_history`, `application_notification_outbox`, `interview_rounds`, `interview_round_revisions`, `application_status_notification_outbox` | `V1__applications.sql` → `V3__status_notification_outbox.sql` | UT-01, UT-02 |
 | assessment-service | `assessment` | `evaluation_templates`, `evaluation_criteria`, `evaluations`, `evaluation_scores` | `V1__evaluations.sql` | DG-01 |
 | assessment-service | `assessment` | seed 2 mẫu phiếu (Java Backend – Thực tập, Phỏng vấn kỹ thuật chung) | `V2__seed_templates.sql` | DG-01 |
+
+Bảng `job_views` thuộc schema `company` (DN-04 ghi mỗi lần mở `GET /public/jobs/{id}` với `track=true`, phục vụ thống kê UT-05; `user_id` không đặt khoá ngoại chéo schema và nhận `NULL` với khách).
 
 ### Quan hệ tuyển dụng UT-02
 

@@ -1497,9 +1497,10 @@ paths:
         Không cần đăng nhập. Chỉ JD hiện với ứng viên; JD chờ duyệt, nháp, bị trả lại, đã đóng, quá hạn, của công ty bị khoá
         hoặc id không tồn tại đều trả cùng một 404. Không có status, rejectReason, reviewedBy, createdBy. Kỹ năng chỉ có
         skillId (ghép tên với GET /skills). Chi tiết JD của HR là GET /jobs/{id} (DN-02).
-      security: []
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: track, in: query, required: false, schema: { type: boolean, default: true }, description: "true (mặc định): mỗi lần trả 200 ghi một lượt xem vào job_views (user_id lấy từ token của mọi vai trò, khách hoặc token sai = NULL; không khử trùng lặp). Frontend gửi false cho khung xem nhanh và prefetch. GET /public/jobs, GET /internal/jobs/{jobId}/application-context và GET /jobs/{id} của HR không ghi lượt xem." }
       responses:
         '200':
           description: Chi tiết tin kèm kỹ năng và thông tin công ty
@@ -1507,7 +1508,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PublicJobDetail' }
         '400':
-          description: BAD_REQUEST - id không phải UUID
+          description: BAD_REQUEST - id không phải UUID hoặc track không phải boolean
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
