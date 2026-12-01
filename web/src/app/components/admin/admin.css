@@ -144,6 +144,7 @@ textarea.adm-input { min-height: 72px; resize: vertical; }
 .adm-templates { display: grid; gap: 16px; }
 @media (min-width: 1280px) { .adm-templates { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .adm-template[data-inactive] { background: #fbfcfd; }
+.adm-template .adm-actions { justify-content: flex-start; }
 .adm-template[data-inactive] .adm-panel-head h2 { color: #64748b; }
 .adm-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .adm-criteria { display: grid; gap: 8px; }

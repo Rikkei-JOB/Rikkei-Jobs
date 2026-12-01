@@ -76,7 +76,7 @@ export function MyDataReports() {
   const { data, error, refetch } = useMyDataReports();
   if (error) return <Alert variant="destructive">{errorText(error)} <Button variant="outline" size="sm" className={SECONDARY_CTA} onClick={() => refetch()}>Thử lại</Button></Alert>;
   if (!data || data.length === 0) return null;
-  return <Card>
+  return <section aria-label="Báo cáo dữ liệu sai của tôi"><Card>
     <CardHeader>
       <h2 className={SECTION_TITLE}>Báo cáo dữ liệu sai của tôi <span className="font-normal text-[#64748B]">· {data.length}</span></h2>
       <p className={META}>Kết quả quản trị xử lý các bằng chứng bạn đã báo sai.</p>
@@ -93,5 +93,5 @@ export function MyDataReports() {
         </li>)}
       </ul>
     </CardContent>
-  </Card>;
+  </Card></section>;
 }
