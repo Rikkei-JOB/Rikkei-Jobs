@@ -1,0 +1,31 @@
+# AI-01 - request mau (IntelliJ HTTP Client hoac VS Code REST Client).
+# Chay truoc: stack Docker Compose (docker compose --env-file .env up -d --build), AI_PROVIDER=mock.
+# Lay token ung vien: dang nhap lms-sv-001 tren web roi copy accessToken, hoac dung /auth/dev/sso-ticket (xem NT-01).
+
+@gw = http://localhost:8080/api/v1
+@candidateToken = THAY-BANG-TOKEN-CUA-lms-sv-001
+@hrToken = THAY-BANG-TOKEN-CUA-hr1
+
+### 1. Goi y viec lam (lan dau goi AI cho top 5)
+GET {{gw}}/me/job-recommendations?limit=10
+Authorization: Bearer {{candidateToken}}
+
+### 2. Goi lai trong 24 gio: khong goi AI them (log ai-service khong co dong "AI prompt" moi)
+GET {{gw}}/me/job-recommendations
+Authorization: Bearer {{candidateToken}}
+
+### 3. Nut lam moi: bo qua ban da luu
+GET {{gw}}/me/job-recommendations?refresh=true
+Authorization: Bearer {{candidateToken}}
+
+### 4. Danh sach JD xep theo diem khop (company-service, ai-service goi endpoint nay)
+GET {{gw}}/jobs/matches/me?limit=10
+Authorization: Bearer {{candidateToken}}
+
+### 5. limit ngoai 1..20 -> 400
+GET {{gw}}/me/job-recommendations?limit=0
+Authorization: Bearer {{candidateToken}}
+
+### 6. Khong phai ung vien -> 403
+GET {{gw}}/me/job-recommendations
+Authorization: Bearer {{hrToken}}

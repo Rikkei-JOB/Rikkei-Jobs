@@ -143,7 +143,8 @@ public class PublicJobServiceImpl implements PublicJobService {
         return new JobSkillResponse(s.getSkillId(), s.isRequired(), s.getMinScore());
     }
 
-    private static PublicCompanySummary summary(Company c) {
+    /** Dùng chung với MatchServiceImpl (AI-01). */
+    static PublicCompanySummary summary(Company c) {
         return new PublicCompanySummary(c.getId(), c.getName(), c.getLogoUrl(), c.getIndustry(), c.getSize(),
                 c.getCity());
     }

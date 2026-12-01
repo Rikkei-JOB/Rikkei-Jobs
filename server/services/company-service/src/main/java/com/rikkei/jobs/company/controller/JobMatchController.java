@@ -2,12 +2,14 @@ package com.rikkei.jobs.company.controller;
 
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Roles;
+import com.rikkei.jobs.company.dto.response.JobMatchItem;
 import com.rikkei.jobs.company.dto.response.MatchResponse;
 import com.rikkei.jobs.company.service.MatchService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Qua gateway: {@code /api/v1/jobs/{id}/match/**} (DN-06). recruitment-service (UT-02) gọi endpoint thứ hai. */
@@ -27,6 +30,24 @@ import org.springframework.web.bind.annotation.RestController;
 public class JobMatchController {
 
     private final MatchService matchService;
+
+    @Operation(
+            summary = "Các JD khớp nhất với mình (AI-01)",
+            description = "Vai trò: CANDIDATE. JD APPROVED, còn hạn, công ty ACTIVE; xếp theo điểm khớp giảm dần. "
+                    + "ai-service gọi endpoint này (chuyển tiếp token của ứng viên) để dựng gợi ý việc làm.")
+    @ApiResponse(responseCode = "200", description = "Danh sách JD kèm điểm khớp và fingerprint dữ liệu vào")
+    @ApiResponse(responseCode = "400", description = "BAD_REQUEST: limit ngoài 1..50")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải ứng viên")
+    @ApiResponse(responseCode = "503", description = "EXTERNAL_UNAVAILABLE: không gọi được profile-service")
+    @GetMapping("/matches/me")
+    @PreAuthorize(Roles.CANDIDATE)
+    public List<JobMatchItem> topMine(
+            @RequestParam(defaultValue = "10") int limit,
+            @Parameter(hidden = true) @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return matchService.topForCandidate(principal.getUserId(), authorization, limit);
+    }
 
     @Operation(
             summary = "Điểm khớp của chính mình với JD",

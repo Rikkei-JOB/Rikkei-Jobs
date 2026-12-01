@@ -6,6 +6,7 @@ import { ArrowRight, Award, BriefcaseBusiness, ShieldCheck, Sparkles } from "luc
 import { CompanyGrid } from "@/app/components/job-board/job-pages"
 import { JobCard, JobSearchForm, SkillSuggestions, topSkills } from "@/app/components/job-board/job-parts"
 import { jobHref } from "@/app/components/job-board/job-detail"
+import { JobRecommendations } from "@/app/components/job-board/job-recommendations"
 import { HeroIllustration, StepApplyArt, StepOfferArt, StepProfileArt, VerifiedProfileArt } from "@/app/components/job-board/illustrations"
 import "@/app/components/job-board/job-board.css"
 import { PublicHeader } from "@/app/components/layout/public-header"
@@ -104,6 +105,8 @@ export default function Home() {
             <HeroIllustration className="jb-hero-art" />
           </div>
         </section>
+
+        {user?.role === "CANDIDATE" && <JobRecommendations />}
 
         <section className="jb-container jb-section" aria-labelledby="featured-title">
           <div className="jb-section-head">

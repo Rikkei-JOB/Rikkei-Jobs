@@ -4,11 +4,36 @@ server:
 spring:
   application:
     name: ai-service
+  datasource:
+    url: ${AI_DB_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:rikkei_jobs}}
+    username: ${AI_DB_USER:${POSTGRES_USER:postgres}}
+    password: ${AI_DB_PASSWORD:${POSTGRES_PASSWORD:postgres}}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.default_schema: ${AI_DB_SCHEMA:ai}
+  flyway:
+    enabled: true
+    schemas: ${AI_DB_SCHEMA:ai}
+    default-schema: ${AI_DB_SCHEMA:ai}
+    locations: classpath:db/migration
 
 app:
   jwt:
     # Must equal identity-service's JWT_SECRET: tokens are issued there and only verified here.
     secret: ${JWT_SECRET:your_super_secret_jwt_key_at_least_256_bits_long_rikkei_jobs}
+  company:
+    base-url: ${COMPANY_SERVICE_URL:http://localhost:8085}
+  ai:
+    # openai | gemini | claude | mock. mock không gọi mạng, ghép câu từ dữ liệu trong prompt, không cần khoá API.
+    provider: ${AI_PROVIDER:mock}
+    api-key: ${AI_API_KEY:}
+    # Trống thì dùng model mặc định của provider (xem AiProperties).
+    model: ${AI_MODEL:}
+    timeout-seconds: ${AI_TIMEOUT_SECONDS:10}
+    recommendation-ttl-hours: ${AI_RECOMMENDATION_TTL_HOURS:24}
 
 management:
   endpoints:
