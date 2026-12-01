@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,8 +14,8 @@ import {
   useDroppable,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { GripVertical } from "lucide-react";
-import { Button } from "@/app/components/ui/button";
+import { ArrowLeft, GripVertical } from "lucide-react";
+import { Button, buttonVariants } from "@/app/components/ui/button";
 import { SelectMenu } from "@/app/components/ui/select-menu";
 import { TaskBanner } from "@/app/components/ui/task-banner";
 import {
@@ -502,6 +503,14 @@ function BoardSession({
   );
   return (
     <div className="utb-page">
+      {role === "HR" && (
+        <div>
+          <Link href="/hr/jobs" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            Quay lại tin tuyển dụng
+          </Link>
+        </div>
+      )}
       <TaskBanner
         eyebrow="QUẢN LÝ TUYỂN DỤNG"
         title={data?.jobTitle || "Bảng tuyển dụng"}
