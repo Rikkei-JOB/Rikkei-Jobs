@@ -42,7 +42,7 @@ Tiêu chí nghiệm thu:
 5. Duyệt JD đang `DRAFT` → lỗi, không duyệt được: **409** `INVALID_JOB_STATUS` "JD vẫn là bản nháp, HR chưa gửi duyệt nên cán bộ không xử lý được." (giống `REJECTED`/`APPROVED`/`CLOSED`), áp dụng cho cả `reject` và `close`. 404 chỉ còn cho id không có trong DB. JD nháp vẫn **không** hiện ở `GET /staff/jobs`, `/staff/jobs/summary` và `GET /staff/jobs/{id}` (xem chi tiết vẫn 404).
 6. PR vào `test` có cách chạy, dữ liệu mẫu, ảnh màn hình; OpenAPI cập nhật endpoint mới; làm đủ DB, BE, FE.
 
-Ngoài phạm vi: điểm khớp trên trang việc làm (`matchScore`, `sort=match`) và `job_views`; email báo HR khi JD được duyệt / trả lại / đóng; ADMIN khoá công ty (chỉ `STAFF`); ghi lịch sử cho việc hệ thống tự đóng JD; trạng thái "Tạm dừng". DN-07 **không sửa** trang `/candidate/jobs` (thuộc DN-04).
+Ngoài phạm vi: điểm khớp trên trang việc làm (`matchScore`, `sort=match`) và `job_views` (đã làm ở [DN-04](DN-04-job-board.md)); email báo HR khi JD được duyệt / trả lại / đóng; ADMIN khoá công ty (chỉ `STAFF`); ghi lịch sử cho việc hệ thống tự đóng JD; trạng thái "Tạm dừng". DN-07 **không sửa** trang `/candidate/jobs` (thuộc DN-04).
 
 ## 2. Cơ sở dữ liệu
 
@@ -241,21 +241,16 @@ docker compose --env-file .env -f infra/compose.yaml up -d postgres mailhog
 mvn -f server/pom.xml -pl services/identity-service,services/profile-service,services/company-service,api-gateway -am install -DskipTests
 mvn -f server/services/identity-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"   # :8081, chạy V3__company_lock
 mvn -f server/services/profile-service/pom.xml spring-boot:run                                     # :8082, danh mục kỹ năng
-mvn -f server/services/company-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"    # :8085, chạy V6__job_review, seed 9 JD
+mvn -f server/services/company-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"    # :8085, chạy V6__job_review, seed 16 JD
 mvn -f server/api-gateway/pom.xml spring-boot:run                                                  # :8080
 (cd web && npm ci && npm run dev -- --port 3000)                                                   # http://localhost:3000
 ```
 
 Trang việc làm để nghiệm thu tiêu chí 1 và 3 là **`http://localhost:3000/jobs`** (và `/jobs/{jobId}`, `/companies`) của UI-01 — đọc `GET /public/jobs` qua gateway, **không cần biến môi trường nào**.
 
-Trang `/candidate/jobs` của DN-04 vẫn đọc endpoint cấu hình; muốn nó dùng JD thật thì đặt trong `web/.env.local`:
+Trang `/candidate/jobs` (ứng viên đã đăng nhập) và `/jobs` (khách) của DN-04 cùng đọc `GET /public/jobs` qua gateway, không cần biến môi trường; xem [DN-04](DN-04-job-board.md).
 
-```env
-NEXT_PUBLIC_JOB_API_PATH=/public/jobs
-NEXT_PUBLIC_JOB_PAGE_PATH=/candidate/jobs
-```
-
-(khởi động lại `npm run dev` sau khi đổi; `NEXT_PUBLIC_JOB_API_PATH=/jobs` của bản nháp DN-07 **không còn đúng** — đường đó nay là chi tiết JD của HR). Muốn thử ứng tuyển, chạy thêm recruitment-service và mock như [DN-02 mục 6](DN-02-jobs.md#6-cách-chạy) (mock với `JWT_SECRET` giống identity và `MOCK_CV_OWNER_ID` = id của candidate1; recruitment với `PROFILE_SERVICE_URL=http://localhost:9000`, `INTERNAL_SERVICE_KEY=dev-internal-key`). Chạy web ở cổng khác 3000 thì đặt `WEB_BASE_URL=http://localhost:<cổng>` cho gateway (CORS) và mock (CORS của danh sách CV mẫu).
+Muốn thử ứng tuyển, chạy thêm recruitment-service và mock như [DN-02 mục 6](DN-02-jobs.md#6-cách-chạy) (mock với `JWT_SECRET` giống identity và `MOCK_CV_OWNER_ID` = id của candidate1; recruitment với `PROFILE_SERVICE_URL=http://localhost:9000`, `INTERNAL_SERVICE_KEY=dev-internal-key`). Chạy web ở cổng khác 3000 thì đặt `WEB_BASE_URL=http://localhost:<cổng>` cho gateway (CORS) và mock (CORS của danh sách CV mẫu).
 
 Biến cấu hình: `JOB_AUTO_CLOSE_ENABLED` (`app.jobs.auto-close.enabled`, mặc định `true`) tắt job tự đóng JD quá hạn. Lưu ý Maven trên PowerShell (đặt `-D...` trong nháy, không dùng `-am spring-boot:run`) xem [DN-01](DN-01-company-hr.md#5-cách-chạy). Đã chạy nhánh này với số migration cũ `V5__job_review.sql`: sửa DB dev theo [mục 2](#sửa-db-dev-đã-chạy-số-cũ-v5__job_reviewsql).
 
@@ -274,7 +269,7 @@ Test backend: `mvn -f server/pom.xml -B clean test` (company-service, identity d
 
 ## 7. Dữ liệu mẫu
 
-Chỉ có khi chạy company-service với profile `dev` (`DEV_DATA_ENABLED=true`), chạy lại không trùng, UUID cố định `00000000-0000-0000-0003-00000000000{1..9}`. Hạn nộp tính theo `Clock` (hôm nay + 45 ngày). Seeder đặt `reviewed_at` cho mọi JD seed ở trạng thái đã xử lý (`APPROVED`/`REJECTED`/`CLOSED`), không seed `company_actions`.
+Chỉ có khi chạy company-service với profile `dev` (`DEV_DATA_ENABLED=true`), chạy lại không trùng, UUID cố định `00000000-0000-0000-0003-000000000001` đến `…0016`. Hạn nộp tính theo `Clock` (hôm nay + 45 ngày). Seeder đặt `reviewed_at` cho mọi JD seed ở trạng thái đã xử lý (`APPROVED`/`REJECTED`/`CLOSED`), không seed `company_actions`. JD10–JD16 và công ty C (`LOCKED`) do DN-04 thêm.
 
 | id (đuôi) | Công ty | Tiêu đề | Trạng thái | Ghi chú |
 | --- | --- | --- | --- | --- |
@@ -287,7 +282,7 @@ Chỉ có khi chạy company-service với profile `dev` (`DEV_DATA_ENABLED=true
 | `…0008` | B | Thực tập sinh Marketing | `APPROVED` | INTERNSHIP; bắt buộc `COMMUNICATION` 40; còn hiện khi khoá Công ty A |
 | `…0009` | B | Nhân viên vận hành sàn TMĐT | `PENDING` | bắt buộc `COMMUNICATION` 40; hàng chờ có JD của hai công ty |
 
-Sau khi seed: trang việc làm `/jobs` có **4** JD (`…0003`, `…0006`, `…0007`, `…0008`), hàng chờ "Chờ duyệt" có **2** JD (`…0002`, `…0009`), `GET /staff/jobs?companyId=<A>` (mọi trạng thái, bỏ nháp) có **6** JD và `jdCount` của Công ty A ở `GET /staff/companies` là **6**. Tài khoản: `staff1` (SSO `lms-st-001`), `hr1@rikkeijobs.test` và `hr-new@rikkeijobs.test` (Công ty A, id `…0000a1`), `hr2@rikkeijobs.test` (Công ty B, id `…0000b2`), mật khẩu `Test@123`; `candidate1` SSO `lms-sv-001`.
+Sau khi seed: trang việc làm `/jobs` có **9** JD (`…0003`, `…0006`, `…0007`, `…0008`, `…0012` đến `…0016`), hàng chờ "Chờ duyệt" có **2** JD (`…0002`, `…0009`), `GET /staff/jobs?companyId=<A>` (mọi trạng thái, bỏ nháp) có **9** JD và `jdCount` của Công ty A ở `GET /staff/companies` là **9**; JD `…0010` (hết hạn) và `…0011` (công ty C bị khoá) không hiện ở `/jobs`. Tài khoản: `staff1` (SSO `lms-st-001`), `hr1@rikkeijobs.test` và `hr-new@rikkeijobs.test` (Công ty A, id `…0000a1`), `hr2@rikkeijobs.test` (Công ty B, id `…0000b2`), mật khẩu `Test@123`; `candidate1` SSO `lms-sv-001`.
 
 ## 8. Ca kiểm thử
 
