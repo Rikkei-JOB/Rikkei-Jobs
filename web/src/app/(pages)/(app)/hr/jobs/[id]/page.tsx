@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { Search } from "lucide-react"
 import { Alert } from "@/app/components/ui/alert"
 import { Button } from "@/app/components/ui/button"
 import { JobForm } from "@/app/components/job/job-form"
@@ -59,5 +60,19 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
 
   if (!job.data || !company.data || !catalog.data) return <p className="text-xs text-muted-foreground">Đang tải...</p>
 
-  return <JobForm key={job.data.id} job={job.data} companyLocked={company.data.status === "LOCKED"} />
+  return (
+    <>
+      {/* DN-03/NT-16: lối vào màn tìm ứng viên từ chính JD (trước chỉ có liên kết nhỏ trong cột số đơn). */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-4">
+        <p className="text-sm text-muted-foreground">
+          Tìm ứng viên đã công khai hồ sơ, xếp theo điểm khớp với kỹ năng của JD này.
+        </p>
+        <Button size="sm" render={<Link href={`/hr/jobs/${job.data.id}/candidates`} />} nativeButton={false}>
+          <Search aria-hidden="true" />
+          Tìm ứng viên phù hợp
+        </Button>
+      </div>
+      <JobForm key={job.data.id} job={job.data} companyLocked={company.data.status === "LOCKED"} />
+    </>
+  )
 }

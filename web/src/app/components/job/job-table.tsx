@@ -19,15 +19,16 @@ interface JobTableProps {
 
 /** Gộp ba con số HR cần nhất; nhồi cả 6 trạng thái vào bảng đã chật sau DN-05 thì không đọc được. */
 function Applicants({ jobId, row }: { jobId: string; row: JobApplicationStatsItem | undefined }) {
-  // recruitment lỗi thì ô chỉ có gạch ngang, bảng JD vẫn dùng được bình thường.
-  if (!row) return <>—</>
-  const total = Object.values(row.counts).reduce((sum, value) => sum + value, 0)
-  const parts = [`${total}`]
-  if (row.counts.INTERVIEW) parts.push(`${row.counts.INTERVIEW} PV`)
-  if (row.counts.OFFER) parts.push(`${row.counts.OFFER} offer`)
+  // recruitment lỗi thì số đơn là gạch ngang, nhưng lối vào màn tìm ứng viên vẫn luôn có (NT-16).
+  const parts: string[] = []
+  if (row) {
+    parts.push(`${Object.values(row.counts).reduce((sum, value) => sum + value, 0)}`)
+    if (row.counts.INTERVIEW) parts.push(`${row.counts.INTERVIEW} PV`)
+    if (row.counts.OFFER) parts.push(`${row.counts.OFFER} offer`)
+  }
   return (
     <>
-      <span>{parts.join(" · ")}</span>
+      <span>{parts.length ? parts.join(" · ") : "—"}</span>
       <Link
         href={`/hr/jobs/${jobId}/candidates`}
         onClick={(e) => e.stopPropagation()}
