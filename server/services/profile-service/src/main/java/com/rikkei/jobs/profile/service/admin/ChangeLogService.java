@@ -2,6 +2,8 @@ package com.rikkei.jobs.profile.service.admin;
 
 import com.rikkei.jobs.profile.config.SyncProperties;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.ChangeLogView;
+import com.rikkei.jobs.profile.dto.admin.AdminDtos.ExternalChange;
+import com.rikkei.jobs.profile.dto.admin.AdminDtos.ExternalChangeLogRequest;
 import com.rikkei.jobs.profile.dto.sync.SyncDtos.PageView;
 import com.rikkei.jobs.profile.entity.admin.ChangeEntity;
 import com.rikkei.jobs.profile.entity.admin.ChangeLog;
@@ -14,6 +16,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.Page;
@@ -59,6 +62,25 @@ public class ChangeLogService {
         log.setCreatedAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
         logs.save(log);
         return true;
+    }
+
+    /** Loại dữ liệu mà service khác được ghi nhật ký hộ; dữ liệu của profile-service tự ghi trong transaction của nó. */
+    private static final Set<ChangeEntity> EXTERNAL_ENTITIES = Set.of(ChangeEntity.EVALUATION_TEMPLATE);
+
+    /** Ghi các thay đổi service khác gửi sang (chỉ dòng thực sự đổi); trả số dòng đã ghi. */
+    @Transactional
+    public int recordExternal(ExternalChangeLogRequest request, UUID adminId) {
+        if (!EXTERNAL_ENTITIES.contains(request.entity())) {
+            throw new FieldValidationException("entity", "Loại dữ liệu này không ghi qua API nội bộ");
+        }
+        int recorded = 0;
+        for (ExternalChange change : request.changes()) {
+            if (record(request.entity(), request.entityId(), change.field(), change.oldValue(), change.newValue(),
+                    request.reason(), adminId)) {
+                recorded++;
+            }
+        }
+        return recorded;
     }
 
     /** from/to là ngày theo múi giờ của hệ thống (mặc định Asia/Ho_Chi_Minh), tính cả ngày to. */

@@ -13,8 +13,6 @@ import com.rikkei.jobs.profile.dto.admin.AdminDtos.EvidenceUpdateRequest;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.ResolveDataReportRequest;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.ScoreWeightsView;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.SkillAdminView;
-import com.rikkei.jobs.profile.dto.admin.AdminDtos.TemplateRequest;
-import com.rikkei.jobs.profile.dto.admin.AdminDtos.TemplateView;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.UpdateScoreWeightsRequest;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.UpdateSkillRequest;
 import com.rikkei.jobs.profile.dto.sync.SyncDtos.PageView;
@@ -25,7 +23,6 @@ import com.rikkei.jobs.profile.service.admin.AdminRecordService;
 import com.rikkei.jobs.profile.service.admin.AdminSkillService;
 import com.rikkei.jobs.profile.service.admin.ChangeLogService;
 import com.rikkei.jobs.profile.service.admin.DataReportService;
-import com.rikkei.jobs.profile.service.admin.EvaluationTemplateService;
 import com.rikkei.jobs.profile.service.admin.ScoreWeightService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -61,7 +58,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminController {
     private final AdminSkillService skills;
     private final ScoreWeightService weights;
-    private final EvaluationTemplateService templates;
     private final AdminRecordService records;
     private final DataReportService reports;
     private final ChangeLogService changeLogs;
@@ -111,41 +107,6 @@ public class AdminController {
     public ScoreWeightsView updateWeights(@Valid @RequestBody UpdateScoreWeightsRequest request,
                                           @AuthenticationPrincipal AuthPrincipal principal) {
         return weights.update(request, principal.getUserId());
-    }
-
-    // ---------- Mẫu phiếu ----------
-
-    @Operation(summary = "Danh sách mẫu phiếu đánh giá kèm tiêu chí")
-    @GetMapping("/evaluation-templates")
-    public List<TemplateView> listTemplates() {
-        return templates.list(false);
-    }
-
-    @GetMapping("/evaluation-templates/{id}")
-    public TemplateView getTemplate(@PathVariable UUID id) {
-        return templates.get(id);
-    }
-
-    @PostMapping("/evaluation-templates")
-    @ResponseStatus(HttpStatus.CREATED)
-    public TemplateView createTemplate(@Valid @RequestBody TemplateRequest request,
-                                       @AuthenticationPrincipal AuthPrincipal principal) {
-        return templates.create(request, principal.getUserId());
-    }
-
-    @Operation(summary = "Sửa mẫu phiếu", description = "Danh sách tiêu chí trong request thay toàn bộ tiêu chí cũ.")
-    @PutMapping("/evaluation-templates/{id}")
-    public TemplateView updateTemplate(@PathVariable UUID id, @Valid @RequestBody TemplateRequest request,
-                                       @AuthenticationPrincipal AuthPrincipal principal) {
-        return templates.update(id, request, principal.getUserId());
-    }
-
-    @DeleteMapping("/evaluation-templates/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteTemplate(@PathVariable UUID id,
-                               @RequestParam(required = false) String reason,
-                               @AuthenticationPrincipal AuthPrincipal principal) {
-        templates.delete(id, checkReason(reason), principal.getUserId());
     }
 
     // ---------- Hồ sơ, bằng chứng ----------

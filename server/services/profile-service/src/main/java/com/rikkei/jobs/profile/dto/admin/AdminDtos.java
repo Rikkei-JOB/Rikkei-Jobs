@@ -58,26 +58,19 @@ public final class AdminDtos {
     public record UpdateScoreWeightsRequest(@NotEmpty List<@Valid ScoreWeightItem> weights,
                                             @Size(max = 500) String reason) { }
 
-    // ---------- Mẫu phiếu ----------
+    // ---------- Nhật ký do service khác ghi (assessment-service: mẫu phiếu đánh giá) ----------
 
-    public record CriterionView(UUID id, String name, String description, BigDecimal weight, int maxScore,
-                                int sortOrder) { }
+    public record ExternalChange(@NotBlank @Size(max = 100) String field,
+                                 @Size(max = 5000) String oldValue,
+                                 @Size(max = 5000) String newValue) { }
 
-    public record TemplateView(UUID id, String name, String description, boolean active,
-                               List<CriterionView> criteria, Instant updatedAt) { }
+    /** Chỉ nhận loại dữ liệu do service khác sở hữu (hiện có EVALUATION_TEMPLATE). */
+    public record ExternalChangeLogRequest(@NotNull ChangeEntity entity,
+                                           @NotBlank @Size(max = 100) String entityId,
+                                           @Size(max = 500) String reason,
+                                           @NotEmpty @Size(max = 200) List<@Valid ExternalChange> changes) { }
 
-    public record CriterionRequest(
-            @NotBlank @Size(max = 255) String name,
-            @Size(max = 2000) String description,
-            @NotNull @DecimalMin(value = "0", inclusive = false) @DecimalMax("100") BigDecimal weight,
-            @NotNull @Min(1) @Max(100) Integer maxScore) { }
-
-    public record TemplateRequest(
-            @NotBlank @Size(max = 255) String name,
-            @Size(max = 2000) String description,
-            Boolean active,
-            @NotEmpty @Size(max = 50) List<@Valid CriterionRequest> criteria,
-            @Size(max = 500) String reason) { }
+    public record ExternalChangeLogResult(int recorded) { }
 
     // ---------- Sửa hồ sơ, bằng chứng (bắt buộc lý do) ----------
 

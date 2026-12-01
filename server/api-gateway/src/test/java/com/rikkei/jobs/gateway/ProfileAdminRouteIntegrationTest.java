@@ -60,7 +60,6 @@ class ProfileAdminRouteIntegrationTest {
             "/api/v1/admin/skills, /admin/skills",
             "/api/v1/admin/skills/1, /admin/skills/1",
             "/api/v1/admin/score-weights, /admin/score-weights",
-            "/api/v1/admin/evaluation-templates/1, /admin/evaluation-templates/1",
             "/api/v1/admin/profiles/1, /admin/profiles/1",
             "/api/v1/admin/evidences?userId=1, /admin/evidences",
             "/api/v1/admin/data-reports?status=OPEN, /admin/data-reports",

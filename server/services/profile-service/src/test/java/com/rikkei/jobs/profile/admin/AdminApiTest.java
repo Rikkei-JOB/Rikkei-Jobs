@@ -43,7 +43,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
         "app.jwt.secret=test_secret_test_secret_test_secret_test_secret",
         "app.sync.nightly-cron=-",
         "app.sync.on-open-enabled=false",
-        "logging.level.root=WARN"
+        "logging.level.root=WARN",
+        "app.profile.internal-service-key=nt12-test"
 })
 @AutoConfigureMockMvc
 class AdminApiTest {
@@ -69,7 +70,6 @@ class AdminApiTest {
         jdbc.update("UPDATE profile.skills SET active = TRUE");
         jdbc.update("UPDATE profile.score_weights SET weight = CASE source WHEN 'LMS' THEN 30 WHEN 'EXAM' THEN 30 "
                 + "WHEN 'INTERNSHIP' THEN 25 ELSE 15 END");
-        jdbc.update("DELETE FROM profile.evaluation_templates WHERE name LIKE 'NT12%'");
 
         jdbc.execute("CREATE TABLE IF NOT EXISTS public.users (id UUID PRIMARY KEY, email VARCHAR(255) NOT NULL, "
                 + "full_name VARCHAR(255) NOT NULL, role VARCHAR(20) NOT NULL, lms_user_id VARCHAR(100) UNIQUE, "
@@ -276,35 +276,28 @@ class AdminApiTest {
                 .andExpect(jsonPath("$.deleted").value(true));
     }
 
-    // ---------- Mẫu phiếu kèm tiêu chí ----------
+    // ---------- Mẫu phiếu ở assessment-service ghi nhật ký qua API nội bộ ----------
 
     @Test
-    void evaluationTemplateCrudReplacesCriteria() throws Exception {
-        Map<String, Object> request = Map.of("name", "NT12 Đánh giá giữa kỳ", "criteria", List.of(
-                Map.of("name", "Chuyên môn", "weight", 60, "maxScore", 10),
-                Map.of("name", "Thái độ", "weight", 40, "maxScore", 10)));
-        JsonNode created = body(call(post("/admin/evaluation-templates"), Role.ADMIN, ADMIN, request)
-                .andExpect(status().isCreated()));
-        String id = created.path("id").asText();
-        assertThat(created.path("criteria")).hasSize(2);
-
-        call(put("/admin/evaluation-templates/" + id), Role.ADMIN, ADMIN, Map.of(
-                "name", "NT12 Đánh giá giữa kỳ", "active", false, "reason", "Tạm ngưng",
-                "criteria", List.of(Map.of("name", "Tổng hợp", "weight", 100, "maxScore", 5))))
+    void templateChangesFromAssessmentServiceAreLogged() throws Exception {
+        Map<String, Object> request = Map.of("entity", "EVALUATION_TEMPLATE", "entityId", "tpl-1", "reason", "Thêm mẫu",
+                "changes", List.of(Map.of("field", "name", "newValue", "Giữa kỳ"),
+                        Map.of("field", "active", "oldValue", "true", "newValue", "true")));
+        call(post("/internal/change-logs").header("X-Internal-Key", "nt12-test"), Role.ADMIN, ADMIN, request)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.criteria.length()").value(1))
-                .andExpect(jsonPath("$.criteria[0].maxScore").value(5));
-        call(post("/admin/evaluation-templates"), Role.ADMIN, ADMIN, Map.of("name", "NT12 thiếu tiêu chí",
-                "criteria", List.of())).andExpect(status().isBadRequest());
+                .andExpect(jsonPath("$.recorded").value(1));
+        List<JsonNode> logged = logs("EVALUATION_TEMPLATE");
+        assertThat(logged).hasSize(1);
+        assertThat(logged.get(0).path("adminId").asText()).isEqualTo(ADMIN.toString());
+        assertThat(logged.get(0).path("reason").asText()).isEqualTo("Thêm mẫu");
 
-        // Mẫu đã tắt không hiện cho mentor (DG-01).
-        JsonNode active = body(call(get("/evaluation-templates"), Role.MENTOR, UUID.randomUUID(), null));
-        assertThat(find(active, "id", id)).isNull();
-
-        call(delete("/admin/evaluation-templates/" + id), Role.ADMIN, ADMIN, null).andExpect(status().isNoContent());
-        call(get("/admin/evaluation-templates/" + id), Role.ADMIN, ADMIN, null).andExpect(status().isNotFound());
-        assertThat(logs("EVALUATION_TEMPLATE")).extracting(l -> l.path("field").asText())
-                .contains("name", "criteria", "active", "deleted");
+        call(post("/internal/change-logs"), Role.ADMIN, ADMIN, request).andExpect(status().isUnauthorized());
+        call(post("/internal/change-logs").header("X-Internal-Key", "nt12-test"), Role.MENTOR, UUID.randomUUID(),
+                request).andExpect(status().isForbidden());
+        // Dữ liệu của profile-service tự ghi nhật ký, không cho service khác ghi hộ.
+        call(post("/internal/change-logs").header("X-Internal-Key", "nt12-test"), Role.ADMIN, ADMIN,
+                Map.of("entity", "SKILL", "entityId", "x", "changes", List.of(Map.of("field", "name", "newValue", "y"))))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -330,7 +323,7 @@ class AdminApiTest {
         UUID any = UUID.randomUUID();
         for (MockHttpServletRequestBuilder request : List.of(get("/admin/skills"), post("/admin/skills"),
                 delete("/admin/skills/" + any), get("/admin/score-weights"), put("/admin/score-weights"),
-                get("/admin/evaluation-templates"), put("/admin/profiles/" + any), put("/admin/evidences/" + any),
+                put("/admin/profiles/" + any), put("/admin/evidences/" + any),
                 get("/admin/data-reports"), put("/admin/data-reports/" + any), get("/admin/change-logs"))) {
             call(request, role, user, Map.of()).andExpect(status().isForbidden());
         }
