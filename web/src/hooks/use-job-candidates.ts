@@ -11,7 +11,8 @@ const root = (userId: string | undefined, jobId: string) => ["sourcing", userId 
 export const sourcingKeys = {
   all: root,
   search: (userId: string | undefined, jobId: string, params: CandidateSearchParams) =>
-    [...root(userId, jobId), "search", params.minScore ?? null, (params.skillIds ?? []).join(","), params.page ?? 1] as const,
+    [...root(userId, jobId), "search", params.minScore ?? null, (params.skillIds ?? []).join(","), params.q ?? "",
+      params.page ?? 1] as const,
   shortlist: (userId: string | undefined, jobId: string, page: number) =>
     [...root(userId, jobId), "shortlist", page] as const,
 };

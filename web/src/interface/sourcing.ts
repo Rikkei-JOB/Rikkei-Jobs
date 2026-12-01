@@ -37,7 +37,7 @@ export interface CandidateSearchResult {
   total: number;
   page: number;
   size: number;
-  /** Tập ứng viên công khai vượt trần tính điểm: nhắc HR thu hẹp bộ lọc. */
+  /** Không còn dùng từ NT-16 (đọc từ bộ đệm có phân trang, không có trần ứng viên); backend luôn trả false. */
   truncated: boolean;
   /** JD chưa có kỹ năng nào nên mọi điểm đều bằng 0. */
   noSkills: boolean;
@@ -46,6 +46,8 @@ export interface CandidateSearchResult {
 export interface CandidateSearchParams {
   minScore?: number;
   skillIds?: string[];
+  /** NT-16: tìm theo tên hoặc headline, không phân biệt hoa thường và dấu. */
+  q?: string;
   page?: number;
   size?: number;
 }
