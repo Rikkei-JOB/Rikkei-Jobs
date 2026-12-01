@@ -27,7 +27,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Dữ liệu mẫu: Công ty A, Công ty B và liên kết HR theo tài khoản mẫu của identity-service.
+ * Dữ liệu mẫu: Công ty A, Công ty B (ACTIVE), Công ty C (LOCKED, không có HR, minh hoạ JD không được hiện ở
+ * /public/jobs), liên kết HR theo tài khoản mẫu của identity-service và 16 JD (JD1–JD9 cũ, thêm JD10–JD16 cho DN-04,
+ * trong đó JD10 hết hạn cũng không được hiện ở /public/jobs).
  * Chạy lại không tạo bản ghi trùng. Chỉ bật ở dev/test (app.dev-data.enabled=true).
  */
 @Slf4j
@@ -39,6 +41,7 @@ public class DevDataSeeder implements ApplicationRunner {
     // Các UUID dưới đây phải khớp với DevDataSeeder của identity-service (company-service không phụ thuộc identity).
     static final UUID COMPANY_A_ID = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
     static final UUID COMPANY_B_ID = UUID.fromString("00000000-0000-0000-0000-0000000000b2");
+    static final UUID COMPANY_C_ID = UUID.fromString("00000000-0000-0000-0000-0000000000c3");
     static final UUID HR1_ID = UUID.fromString("00000000-0000-0000-0001-000000000001");
     static final UUID HR2_ID = UUID.fromString("00000000-0000-0000-0001-000000000002");
     static final UUID HR_NEW_ID = UUID.fromString("00000000-0000-0000-0001-000000000003");
@@ -68,15 +71,19 @@ public class DevDataSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        company(COMPANY_A_ID, "Công ty A", "0101234567", "Phần mềm", "51-200", "Hà Nội");
-        company(COMPANY_B_ID, "Công ty B", "0109876543210", "Thương mại điện tử", "201-1000", "Hồ Chí Minh");
+        company(COMPANY_A_ID, "Công ty A", "0101234567", "Phần mềm", "51-200", "Hà Nội", CompanyStatus.ACTIVE);
+        company(COMPANY_B_ID, "Công ty B", "0109876543210", "Thương mại điện tử", "201-1000", "Hồ Chí Minh",
+                CompanyStatus.ACTIVE);
+        company(COMPANY_C_ID, "Công ty C (đã khoá)", "0105555555", "Dịch vụ CNTT", "1-50", "Hà Nội",
+                CompanyStatus.LOCKED);
         link(HR1_ID, COMPANY_A_ID);
         link(HR_NEW_ID, COMPANY_A_ID);
         link(HR2_ID, COMPANY_B_ID);
         seedJobs();
     }
 
-    private void company(UUID id, String name, String taxCode, String industry, String size, String city) {
+    private void company(UUID id, String name, String taxCode, String industry, String size, String city,
+                         CompanyStatus status) {
         if (companyRepository.existsById(id)) {
             return;
         }
@@ -87,7 +94,7 @@ public class DevDataSeeder implements ApplicationRunner {
         company.setIndustry(industry);
         company.setSize(size);
         company.setCity(city);
-        company.setStatus(CompanyStatus.ACTIVE);
+        company.setStatus(status);
         company.setCreatedBy(STAFF1_ID);
         companyRepository.save(company);
         log.info("Đã tạo công ty mẫu {}", name);
@@ -108,7 +115,12 @@ public class DevDataSeeder implements ApplicationRunner {
         return UUID.fromString(String.format("00000000-0000-0000-0003-%012d", n));
     }
 
-    /** 7 JD của Công ty A và 2 JD của Công ty B (JD8 APPROVED, JD9 PENDING). Công ty A: 5 JD mỗi trạng thái một JD, thêm 2 JD APPROVED mẫu DN-06; deadline tính theo đồng hồ để seed không hết hạn theo thời gian. */
+    /**
+     * Tổng 16 JD của Công ty A (10 JD), Công ty B (5 JD) và Công ty C (1 JD); deadline tính theo đồng hồ để seed không
+     * trôi hạn theo thời gian. JD1–JD9 giữ nguyên (Công ty A đủ 5 trạng thái + 2 JD APPROVED mẫu DN-06; Công ty B có
+     * JD8 APPROVED, JD9 PENDING). JD10–JD16 do DN-04 thêm: JD10 hết hạn và JD11 thuộc Công ty C bị khoá nhằm minh hoạ
+     * JD không được hiện ở /public/jobs, cùng 5 JD APPROVED đa dạng thành phố, cấp bậc, kỹ năng (JD12–JD16).
+     */
     private void seedJobs() {
         LocalDate today = JobRules.today(clock);
         Job junior = job(1, "Junior Backend Developer (Java/Spring Boot)", JobLevel.JUNIOR, JobType.FULLTIME,
@@ -153,6 +165,58 @@ public class DevDataSeeder implements ApplicationRunner {
 
         saveJob(job(9, COMPANY_B_ID, HR2_ID, "Nhân viên vận hành sàn TMĐT", JobLevel.JUNIOR, JobType.FULLTIME,
                 JobStatus.PENDING, today.plusDays(45)), List.of(new JobSkill(null, COMMUNICATION, true, 40)));
+
+        seedDn04Jobs(today);
+    }
+
+    private void seedDn04Jobs(LocalDate today) {
+        saveJob(job(10, "Backend Developer Java (đã hết hạn, mẫu DN-04)", JobLevel.JUNIOR, JobType.FULLTIME,
+                JobStatus.APPROVED, today.minusDays(3)), List.of(
+                new JobSkill(null, JAVA, true, 60), new JobSkill(null, SQL, true, 60)));
+
+        saveJob(job(11, COMPANY_C_ID, STAFF1_ID, "Kỹ sư phần mềm Java (công ty bị khoá, mẫu DN-04)", JobLevel.MIDDLE,
+                JobType.FULLTIME, JobStatus.APPROVED, today.plusDays(45)), List.of(
+                new JobSkill(null, JAVA, true, 60), new JobSkill(null, SPRING_BOOT, true, 50)));
+
+        saveJob(located(job(12, "Java Spring Boot Developer (mẫu DN-04)", JobLevel.MIDDLE, JobType.FULLTIME,
+                        JobStatus.APPROVED, today.plusDays(45)), "Hà Nội", "Số 1 Duy Tân, Cầu Giấy, Hà Nội",
+                WorkMode.HYBRID, 22_000_000L, 35_000_000L), List.of(
+                new JobSkill(null, JAVA, true, 70), new JobSkill(null, SPRING_BOOT, true, 60),
+                new JobSkill(null, SQL, true, 60), new JobSkill(null, GIT, false, 50),
+                new JobSkill(null, DOCKER, false, 40)));
+
+        saveJob(located(job(13, "Fullstack Java và React (mẫu DN-04)", JobLevel.JUNIOR, JobType.FULLTIME,
+                        JobStatus.APPROVED, today.plusDays(45)), "Đà Nẵng", "Số 10 Bạch Đằng, Hải Châu, Đà Nẵng",
+                WorkMode.REMOTE, 15_000_000L, 25_000_000L), List.of(
+                new JobSkill(null, JAVA, true, 60), new JobSkill(null, REACTJS, true, 60),
+                new JobSkill(null, JAVASCRIPT, false, 50), new JobSkill(null, GIT, false, 50)));
+
+        saveJob(located(job(14, COMPANY_B_ID, HR2_ID, "Lập trình viên Frontend ReactJS (mẫu DN-04)", JobLevel.JUNIOR,
+                        JobType.FULLTIME, JobStatus.APPROVED, today.plusDays(45)), "Hồ Chí Minh",
+                "Số 25 Nguyễn Huệ, Quận 1, Hồ Chí Minh", WorkMode.ONSITE, 12_000_000L, 22_000_000L), List.of(
+                new JobSkill(null, REACTJS, true, 70), new JobSkill(null, JAVASCRIPT, true, 70),
+                new JobSkill(null, HTML_CSS, true, 60), new JobSkill(null, GIT, false, 50)));
+
+        saveJob(located(job(15, COMPANY_B_ID, HR2_ID, "Kỹ sư DevOps Docker (mẫu DN-04)", JobLevel.SENIOR,
+                        JobType.FULLTIME, JobStatus.APPROVED, today.plusDays(45)), "Hồ Chí Minh",
+                "Số 25 Nguyễn Huệ, Quận 1, Hồ Chí Minh", WorkMode.REMOTE, 35_000_000L, 50_000_000L), List.of(
+                new JobSkill(null, DOCKER, true, 70), new JobSkill(null, GIT, true, 60),
+                new JobSkill(null, COMMUNICATION, false, 50), new JobSkill(null, REST_API, false, 40)));
+
+        saveJob(located(job(16, COMPANY_B_ID, HR2_ID, "Chuyên viên dữ liệu SQL (mẫu DN-04)", JobLevel.MIDDLE,
+                        JobType.FULLTIME, JobStatus.APPROVED, today.plusDays(45)), "Đà Nẵng",
+                "Số 10 Bạch Đằng, Hải Châu, Đà Nẵng", WorkMode.HYBRID, 18_000_000L, 28_000_000L), List.of(
+                new JobSkill(null, SQL, true, 70), new JobSkill(null, COMMUNICATION, false, 50),
+                new JobSkill(null, GIT, false, 40)));
+    }
+
+    private Job located(Job job, String city, String address, WorkMode mode, long salaryMin, long salaryMax) {
+        job.setCity(city);
+        job.setAddress(address);
+        job.setWorkMode(mode);
+        job.setSalaryMin(salaryMin);
+        job.setSalaryMax(salaryMax);
+        return job;
     }
 
     private Job job(int n, String title, JobLevel level, JobType type, JobStatus status, LocalDate deadline) {
