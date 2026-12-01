@@ -1,6 +1,6 @@
 # DN-04 · Trang việc làm cho ứng viên: lọc, điểm khớp, lượt xem
 
-Ngày: 30/11/2026. Trạng thái: chờ người dùng duyệt bản viết (phương án đã chọn: tính điểm tại chỗ; trang ứng viên ở `/candidate/jobs`; menu Staff/Mentor làm chung nhánh DN-04).
+Ngày: 30/11/2026. Trạng thái: đã duyệt, đang thực hiện trên nhánh `feature/DN-04-job-board-design` (PR vào `test`) (phương án đã chọn: tính điểm tại chỗ; trang ứng viên ở `/candidate/jobs`; menu Staff/Mentor làm chung nhánh DN-04).
 
 ## 1. Mục tiêu và lý do
 
@@ -97,7 +97,7 @@ Ghi chú cho reviewer: `idx_jobs_city` theo đề bài; lọc thành phố hiệ
 | `id` | UUID, PK | |
 | `job_id` | UUID NOT NULL, FK → `jobs(id)` ON DELETE CASCADE | |
 | `user_id` | UUID NULL | `sub` của JWT nếu có (mọi vai trò); khách = NULL. Không có FK chéo schema |
-| `viewed_at` | TIMESTAMPTZ NOT NULL | lấy từ bean `Clock` |
+| `viewed_at` | TIMESTAMP WITH TIME ZONE NOT NULL | lấy từ bean `Clock` (không viết `TIMESTAMPTZ` vì H2 trong test không hiểu) |
 
 Index `idx_job_views_job_viewed (job_id, viewed_at)` cho UT-05. SQL chạy được trên PostgreSQL và H2 `MODE=PostgreSQL`, không ghi tên schema (theo các migration trước). Entity `JobView` + `JobViewRepository`. Cập nhật `docs/database/erd.md`.
 
