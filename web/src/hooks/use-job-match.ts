@@ -29,5 +29,7 @@ export function useMyJobMatch(jobId?: string) {
     queryKey: jobMatchKeys.mine(viewerId, jobId ?? ""),
     queryFn: () => matchService.mine(jobId!),
     enabled: Boolean(jobId),
+    // Khung xem nhanh đổi tin liên tục, điểm khớp tính từ kỹ năng đã xác thực nên giữ 1 phút.
+    staleTime: 60_000,
   });
 }

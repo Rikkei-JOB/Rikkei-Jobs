@@ -296,3 +296,8 @@ a.jb-tag:hover { border-color: var(--jb-primary); color: var(--jb-primary); }
 .jb-chip button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 0; border: 0; border-radius: 50%; background: transparent; color: var(--jb-muted); cursor: pointer; }
 .jb-chip button:hover { background: #fee2e2; color: var(--jb-primary); }
 .jb-chip button svg { width: 14px; height: 14px; margin: 0; color: inherit; }
+
+/* Khối "Mức phù hợp" ở chi tiết tin (ứng viên thấy điểm, khách thấy lời mời đăng nhập). */
+.jb-fit-panel .jb-fit-note { color: var(--jb-muted); font-size: 14px; }
+.jb-fit-panel .jb-fit-note a { color: var(--jb-primary); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.jb-fit-panel .jb-fit-note a:hover { color: var(--jb-primary-hover); }
