@@ -227,11 +227,41 @@ Khi `company-service` chạy với profile `dev` (`app.dev-data.enabled=true`), 
   - Ứng viên: `candidate1` (SSO LMS `lms-sv-001`)
   - HR: `hr1@rikkeijobs.test` (Công ty A), `hr2@rikkeijobs.test` (Công ty B)
   - Cán bộ tuyển dụng: `staff1` (SSO LMS `lms-st-001`)
-- **Điểm khớp của `candidate1` với các JD mẫu**: xem mục 9 sau khi chạy thật.
+- **Điểm khớp của `candidate1` với các JD mẫu** (số lấy trực tiếp từ `GET /public/jobs` với token `candidate1`, chạy thật ngày 2026-12-01 trên DB `company` mới tinh; điểm kỹ năng đã xác minh nạp bởi `PROFILE_DEMO_DATA_ENABLED=true`):
+
+  | JD | `matchScore` |
+  | --- | --- |
+  | JD7 (`…0007`, Fresher Java, mẫu DN-06) | 100 |
+  | JD12 (`…0012`, Java Spring Boot Developer) | 85 |
+  | JD16 (`…0016`, Chuyên viên dữ liệu SQL) | 85 |
+  | JD14 (`…0014`, Frontend ReactJS) | 77 |
+  | JD6 (`…0006`, Backend Developer Java, mẫu DN-06) | 77 |
+  | JD13 (`…0013`, Fullstack Java và React) | 65 |
+  | JD15 (`…0015`, Kỹ sư DevOps Docker) | 50 |
+  | JD3, JD8 (`…0003`, `…0008`) | 0 |
+
+  - Thứ tự `sort=match` thực tế: JD7 (100), JD16 (85), JD12 (85), JD14 (77), JD6 (77), JD13 (65), JD15 (50), JD8 (0), JD3 (0). Bằng điểm thì xếp `createdAt DESC, id DESC` nên JD16 đứng trước JD12 và JD14 trước JD6.
+  - Thứ tự "Mới nhất" là JD16, JD15, JD14, JD13, JD12, JD8, JD7, JD6, JD3; hai thứ tự khác nhau rõ (đầu bảng `sort=match` là JD7 100%, còn "Mới nhất" là JD16 85%), nên không phải chỉnh `minScore` trong seeder.
+  - Lưu ý: điểm thật của `candidate1` lệch so với phỏng đoán lúc thiết kế (JD14 ReactJS đạt 77, JD13 đạt 65) vì hồ sơ mẫu trong `profile-service` của `candidate1` có thêm JavaScript 70, HTML/CSS 70, Git 90, REST API 83,3 (và chưa có điểm xác minh cho ReactJS, Docker, Giao tiếp).
 
 ## 9. Trạng thái xác minh
 
-(điền sau khi chạy thật và chụp ảnh — Claude sẽ hoàn thiện)
+**Ngày chạy: 2026-12-01.** Máy Windows 11, Docker 29.9.3 (Postgres, MailHog), JDK 21 (Corretto 21.0.13) + Maven qua `mvn`, Node 24, trình duyệt Edge (`UT01_BROWSER_CHANNEL=msedge`) cho Playwright. Chạy theo mục 7 với `identity-service` và `company-service` profile `dev`, `profile-service` profile `dev` kèm `PROFILE_DEMO_DATA_ENABLED=true`, `INTERNAL_SERVICE_KEY=dev-internal-key` ở cả hai service. `company-service` trỏ tới DB mới tinh `rikkei_jobs_dn04` (qua `COMPANY_DB_URL`) để seed đúng như mới cài; web chạy bản build production (`npm run build` rồi `npm start` cổng 3000) để mỗi lần mở chi tiết ghi đúng 1 dòng `job_views` (không bị `StrictMode` nhân đôi).
+
+| Bước | Kết quả |
+| --- | --- |
+| Backend `mvn -f server/pom.xml clean test` | **BUILD SUCCESS**, mọi module đạt. `recruitment-service` chạy với DB riêng `rikkei_jobs_test` qua `UT01_TEST_DB_*` và `-Dspring.datasource.hikari.maximum-pool-size=2` (Testcontainers không dùng được trên Docker 29). Số test: common-core 14, api-gateway 31, identity 278, profile 196 (1 bỏ qua), company 377, internship 5, assessment 60, learning 5, recruitment 271, ai 5 |
+| Frontend `npm run type-check` | Đạt, không lỗi |
+| Frontend `npm run lint` | 0 lỗi, 1 cảnh báo có sẵn ở `commitlint.config.mjs` (`import/no-anonymous-default-export`) |
+| Frontend `npm run build` | Đạt |
+| Playwright (`dn04-job-board`, `dn04-job-detail`, `candidate-career`, `candidate-career.visual`, `candidate-topbar`, `ut01-apply`) | Chạy song song lần đầu 38 đạt, 5 lỗi quá thời gian do máy đang chạy song song `mvn test`; chạy lại `candidate-career` và `candidate-career.visual` với `--workers=1` thì **12/12 đạt**. Các spec `dn04-*`, `candidate-topbar`, `ut01-apply` đạt ở lần chạy đầu |
+| Chạy thật | Đủ stack: Postgres, MailHog, mock :9000, identity :8081, profile :8082, company :8085, gateway :8080, web :3000. Chưa chạy `recruitment-service` (không cần cho DN-04) nên chuông thông báo của topbar gọi `/recruitment/me/notifications` nhận 500 từ gateway (lỗi console, không ảnh hưởng trang việc làm) |
+| Seed trên API thật | `GET /public/jobs` (khách) trả `total = 9`: JD3, JD6, JD7, JD8, JD12–JD16; không có JD10, JD11. `GET /public/companies` chỉ có Công ty A và Công ty B (không có Công ty C). `GET /public/jobs/{JD10}` và `{JD11}` đều **404** |
+| Điểm khớp thật | Xem mục 8: số lấy từ API, thứ tự `sort=match` khác thứ tự "Mới nhất" nên không chỉnh seeder |
+| `job_views` bằng SQL | Bắt đầu 0 dòng (mở danh sách và khung xem nhanh không ghi). Mở `/candidate/jobs/{JD12}` bằng `candidate1`: +1 dòng đúng `user_id` của `candidate1` (`277b8034-…4324`); mở lại (tải lại trang): +1 (tổng 2). Khách gọi `GET /public/jobs/{JD13}`: +1 dòng `user_id` NULL (tổng 3). `?track=false` (200), JD10/JD11 (404), `?track=abc` (400), `GET /public/jobs`, và bấm thẻ/rê chuột trong danh sách (đổi `?job=` sang JD15 ở khung xem nhanh): tổng vẫn 3 |
+| 6 ảnh minh chứng | Chụp bằng Playwright điều khiển trình duyệt thật trên stack đang chạy, đã xem lại từng ảnh: không lộ token, tên hiển thị `Nguyễn Văn An` (dữ liệu LMS mẫu), không có banner lỗi |
+
+Chưa kiểm hoặc hạn chế: (1) luồng nộp đơn UT-01 trên trang chi tiết chưa chạy với `recruitment-service` thật (chỉ có spec Playwright dùng fixtures); (2) trên `npm run dev` chưa đếm lại số dòng `job_views` mỗi lần mở (đã nêu có thể là 2 do `StrictMode`); (3) ảnh chụp ở viewport 1440x900, chưa chụp mobile.
 
 ## 10. Ca kiểm thử và tiêu chí nghiệm thu
 
@@ -260,6 +290,6 @@ Khi `company-service` chạy với profile `dev` (`app.dev-data.enabled=true`), 
 - [ ] Nhánh `feature/DN-04-job-board-design`, PR **vào `test`** (không vào `main`), tiêu đề `[DN-04] Trang việc làm cho ứng viên: lọc, điểm khớp, lượt xem`
 - [x] Có: tài liệu `DN-04-job-board.md` (cách chạy, dữ liệu mẫu, ma trận quyền, giới hạn), cập nhật OpenAPI (`company-openapi.yaml`), dữ liệu mẫu `DevDataSeeder` (Công ty C + JD10–JD16), migrations `V8__job_board_indexes.sql` và `V9__job_views.sql`
 - [x] Có đủ test tự động backend (`PublicJobApiTest`, `PublicJobMatchScoreApiTest`, `PublicJobMatchSortApiTest`, `JobListMatcherTest`, `PublicJobViewApiTest`, `JobViewRecorderTest`, `JobViewPersistenceTest`, `DevDataSeederTest`) và E2E (`dn04-job-board.spec.ts`, `dn04-job-detail.spec.ts`) cho các tiêu chí nghiệm thu
-- [ ] Chạy thật toàn luồng, kiểm `job_views` bằng SQL và chụp 6 ảnh màn hình (`docs/api/screenshots/DN-04/`, điền mục 8 và mục 9)
-- [ ] Tự chạy `npm run lint` và `npm run build` ở `web/` cùng `mvn -f server/pom.xml clean test`
+- [x] Chạy thật toàn luồng, kiểm `job_views` bằng SQL và chụp 6 ảnh màn hình (`docs/api/screenshots/DN-04/`, điền mục 8 và mục 9)
+- [x] Tự chạy `npm run lint` và `npm run build` ở `web/` cùng `mvn -f server/pom.xml clean test`
 - [ ] Một bạn trong nhóm review trước, mentor duyệt PR
