@@ -9,6 +9,7 @@ import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
+import com.rikkei.jobs.company.repository.JobViewRepository;
 import com.rikkei.jobs.company.repository.CompanyHrRepository;
 import com.rikkei.jobs.company.repository.CompanyRepository;
 import java.io.IOException;
@@ -56,6 +57,7 @@ public abstract class CompanyApiTestSupport {
     @Autowired protected CompanyHrRepository companyHrs;
     @Autowired protected JobRepository jobs;
     @Autowired protected JobSkillRepository jobSkills;
+    @Autowired protected JobViewRepository jobViews;
     @Autowired protected MatchScoreRepository matchScores;
     @Autowired protected CompanyActionRepository companyActions;
     @MockBean protected IdentityClient identity;
@@ -92,6 +94,7 @@ public abstract class CompanyApiTestSupport {
         matchScores.deleteAll();
         companyActions.deleteAll();
         jobSkills.deleteAll();
+        jobViews.deleteAll();
         jobs.deleteAll();
         companyHrs.deleteAll();
         companies.deleteAll();
