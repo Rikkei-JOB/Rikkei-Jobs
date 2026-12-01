@@ -1,6 +1,6 @@
 # UT-04 — Kanban tuyển dụng theo JD
 
-Trạng thái: bản thiết kế chờ duyệt cuối. Các quyết định sản phẩm bên dưới đã được chốt trong chat; các lựa chọn triển khai được ghi rõ là đề xuất kỹ thuật.
+Trạng thái: đã được người dùng duyệt trong chat; triển khai đầy đủ DB, backend, frontend và nộp PR vào `test`.
 
 ## Mục tiêu và phạm vi
 

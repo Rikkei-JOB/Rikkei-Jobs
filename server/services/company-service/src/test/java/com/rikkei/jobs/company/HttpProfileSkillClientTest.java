@@ -22,6 +22,7 @@ class HttpProfileSkillClientTest {
 
     private static final String MESSAGE = "Không lấy được điểm kỹ năng của ứng viên, vui lòng thử lại.";
 
+    private final AtomicReference<String> requestBody = new AtomicReference<>();
     private HttpServer server;
     private final AtomicInteger calls = new AtomicInteger();
     private final AtomicReference<String> auth = new AtomicReference<>();
@@ -39,6 +40,7 @@ class HttpProfileSkillClientTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             calls.incrementAndGet();
+            requestBody.set(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));
             auth.set(exchange.getRequestHeaders().getFirst("Authorization"));
             key.set(exchange.getRequestHeaders().getFirst("X-Internal-Key"));
             path.set(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
@@ -118,5 +120,21 @@ class HttpProfileSkillClientTest {
 
         assertThatThrownBy(() -> client.verifiedScores(UUID.randomUUID(), "Bearer x"))
                 .satisfies(HttpProfileSkillClientTest::assertUnavailable);
+    }
+
+    @Test void postsOneBatchAndPreservesZero() throws Exception {
+        UUID user=UUID.randomUUID(), skill=UUID.randomUUID();
+        var client=start(200,"{\"items\":[{\"userId\":\""+user+"\",\"skillId\":\""+skill+"\",\"verifiedScore\":0}]}","k-1");
+        assertThat(client.verifiedScoresBatch(java.util.List.of(user),"Bearer abc").get(user).get(skill)).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(path.get()).isEqualTo("POST /internal/profiles/verified-skills/batch");
+        assertThat(requestBody.get()).contains(user.toString());
+        assertThat(auth.get()).isEqualTo("Bearer abc"); assertThat(key.get()).isEqualTo("k-1");
+        assertThat(calls.get()).isEqualTo(1);
+    }
+    @Test void invalidBulkScoreFailsInsteadOfBecomingZero() throws Exception {
+        UUID user=UUID.randomUUID(),skill=UUID.randomUUID();
+        var client=start(200,"{\"items\":[{\"userId\":\""+user+"\",\"skillId\":\""+skill+"\",\"verifiedScore\":null}]}","k-1");
+        assertThatThrownBy(()->client.verifiedScoresBatch(java.util.List.of(user),"Bearer abc"))
+            .satisfies(HttpProfileSkillClientTest::assertUnavailable);
     }
 }

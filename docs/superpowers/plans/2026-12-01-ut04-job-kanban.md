@@ -41,43 +41,46 @@
 
 Owned files: company-service and profile-service only. Add batch controllers/DTOs, JDBC or repository bulk reads/upserts, profile bulk verified score endpoint/client, tests. Read existing internal-key guards and MatchServiceImpl cache detail format.
 
-- [ ] Write contract/security/cache-miss/batch-computation tests and observe failure.
-- [ ] Implement cached matching bulk read and bulk refresh with one job/skills/catalog fetch per batch, one verified-score batch call, one application-membership call, actual batch upsert, and concurrency guards against stale overwrites.
-- [ ] Add profile bulk verified skills query preserving role/internal-key checks and 100-ID limits.
-- [ ] Verify tests, compile, review for hidden N+1 and compatibility with individual matching.
+- [x] Write contract/security/cache-miss/batch-computation tests and observe failure.
+- [x] Implement cached matching bulk read and bulk refresh with one job/skills/catalog fetch per batch, one verified-score batch call, one application-membership call, actual batch upsert, and concurrency guards against stale overwrites.
+- [x] Add profile bulk verified skills query preserving role/internal-key checks and 100-ID limits.
+- [x] Verify tests, compile, review for hidden N+1 and compatibility with individual matching.
 
 ## Task 2 — recruitment board and gateway
 
 Owned files: recruitment-service and api-gateway only. Migration index applications(job_id,status), board DTO/projection/service/controller, internal applicant membership, match bulk client, read-only detail visibility and tests.
 
-- [ ] Write board permissions, filters/counts/cursors/statuses/SQL-count and refresh tests; observe failure.
-- [ ] Implement one JDBC projection constrained to requested JD with next confirmed future interview aggregate; do not call detail per row. Enrich identity in deduplicated <=100 batches, matching by shared endpoints.
-- [ ] Filter Vietnamese-normalized name/point state before counts and cursor slicing; support WITHDRAWN separately, all six empty columns, validate cursor scope and limits.
-- [ ] Implement server-owned refresh cursors and explicit partial failure. Distinguish unknown-match service outage from true cache miss during score filtering.
-- [ ] Add precise gateway route before company /jobs/**, include paths for refresh, extend STAFF detail to read schedule/offer without mutation privileges.
-- [ ] Run service tests and capture actual SQL/request-count evidence for PR, including 10/100/1000 rows.
+- [x] Write board permissions, filters/counts/cursors/statuses/SQL-count and refresh tests; observe failure.
+- [x] Implement one JDBC projection constrained to requested JD with next confirmed future interview aggregate; do not call detail per row. Enrich identity in deduplicated <=100 batches, matching by shared endpoints.
+- [x] Filter Vietnamese-normalized name/point state before counts and cursor slicing; support WITHDRAWN separately, all six empty columns, validate cursor scope and limits.
+- [x] Implement server-owned refresh cursors and explicit partial failure. Distinguish unknown-match service outage from true cache miss during score filtering.
+- [x] Add precise gateway route before company /jobs/**, include paths for refresh, extend STAFF detail to read schedule/offer without mutation privileges.
+- [x] Run service tests and capture actual SQL/request-count evidence for PR, including 10/100/1000 rows.
 
 ## Task 3 — frontend board and recruiting drawer
 
 Owned files: web only. New board types/service/hooks/components/css/routes/tests, dependency, menu and entry links. Reuse InterviewRounds, OfferPanel, ApplicationHistory and authenticated CV download.
 
-- [ ] Add failing e2e fixtures for six columns/count/filter/load-more/withdrawn, optimistic transition+rollback+F5, offer form and STAFF readonly.
-- [ ] Add dnd-kit sensors/handles/keyboard and explicit accessible transition action; stable per-card pending state, failed network reconciliation, no cross-query/session stale rollback.
-- [ ] HR entry /hr/jobs/{id}/board, STAFF entry /staff/recruitment-board with company then JD selection. Link from existing HR JD/application pages and STAFF menu.
-- [ ] Drawer URL applicationId, tabs profile/interviews/offer/history, validate job ownership relation, modal focus/scroll/busy behavior. STAFF gets read-only OfferPanel; HR existing actions update board and drawer without leaving board.
-- [ ] Match filters apply on server before pagination; render real 0/missing/stale distinctions and update matching progress. Keep 30/column and separate withdrawn.
-- [ ] Run e2e/typecheck/targeted lint and capture desktop/tablet/mobile evidence.
+- [x] Add failing e2e fixtures for six columns/count/filter/load-more/withdrawn, optimistic transition+rollback+F5, offer form and STAFF readonly.
+- [x] Add dnd-kit sensors/handles/keyboard and explicit accessible transition action; stable per-card pending state, failed network reconciliation, no cross-query/session stale rollback.
+- [x] HR entry /hr/jobs/{id}/board, STAFF entry /staff/recruitment-board with company then JD selection. Link from existing HR JD/application pages and STAFF menu.
+- [x] Drawer URL applicationId, tabs profile/interviews/offer/history, validate job ownership relation, modal focus/scroll/busy behavior. STAFF gets read-only OfferPanel; HR existing actions update board and drawer without leaving board.
+- [x] Match filters apply on server before pagination; render real 0/missing/stale distinctions and update matching progress. Keep 30/column and separate withdrawn.
+- [x] Run e2e/typecheck/targeted lint and capture desktop/tablet/mobile evidence.
 
 ## Integration and delivery
 
-- [ ] Install dependencies and test common backend libs; keep original checkout running unchanged.
-- [ ] Review each independent task and integration contracts; fix critical/important findings.
-- [ ] Run relevant backend tests against isolated Testcontainers DB (never shared dev database), frontend tests, typecheck/lint and production build.
-- [ ] Start isolated local stack or selectively override ports, verify actual gateway board, collect reproducible SQL evidence and screenshots.
-- [ ] Update docs/api/UT-04-job-kanban.md with O(N) metadata limitation, cache freshness semantics, routes/config and acceptance evidence.
+- [x] Install dependencies and test common backend libs; keep original checkout running unchanged.
+- [x] Review each independent task and integration contracts; fix critical/important findings.
+- [x] Run relevant backend tests against isolated Testcontainers DB (never shared dev database), frontend tests, typecheck/lint and production build.
+- [x] Start isolated local stack or selectively override ports, verify actual gateway board, collect reproducible SQL evidence and screenshots.
+- [x] Update docs/api/UT-04-job-kanban.md with O(N) metadata limitation, cache freshness semantics, routes/config and acceptance evidence.
 - [ ] Commit scoped changes, push feature branch and create PR into test with [UT-04] title, SQL logs, tests, screenshots and known limitations. No merge.
 
 ## Execution ledger
 
 - Base origin/test: 272c65ab6f700e04f35c6e44990788d8c8fce8f5. Worktree C:/Users/ADMIN/.codex/worktrees/ut04-job-kanban/rikkei-jobs.
 - Source checkout has unrelated local changes, retained untouched. Only compact interview components and their tests/spec copied as UT04 prerequisites; no login/db-manager changes copied.
+
+- Verification: company 345, recruitment 285, gateway 32; profile 197 (one existing skip). Edge E2E 46; typecheck/lint/build passed; live workflow 19 assertions, Postman 6 assertions. SQL evidence and screenshots linked in API documentation.
+- Review fixes: page generation guards; authoritative recovery before replay; shared drawer busy lock; guarded matching writes shared by single and bulk paths; STAFF read visibility without mutations.

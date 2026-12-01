@@ -32,9 +32,7 @@ class ContactLiveFlowTest {
     @Autowired JwtUtils jwt;
     @Autowired JdbcTemplate jdbc;
     @DynamicPropertySource static void config(DynamicPropertyRegistry p) {
-        p.add("spring.datasource.url",()->System.getenv().getOrDefault("UT01_TEST_DB_URL","jdbc:postgresql://localhost:55439/ut03_test"));
-        p.add("spring.datasource.username",()->System.getenv().getOrDefault("UT01_TEST_DB_USER","postgres"));
-        p.add("spring.datasource.password",()->System.getenv().getOrDefault("UT01_TEST_DB_PASSWORD","ut03-test-only"));
+        ApplicationIntegrationSupport.database(p);
         for(String service:List.of("identity","company","profile"))
             p.add("app.recruitment."+service+"-base-url",()->"http://localhost:"+upstream.getAddress().getPort());
     }

@@ -89,7 +89,7 @@ export function JobTable({ items, companyLocked = false, onFeedback, stats }: Jo
                   {hint ? <span className={hint.urgent ? "text-red-600" : "text-muted-foreground"}> · {hint.text}</span> : null}
                 </td>
                 <td className="px-3 py-2" data-testid={`job-applicants-${job.id}`}>
-                  <Applicants jobId={job.id} row={stats?.get(job.id)} />
+                  <Applicants jobId={job.id} row={stats?.get(job.id)} /><Link href={`/hr/jobs/${job.id}/board`} onClick={e => e.stopPropagation()} className="block min-h-11 py-3 text-sm text-primary hover:underline">Bảng tuyển dụng</Link>
                 </td>
                 <td className="px-3 py-2">
                   <JobStatusBadge status={job.status} />
