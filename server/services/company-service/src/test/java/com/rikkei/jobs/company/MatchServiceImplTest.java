@@ -57,7 +57,8 @@ class MatchServiceImplTest {
         org.mockito.Mockito.doThrow(new DataIntegrityViolationException("dup"))
                 .when(writer).save(any(), any(), any());
 
-        MatchServiceImpl service = new MatchServiceImpl(jobRepository, jobSkillRepository, matchScoreRepository,
+        MatchServiceImpl service = new MatchServiceImpl(jobRepository, jobSkillRepository,
+                mock(com.rikkei.jobs.company.repository.CompanyRepository.class), matchScoreRepository,
                 mock(CompanyService.class), skillCatalog, profileSkills, mock(ApplicationClient.class),
                 new ObjectMapper(), Clock.systemUTC(), writer);
 

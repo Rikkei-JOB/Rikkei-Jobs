@@ -1365,6 +1365,44 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /jobs/matches/me:
+    get:
+      tags: [match]
+      summary: Ứng viên xem các JD khớp nhất với mình (AI-01)
+      description: |
+        Vai trò CANDIDATE. Chỉ JD ứng viên đang thấy được (APPROVED, còn hạn, công ty ACTIVE - PublicJobSpecifications.visible), xếp theo score
+        giảm dần, cùng điểm thì JD mới hơn trước. Điểm tính như /jobs/{id}/match/me (dùng lại bảng match_scores). ai-service gọi endpoint này,
+        chuyển tiếp token của ứng viên, để dựng GET /me/job-recommendations. fingerprint là băm của kỹ năng JD + điểm đã xác thực: đổi khi hồ sơ
+        hoặc JD đổi.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        '200':
+          description: Danh sách JD kèm điểm khớp (có thể rỗng)
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/JobMatchItem' } }
+        '400':
+          description: BAD_REQUEST - limit ngoài 1..50
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải CANDIDATE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - không gọi được profile-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /jobs/{id}/match/me:
     get:
       tags: [match]
@@ -2009,6 +2047,22 @@ components:
         belowMinimum: { type: boolean, description: true khi có kỹ năng bắt buộc với điểm dưới 50% min_score }
         met: { type: array, items: { $ref: '#/components/schemas/MatchSkill' }, description: Kỹ năng đạt (điểm >= min_score) }
         missing: { type: array, items: { $ref: '#/components/schemas/MatchSkill' }, description: Kỹ năng thiếu (điểm < min_score) }
+    JobMatchItem:
+      type: object
+      description: Một JD trong danh sách xếp hạng theo điểm khớp (AI-01).
+      required: [jobId, title, company, score, belowMinimum, met, missing, fingerprint]
+      properties:
+        jobId: { type: string, format: uuid }
+        title: { type: string }
+        city: { type: string, nullable: true }
+        workMode: { type: string, nullable: true }
+        deadline: { type: string, format: date, nullable: true }
+        company: { $ref: '#/components/schemas/PublicCompanySummary' }
+        score: { type: integer, minimum: 0, maximum: 100 }
+        belowMinimum: { type: boolean }
+        met: { type: array, items: { $ref: '#/components/schemas/MatchSkill' } }
+        missing: { type: array, items: { $ref: '#/components/schemas/MatchSkill' } }
+        fingerprint: { type: string, description: 32 ký tự hex; đổi khi kỹ năng JD hoặc điểm đã xác thực của ứng viên đổi }
     JobApplicationContext:
       type: object
       description: Khớp record JobApplicationContext của recruitment-service (UT-01). recruitment tự chặn nộp hồ sơ khi status khác APPROVED, deadline không sau hiện tại hoặc companyLocked.

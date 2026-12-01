@@ -59,7 +59,8 @@ public class TemplateServiceImpl implements TemplateService {
         Map<UUID, List<EvaluationCriterion>> criteriaByTemplate = criterionRepository
                 .findByTemplateIdIn(templateIds)
                 .stream()
-                .sorted(Comparator.comparing(EvaluationCriterion::getId))
+                .sorted(Comparator.comparingInt(EvaluationCriterion::getSortOrder)
+                        .thenComparing(EvaluationCriterion::getId))
                 .collect(Collectors.groupingBy(EvaluationCriterion::getTemplateId));
 
         return filtered.stream()

@@ -11,4 +11,9 @@ public interface SkillScoreRepository extends JpaRepository<SkillScore, SkillSco
     List<SkillScore> findAllByIdUserIdInAndVerifiedScoreIsNotNull(java.util.Collection<UUID> userIds);
 
     List<SkillScore> findAllByIdUserId(UUID userId);
+
+    boolean existsByIdSkillId(UUID skillId);
+
+    @org.springframework.data.jpa.repository.Query("select distinct s.id.skillId from SkillScore s")
+    List<UUID> findUsedSkillIds();
 }

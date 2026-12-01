@@ -218,6 +218,8 @@ services:
     environment:
       <<: *backend-env
       SERVER_PORT: "8087"
+      # Ghi bằng chứng mentor (DG-01) và nhật ký mẫu phiếu (NT-12) sang profile-service; mặc định localhost không tới được trong container.
+      PROFILE_SERVICE_URL: ${DOCKER_ASSESSMENT_PROFILE_URL:-http://profile-service:8082}
 
   ai-service:
     <<: *backend
@@ -228,7 +230,14 @@ services:
     environment:
       <<: *backend-env
       SERVER_PORT: "8088"
-    depends_on: {}
+      COMPANY_SERVICE_URL: http://company-service:8085
+      AI_DB_SCHEMA: ${AI_DB_SCHEMA:-ai}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   api-gateway:
     <<: *backend
