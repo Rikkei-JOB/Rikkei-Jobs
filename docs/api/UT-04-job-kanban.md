@@ -55,8 +55,8 @@ Kết quả ngày 01/12/2026 trên nhánh triển khai:
 
 | Kiểm tra | Kết quả |
 |---|---|
-| Company / recruitment / gateway | 345 / 285 / 32 test qua |
-| Profile | 197 test, 1 ca đã được đánh dấu bỏ qua từ trước |
+| Company / recruitment / gateway | 348 / 285 / 44 test qua |
+| Profile | 210 test, 1 ca đã được đánh dấu bỏ qua từ trước |
 | Playwright Edge | 46 ca qua: Kanban, đua phản hồi, phục hồi lỗi mạng, lịch, offer, khung vòng phỏng vấn |
 | TypeScript / ESLint / production build | Qua; ESLint có 1 cảnh báo cấu hình commitlint có sẵn |
 | API thật trên database sao chép riêng | 19 assertions cho quyền, chuyển bước, lịch, kết quả, offer, chấp nhận và xác nhận đi làm |

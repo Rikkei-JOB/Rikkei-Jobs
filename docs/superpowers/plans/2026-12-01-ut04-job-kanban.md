@@ -82,5 +82,7 @@ Owned files: web only. New board types/service/hooks/components/css/routes/tests
 - Base origin/test: 272c65ab6f700e04f35c6e44990788d8c8fce8f5. Worktree C:/Users/ADMIN/.codex/worktrees/ut04-job-kanban/rikkei-jobs.
 - Source checkout has unrelated local changes, retained untouched. Only compact interview components and their tests/spec copied as UT04 prerequisites; no login/db-manager changes copied.
 
-- Verification: company 345, recruitment 285, gateway 32; profile 197 (one existing skip). Edge E2E 46; typecheck/lint/build passed; live workflow 19 assertions, Postman 6 assertions. SQL evidence and screenshots linked in API documentation.
+- Verification: company 348, recruitment 285, gateway 44; profile 210 (one existing skip). Edge E2E 46; typecheck/lint/build passed; live workflow 19 assertions, Postman 6 assertions. SQL evidence and screenshots linked in API documentation.
 - Review fixes: page generation guards; authoritative recovery before replay; shared drawer busy lock; guarded matching writes shared by single and bulk paths; STAFF read visibility without mutations.
+
+- Integrated origin/test cf151a5 (AI-01/NT-12). Preserved recommendation matching with the shared guarded writer and updated gateway route inventory assertion. Re-ran 46 browser tests, build, lint and affected backend reactor.
