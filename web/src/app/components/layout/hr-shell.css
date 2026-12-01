@@ -47,6 +47,7 @@
 .hr-filter-bar :is(select,input) { display: block; width: 100%; margin-top: 8px; }
 .hr-filter-bar > div { flex-basis: 280px; }
 .hr-table { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.hr-job-table { min-width: 1120px; }
 .hr-table th { background: var(--page-background); color: var(--text-muted); font-size: 12px; font-weight: 600; }
 .hr-table :is(th,td) { padding: 16px 20px; border-bottom: 1px solid var(--surface-border); }
 .hr-table tbody tr:last-child td { border-bottom: 0; }
