@@ -11,4 +11,8 @@ public interface EvaluationTemplateRepository extends JpaRepository<EvaluationTe
     List<EvaluationTemplate> findByActiveTrueAndContext(EvaluationContext context);
 
     List<EvaluationTemplate> findByActiveTrue();
+
+    boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, UUID id);
 }

@@ -29,7 +29,11 @@ const ITEM_HINT: Record<string, string> = {
   "/staff/internships": "Điều phối đợt thực tập IOC và ghép ứng viên vào doanh nghiệp.",
   "/staff/sync": "Đồng bộ kết quả học tập LMS, Khảo thí và thực tập làm minh chứng kỹ năng.",
   "/staff/reports": "Thống kê tỷ lệ việc làm, thực tập và mức độ đáp ứng kỹ năng.",
-  "/admin/settings": "Quản trị danh mục kỹ năng, trọng số đánh giá và cấu hình toàn hệ thống.",
+  "/admin/skills": "Thêm, sửa, bật/tắt kỹ năng dùng chung cho JD, hồ sơ năng lực và đồng bộ điểm.",
+  "/admin/score-weights": "Đặt tỉ lệ đóng góp của LMS, Khảo thí, thực tập và mentor khi gộp điểm.",
+  "/admin/evaluation-templates": "Quản lý mẫu phiếu và tiêu chí mentor dùng khi chấm thực tập, phỏng vấn.",
+  "/admin/data-reports": "Xử lý báo cáo dữ liệu sai của ứng viên và sửa bằng chứng có lý do.",
+  "/admin/change-logs": "Tra cứu mọi thay đổi dữ liệu của quản trị viên kèm giá trị cũ, mới và lý do.",
   "/admin/applications": "Tra cứu và đối soát dữ liệu đơn ứng tuyển trên toàn nền tảng.",
 }
 

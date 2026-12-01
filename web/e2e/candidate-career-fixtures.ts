@@ -7,9 +7,9 @@ import { apiFixtures, signIn, jobId } from "./ut01-fixtures";
 
 /** Danh mục kỹ năng cố định cho các kịch bản kiểm thử bảng việc làm. */
 export const fixtureSkills: Skill[] = [
-  { id: "60000000-0000-0000-0000-000000000001", code: "JAVA", name: "Java", group: "Backend" },
-  { id: "60000000-0000-0000-0000-000000000002", code: "REACT", name: "React", group: "Frontend" },
-  { id: "60000000-0000-0000-0000-000000000003", code: "SQL", name: "SQL", group: "Dữ liệu" },
+  { id: "60000000-0000-0000-0000-000000000001", code: "JAVA", name: "Java", group: "Backend", active: true },
+  { id: "60000000-0000-0000-0000-000000000002", code: "REACT", name: "React", group: "Frontend", active: true },
+  { id: "60000000-0000-0000-0000-000000000003", code: "SQL", name: "SQL", group: "Dữ liệu", active: true },
 ];
 
 const [javaSkill, reactSkill, sqlSkill] = fixtureSkills;

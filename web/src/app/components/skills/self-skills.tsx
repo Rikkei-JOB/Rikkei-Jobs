@@ -80,7 +80,7 @@ export function SelfSkills({ onSaved }: { onSaved: () => void }) {
                 <SelectMenu id={`self-skill-${index}`} value={row.skillId} aria-invalid={Boolean(errors[index]?.skillId)} placeholder="Chọn kỹ năng"
                   aria-describedby={errors[index]?.skillId ? `self-skill-${index}-error` : undefined}
                   onValueChange={value => change(rows.map((item, at) => at === index ? { ...item, skillId: value } : item))}
-                  options={catalog.map(skill => ({ value: skill.id, label: `${skill.name} · ${skill.group}`, disabled: rows.some((item, at) => at !== index && item.skillId === skill.id) }))} />
+                  options={catalog.filter(skill => skill.active !== false || skill.id === row.skillId).map(skill => ({ value: skill.id, label: `${skill.name} · ${skill.group}`, disabled: rows.some((item, at) => at !== index && item.skillId === skill.id) }))} />
               </FormField>
               <FormField label={`Điểm tự đánh giá ${index + 1}`} htmlFor={`self-score-${index}`} error={errors[index]?.score}>
                 <Input id={`self-score-${index}`} type="number" min={0} max={100} step={1} value={row.score} aria-invalid={Boolean(errors[index]?.score)}

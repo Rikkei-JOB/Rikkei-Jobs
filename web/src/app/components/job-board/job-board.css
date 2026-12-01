@@ -301,3 +301,15 @@ a.jb-tag:hover { border-color: var(--jb-primary); color: var(--jb-primary); }
 .jb-fit-panel .jb-fit-note { color: var(--jb-muted); font-size: 14px; }
 .jb-fit-panel .jb-fit-note a { color: var(--jb-primary); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .jb-fit-panel .jb-fit-note a:hover { color: var(--jb-primary-hover); }
+
+/* AI-01: gợi ý việc làm phù hợp */
+.jb-rec-refresh { border: 0; background: none; cursor: pointer; font: inherit; }
+.jb-rec-refresh:disabled { opacity: .6; cursor: default; }
+.jb-spin { animation: jb-spin 1s linear infinite; }
+@keyframes jb-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .jb-spin { animation: none; } }
+.jb-rec-score { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; background: var(--jb-primary-soft); color: var(--jb-primary); font-size: 13px; font-weight: 700; }
+.jb-rec-explain { margin-top: 12px; color: var(--jb-text); font-size: 13px; line-height: 1.55; }
+.jb-rec-ai { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; padding: 1px 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.jb-rec-ai svg { width: 12px; height: 12px; }
+.jb-rec-missing { border-color: #fecaca; color: #b91c1c; }
