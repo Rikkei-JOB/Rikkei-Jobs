@@ -2,33 +2,41 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuthStore } from "@/hooks/use-auth-store";
 import { jobBoardService, type BoardFilters } from "@/services/job-board.service";
 
 export const JOB_PAGE_SIZE = 20;
 
-/** Tin công khai giống nhau với mọi người dùng nên khoá cache không gắn id người dùng. */
+/**
+ * Danh sách có `matchScore` riêng cho từng ứng viên nên khoá danh sách gắn id người dùng (null = khách);
+ * chi tiết, kỹ năng và công ty vẫn công khai, không gắn.
+ */
 export const jobBoardKeys = {
   skills: ["job-board", "skills"] as const,
-  search: (filters: BoardFilters, companyId: string | undefined, size: number) => ["job-board", "search", filters, companyId ?? null, size] as const,
+  search: (filters: BoardFilters, companyId: string | undefined, size: number, viewerId: string | null) =>
+    ["job-board", "search", filters, companyId ?? null, size, viewerId] as const,
   job: (id: string) => ["job-board", "job", id] as const,
   companies: ["job-board", "companies"] as const,
   company: (id: string) => ["job-board", "company", id] as const,
 };
 
-function useSkillCatalog() {
+export function useSkillCatalog() {
   return useQuery({ queryKey: jobBoardKeys.skills, queryFn: jobBoardService.skillCatalog, staleTime: 10 * 60_000 });
 }
 
 /** Tìm tin theo bộ lọc, tải thêm từng trang; giữ kết quả cũ trong lúc đổi bộ lọc để danh sách không nháy. */
 export function useBoardSearch(filters: BoardFilters, options: { companyId?: string; size?: number } = {}) {
   const { data: catalog } = useSkillCatalog();
+  const viewerId = useAuthStore(s => s.user?.id ?? null);
+  const hydrated = useAuthStore(s => s.hasHydrated);
   const size = options.size ?? JOB_PAGE_SIZE;
   return useInfiniteQuery({
-    queryKey: jobBoardKeys.search(filters, options.companyId, size),
+    queryKey: jobBoardKeys.search(filters, options.companyId, size, viewerId),
     queryFn: ({ pageParam }) => jobBoardService.search(filters, pageParam, size, catalog ?? [], options.companyId),
     initialPageParam: 1,
     getNextPageParam: last => (last.page * last.size < last.total ? last.page + 1 : undefined),
-    enabled: catalog !== undefined,
+    // Chờ store đăng nhập nạp xong để request đầu đã có token và khoá cache đúng người, tránh gọi hai lần.
+    enabled: catalog !== undefined && hydrated,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
