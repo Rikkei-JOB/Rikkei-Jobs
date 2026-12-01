@@ -23,17 +23,6 @@ class RecruitmentRouteIntegrationTest {
         registry.add("RECRUITMENT_SERVICE_URL", () -> "http://localhost:" + recruitment.getAddress().getPort());
     }
     @AfterAll static void stop() { recruitment.stop(0); }
-    @Test void routesPublicBoardBeforeCompanyWildcard() throws Exception {
-        for (String suffix : new String[]{"/board?q=nguyen&limit=30", "/board/matches/refresh?limit=100"}) {
-            var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/jobs/job-id" + suffix))
-                .timeout(Duration.ofSeconds(10)).header("Authorization", "Bearer hr-token");
-            boolean refresh = suffix.contains("refresh");
-            var response = HttpClient.newHttpClient().send(refresh ? builder.POST(HttpRequest.BodyPublishers.noBody()).build() : builder.GET().build(), HttpResponse.BodyHandlers.ofString());
-            assertThat(response.statusCode()).isEqualTo(refresh ? 201 : 200);
-            assertThat(received.get().path()).isEqualTo("/recruitment/jobs/job-id" + suffix.split("\\?")[0]);
-            assertThat(received.get().authorization()).isEqualTo("Bearer hr-token");
-        }
-    }
     @Test void forwardsApplyBodyAndCandidateAuthorization() throws Exception {
         String body = "{\"cvId\":\"example\",\"coverLetter\":\"hello\"}";
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/recruitment/jobs/job-id/apply"))

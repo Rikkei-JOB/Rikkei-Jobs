@@ -50,7 +50,6 @@ test("HR đề xuất 1–5 khung, validation và gửi giờ +07", async ({ pag
     return path.endsWith("/auth/me") ? route.fallback() : route.fulfill({ headers: cors, json: {} });
   });
   await page.goto("/hr/recruitment/app?tab=interviews");
-  await page.getByRole("button", { name: "Đề xuất lịch", exact: true }).click();
   await page.getByLabel("Bắt đầu khung 1").fill("2030-01-01T09:00"); await page.getByLabel("Kết thúc khung 1").fill("2030-01-01T09:15");
   await page.getByRole("button", { name: "Gửi đề xuất" }).click(); await expect(page.getByRole("alert").filter({ hasText: "30 phút" })).toBeVisible(); expect(sent).toHaveLength(0);
   await page.getByLabel("Kết thúc khung 1").fill("2030-01-01T09:30"); await page.getByRole("button", { name: "Gửi đề xuất" }).click();

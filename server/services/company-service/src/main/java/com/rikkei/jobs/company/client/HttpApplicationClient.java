@@ -63,21 +63,6 @@ public class HttpApplicationClient implements ApplicationClient {
         }
     }
 
-    @Override
-    public java.util.Set<UUID> members(UUID jobId, java.util.List<UUID> userIds, String authorization) {
-        if (serviceKey == null || serviceKey.isBlank()) throw unavailable();
-        try {
-            JsonNode body = restClient.post().uri("/internal/applications/members")
-                .header("X-Internal-Key", serviceKey).header(HttpHeaders.AUTHORIZATION, authorization)
-                .body(java.util.Map.of("jobId", jobId, "userIds", userIds)).retrieve().body(JsonNode.class);
-            if (body == null || !body.path("userIds").isArray()) throw unavailable();
-            java.util.Set<UUID> result = new java.util.HashSet<>();
-            for (JsonNode item : body.get("userIds")) result.add(UUID.fromString(item.asText()));
-            if (!userIds.containsAll(result)) throw unavailable();
-            return result;
-        } catch (Exception e) { throw unavailable(); }
-    }
-
     private static CompanyException unavailable() {
         return new CompanyException(CompanyErrorCode.EXTERNAL_UNAVAILABLE, UNAVAILABLE);
     }

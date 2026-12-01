@@ -50,9 +50,8 @@ public class HrApplicationReadService {
             : matches.lookup(application.getJobId(), application.getUserId(), bearer);
         var roundEntities = rounds.findByApplicationIdOrderByRoundNoAsc(id);
         var roundIds = roundEntities.stream().map(InterviewRound::getId).toList();
-        boolean recruitingReader = actor.getRole() == Role.HR || actor.getRole() == Role.STAFF;
-        var slotData = recruitingReader ? interviewQueries.slotMap(roundIds) : java.util.Map.<UUID,java.util.List<InterviewSlotResponse>>of();
-        var scheduleData = recruitingReader ? interviewQueries.scheduleMap(roundIds) : java.util.Map.<UUID,InterviewScheduleResponse>of();
+        var slotData = actor.getRole() == Role.HR ? interviewQueries.slotMap(roundIds) : java.util.Map.<UUID,java.util.List<InterviewSlotResponse>>of();
+        var scheduleData = actor.getRole() == Role.HR ? interviewQueries.scheduleMap(roundIds) : java.util.Map.<UUID,InterviewScheduleResponse>of();
         var roundData = roundEntities.stream()
             .map(r -> new InterviewRoundResponse(r.getId(), r.getApplicationId(), r.getRoundNo(), r.getName(),
                 r.getInterviewerEmail(), r.getScheduledAt(), r.getResult(), r.getScore(), r.getNote(), r.getCreatedAt(), slotData.getOrDefault(r.getId(), java.util.List.of()), scheduleData.get(r.getId()))).toList();
@@ -67,8 +66,8 @@ public class HrApplicationReadService {
             application.getCreatedAt(), application.getUpdatedAt(), candidate, application.getCvId(),
             application.getCvSnapshotUrl(), application.getCoverLetter(), match.match(), roundData, revisionData,
             historyData, actor.getRole() == Role.HR ? policy.allowedFrom(application.getStatus()) : java.util.Set.of(),
-            recruitingReader ? offers.findByApplicationId(id).map(OfferResponse::from).orElse(null) : null,
-            recruitingReader ? employmentRecords.findByApplicationId(id)
+            actor.getRole() == Role.HR ? offers.findByApplicationId(id).map(OfferResponse::from).orElse(null) : null,
+            actor.getRole() == Role.HR ? employmentRecords.findByApplicationId(id)
                 .map(EmploymentRecord::getConfirmedAt).orElse(null) : null, match.matchStatus());
     }
 

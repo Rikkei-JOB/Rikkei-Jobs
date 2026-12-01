@@ -75,19 +75,4 @@ class InternalVerifiedSkillsApiTest {
                 .header("Authorization", bearer()))
             .andExpect(status().is4xxClientError());
     }
-
-    @Test void bulkRequiresRecruiterRoleAndReturnsVerifiedOnly() throws Exception {
-        UUID user = UUID.randomUUID();
-        jdbc.update("insert into profile.skill_scores(user_id,skill_id,verified_score,level,updated_at) values (?,?,0,'BASIC',current_timestamp)", user, UUID.fromString(JAVA));
-        String path = "/internal/profiles/verified-skills/batch";
-        String body = "{\"userIds\":[\"" + user + "\"]}";
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
-            .header("Authorization", "Bearer " + jwt.generateJwtToken(UUID.randomUUID(), Role.STAFF, null))
-            .header("X-Internal-Key", "skills-test").contentType("application/json").content(body))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].userId").value(user.toString()))
-            .andExpect(jsonPath("$.items[0].verifiedScore").value(0));
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
-            .header("Authorization", bearer()).header("X-Internal-Key", "skills-test")
-            .contentType("application/json").content(body)).andExpect(status().isForbidden());
-    }
 }

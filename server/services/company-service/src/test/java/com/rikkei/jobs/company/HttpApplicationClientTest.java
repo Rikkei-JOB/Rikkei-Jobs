@@ -20,7 +20,6 @@ class HttpApplicationClientTest {
 
     private static final String MESSAGE = "Không kiểm tra được đơn ứng tuyển, vui lòng thử lại.";
 
-    private final AtomicReference<String> requestBody = new AtomicReference<>();
     private HttpServer server;
     private final AtomicInteger calls = new AtomicInteger();
     private final AtomicReference<String> auth = new AtomicReference<>();
@@ -39,7 +38,6 @@ class HttpApplicationClientTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             calls.incrementAndGet();
-            requestBody.set(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));
             auth.set(exchange.getRequestHeaders().getFirst("Authorization"));
             key.set(exchange.getRequestHeaders().getFirst("X-Internal-Key"));
             path.set(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
@@ -109,20 +107,5 @@ class HttpApplicationClientTest {
         assertThatThrownBy(() -> client.hasApplied(UUID.randomUUID(), UUID.randomUUID(), "Bearer x"))
                 .satisfies(HttpApplicationClientTest::assertUnavailable);
         assertThat(calls.get()).isZero();
-    }
-
-    @Test void postsOneMembershipRequestWithBearerAndKey() throws Exception {
-        UUID job=UUID.randomUUID(), user=UUID.randomUUID();
-        var client=start(200,"{\"userIds\":[\""+user+"\"]}","k-1");
-        assertThat(client.members(job,java.util.List.of(user),"Bearer abc")).containsExactly(user);
-        assertThat(path.get()).isEqualTo("POST /internal/applications/members");
-        assertThat(requestBody.get()).contains(job.toString(),user.toString());
-        assertThat(auth.get()).isEqualTo("Bearer abc"); assertThat(key.get()).isEqualTo("k-1");
-        assertThat(calls.get()).isEqualTo(1);
-    }
-    @Test void malformedMembershipResponseFailsExplicitly() throws Exception {
-        var client=start(200,"{}","k-1");
-        assertThatThrownBy(()->client.members(UUID.randomUUID(),java.util.List.of(UUID.randomUUID()),"Bearer abc"))
-            .satisfies(HttpApplicationClientTest::assertUnavailable);
     }
 }
