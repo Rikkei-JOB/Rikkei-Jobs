@@ -79,7 +79,7 @@ OpenAPI: Swagger UI `http://localhost:8080/api/docs`. **profile-service**: nhóm
 
 ## 5. Cách chạy
 
-Giống [NT-05 mục 6](NT-05-dong-bo-du-lieu.md#6-cách-chạy). Cần Postgres, mock, identity-service (profile `dev`), profile-service, company-service (form JD), gateway, web.
+Giống [NT-05 mục 6](NT-05-dong-bo-du-lieu.md#6-cách-chạy). Cần Postgres, mock, identity-service (profile `dev`), profile-service, assessment-service (mẫu phiếu), company-service (form JD), gateway, web. Cách nhanh nhất: `powershell -ExecutionPolicy Bypass -File scripts/dev-up.ps1` rồi `cd web && npm run dev`.
 
 ```sh
 docker compose --env-file .env -f infra/compose.yaml up -d postgres
@@ -87,6 +87,7 @@ cd mock && npm ci && npm start                                                  
 mvn -f server/pom.xml install -DskipTests
 mvn -f server/services/identity-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"   # :8081
 mvn -f server/services/profile-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"    # :8082, migrate tới V17
+mvn -f server/services/assessment-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev" # :8087, migrate tới V3
 mvn -f server/services/company-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"    # :8085
 mvn -f server/api-gateway/pom.xml spring-boot:run                                                  # :8080
 cd web && npm run dev -- --port 3000
@@ -96,7 +97,7 @@ cd web && npm run dev -- --port 3000
 
 | Vai trò | Tài khoản | Việc thử |
 | --- | --- | --- |
-| ADMIN | `admin1`, `lms-ad-001` | Menu **Quản trị** (`/admin/settings`) |
+| ADMIN | `admin1`, `lms-ad-001` | Nhóm menu **Danh mục** (Kỹ năng, Trọng số điểm, Mẫu phiếu đánh giá) và **Dữ liệu** (Báo dữ liệu sai, Lịch sử thay đổi) |
 | Ứng viên | `candidate1`, `lms-sv-001` | **Hồ sơ**: mở một kỹ năng, mục Bằng chứng, nút **Báo dữ liệu sai** |
 | HR | `hr1@rikkeijobs.test` / `Test@123`, tab Doanh nghiệp | Kiểm tra kỹ năng mới ở form JD (`/hr/jobs/new`, bước **Kỹ năng yêu cầu**) |
 
@@ -107,7 +108,7 @@ Request mẫu: [NT-12.http](NT-12.http).
 ## 6. Dữ liệu mẫu
 
 - **Trọng số:** LMS 30, EXAM 30, INTERNSHIP 25, MENTOR 15 (tổng 100).
-- **Mẫu phiếu "Đánh giá thực tập cuối kỳ":** Kỹ năng chuyên môn 40%, Thái độ và kỷ luật 30%, Làm việc nhóm và giao tiếp 30%, cùng thang 10.
+- **Mẫu phiếu:** hai mẫu seed của DG-01, "Java Backend – Thực tập" (5 tiêu chí) và "Phỏng vấn kỹ thuật chung" (5 tiêu chí), trọng số bằng nhau.
 - **Kỹ năng:** 20 kỹ năng của HS-01, tất cả đang bật.
 - **Bằng chứng để thử báo sai và sửa:** `candidate1` sau khi đồng bộ có môn "Lập trình Java" 8,5/10, tức 85/100 ở kỹ năng Java.
 
@@ -115,30 +116,32 @@ Request mẫu: [NT-12.http](NT-12.http).
 
 | Tiêu chí | Cách kiểm | Kết quả |
 | --- | --- | --- |
-| Thêm kỹ năng mới thì xuất hiện ở form JD và hồ sơ | ADMIN thêm `KOTLIN`. HR mở `/hr/jobs/new`, bước Kỹ năng, gõ "Kotlin". Ứng viên thấy Kotlin ở ô chọn kỹ năng tự khai. | Đạt |
-| Lưu trọng số có tổng khác 100 thì báo lỗi | Đổi LMS thành 40 (tổng 110), bấm Lưu: hiện "Tổng trọng số phải bằng 100 (hiện tại: 110)". | Đạt |
-| Sửa bằng chứng không nhập lý do thì bị chặn; có lý do thì `change_logs` ghi giá trị cũ và mới | Ở tab Báo sai, sửa điểm 85 thành 90 không lý do: hiện "Phải nhập lý do sửa". Nhập lý do thì lưu được, và Lịch sử thay đổi có dòng `score` 85 → 90 kèm lý do. | Đạt |
-| Ứng viên báo sai thì admin thấy; xử lý xong ứng viên thấy kết quả | Ứng viên bấm **Báo dữ liệu sai**. ADMIN thấy báo cáo ở tab Báo sai, bấm **Đóng báo cáo**. Ứng viên thấy "Đã xử lý" kèm kết quả. | Đạt |
-| Tắt kỹ năng đã có bằng chứng thì dữ liệu cũ còn nguyên | ADMIN bấm **Tắt (đã có dữ liệu)** cho JAVA. Hồ sơ ứng viên vẫn còn kỹ năng Java với bằng chứng và điểm cũ. | Đạt |
-| Token không phải ADMIN gọi `/admin/*` thì nhận 403 | API với token CANDIDATE, HR, MENTOR, STAFF đều trả 403. STAFF mở `/admin/settings` thì thấy trang 403. | Đạt |
+| Thêm kỹ năng mới thì xuất hiện ở form JD và hồ sơ | ADMIN vào **Kỹ năng**, **Thêm kỹ năng** `KOTLIN`. Danh mục `GET /skills` (form JD `/hr/jobs/new` và ô kỹ năng tự khai dùng chung) có ngay Kotlin. | Đạt |
+| Lưu trọng số có tổng khác 100 thì báo lỗi | Ở **Trọng số điểm**, đổi LMS thành 40: trang báo "Thừa 10%"; bấm **Lưu trọng số**: hiện "Tổng trọng số phải bằng 100 (hiện tại: 110)". | Đạt |
+| Sửa bằng chứng không nhập lý do thì bị chặn; có lý do thì `change_logs` ghi giá trị cũ và mới | Ở **Báo dữ liệu sai**, sửa điểm 85 thành 90 không lý do: hiện "Phải nhập lý do sửa". Nhập lý do thì lưu được, và Lịch sử thay đổi có dòng `score` 85 → 90 kèm lý do. | Đạt |
+| Ứng viên báo sai thì admin thấy; xử lý xong ứng viên thấy kết quả | Ứng viên bấm **Báo dữ liệu sai**. ADMIN thấy báo cáo ở **Báo dữ liệu sai** (và khối báo cáo đang chờ ở Tổng quan), bấm **Đóng báo cáo**. Ứng viên thấy "Đã xử lý" kèm kết quả. | Đạt |
+| Tắt kỹ năng đã có bằng chứng thì dữ liệu cũ còn nguyên | Ở **Kỹ năng**, ADMIN bấm **Tắt** rồi **Tắt kỹ năng** cho JAVA (kỹ năng có dữ liệu không có nút Xoá). Hồ sơ ứng viên vẫn còn kỹ năng Java với bằng chứng và điểm cũ. | Đạt |
+| Token không phải ADMIN gọi `/admin/*` thì nhận 403 | API với token CANDIDATE, HR, MENTOR, STAFF đều trả 403. STAFF mở `/admin/skills` thì thấy trang 403. | Đạt |
 
 Test tự động:
-- `AdminApiTest`: 13 ca, gồm 6 tiêu chí trên cùng mẫu phiếu, nhật ký, sửa hồ sơ, và sửa bằng chứng từ nguồn ngoài giữ được qua lần tính lại.
-- `ProfileAdminRouteIntegrationTest` ở gateway: 12 ca.
+- profile-service `AdminApiTest`: 6 tiêu chí, nhật ký do assessment-service ghi qua API nội bộ, sửa hồ sơ, sửa bằng chứng từ nguồn ngoài giữ được qua lần tính lại.
+- assessment-service `AdminTemplateApiTest`: 8 ca (thêm/sửa/xoá, mẫu đã có phiếu khoá tiêu chí và chỉ tắt, trùng kỹ năng, ghi nhật ký lỗi thì rollback, vai trò khác 403).
+- Gateway: `ProfileAdminRouteIntegrationTest`, `AssessmentRouteIntegrationTest` (route `/admin/evaluation-templates` sang assessment-service).
+- E2E trên stack dev: `web/e2e/nt12-admin-live.spec.ts` (6 tiêu chí qua giao diện, chụp ảnh mục 8): `NT12_LIVE=1 NT12_SCREENSHOT_DIR=../docs/api/screenshots/NT-12 npx playwright test nt12-admin-live`.
 
 Lệnh chạy:
 
 ```sh
-mvn -f server/pom.xml -pl services/profile-service,api-gateway -am test
+mvn -f server/pom.xml -pl services/profile-service,services/assessment-service,api-gateway -am test
 ```
 
 ## 8. Ảnh màn hình
 
 | Màn | Ảnh |
 | --- | --- |
-| Tab Kỹ năng | ![](screenshots/NT-12/skills.png) |
+| Kỹ năng (JAVA đã tắt, có dữ liệu) | ![](screenshots/NT-12/skills.png) |
 | Trọng số tổng khác 100 | ![](screenshots/NT-12/weights-error.png) |
-| Mẫu phiếu | ![](screenshots/NT-12/templates.png) |
+| Mẫu phiếu đánh giá | ![](screenshots/NT-12/templates.png) |
 | Ứng viên báo dữ liệu sai | ![](screenshots/NT-12/candidate-report.png) |
 | ADMIN xử lý báo sai, sửa bằng chứng | ![](screenshots/NT-12/reports.png) |
 | Ứng viên thấy kết quả | ![](screenshots/NT-12/candidate-result.png) |
