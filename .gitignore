@@ -76,6 +76,9 @@ web/*.tsbuildinfo
 web/test-results/
 web/playwright-report/
 
+# Ảnh chụp giao diện do candidate-career.visual.spec.ts sinh ra (artifact cục bộ, không version)
+docs/design/candidate-local/
+
 # Tệp tải lên khi chạy cục bộ (logo công ty)
 data/
 docs/api/big.png
