@@ -37,6 +37,8 @@ export interface BoardJob {
   deadline: string | null;
   createdAt: string;
   skills: string[];
+  /** Điểm khớp 0–100 cho ứng viên đăng nhập, khách thì không có. */
+  matchScore?: number | null;
   company: BoardCompany;
 }
 
@@ -55,10 +57,13 @@ interface ApiJobDetail extends Omit<BoardJobDetail, "skills"> { skills: JobSkill
 interface Page<T> { items: T[]; total: number; page: number; size: number }
 
 export type SalaryRange = "all" | "lt15" | "15to30" | "gt30";
-export type JobSort = "newest" | "salary";
+export type JobSort = "newest" | "salary" | "match";
 
 export interface BoardFilters {
   q: string;
+  position: string;
+  /** Danh sách id kỹ năng (chọn nhiều). */
+  skills: string[];
   city: string;
   level: JobLevel | "all";
   workMode: WorkMode | "all";
@@ -67,7 +72,17 @@ export interface BoardFilters {
   sort: JobSort;
 }
 
-export const EMPTY_FILTERS: BoardFilters = { q: "", city: "all", level: "all", workMode: "all", type: "all", salary: "all", sort: "newest" };
+export const EMPTY_FILTERS: BoardFilters = {
+  q: "",
+  position: "",
+  skills: [],
+  city: "all",
+  level: "all",
+  workMode: "all",
+  type: "all",
+  salary: "all",
+  sort: "newest",
+};
 
 /** Thành phố gợi ý; backend khớp một phần nên "Hồ Chí Minh" khớp cả "TP. Hồ Chí Minh". */
 export const CITIES = ["Hà Nội", "Hồ Chí Minh", "Đà Nẵng"] as const;
@@ -105,11 +120,13 @@ export const jobBoardService = {
   },
 
   async search(filters: BoardFilters, page: number, size: number, catalog: Skill[], companyId?: string): Promise<Page<BoardJob>> {
-    const skillIds = filters.q ? matchingSkillIds(filters.q, catalog) : [];
+    const qSkillIds = filters.q ? matchingSkillIds(filters.q, catalog) : [];
     const { data } = await api.get<Page<ApiJob>>("/public/jobs", {
       params: {
         q: filters.q.trim() || undefined,
-        skillIds: skillIds.length ? skillIds.join(",") : undefined,
+        qSkillIds: qSkillIds.length ? qSkillIds.join(",") : undefined,
+        position: filters.position.trim() || undefined,
+        skillIds: filters.skills.length ? filters.skills.join(",") : undefined,
         city: filters.city === "all" ? undefined : filters.city,
         level: filters.level === "all" ? undefined : filters.level,
         workMode: filters.workMode === "all" ? undefined : filters.workMode,
@@ -124,8 +141,13 @@ export const jobBoardService = {
     return { ...data, items: data.items.map(job => withSkillNames(job, catalog)) };
   },
 
-  async get(id: string, catalog: Skill[]): Promise<BoardJobDetail> {
-    const { data } = await api.get<ApiJobDetail>(`/public/jobs/${encodeURIComponent(id)}`);
+  /**
+   * Từ M3 backend ghi một lượt xem mỗi lần GET /public/jobs/{id} trả 200 với track=true (mặc định phía backend);
+   * xem nhanh, prefetch, "việc làm tương tự" và trang công ty phải gửi track=false, nên mặc định phía frontend là false;
+   * trang chi tiết sẽ truyền true ở M5.
+   */
+  async get(id: string, catalog: Skill[], track = false): Promise<BoardJobDetail> {
+    const { data } = await api.get<ApiJobDetail>(`/public/jobs/${encodeURIComponent(id)}`, { params: { track } });
     return withSkillNames(data, catalog);
   },
 

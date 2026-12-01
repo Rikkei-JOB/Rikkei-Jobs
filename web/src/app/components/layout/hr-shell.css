@@ -18,6 +18,10 @@
 .hr-nav-link { display: inline-flex; align-items: center; border-bottom: 2px solid transparent; white-space: nowrap; font-weight: 500; }
 .hr-nav-link:hover, .hr-nav-link[aria-current=page] { color: var(--brand); }
 .hr-nav-link[aria-current=page] { border-color: var(--brand); }
+.hr-nav-group { gap: 4px; background: none; cursor: pointer; font: inherit; }
+.hr-nav-group:hover, .hr-nav-group[data-current], .hr-nav-group[data-popup-open] { color: var(--brand); }
+.hr-nav-group[data-current] { border-color: var(--brand); }
+.hr-mobile-group { padding: 8px 12px 4px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
 .hr-header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
 .hr-account { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border-radius: 8px; }
 .hr-account:hover, .hr-icon-button:hover { background: var(--brand-soft); }
@@ -84,6 +88,7 @@
 .hr-calendar-grid[data-view=list] > section { min-height: 0; border-right: 0; border-bottom: 1px solid var(--surface-border); }
 .hr-calendar-grid[data-view=list] .hr-calendar-events { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); }
 @media (min-width: 1200px) { .hr-detail-grid { grid-template-columns: minmax(0,1fr) 300px; } }
+/* Ngưỡng thu về nút menu: 1199px. @media không đọc được var(), nên Staff (Task 6) ghi đè bằng khối @media riêng. */
 @media (max-width: 1199px) { .hr-desktop-nav { display: none; } .hr-mobile-trigger { display: inline-flex; } .hr-topbar { padding: 0 24px; gap: 16px; } }
 @media (max-width: 767px) {
   .hr-topbar { padding: 0 16px; gap: 8px; } .hr-brand { width: 140px; font-size: 20px; }

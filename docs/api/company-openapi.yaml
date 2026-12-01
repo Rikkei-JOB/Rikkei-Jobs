@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Rikkei Jobs - company-service
   version: 1.0.0
-  description: DN-01 hồ sơ doanh nghiệp và tài khoản HR; DN-05 danh sách, chi tiết công ty cho cán bộ và khoá/mở khoá HR (/staff/hr-accounts/**); DN-02 JD của HR (/jobs/**, /companies/me/jobs) và API nội bộ /internal/jobs/{jobId}/application-context cho UT-01; UI-01 trang việc làm công khai (/public/jobs, /public/companies) và hàng chờ duyệt JD của cán bộ (/staff/jobs/**); DN-07 thêm POST /staff/jobs/{id}/close, ghi lịch sử company_actions cho mọi thao tác JD của cán bộ, mã JOB_EXPIRED, khoá / mở khoá công ty và lịch sử thao tác (/staff/companies/{id}/lock|unlock|history). Theo docs/conventions.md - thành công trả thẳng DTO (không bọc), mọi lỗi là { code, message, errors? } với message tiếng Việt. Đường dẫn qua gateway; company-service tự phục vụ ở /staff/companies/**, /staff/hr-accounts/**, /staff/jobs/**, /companies/**, /jobs/**, /public/jobs/**, /public/companies/** (gateway bỏ tiền tố /api/v1). Riêng /internal/** không có route gateway, chỉ gọi thẳng cổng 8085.
+  description: DN-01 hồ sơ doanh nghiệp và tài khoản HR; DN-05 danh sách, chi tiết công ty cho cán bộ và khoá/mở khoá HR (/staff/hr-accounts/**); DN-02 JD của HR (/jobs/**, /companies/me/jobs) và API nội bộ /internal/jobs/{jobId}/application-context cho UT-01; UI-01 trang việc làm công khai (/public/jobs, /public/companies) và hàng chờ duyệt JD của cán bộ (/staff/jobs/**); DN-07 thêm POST /staff/jobs/{id}/close, ghi lịch sử company_actions cho mọi thao tác JD của cán bộ, mã JOB_EXPIRED, khoá / mở khoá công ty và lịch sử thao tác (/staff/companies/{id}/lock|unlock|history). Theo docs/conventions.md - thành công trả thẳng DTO (không bọc), mọi lỗi là { code, message, errors? } với message tiếng Việt. Đường dẫn qua gateway; company-service tự phục vụ ở /staff/companies/**, /staff/hr-accounts/**, /staff/jobs/**, /companies/**, /jobs/**, /public/jobs/**, /public/companies/** (gateway bỏ tiền tố /api/v1). Riêng /internal/** không có route gateway, chỉ gọi thẳng cổng 8085. DN-04 thêm bộ lọc `position`, `skillIds` (và `qSkillIds` cho từ khoá) ở GET /public/jobs, trường `matchScore` và `sort=match` cho ứng viên, bảng `job_views` và tham số `track` ở GET /public/jobs/{id}.
 servers:
   - url: http://localhost:8080/api/v1
     description: Qua gateway (gateway bỏ /api/v1, company-service phục vụ /staff/companies/..., /staff/jobs/..., /companies/..., /jobs/... và /public/...)
@@ -1486,13 +1486,20 @@ paths:
         Không cần đăng nhập; token thiếu hoặc sai vẫn 200. Token hợp lệ vẫn đi qua các bộ lọc chung: token mustChangePassword
         → 403, token của HR thuộc công ty đang bị khoá → 401 ACCOUNT_DISABLED (HrLockedFilter chạy trước controller; phía web
         axios đưa về /login). Chỉ JD hiện với ứng viên (APPROVED, deadline >= hôm nay giờ Việt Nam hoặc không ghi hạn, công ty
-        ACTIVE). q khớp tiêu đề, vị trí hoặc tên công ty; hoặc JD có một trong skillIds (frontend đổi từ khoá thành id kỹ năng
-        theo GET /skills). city khớp một phần, không phân biệt hoa thường. salaryFrom/salaryTo (VND) lọc khoảng lương giao nhau;
-        JD không ghi lương bị loại khi có lọc lương. sort: newest (mặc định, createdAt giảm dần) hoặc salary. page từ 1,
-        size tối đa 100.
-      security: []
+        ACTIVE). q khớp tiêu đề, vị trí hoặc tên công ty; hoặc JD có một trong qSkillIds (frontend đổi từ khoá thành id kỹ năng
+        theo GET /skills). position khớp một phần, không phân biệt hoa thường; JD không ghi vị trí bị loại. skillIds: JD có ít nhất
+        một kỹ năng trong danh sách (bắt buộc hoặc ưu tiên), kết hợp AND với các bộ lọc khác (DN-04). city khớp một phần, không phân
+        biệt hoa thường. salaryFrom/salaryTo (VND) lọc khoảng lương giao nhau; JD không ghi lương bị loại khi có lọc lương. sort:
+        newest (mặc định, createdAt giảm dần), salary hoặc match. sort=match chỉ có tác dụng với ứng viên đăng nhập (điểm khớp DN-06
+        tính từ điểm kỹ năng đã xác minh, giảm dần; hoà điểm thì mới đăng trước); người khác coi như newest. Chỉ xếp tối đa
+        app.job-board.match-sort-limit (mặc định 1000) JD mới nhất khớp bộ lọc; total bằng số JD đã xếp. Ứng viên đăng nhập nhận
+        matchScore ở mọi kiểu sắp xếp; nếu profile-service lỗi thì newest/salary vẫn trả danh sách không có matchScore, còn match trả
+        503. page từ 1, size tối đa 100.
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: qSkillIds, in: query, required: false, schema: { type: array, items: { type: string, format: uuid } }, style: form, explode: true }
+        - { name: position, in: query, required: false, schema: { type: string } }
         - { name: skillIds, in: query, required: false, schema: { type: array, items: { type: string, format: uuid } }, style: form, explode: true }
         - { name: city, in: query, required: false, schema: { type: string } }
         - { name: level, in: query, required: false, schema: { $ref: '#/components/schemas/JobLevel' } }
@@ -1501,7 +1508,7 @@ paths:
         - { name: salaryFrom, in: query, required: false, schema: { type: integer, format: int64 } }
         - { name: salaryTo, in: query, required: false, schema: { type: integer, format: int64 } }
         - { name: companyId, in: query, required: false, schema: { type: string, format: uuid } }
-        - { name: sort, in: query, required: false, schema: { type: string, enum: [newest, salary], default: newest } }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [newest, salary, match], default: newest } }
         - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
@@ -1511,7 +1518,12 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PublicJobPage' }
         '400':
-          description: BAD_REQUEST - page/size ngoài khoảng, enum sai giá trị hoặc sort không hợp lệ
+          description: BAD_REQUEST - page/size ngoài khoảng, enum sai giá trị hoặc sort không hợp lệ; skillIds/qSkillIds không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - chỉ khi sort=match và không lấy được điểm kỹ năng từ profile-service
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1523,9 +1535,10 @@ paths:
         Không cần đăng nhập. Chỉ JD hiện với ứng viên; JD chờ duyệt, nháp, bị trả lại, đã đóng, quá hạn, của công ty bị khoá
         hoặc id không tồn tại đều trả cùng một 404. Không có status, rejectReason, reviewedBy, createdBy. Kỹ năng chỉ có
         skillId (ghép tên với GET /skills). Chi tiết JD của HR là GET /jobs/{id} (DN-02).
-      security: []
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: track, in: query, required: false, schema: { type: boolean, default: true }, description: "true (mặc định): mỗi lần trả 200 ghi một lượt xem vào job_views (user_id lấy từ token của mọi vai trò, khách hoặc token sai = NULL; không khử trùng lặp). Frontend gửi false cho khung xem nhanh và prefetch. GET /public/jobs, GET /internal/jobs/{jobId}/application-context và GET /jobs/{id} của HR không ghi lượt xem." }
       responses:
         '200':
           description: Chi tiết tin kèm kỹ năng và thông tin công ty
@@ -1533,7 +1546,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PublicJobDetail' }
         '400':
-          description: BAD_REQUEST - id không phải UUID
+          description: BAD_REQUEST - id không phải UUID hoặc track không phải boolean
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1942,6 +1955,7 @@ components:
           description: Sắp required trước, rồi minScore giảm dần; không có tên kỹ năng
           items: { $ref: '#/components/schemas/JobSkill' }
         company: { $ref: '#/components/schemas/PublicCompanySummary' }
+        matchScore: { type: integer, minimum: 0, maximum: 100, nullable: true, description: "Điểm khớp 0–100 với ứng viên đăng nhập (công thức docs/matching.md); vắng với khách, vai trò khác hoặc khi không tính được." }
     PublicJobPage:
       type: object
       properties:

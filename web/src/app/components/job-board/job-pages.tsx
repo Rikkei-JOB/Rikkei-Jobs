@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { AlertCircle, Briefcase, Building2, ChevronRight, Globe, MapPin, SearchX, Users } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
-import { useBoardCompanies, useBoardCompany, useBoardJob, useBoardSearch } from "@/hooks/use-job-board";
+import { useBoardCompanies, useBoardCompany, useBoardJobView, useBoardSearch } from "@/hooks/use-job-board";
 import { ApiError, getErrorMessage } from "@/services/api";
 import { EMPTY_FILTERS, type BoardCompanyItem } from "@/services/job-board.service";
 import { CompanySummary, JobApplyAction, JobDetailView, companyHref, jobHref } from "./job-detail";
@@ -25,7 +25,7 @@ function NotFound({ title, description, href, action }: { title: string; descrip
 }
 
 export function JobDetailPage({ jobId, basePath }: { jobId: string; basePath: string }) {
-  const { data: job, error, isPending, refetch } = useBoardJob(jobId);
+  const { data: job, error, isPending, refetch } = useBoardJobView(jobId);
   // Tin tương tự: cùng kỹ năng chính của tin đang xem (backend khớp từ khoá theo kỹ năng).
   const similarFilters = useMemo(() => ({ ...EMPTY_FILTERS, q: job?.skills[0] ?? "" }), [job]);
   const similarSearch = useBoardSearch(similarFilters, { size: 5 });

@@ -1,5 +1,6 @@
 package com.rikkei.jobs.company.service;
 
+import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.dto.response.PageResponse;
 import com.rikkei.jobs.company.dto.response.PublicCompanyDetail;
 import com.rikkei.jobs.company.dto.response.PublicCompanyItem;
@@ -15,13 +16,16 @@ import java.util.UUID;
 public interface PublicJobService {
 
     /** Bộ lọc tìm tin; trường null là không lọc. sort: "newest" (mặc định) hoặc "salary". */
-    record JobQuery(String q, List<UUID> skillIds, String city, JobLevel level, WorkMode workMode, JobType type,
-                    Long salaryFrom, Long salaryTo, UUID companyId, String sort, int page, int size) {
+    record JobQuery(String q, List<UUID> qSkillIds, String position, List<UUID> skillIds, String city, JobLevel level,
+                    WorkMode workMode, JobType type, Long salaryFrom, Long salaryTo, UUID companyId, String sort,
+                    int page, int size) {
     }
 
-    PageResponse<PublicJobItem> search(JobQuery query);
+    /** Tìm việc làm công khai; ứng viên đã đăng nhập nhận thêm matchScore, viewer/authorization có thể null. */
+    PageResponse<PublicJobItem> search(JobQuery query, AuthPrincipal viewer, String authorization);
 
-    PublicJobDetail get(UUID jobId);
+    /** Chi tiết việc làm công khai; khi track = true ghi một lượt xem (viewer có thể null). */
+    PublicJobDetail get(UUID jobId, AuthPrincipal viewer, boolean track);
 
     List<PublicCompanyItem> companies();
 
