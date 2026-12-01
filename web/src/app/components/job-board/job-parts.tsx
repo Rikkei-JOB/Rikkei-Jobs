@@ -3,11 +3,11 @@
 import { useState, type FormEvent, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Briefcase, CircleDollarSign, Clock, Flame, Heart, MapPin, Search, Sparkles } from "lucide-react";
+import { Briefcase, CalendarClock, CircleDollarSign, Clock, Flame, Heart, MapPin, Search, Sparkles } from "lucide-react";
 import { CompanyMark } from "@/app/components/company/company-mark";
 import { SelectMenu } from "@/app/components/ui/select-menu";
 import { usePrefetchBoardJob, useSavedJobs } from "@/hooks/use-job-board";
-import { LEVEL_LABEL, WORK_MODE_LABEL } from "@/app/components/job/job-labels";
+import { LEVEL_LABEL, WORK_MODE_LABEL, formatDate } from "@/app/components/job/job-labels";
 import { CITIES, formatSalary, isHotJob, isNewJob, postedAgo, type BoardCompany, type BoardJob } from "@/services/job-board.service";
 
 const DESKTOP_QUERY = "(min-width: 1024px)";
@@ -21,6 +21,13 @@ export function CompanyLogo({ company, size = "sm" }: { company: Pick<BoardCompa
 
 export function Salary({ job }: { job: BoardJob }) {
   return <p className="jb-salary"><CircleDollarSign aria-hidden="true" />{formatSalary(job)}</p>;
+}
+
+/** Nhãn mức phù hợp của ứng viên với tin: màu theo ngưỡng DN-06, luôn kèm chữ số để không chỉ dựa vào màu. */
+export function MatchBadge({ score }: { score: number | null | undefined }) {
+  if (score == null) return null;
+  const level = score < 50 ? "low" : score < 80 ? "mid" : "high";
+  return <span className={`jb-match jb-match-${level}`} aria-label={`Mức phù hợp ${score}%`}>{score}% khớp</span>;
 }
 
 export function JobBadges({ job }: { job: BoardJob }) {
@@ -55,7 +62,7 @@ export function JobCard({ job, href, selected = false, onSelect }: { job: BoardJ
     onSelect(job.id);
   }
   return <article className="jb-card" aria-current={selected ? "true" : undefined}>
-    <div className="jb-card-top"><span>Đăng {postedAgo(job.createdAt).toLowerCase()}</span><JobBadges job={job} /></div>
+    <div className="jb-card-top"><span>Đăng {postedAgo(job.createdAt).toLowerCase()}</span><span className="jb-card-flags"><MatchBadge score={job.matchScore} /><JobBadges job={job} /></span></div>
     <h3 className="jb-card-title"><Link href={href} onClick={handleClick} onMouseEnter={() => prefetch(job.id)} onFocus={() => prefetch(job.id)} className="jb-card-link">{job.title}</Link></h3>
     <div className="jb-card-company"><CompanyLogo company={job.company} /><span>{job.company.name}</span></div>
     <Salary job={job} />
@@ -64,22 +71,38 @@ export function JobCard({ job, href, selected = false, onSelect }: { job: BoardJ
       {job.workMode && <span><Briefcase aria-hidden="true" />{WORK_MODE_LABEL[job.workMode]}</span>}
       {job.city && <span><MapPin aria-hidden="true" />{job.city}</span>}
       {job.level && <span><Clock aria-hidden="true" />{LEVEL_LABEL[job.level]}</span>}
+      {job.deadline && <span><CalendarClock aria-hidden="true" />Hạn nộp {formatDate(job.deadline)}</span>}
     </div>
     {job.skills.length > 0 && <div className="jb-tags">{job.skills.slice(0, 4).map(skill => <span key={skill} className="jb-tag">{skill}</span>)}</div>}
     <SaveJobButton jobId={job.id} jobTitle={job.title} />
   </article>;
 }
 
-/** Ô tìm kiếm lớn (thành phố + từ khoá): đưa tới trang danh sách với tham số trên URL. */
-export function JobSearchForm({ basePath, initialQuery = "", initialCity = "all" }: { basePath: string; initialQuery?: string; initialCity?: string }) {
+export interface JobSearchValues { q: string; city: string; position: string }
+
+/** Ô tìm kiếm lớn (thành phố + từ khoá, tuỳ chọn vị trí): gọi `onSearch` nếu có, không thì điều hướng tới trang danh sách. */
+export function JobSearchForm({ basePath, initialQuery = "", initialCity = "all", initialPosition = "", withPosition = false, onSearch }: {
+  basePath: string; initialQuery?: string; initialCity?: string; initialPosition?: string;
+  /** Hiện thêm ô "Vị trí" (chỉ trang danh sách việc làm dùng). */
+  withPosition?: boolean;
+  /** Có thì gọi hàm này khi tìm kiếm (giữ nguyên các bộ lọc khác); không có thì điều hướng tới `basePath` như cũ. */
+  onSearch?(values: JobSearchValues): void;
+}) {
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
   const [city, setCity] = useState(initialCity);
+  const [position, setPosition] = useState(initialPosition);
   function submit(event: FormEvent) {
     event.preventDefault();
+    const values = { q: query.trim(), city, position: withPosition ? position.trim() : "" };
+    if (onSearch) {
+      onSearch(values);
+      return;
+    }
     const params = new URLSearchParams();
-    if (query.trim()) params.set("q", query.trim());
-    if (city !== "all") params.set("city", city);
+    if (values.q) params.set("q", values.q);
+    if (values.city !== "all") params.set("city", values.city);
+    if (values.position) params.set("position", values.position);
     router.push(`${basePath}${params.size ? `?${params}` : ""}`, { scroll: false });
   }
   return <form className="jb-search" role="search" onSubmit={submit} aria-label="Tìm việc làm">
@@ -89,6 +112,8 @@ export function JobSearchForm({ basePath, initialQuery = "", initialCity = "all"
     </div>
     <label className="jb-search-keyword"><span className="sr-only">Từ khoá</span><Search aria-hidden="true" />
       <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Kỹ năng, vị trí, công ty… (vd: Java, React, Data)" /></label>
+    {withPosition && <label className="jb-search-keyword jb-search-position"><span className="sr-only">Vị trí</span><Briefcase aria-hidden="true" />
+      <input type="search" value={position} onChange={event => setPosition(event.target.value)} placeholder="Vị trí (vd: Backend Developer)" /></label>}
     <button type="submit" className="jb-search-submit"><Search aria-hidden="true" />Tìm kiếm</button>
   </form>;
 }

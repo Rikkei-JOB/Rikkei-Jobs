@@ -59,7 +59,7 @@
   .jb-search { flex-direction: row; align-items: center; }
   .jb-search .jb-city-trigger, .jb-search input { font-size: 14px; }
   .jb-search-city { width: 220px; flex-shrink: 0; }
-  .jb-search-keyword { flex: 1; }
+  .jb-search-keyword { flex: 1 1 0; min-width: 0; }
 }
 
 .jb-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; color: rgb(255 255 255 / .75); }
@@ -97,6 +97,11 @@
 .jb-badge svg { width: 12px; height: 12px; }
 .jb-badge-hot { background: #b4232d; color: #fff; }
 .jb-badge-new { background: #dcfce7; color: #166534; }
+.jb-card-flags { display: inline-flex; align-items: center; gap: 6px; }
+.jb-match { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.jb-match-low { background: #fee2e2; color: #b4232d; }
+.jb-match-mid { background: #fef3c7; color: #92400e; }
+.jb-match-high { background: #dcfce7; color: #166534; }
 .jb-card-title { margin: 6px 0 10px; font-size: 17px; line-height: 1.35; font-weight: 700; color: var(--jb-heading); }
 .jb-card:hover .jb-card-title { color: var(--jb-primary); }
 .jb-card-company { display: flex; align-items: center; gap: 10px; min-width: 0; }
