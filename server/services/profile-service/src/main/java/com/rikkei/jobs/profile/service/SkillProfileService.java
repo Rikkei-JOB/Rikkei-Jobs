@@ -181,6 +181,9 @@ public class SkillProfileService {
 
     private List<SkillProfileView> recomputeFromEvidences(UUID userId) {
         Instant now = clock.instant();
+        // NT-16: đánh dấu thời điểm đổi điểm kỹ năng (kể cả khi kỹ năng bị xoá hẳn) cho bản sao tìm ứng viên.
+        // Mọi đường gọi tới đây đã khoá dòng trạng thái (lockProfile) nên dòng chắc chắn tồn tại.
+        states.findById(userId).ifPresent(state -> state.setSkillsChangedAt(now));
         Map<UUID, List<SkillEvidence>> bySkill = evidences.findAllByUserId(userId).stream()
                 .collect(Collectors.groupingBy(SkillEvidence::getSkillId));
         Map<UUID, SkillScore> existing = scores.findAllByIdUserId(userId).stream()

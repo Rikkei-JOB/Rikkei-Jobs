@@ -4,6 +4,7 @@ import com.rikkei.jobs.profile.repository.PublicCandidateQueryRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.LinkedHashSet;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -65,6 +66,28 @@ public class InternalPublicCandidateController {
                 c.program(), c.className(), c.skills()))
             .toList();
         return new PublicCandidates(items, items.size(), result.truncated());
+    }
+
+    /**
+     * NT-16: người thay đổi kể từ mốc ({@code since}, {@code afterUserId}), cho company-service giữ bản sao ứng viên công khai
+     * và chỉ tính lại điểm khớp của những người này. Lấy tiếp bằng changedAt và userId của dòng cuối khi {@code hasMore}.
+     */
+    @GetMapping("/public-candidates/changes")
+    @PreAuthorize("isAuthenticated()")
+    public PublicCandidateQueryRepository.Changes changes(
+        @RequestParam(name = "since", required = false) Instant since,
+        @RequestParam(name = "afterUserId", required = false) UUID afterUserId,
+        @RequestParam(name = "limit", required = false, defaultValue = "500") int limit,
+        @RequestHeader(value = "X-Internal-Key", required = false) String provided) {
+        requireKey(provided);
+        return candidates.findChanges(since == null ? Instant.EPOCH : since, afterUserId, Math.clamp(limit, 1, MAX_LIMIT));
+    }
+
+    private void requireKey(String provided) {
+        if (key == null || key.isBlank() || provided == null || !MessageDigest.isEqual(
+            key.getBytes(StandardCharsets.UTF_8), provided.getBytes(StandardCharsets.UTF_8))) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid internal service key");
+        }
     }
 
     /** Tham số trùng lặp hoặc không tồn tại không phải lỗi: bỏ trùng rồi để truy vấn tự lọc. */
