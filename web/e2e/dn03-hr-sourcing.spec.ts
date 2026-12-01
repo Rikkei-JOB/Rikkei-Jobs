@@ -46,7 +46,12 @@ interface State {
   shortlist: Card[];
   noSkills?: boolean;
   invited: { candidateId: string; message: string }[];
+  /** NT-16: query string của mọi lần gọi API tìm, để kiểm tra không gửi request theo từng phím. */
+  searches?: string[];
 }
+
+/** Như backend (NT-16): không phân biệt hoa thường và dấu tiếng Việt. */
+const fold = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase();
 
 async function mockApi(page: Page, state: State) {
   await page.route("**/api/v1/**", async (route) => {
@@ -64,11 +69,14 @@ async function mockApi(page: Page, state: State) {
       return route.fulfill({ headers: cors, json: { id: jobId, title: "Backend Developer Java", level: "JUNIOR", status: "APPROVED", deadline: "2027-01-03" } });
     }
     if (path.endsWith(`/jobs/${jobId}/candidates`)) {
+      state.searches?.push(url.search);
       const min = Number(url.searchParams.get("minScore") ?? 0);
+      const q = fold(url.searchParams.get("q") ?? "");
       // Backend sắp theo điểm khớp giảm dần (Task 7); fixture phải mô phỏng đúng thứ tự đó,
       // còn assertion dưới canh cho giao diện không tự ý xáo lại.
       const items = state.items
         .filter((c) => (c.matchScore as number) >= min)
+        .filter((c) => !q || fold(`${c.fullName} ${c.headline}`).includes(q))
         .slice()
         .sort((a, b) => (b.matchScore as number) - (a.matchScore as number));
       return route.fulfill({ headers: cors, json: { items, total: items.length, page: 1, size: 20, truncated: false, noSkills: state.noSkills ?? false } });
@@ -124,6 +132,41 @@ test("DN-03 HR tìm ứng viên, lọc theo điểm và quan tâm", async ({ pag
   await expect(page.getByTestId(`shortlist-${hopId}`)).toHaveAttribute("data-shortlisted", "true");
   await page.getByRole("tab", { name: /Quan tâm/ }).click();
   await expect(page.getByTestId("candidate-name")).toHaveCount(1);
+});
+
+test("NT-16 ô tìm và điểm tối thiểu chỉ gửi request khi ngừng gõ", async ({ page }) => {
+  await signIn(page);
+  const state: State = {
+    items: [card({ matchScore: 64, fullName: "Trần Thị Bình", userId: chanId }), card({ matchScore: 78 })],
+    shortlist: [],
+    invited: [],
+    searches: [],
+  };
+  await mockApi(page, state);
+  await page.goto(`/hr/jobs/${jobId}/candidates`);
+  const names = page.getByTestId("candidate-name");
+  await expect(names).toHaveCount(2);
+  const before = state.searches!.length;
+
+  // Gõ từng phím (10 ký tự, cách nhau 40ms < 300ms debounce): chỉ một request với giá trị cuối.
+  await page.getByTestId("candidate-query").pressSequentially("nguyen van", { delay: 40 });
+  await expect(names).toHaveCount(1);
+  await expect(names.first()).toHaveText("Nguyễn Văn An");
+  const typed = state.searches!.slice(before);
+  expect(typed).toHaveLength(1);
+  expect(new URLSearchParams(typed[0]).get("q")).toBe("nguyen van");
+
+  // Xoá ô tìm: kết quả cũ lấy lại từ bộ đệm của React Query (có thể không gọi lại API).
+  await page.getByTestId("candidate-query").fill("");
+  await expect(names).toHaveCount(2);
+
+  // Ô điểm: gõ "70" chỉ gửi giá trị cuối, không gửi "7" ở giữa.
+  const cleared = state.searches!.length;
+  await page.getByTestId("min-score").fill("");
+  await page.getByTestId("min-score").pressSequentially("70", { delay: 40 });
+  await expect(names).toHaveCount(1);
+  const scored = state.searches!.slice(cleared).filter((search) => new URLSearchParams(search).get("minScore") === "7");
+  expect(scored).toHaveLength(0);
 });
 
 test("DN-03 hộp mời bắt buộc lời nhắn đủ dài", async ({ page }) => {
