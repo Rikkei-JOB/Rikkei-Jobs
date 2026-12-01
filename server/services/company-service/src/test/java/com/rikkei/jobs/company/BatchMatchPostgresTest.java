@@ -163,5 +163,3 @@ class BatchMatchPostgresTest extends CompanyApiTestSupport {
         return profileSkills.verifiedScoresBatch(eq(List.of(a,b)),anyString());
     }
 }
-
-
