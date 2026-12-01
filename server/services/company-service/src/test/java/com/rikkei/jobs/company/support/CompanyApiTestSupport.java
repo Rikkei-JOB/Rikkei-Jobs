@@ -40,7 +40,10 @@ import org.springframework.test.web.servlet.MockMvc;
     "spring.datasource.password=",
     "app.jwt.secret=test_secret_test_secret_test_secret_test_secret",
     "app.dev-data.enabled=false",
-    "app.jobs.auto-close.enabled=false"
+    "app.jobs.auto-close.enabled=false",
+    // NT-16: mỗi lần tìm đều hỏi lại "ai thay đổi", để thay đổi khai báo trong test có hiệu lực ngay.
+    "app.search.sync-interval=0s",
+    "app.search.sync-async=false"
 })
 @AutoConfigureMockMvc
 public abstract class CompanyApiTestSupport {
@@ -65,6 +68,7 @@ public abstract class CompanyApiTestSupport {
     @MockBean protected PublicCandidateClient publicCandidates;
     @MockBean protected InvitationClient invitations;
     @MockBean protected ApplicationStatsClient applicationStats;
+    @Autowired protected org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @DynamicPropertySource
     static void uploadDir(DynamicPropertyRegistry registry) {
@@ -85,16 +89,34 @@ public abstract class CompanyApiTestSupport {
         org.mockito.Mockito.when(publicCandidates.search(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
             .thenReturn(new PublicCandidateClient.Result(java.util.List.of(), false));
+        // NT-16: bản sao ứng viên lấy qua changes(); mặc định trả đúng tập ứng viên mà test khai báo qua search(),
+        // nên test DN-03 khai báo ứng viên như cũ mà vẫn đi qua bản sao, bộ đệm match_scores và truy vấn SQL thật.
+        org.mockito.Mockito.when(publicCandidates.changes(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+            .thenAnswer(call -> changesFromSearch(call.getArgument(2)));
         // Mặc định recruitment không chặn ai; test nào cần chặn thì tự khai báo.
         org.mockito.Mockito.when(invitations.invitability(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.anyString()))
             .thenReturn(new InvitationClient.InvitabilityResult(java.util.Map.of(), false));
+        jdbc.update("delete from company.candidate_index_skills");
+        jdbc.update("delete from company.candidate_index");
+        jdbc.update("delete from company.candidate_sync_state");
         matchScores.deleteAll();
         companyActions.deleteAll();
         jobSkills.deleteAll();
         jobs.deleteAll();
         companyHrs.deleteAll();
         companies.deleteAll();
+    }
+
+    /** Mọi ứng viên search() đang trả về đều là "vừa thay đổi và đang công khai". */
+    protected PublicCandidateClient.Changes changesFromSearch(String authorization) {
+        java.time.Instant now = java.time.Instant.now();
+        return new PublicCandidateClient.Changes(publicCandidates.search(java.util.Set.of(), java.util.Set.of(),
+                authorization).items().stream()
+            .map(c -> new PublicCandidateClient.Change(c.userId(), now, true, c.fullName(), c.avatarUrl(), c.headline(),
+                c.program(), c.className(), c.verifiedScores()))
+            .toList(), false);
     }
 
     protected String token(Role role) {

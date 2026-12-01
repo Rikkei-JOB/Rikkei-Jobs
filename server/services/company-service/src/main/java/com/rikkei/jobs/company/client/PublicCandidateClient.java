@@ -1,6 +1,7 @@
 package com.rikkei.jobs.company.client;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,4 +26,16 @@ public interface PublicCandidateClient {
      * @param userIds  rỗng nghĩa là không lọc; dùng khi chỉ cần kiểm vài người cụ thể còn công khai hay không
      */
     Result search(Set<UUID> skillIds, Set<UUID> userIds, String authorization);
+
+    /**
+     * NT-16: một người thay đổi trên profile-service. {@code publicCandidate = false}: không còn (hoặc chưa) công khai,
+     * các trường hồ sơ để trống và bản sao phải gỡ người này.
+     */
+    record Change(UUID userId, Instant changedAt, boolean publicCandidate, String fullName, String avatarUrl,
+                  String headline, String program, String className, Map<UUID, BigDecimal> verifiedScores) {}
+
+    record Changes(List<Change> items, boolean hasMore) {}
+
+    /** NT-16: người thay đổi sau mốc (since, afterUserId), xếp theo thời điểm thay đổi rồi id; afterUserId null = từ đầu mốc. */
+    Changes changes(Instant since, UUID afterUserId, String authorization);
 }

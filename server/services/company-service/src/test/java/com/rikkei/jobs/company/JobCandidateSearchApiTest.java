@@ -182,11 +182,13 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
             .andExpect(jsonPath("$.total").value(0));
     }
 
+    /** NT-16: đọc từ bộ đệm có phân trang nên không còn trần ứng viên; truncated luôn false. */
     @Test
-    void truncatedPropagates() throws Exception {
+    void truncatedIsAlwaysFalse() throws Exception {
         candidatesAre(true, candidate("An", Map.of(JAVA, new BigDecimal("95"))));
 
-        search("").andExpect(status().isOk()).andExpect(jsonPath("$.truncated").value(true));
+        search("").andExpect(status().isOk()).andExpect(jsonPath("$.truncated").value(false))
+            .andExpect(jsonPath("$.total").value(1));
     }
 
     /** Review Focus 4: tham số lọc rác không được thành 500. */
@@ -200,12 +202,24 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
         search("?minScore=101").andExpect(status().isBadRequest());
     }
 
+    /** Kỹ năng không tồn tại không phải lỗi; không ai có kỹ năng đó nên trang rỗng (lọc thật trong SQL, NT-16). */
     @Test
-    void unknownSkillIdIsIgnored() throws Exception {
+    void unknownSkillIdGivesEmptyPageNotError() throws Exception {
         candidatesAre(false, candidate("An", Map.of(JAVA, new BigDecimal("95"))));
 
         search("?skillIds=" + UUID.randomUUID()).andExpect(status().isOk())
-            .andExpect(jsonPath("$.total").value(1));
+            .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void filtersBySkillHeldByCandidate() throws Exception {
+        candidatesAre(false,
+            candidate("Có SQL", Map.of(JAVA, new BigDecimal("80"), SQL, new BigDecimal("60"))),
+            candidate("Không SQL", Map.of(JAVA, new BigDecimal("95"))));
+
+        search("?skillIds=" + SQL).andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].fullName").value("Có SQL"));
     }
 
     @Test
@@ -221,7 +235,7 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
     void hugePageNumberIsEmptyNot500() throws Exception {
         candidatesAre(false, candidate("An", Map.of(JAVA, new BigDecimal("95"))));
 
-        search("?page=30000000&size=100").andExpect(status().isOk())
+        search("?page=30000000&size=50").andExpect(status().isOk())
             .andExpect(jsonPath("$.items.length()").value(0))
             .andExpect(jsonPath("$.total").value(1));
     }
@@ -255,9 +269,109 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
             .andExpect(jsonPath("$.items[0].invitableReason").value("QUOTA_FULL"));
     }
 
+    /** NT-16: bắt buộc phân trang, size tối đa 50. */
     @Test
-    void sizeOver100Is400() throws Exception {
-        search("?size=101").andExpect(status().isBadRequest());
+    void sizeOver50Is400() throws Exception {
+        search("?size=51").andExpect(status().isBadRequest());
+        search("?size=50").andExpect(status().isOk());
+    }
+
+    // ---------- NT-16: tìm theo chữ, bộ đệm điểm khớp, đo thời gian ----------
+
+    @Test
+    void searchesNameAndHeadlineIgnoringCaseAndAccents() throws Exception {
+        candidatesAre(false,
+            candidate("Nguyễn Văn An", Map.of(JAVA, new BigDecimal("95"))),
+            candidate("Trần Thị Bình", Map.of(JAVA, new BigDecimal("90"))));
+
+        search("?q=nguyen van").andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].fullName").value("Nguyễn Văn An"));
+        // headline của mọi ứng viên mẫu là "Fresher Java"
+        search("?q=FRESHER").andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2));
+        search("?q=100%").andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void queryLongerThan100Is400() throws Exception {
+        search("?q=" + "a".repeat(101)).andExpect(status().isBadRequest());
+    }
+
+    /** Tiêu chí NT-16: đổi kỹ năng JD thì lần tìm sau điểm khớp cập nhật đúng. */
+    @Test
+    void jobSkillChangeIsReflectedOnNextSearch() throws Exception {
+        candidatesAre(false, candidate("An", Map.of(JAVA, new BigDecimal("95"), SQL, new BigDecimal("30"))));
+        search("").andExpect(status().isOk()).andExpect(jsonPath("$.items[0].matchScore").value(100));
+
+        // Như JobServiceImpl khi HR sửa kỹ năng JD: thay kỹ năng rồi đánh dấu stale cả JD.
+        jobSkills.deleteAll(jobSkills.findByJobId(job.getId()));
+        jobSkills.save(jobSkill(job.getId(), SQL, true, 60));
+        jdbc.update("update company.match_scores set stale = true where job_id = ?", job.getId());
+
+        search("").andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].matchScore").value(50))
+            .andExpect(jsonPath("$.items[0].missing[0].skill").value("SQL"));
+    }
+
+    /** Điểm kỹ năng của ứng viên đổi: chỉ dòng của người đó được tính lại, các dòng khác giữ nguyên. */
+    @Test
+    void onlyChangedCandidateIsRecomputed() throws Exception {
+        var first = candidate("An", Map.of(JAVA, new BigDecimal("95")));
+        var second = candidate("Bình", Map.of(JAVA, new BigDecimal("35")));
+        candidatesAre(false, first, second);
+        search("").andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2));
+        var before = computedAt(second.userId());
+
+        // Lần đồng bộ sau chỉ báo "An thay đổi": điểm Java tụt còn 35.
+        org.mockito.Mockito.doReturn(new PublicCandidateClient.Changes(List.of(
+            new PublicCandidateClient.Change(first.userId(), java.time.Instant.now(), true, "An", null, "Fresher Java",
+                "IOC", "K62-CNTT", Map.of(JAVA, new BigDecimal("35")))), false))
+            .when(publicCandidates).changes(any(), any(), anyString());
+
+        search("").andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].matchScore").value(50))
+            .andExpect(jsonPath("$.items[1].matchScore").value(50));
+        org.assertj.core.api.Assertions.assertThat(computedAt(second.userId())).isEqualTo(before);
+    }
+
+    /** Ứng viên gỡ hồ sơ xuống thì biến khỏi kết quả ở lần tìm sau. */
+    @Test
+    void withdrawnCandidateDisappears() throws Exception {
+        var one = candidate("An", Map.of(JAVA, new BigDecimal("95")));
+        candidatesAre(false, one, candidate("Bình", Map.of(JAVA, new BigDecimal("90"))));
+        search("").andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2));
+
+        org.mockito.Mockito.doReturn(new PublicCandidateClient.Changes(List.of(
+            new PublicCandidateClient.Change(one.userId(), java.time.Instant.now(), false, null, null, null, null, null,
+                Map.of())), false))
+            .when(publicCandidates).changes(any(), any(), anyString());
+
+        search("").andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].fullName").value("Bình"));
+    }
+
+    /** Đã có bản sao mà profile-service lỗi: vẫn trả kết quả từ bản sao thay vì 503. */
+    @Test
+    void profileDownAfterFirstSyncServesCachedCandidates() throws Exception {
+        candidatesAre(false, candidate("An", Map.of(JAVA, new BigDecimal("95"))));
+        search("").andExpect(status().isOk());
+
+        org.mockito.Mockito.doThrow(new CompanyException(CompanyErrorCode.EXTERNAL_UNAVAILABLE))
+            .when(publicCandidates).changes(any(), any(), anyString());
+        search("").andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+    }
+
+    @Test
+    void responseCarriesResponseTimeHeader() throws Exception {
+        search("").andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string("X-Response-Time", org.hamcrest.Matchers.matchesPattern("\\d+ms")));
+    }
+
+    private java.time.Instant computedAt(UUID userId) {
+        return jdbc.queryForObject("select computed_at from company.match_scores where job_id = ? and user_id = ?",
+            java.sql.Timestamp.class, job.getId(), userId).toInstant();
     }
 
     @Test

@@ -1,5 +1,9 @@
 package com.rikkei.jobs.company.service.impl;
 
+import com.rikkei.jobs.company.util.MatchDetail;
+import com.rikkei.jobs.company.util.MatchDetail.Detail;
+import com.rikkei.jobs.company.util.MatchDetail.Input;
+import com.rikkei.jobs.company.util.MatchDetail.Item;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
@@ -25,7 +29,6 @@ import com.rikkei.jobs.company.service.MatchService;
 import com.rikkei.jobs.company.util.MatchCalculator;
 import com.rikkei.jobs.company.util.MatchCalculator.JobSkillInput;
 import com.rikkei.jobs.company.util.MatchCalculator.MatchResult;
-import com.rikkei.jobs.company.util.MatchCalculator.SkillMatch;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -61,16 +64,6 @@ public class MatchServiceImpl implements MatchService {
     private final ApplicationClient applications;
     private final ObjectMapper objectMapper;
     private final Clock clock;
-
-    /** Dữ liệu vào của một kỹ năng JD; verifiedScore null = ứng viên chưa có điểm xác thực. */
-    record Input(UUID skillId, boolean required, int minScore, BigDecimal verifiedScore) {
-    }
-
-    record Item(UUID skillId, String skill, boolean required, int minScore, BigDecimal candidateScore) {
-    }
-
-    record Detail(List<Input> inputs, boolean belowMinimum, List<Item> met, List<Item> missing) {
-    }
 
     @Override
     public MatchResponse forCandidate(UUID jobId, UUID candidateId, String authorization) {
@@ -123,7 +116,7 @@ public class MatchServiceImpl implements MatchService {
                 .toList();
         MatchResult result = MatchCalculator.calculate(calcInputs, verified);
 
-        Detail detail = new Detail(inputs, result.belowMinimum(), items(result.met()), items(result.missing()));
+        Detail detail = new Detail(inputs, result.belowMinimum(), MatchDetail.items(result.met()), MatchDetail.items(result.missing()));
         save(job.getId(), userId, result.score(), detail);
         return toResponse(result.score(), detail);
     }
@@ -171,12 +164,6 @@ public class MatchServiceImpl implements MatchService {
         } catch (DataIntegrityViolationException e) {
             log.debug("Xung đột khi lưu match_scores, vẫn trả kết quả vừa tính", e);
         }
-    }
-
-    private static List<Item> items(List<SkillMatch> matches) {
-        return matches.stream()
-                .map(m -> new Item(m.skillId(), m.skill(), m.required(), m.minScore(), m.candidateScore()))
-                .toList();
     }
 
     private static MatchResponse toResponse(int score, Detail detail) {

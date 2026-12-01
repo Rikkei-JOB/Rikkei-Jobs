@@ -26,6 +26,18 @@ public class AppProperties {
          * nên đây là chỗ NT-16 sẽ tối ưu sau. Vượt trần thì vẫn trả 200 kèm cờ truncated.
          */
         private int candidateLimit = 500;
+
+        /**
+         * NT-16: hỏi profile-service "ai thay đổi" tối đa một lần trong khoảng này; các lần tìm liền nhau dùng bản sao
+         * đã có. Đổi kỹ năng JD không phụ thuộc khoảng này (đánh dấu stale ngay trong company-service).
+         */
+        private java.time.Duration syncInterval = java.time.Duration.ofSeconds(2);
+
+        /** NT-16: đọc lùi lại một đoạn trước mốc đã đồng bộ, để không sót thay đổi của transaction commit muộn. */
+        private java.time.Duration syncOverlap = java.time.Duration.ofSeconds(5);
+
+        /** NT-16: đã có bản sao thì đồng bộ chạy nền, lần tìm không chờ profile-service. Test tắt để kiểm tra ngay. */
+        private boolean syncAsync = true;
     }
 
     @Getter

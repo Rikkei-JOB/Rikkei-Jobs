@@ -57,6 +57,10 @@ app:
     message-max: ${INVITE_MESSAGE_MAX:500}
   search:
     candidate-limit: ${SEARCH_CANDIDATE_LIMIT:500}
+    # NT-16: tối đa một lần hỏi profile-service "ai thay đổi" trong khoảng này; đọc chồng lên mốc cũ một đoạn overlap.
+    sync-interval: ${SEARCH_SYNC_INTERVAL:2s}
+    sync-overlap: ${SEARCH_SYNC_OVERLAP:5s}
+    sync-async: ${SEARCH_SYNC_ASYNC:true}
 management:
   endpoints:
     web:
