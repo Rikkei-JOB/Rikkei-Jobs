@@ -31,7 +31,7 @@ for (const viewport of viewports) {
     }
 
     await page.goto("/candidate/jobs");
-    await expect(page.getByRole("article")).toHaveCount(fixtureJobs.length);
+    await expect(page.locator(".jb-list").getByRole("article")).toHaveCount(fixtureJobs.length);
     if (viewport.width >= 1024) {
       await expect(page.getByRole("complementary", { name: "Xem nhanh việc làm" }).getByRole("article")).toBeVisible();
     }
