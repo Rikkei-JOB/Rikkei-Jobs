@@ -8,6 +8,7 @@ import type {
   DataReport,
   DataReportStatus,
   DeleteSkillResult,
+  DeleteTemplateResult,
   EvaluationTemplate,
   EvidenceUpdatePayload,
   PageView,
@@ -38,8 +39,8 @@ export interface AdminUserSummary { total: number; locked: number; byRole: Recor
 export interface AdminUserQuery { q?: string; role?: Role; status?: "ACTIVE" | "LOCKED"; page: number; size?: number }
 
 /**
- * API quản trị, chỉ ADMIN: tài khoản ở identity-service (/admin/users); kỹ năng, trọng số, mẫu phiếu, báo sai, nhật ký
- * ở profile-service (NT-12). Gọi qua gateway /api/v1/admin/...
+ * API quản trị, chỉ ADMIN, qua gateway /api/v1/admin/...: tài khoản ở identity-service (/admin/users); mẫu phiếu
+ * đánh giá ở assessment-service; kỹ năng, trọng số, báo sai, nhật ký ở profile-service (NT-12).
  */
 export const adminService = {
   users: async (query: AdminUserQuery) =>
@@ -64,9 +65,8 @@ export const adminService = {
     (await api.post<EvaluationTemplate>("/admin/evaluation-templates", payload)).data,
   updateTemplate: async (id: string, payload: TemplatePayload) =>
     (await api.put<EvaluationTemplate>(`/admin/evaluation-templates/${id}`, payload)).data,
-  deleteTemplate: async (id: string, reason?: string) => {
-    await api.delete(`/admin/evaluation-templates/${id}`, { params: { reason: reason || undefined } });
-  },
+  deleteTemplate: async (id: string, reason?: string) =>
+    (await api.delete<DeleteTemplateResult>(`/admin/evaluation-templates/${id}`, { params: { reason: reason || undefined } })).data,
 
   updateEvidence: async (id: string, payload: EvidenceUpdatePayload) =>
     (await api.put<AdminEvidence>(`/admin/evidences/${id}`, payload)).data,

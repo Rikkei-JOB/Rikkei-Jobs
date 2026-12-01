@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, FileCheck2, GraduationCap, Inbox, Lock, ShieldCheck, Sparkles, UserCog, UserSearch, Users } from "lucide-react";
+import { ArrowRight, FileCheck2, FileWarning, GraduationCap, Inbox, Lock, ShieldCheck, Sparkles, UserCog, UserSearch, Users } from "lucide-react";
 import { TaskBanner } from "@/app/components/ui/task-banner";
 import { ROLE_LABEL } from "@/config/roles";
-import { useAdminUserSummary, useAdminUsers, useSkillCatalogAdmin } from "@/hooks/use-admin";
+import { useAdminUserSummary, useAdminUsers, useDataReports, useSkillCatalogAdmin } from "@/hooks/use-admin";
 import { useAuthStore } from "@/hooks/use-auth-store";
 import { useStaffJobSummary } from "@/hooks/use-staff-jobs";
 import type { Role } from "@/interface/auth";
 import { hrApplicationService } from "@/services/hr-application.service";
+import { formatDateTime } from "./admin-format";
 import { ROLE_TONE, RoleBadge } from "./admin-users";
 import "./admin.css";
 
@@ -23,6 +24,7 @@ export function AdminOverview() {
   const locked = useAdminUsers({ status: "LOCKED", page: 1, size: 5 });
   const jobs = useStaffJobSummary();
   const skills = useSkillCatalogAdmin();
+  const reports = useDataReports("OPEN", 1, 5);
   const applications = useQuery({ queryKey: ["admin", user?.id ?? null, "applications-total"], enabled: Boolean(user),
     queryFn: async () => (await hrApplicationService.listStaff({ page: 1, size: 1 })).total });
 
@@ -40,6 +42,7 @@ export function AdminOverview() {
       description="Theo dõi tài khoản, danh mục kỹ năng và hoạt động tuyển dụng trên toàn hệ thống.">
       <Link href="/admin/users"><Users className="size-4" aria-hidden="true" />Quản lý tài khoản</Link>
       <Link href="/admin/skills"><Sparkles className="size-4" aria-hidden="true" />Danh mục kỹ năng</Link>
+      <Link href="/admin/data-reports"><FileWarning className="size-4" aria-hidden="true" />Báo dữ liệu sai</Link>
     </TaskBanner>
 
     <div className="adm-stats">
@@ -76,5 +79,19 @@ export function AdminOverview() {
         </div>
       </section>
     </div>
+
+    <section className="adm-panel" aria-label="Báo dữ liệu sai đang chờ">
+      <div className="adm-panel-head"><h2><FileWarning aria-hidden="true" />Báo dữ liệu sai đang chờ{reports.data ? ` · ${reports.data.total}` : ""}</h2>
+        <Link href="/admin/data-reports" className="adm-link">Xử lý<ArrowRight aria-hidden="true" /></Link></div>
+      <div className="adm-panel-body">
+        {reports.isPending ? <div className="h-24 rounded-xl bg-muted motion-safe:animate-pulse" />
+          : !reports.data?.items.length ? <p className="adm-empty"><Inbox aria-hidden="true" />Không có báo cáo nào đang chờ xử lý.</p>
+          : <ul className="adm-list">{reports.data.items.map(item => <li key={item.id} className="adm-list-row">
+              <div className="min-w-0 flex-1"><strong className="block text-sm text-[var(--heading)]">{item.candidateName ?? item.candidateEmail}</strong>
+                <span className="block truncate text-xs text-[var(--text-muted)]">{item.skillName} · {item.evidenceTitle}: {item.content}</span></div>
+              <span className="adm-muted whitespace-nowrap">{formatDateTime(item.createdAt)}</span>
+            </li>)}</ul>}
+      </div>
+    </section>
   </div>;
 }

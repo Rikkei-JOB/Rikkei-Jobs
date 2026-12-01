@@ -30,6 +30,8 @@ function useInvalidateAdmin() {
   return () => {
     void queryClient.invalidateQueries({ queryKey: adminKeys.all });
     void queryClient.invalidateQueries({ queryKey: ["skills"] });
+    // Danh mục công khai (GET /skills) dùng ở form JD, bảng việc làm, tổng quan quản trị.
+    void queryClient.invalidateQueries({ queryKey: ["job-board", "skills"] });
   };
 }
 
@@ -165,19 +167,4 @@ export function useToggleUserLock() {
 /** Danh mục kỹ năng (GET /skills công khai); dùng chung khoá cache với bảng việc làm. */
 export function useSkillCatalogAdmin() {
   return useQuery({ queryKey: ["job-board", "skills"], queryFn: skillService.getCatalog, staleTime: 60_000 });
-}
-
-export function useSaveSkill() {
-  const client = useQueryClient();
-  return useMutation({
-    // active bỏ trống: backend giữ trạng thái bật/tắt hiện có (màn này chỉ sửa tên, nhóm).
-    mutationFn: (input: { id?: string; code: string; name: string; group: string; active?: boolean }) =>
-      input.id
-        ? adminService.updateSkill(input.id, { name: input.name, group: input.group, active: input.active })
-        : adminService.createSkill({ code: input.code, name: input.name, group: input.group }),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ["job-board", "skills"] });
-      void client.invalidateQueries({ queryKey: adminKeys.all });
-    },
-  });
 }
