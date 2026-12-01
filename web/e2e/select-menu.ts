@@ -6,7 +6,8 @@ import { expect, type Locator } from "@playwright/test";
  */
 export async function chooseOption(trigger: Locator, value: string) {
   await trigger.click();
-  await trigger.page().locator(`[role="option"][data-value="${value}"]`).click();
+  // Danh sách của ô vừa đóng có thể còn trong DOM khi chọn liền nhiều ô: chỉ bấm mục đang hiện của danh sách mở sau cùng.
+  await trigger.page().locator(`[role="option"][data-value="${value}"]:visible`).last().click();
   await expectOption(trigger, value);
 }
 
