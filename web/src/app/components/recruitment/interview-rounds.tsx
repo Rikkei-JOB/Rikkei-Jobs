@@ -1,75 +1,64 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/app/components/ui/button";
-import { formatApplicationDate } from "@/config/application-status";
-import type { HrApplicationDetail, InterviewRound, RoundResult } from "@/interface/hr-application";
-import { getErrorMessage } from "@/services/api";
+import type { HrApplicationDetail } from "@/interface/hr-application";
+import { ApiError, getErrorMessage } from "@/services/api";
 import { hrApplicationService } from "@/services/hr-application.service";
-import { SlotProposalForm } from "@/app/components/interviews/slot-proposal-form";
-import { SelectMenu } from "@/app/components/ui/select-menu";
+import { InterviewRoundCard } from "./interview-round-card";
 
-function RoundEditor({ applicationId, round, onSaved }: { applicationId: string; round: InterviewRound; onSaved: () => void }) {
-  const [result, setResult] = useState<RoundResult>(round.result);
-  const [score, setScore] = useState(round.score?.toString() ?? "");
-  const [note, setNote] = useState(round.note ?? "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function save() {
-    setBusy(true); setError("");
-    try {
-      await hrApplicationService.updateRound(applicationId, round.id, {
-        result, score: result === "PENDING" || score === "" ? null : Number(score), note: note || null,
-      });
-      onSaved();
-    } catch (reason) { setError(getErrorMessage(reason)); }
-    finally { setBusy(false); }
-  }
-  return <div className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-3">
-    <label className="text-sm">Kết quả<SelectMenu aria-label={`Kết quả vòng ${round.roundNo}`} value={result} onValueChange={value => setResult(value as RoundResult)} className="ui-select-trigger mt-1"
-      options={[{ value: "PENDING", label: "Chờ kết quả" }, { value: "PASS", label: "Đạt" }, { value: "FAIL", label: "Không đạt" }]} /></label>
-    <label className="text-sm">Điểm<input aria-label={`Điểm vòng ${round.roundNo}`} type="number" min="0" max="100" step="0.01" disabled={result === "PENDING"} value={score} onChange={e => setScore(e.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-2" /></label>
-    <label className="text-sm sm:col-span-3">Ghi chú<textarea aria-label={`Ghi chú vòng ${round.roundNo}`} value={note} onChange={e => setNote(e.target.value)} maxLength={2000} className="mt-1 w-full rounded-lg border bg-background px-3 py-2" /></label>
-    {error && <p role="alert" className="text-sm text-red-700 sm:col-span-3">{error}</p>}
-    <Button className="sm:w-fit" disabled={busy} onClick={save}>{busy ? "Đang lưu…" : "Lưu kết quả"}</Button>
-  </div>;
-}
-
-export function InterviewRounds({ application, readOnly, onChanged }: { application: HrApplicationDetail; readOnly: boolean; onChanged: () => void }) {
+export function InterviewRounds({ application, readOnly, onChanged, onBusyChange }: { application: HrApplicationDetail; readOnly: boolean; onChanged: () => void; onBusyChange?(busy: boolean): void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const [roundBusy, setRoundBusy] = useState(false);
+  const saving = useRef(false);
+  const pending = useRef<{ ids: string[]; name: string; interviewerEmail: string } | null>(null);
   const canEdit = !readOnly && application.status === "INTERVIEW";
+  async function reconcile() {
+    if (saving.current || !pending.current) return;
+    saving.current = true; setBusy(true);
+    try {
+      const current = await hrApplicationService.detail(application.id);
+      const submitted = pending.current;
+      const added = current.rounds.filter(round => !submitted.ids.includes(round.id));
+      const matches = added.filter(round => round.name.trim() === submitted.name && round.interviewerEmail.toLowerCase() === submitted.interviewerEmail.toLowerCase());
+      if (matches.length === 1) {
+        pending.current = null; setUncertain(false); setName(""); setEmail(""); setError(""); onChanged();
+      } else if (!added.length && current.status === "INTERVIEW" && current.rounds.length === submitted.ids.length && current.rounds.every(round => submitted.ids.includes(round.id))) {
+        pending.current = null; setUncertain(false); setError("Máy chủ chưa lưu vòng này. Bạn có thể gửi lại bản nháp.");
+      } else setError("Chưa xác định được vòng đã lưu. Vui lòng kiểm tra lại trước khi gửi tiếp.");
+    } catch (reason) { setError(getErrorMessage(reason)); }
+    finally { saving.current = false; setBusy(false); onBusyChange?.(Boolean(pending.current)); }
+  }
   async function add() {
-    setBusy(true); setError("");
+    if (saving.current || pending.current || roundBusy) return;
+    saving.current = true;
+    pending.current = { ids: application.rounds.map(round => round.id), name: name.trim(), interviewerEmail: email.trim() };
+    setBusy(true); onBusyChange?.(true); setError("");
     try {
       await hrApplicationService.createRound(application.id, {
         name: name.trim(), interviewerEmail: email.trim(),
       });
-      setName(""); setEmail(""); onChanged();
-    } catch (reason) { setError(getErrorMessage(reason)); }
-    finally { setBusy(false); }
+      pending.current = null; setName(""); setEmail(""); onChanged();
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 0) {
+        setUncertain(true); setError("Chưa rõ kết quả. Kiểm tra lại kết quả trước khi gửi lại.");
+      } else { pending.current = null; setError(getErrorMessage(reason)); }
+    }
+    finally { saving.current = false; setBusy(false); onBusyChange?.(Boolean(pending.current)); }
   }
   return <section className="rounded-xl border bg-background p-5"><h2 className="text-lg font-semibold">Vòng phỏng vấn</h2>
     {application.rounds.length === 0 && <p className="mt-3 text-sm text-muted-foreground">Chưa có vòng phỏng vấn.</p>}
-    <div className="mt-4 space-y-4">{application.rounds.map(round => <article key={round.id} className="rounded-lg border p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium">Vòng {round.roundNo}: {round.name}</h3><span className="text-sm font-semibold">{round.result}</span></div>
-      <p className="mt-2 text-sm text-muted-foreground">{round.interviewerEmail}{round.scheduledAt ? ` · ${formatApplicationDate(round.scheduledAt)}` : ""}</p>
-      {round.score !== null && <p className="mt-2 text-sm">Điểm: {round.score}/100</p>}
-      {round.note && <p className="mt-2 whitespace-pre-wrap text-sm">{round.note}</p>}
-      {canEdit && <RoundEditor applicationId={application.id} round={round} onSaved={onChanged} />}
-      {canEdit && round.result === "PENDING" && <SlotProposalForm round={round} onSaved={onChanged} />}
-      {application.roundRevisions.filter(item => item.roundId === round.id).map(item => <p key={item.id} className="mt-3 text-xs text-muted-foreground">
-        {formatApplicationDate(item.createdAt)} · {item.oldResult} → {item.newResult}{item.oldScore !== item.newScore ? ` · ${item.oldScore ?? "—"} → ${item.newScore ?? "—"} điểm` : ""}
-        {item.oldNote !== item.newNote ? ` · Ghi chú: ${item.oldNote || "—"} → ${item.newNote || "—"}` : ""}
-      </p>)}
-    </article>)}</div>
+    <div className="mt-4 space-y-4">{application.rounds.map(round => <InterviewRoundCard key={round.id} applicationId={application.id} round={round} revisions={application.roundRevisions.filter(item => item.roundId === round.id)} canEdit={canEdit && !busy && !uncertain} onBusyChange={value => { setRoundBusy(value); onBusyChange?.(value); }} onChanged={onChanged} />)}</div>
     {canEdit && <div className="mt-6 grid gap-3 border-t pt-5 sm:grid-cols-3"><h3 className="font-medium sm:col-span-3">Thêm vòng phỏng vấn</h3>
-      <label className="text-sm">Tên vòng<input aria-label="Tên vòng" value={name} onChange={e => setName(e.target.value)} maxLength={200} className="mt-1 w-full rounded-lg border bg-background px-3 py-2" /></label>
-      <label className="text-sm">Email người phỏng vấn<input aria-label="Email người phỏng vấn" type="email" value={email} onChange={e => setEmail(e.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-2" /></label>
+      <label className="text-sm">Tên vòng<input aria-label="Tên vòng" disabled={busy || uncertain || roundBusy} value={name} onChange={e => setName(e.target.value)} maxLength={200} className="mt-1 w-full rounded-lg border bg-background px-3 py-2" /></label>
+      <label className="text-sm">Email người phỏng vấn<input aria-label="Email người phỏng vấn" disabled={busy || uncertain || roundBusy} type="email" value={email} onChange={e => setEmail(e.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-2" /></label>
       {error && <p role="alert" className="text-sm text-red-700 sm:col-span-3">{error}</p>}
-      <Button disabled={busy || !name.trim() || !email.trim()} onClick={add} className="sm:w-fit">{busy ? "Đang thêm…" : "Thêm vòng"}</Button>
+      {uncertain && <Button variant="outline" disabled={busy} onClick={reconcile}>Kiểm tra lại kết quả</Button>}
+      <Button disabled={busy || uncertain || roundBusy || !name.trim() || !email.trim()} onClick={add} className="sm:w-fit">{busy ? "Đang thêm…" : "Thêm vòng"}</Button>
     </div>}
   </section>;
 }

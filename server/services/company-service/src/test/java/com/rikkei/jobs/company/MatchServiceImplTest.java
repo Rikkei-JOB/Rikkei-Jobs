@@ -16,6 +16,7 @@ import com.rikkei.jobs.company.dto.response.MatchResponse;
 import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.entity.JobSkill;
 import com.rikkei.jobs.company.entity.MatchScore;
+import com.rikkei.jobs.company.repository.BatchMatchWriter;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.repository.MatchScoreRepository;
@@ -51,12 +52,15 @@ class MatchServiceImplTest {
         when(profileSkills.verifiedScores(any(), any())).thenReturn(Map.of(JAVA, new BigDecimal("90")));
         when(skillCatalog.skills(any())).thenReturn(List.of(new CatalogSkill(JAVA, "JAVA", "Java")));
         when(matchScoreRepository.findById(any())).thenReturn(Optional.empty());
-        when(matchScoreRepository.save(any(MatchScore.class))).thenThrow(new DataIntegrityViolationException("dup"));
+        BatchMatchWriter writer = mock(BatchMatchWriter.class);
+        when(writer.startedAt(any())).thenReturn(java.time.Instant.EPOCH);
+        org.mockito.Mockito.doThrow(new DataIntegrityViolationException("dup"))
+                .when(writer).save(any(), any(), any());
 
         MatchServiceImpl service = new MatchServiceImpl(jobRepository, jobSkillRepository,
                 mock(com.rikkei.jobs.company.repository.CompanyRepository.class), matchScoreRepository,
                 mock(CompanyService.class), skillCatalog, profileSkills, mock(ApplicationClient.class),
-                new ObjectMapper(), Clock.systemUTC());
+                new ObjectMapper(), Clock.systemUTC(), writer);
 
         MatchResponse response = service.forViewer(jobId, userId,
                 new AuthPrincipal(UUID.randomUUID(), Role.STAFF, null), "Bearer x");

@@ -38,6 +38,11 @@ spring:
           uri: ${LEARNING_SERVICE_URL:http://localhost:8084}
           predicates: [Path=/api/v1/learning/**]
           filters: [StripPrefix=2]
+        - id: recruitment-board
+          uri: ${RECRUITMENT_SERVICE_URL:http://localhost:8083}
+          predicates: ["Path=/api/v1/jobs/*/board,/api/v1/jobs/*/board/matches/refresh"]
+          filters:
+            - RewritePath=/api/v1/jobs/(?<segment>.*), /recruitment/jobs/$\{segment}
         - id: company
           uri: ${COMPANY_SERVICE_URL:http://localhost:8085}
           predicates: ["Path=/api/v1/company/**,/api/v1/companies/**,/api/v1/staff/companies/**,/api/v1/staff/hr-accounts/**,/api/v1/staff/jobs,/api/v1/staff/jobs/**,/api/v1/jobs/**,/api/v1/public/jobs,/api/v1/public/jobs/**,/api/v1/public/companies,/api/v1/public/companies/**"]

@@ -67,7 +67,7 @@ test("retry failure clears old score and preserves permission error",async({page
   await page.screenshot({path:"../docs/api/screenshots/ut02-match-unavailable.png",fullPage:true});
   state.initial=score(86);state.initialStatus="AVAILABLE";
   await page.getByRole("tab",{name:/^Phỏng vấn/}).click();
-  await page.getByRole("button",{name:"Lưu kết quả",exact:true}).click();
+  await page.getByRole("button",{name:"Sửa kết quả",exact:true}).click();await page.getByRole("button",{name:"Lưu kết quả",exact:true}).click();
   await expect(page.getByRole("img",{name:"Điểm phù hợp 86%"})).toBeVisible();
   await expect(page.getByText("Bạn không có quyền xem điểm.")).toHaveCount(0);
 });
@@ -96,7 +96,7 @@ for (const failed of [false,true]) test(`newer detail wins over pending retry ${
   const hold=new Promise<void>(r=>{release=r;}),done=new Promise<void>(r=>{finished=r;});
   state.retry=async route=>{await hold;try{await route.fulfill(failed?{status:403,headers:cors,json:{message:"Old forbidden"}}:{headers:cors,json:{matchStatus:"AVAILABLE",match:score(55)}});}catch{}finally{finished();}};
   await page.goto("/hr/recruitment/app-a");await page.getByRole("button",{name:"Thử lại",exact:true}).click();await expect.poll(()=>state.calls).toBe(1);
-  state.initial=score(86);state.initialStatus="AVAILABLE";await page.getByRole("tab",{name:/^Phỏng vấn/}).click();await page.getByRole("button",{name:"Lưu kết quả",exact:true}).click();
+  state.initial=score(86);state.initialStatus="AVAILABLE";await page.getByRole("tab",{name:/^Phỏng vấn/}).click();await page.getByRole("button",{name:"Sửa kết quả",exact:true}).click();await page.getByRole("button",{name:"Lưu kết quả",exact:true}).click();
   await expect(page.getByRole("img",{name:"Điểm phù hợp 86%"})).toBeVisible();release();await done;
   await expect(page.getByRole("img",{name:"Điểm phù hợp 86%"})).toBeVisible();await expect(page.getByText("Old forbidden")).toHaveCount(0);
 });
@@ -106,7 +106,7 @@ test("newer retry wins while older detail still refreshes workflow fields",async
   await page.goto("/hr/recruitment/app-a");await expect(page.getByRole("button",{name:"Thử lại",exact:true})).toBeVisible();
   state.detailResponder=async(route,id)=>{await hold;await route.fulfill({headers:cors,json:{...detail(id,score(55),"AVAILABLE"),jobTitle:"Updated workflow title"}});};
   await page.getByRole("tab",{name:/^Phỏng vấn/}).click();
-  await page.getByRole("button",{name:"Lưu kết quả",exact:true}).click();await expect.poll(()=>state.detailCalls).toBe(2);
+  await page.getByRole("button",{name:"Sửa kết quả",exact:true}).click();await page.getByRole("button",{name:"Lưu kết quả",exact:true}).click();await expect.poll(()=>state.detailCalls).toBe(2);
   await page.getByRole("button",{name:"Thử lại",exact:true}).click();await expect(page.getByRole("img",{name:"Điểm phù hợp 78%"})).toBeVisible();release();
   await expect(page.getByText("Updated workflow title",{exact:true})).toBeVisible();await expect(page.getByRole("img",{name:"Điểm phù hợp 78%"})).toBeVisible();
 });
