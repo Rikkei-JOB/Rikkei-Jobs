@@ -65,7 +65,7 @@ profile-service ──"ai thay đổi từ mốc X"──▶ company-service
 
 | Method | Đường dẫn | Thay đổi |
 | --- | --- | --- |
-| GET | `/api/v1/jobs/{jobId}/candidates` | Thêm `q`: tìm theo tên hoặc headline, không phân biệt hoa thường và dấu, tối đa 100 ký tự. Bắt buộc phân trang: `page` từ 1, `size` 1–50 (trước là 100). `truncated` luôn `false`. Kết quả, thứ tự và thẻ giữ nguyên như DN-03 |
+| GET | `/api/v1/jobs/{jobId}/candidates` | Thêm `q`: tìm theo tên hoặc headline, không phân biệt hoa thường và dấu, tối đa 100 ký tự. `skillIds`: ứng viên phải **đạt mọi kỹ năng đã chọn**; kỹ năng JD yêu cầu thì điểm xác thực ≥ điểm tối thiểu của JD, kỹ năng khác chỉ cần có điểm xác thực (DN-03 trước đây là "có ít nhất một kỹ năng, bất kể điểm", nên người chưa đạt vẫn hiện và bị ghi "Thiếu"). Bắt buộc phân trang: `page` từ 1, `size` 1–50 (trước là 100). `truncated` luôn `false`. Thứ tự và thẻ giữ như DN-03; thẻ trên web ghi thêm điểm, ví dụ "ReactJS 28/50" |
 | GET | `/api/v1/jobs/{jobId}/shortlist` | Cùng nguồn dữ liệu mới, `size` tối đa 50 |
 | GET | `/internal/profiles/public-candidates/changes` | Mới, nội bộ (gateway không mở). Khoá `X-Internal-Key` và token; trả `{items:[{userId, changedAt, publicCandidate, fullName, avatarUrl, headline, program, className, skills}], hasMore}` |
 | mọi API servlet | – | Header `X-Response-Time` (ví dụ `37ms`): thời gian xử lý ở service. Request chậm hơn 1 giây ghi log WARN |

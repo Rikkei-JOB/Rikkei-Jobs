@@ -33,11 +33,13 @@ import com.rikkei.jobs.company.util.MatchCalculator.JobSkillInput;
 import com.rikkei.jobs.company.util.MatchCalculator.MatchResult;
 import com.rikkei.jobs.company.util.MatchCalculator.SkillMatch;
 import com.rikkei.jobs.company.util.JobRules;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -101,9 +103,9 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
             // Không có kỹ năng thì mọi điểm đều 0 và trang vô nghĩa; đừng làm phiền profile-service.
             return new CandidateSearchResponse(List.of(), 0, page, size, false, true);
         }
-        Set<UUID> filter = skillIds == null ? Set.of() : new LinkedHashSet<>(skillIds);
         return build(job, required,
-            new CandidateIndexRepository.Filter(job.getId(), minScore, filter, q, false), page, size, authorization);
+            new CandidateIndexRepository.Filter(job.getId(), minScore, skillThresholds(skillIds, required), q, false),
+            page, size, authorization);
     }
 
     @Override
@@ -116,7 +118,7 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
         }
         List<JobSkill> required = jobSkills.findByJobId(job.getId());
         // Người đã gỡ hồ sơ xuống không còn trong bản sao nên tự rời tab Quan tâm, như DN-03.
-        return build(job, required, new CandidateIndexRepository.Filter(job.getId(), null, Set.of(), null, true),
+        return build(job, required, new CandidateIndexRepository.Filter(job.getId(), null, Map.of(), null, true),
             page, size, authorization);
     }
 
@@ -258,6 +260,24 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
         }
         LocalDate today = JobRules.today(clock);
         return !job.getDeadline().isBefore(today);
+    }
+
+    /**
+     * "Đạt" một kỹ năng đã chọn: kỹ năng JD yêu cầu thì điểm xác thực ≥ điểm tối thiểu của JD (khớp cột "Đạt" trên thẻ),
+     * kỹ năng JD không yêu cầu thì chỉ cần có điểm xác thực. Trùng lặp bị bỏ, giữ thứ tự chọn.
+     */
+    private static Map<UUID, BigDecimal> skillThresholds(List<UUID> skillIds, List<JobSkill> required) {
+        if (skillIds == null || skillIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Integer> jobMin = new HashMap<>();
+        required.forEach(s -> jobMin.put(s.getSkillId(), s.getMinScore()));
+        Map<UUID, BigDecimal> thresholds = new LinkedHashMap<>();
+        for (UUID skillId : new LinkedHashSet<>(skillIds)) {
+            Integer min = jobMin.get(skillId);
+            thresholds.put(skillId, min == null ? new BigDecimal("0.000001") : BigDecimal.valueOf(min));
+        }
+        return thresholds;
     }
 
     private Map<UUID, String> skillNames(String authorization) {

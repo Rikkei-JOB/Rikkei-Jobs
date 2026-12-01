@@ -150,8 +150,13 @@ export default function JobCandidatesPage() {
             </div>
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span id="skill-filter-label" className="text-sm font-medium">
-                  Có ít nhất một kỹ năng{skillIds.length ? ` · đã chọn ${skillIds.length}` : ""}
+                <span className="grid gap-0.5">
+                  <span id="skill-filter-label" className="text-sm font-medium">
+                    Đạt các kỹ năng đã chọn{skillIds.length ? ` · đã chọn ${skillIds.length}` : ""}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Kỹ năng JD yêu cầu: điểm phải đạt mức tối thiểu của JD. Kỹ năng khác: chỉ cần có điểm xác thực.
+                  </span>
                 </span>
                 {skillIds.length ? (
                   <Button variant="ghost" size="sm" onClick={() => setSkillIds([])}>

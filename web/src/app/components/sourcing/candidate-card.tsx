@@ -19,6 +19,11 @@ const REASON_LABEL: Record<InvitableReason, string> = {
   ALREADY_APPLIED: "Đã nộp đơn",
 };
 
+/** Điểm kỹ năng của ứng viên: bỏ phần lẻ để thẻ gọn (61,21 → 61). */
+function formatScore(score: number) {
+  return Math.round(score).toString();
+}
+
 function ringColor(score: number) {
   if (score < 50) return "text-red-500";
   if (score < 80) return "text-amber-500";
@@ -54,13 +59,15 @@ export function CandidateCardItem({ candidate, onToggleShortlist, onInvite, busy
       {candidate.met.length > 0 ? (
         <p className="mt-3 text-xs text-muted-foreground">
           <span className="font-medium text-emerald-700">Đạt:</span>{" "}
-          {candidate.met.map((s) => s.skill).join(" · ")}
+          {candidate.met.map((s) => `${s.skill} ${formatScore(s.candidateScore)}`).join(" · ")}
         </p>
       ) : null}
       {candidate.missing.length > 0 ? (
         <p className="mt-1 text-xs text-muted-foreground">
           <span className="font-medium text-red-600">Thiếu:</span>{" "}
-          {candidate.missing.map((s) => s.skill).join(" · ")}
+          {candidate.missing
+            .map((s) => (s.candidateScore > 0 ? `${s.skill} ${formatScore(s.candidateScore)}/${s.minScore}` : `${s.skill} (chưa có)`))
+            .join(" · ")}
         </p>
       ) : null}
 

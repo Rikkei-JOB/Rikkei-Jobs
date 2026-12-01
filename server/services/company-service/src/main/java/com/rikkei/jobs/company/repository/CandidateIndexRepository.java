@@ -42,8 +42,13 @@ public class CandidateIndexRepository {
     public record CardRow(UUID userId, int score, String detail, String fullName, String avatarUrl, String headline,
                           String program, String className) {}
 
-    /** Bộ lọc màn tìm; {@code shortlistOnly} = tab "Quan tâm" của DN-03. */
-    public record Filter(UUID jobId, Integer minScore, Set<UUID> skillIds, String query, boolean shortlistOnly) {}
+    /**
+     * Bộ lọc màn tìm; {@code shortlistOnly} = tab "Quan tâm" của DN-03.
+     * {@code skillThresholds}: ứng viên phải đạt MỌI kỹ năng đã chọn, mỗi kỹ năng với điểm xác thực ≥ ngưỡng
+     * (kỹ năng JD yêu cầu: điểm tối thiểu của JD; kỹ năng JD không yêu cầu: chỉ cần có điểm xác thực).
+     */
+    public record Filter(UUID jobId, Integer minScore, Map<UUID, BigDecimal> skillThresholds, String query,
+                         boolean shortlistOnly) {}
 
     // ---------- Mốc đồng bộ ----------
 
@@ -196,11 +201,14 @@ public class CandidateIndexRepository {
             sql.append(" and m.score >= ?");
             args.add(filter.minScore());
         }
-        if (filter.skillIds() != null && !filter.skillIds().isEmpty()) {
-            // DN-03: có ít nhất một kỹ năng trong danh sách với điểm xác thực.
-            sql.append(" and exists (select 1 from company.candidate_index_skills s where s.user_id = m.user_id"
-                + " and s.skill_id in (").append(marks(filter.skillIds().size())).append("))");
-            args.addAll(filter.skillIds());
+        if (filter.skillThresholds() != null) {
+            // Mỗi kỹ năng đã chọn là một điều kiện: đạt tất cả, không phải "có ít nhất một".
+            filter.skillThresholds().forEach((skillId, threshold) -> {
+                sql.append(" and exists (select 1 from company.candidate_index_skills s where s.user_id = m.user_id"
+                    + " and s.skill_id = ? and s.verified_score >= ?)");
+                args.add(skillId);
+                args.add(threshold);
+            });
         }
         if (filter.query() != null && !filter.query().isBlank()) {
             sql.append(" and c.search_text like ? escape '\\'");

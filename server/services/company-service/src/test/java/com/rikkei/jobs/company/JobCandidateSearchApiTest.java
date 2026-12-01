@@ -211,6 +211,24 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
             .andExpect(jsonPath("$.total").value(0));
     }
 
+    /** Chọn kỹ năng JD yêu cầu thì phải đạt điểm tối thiểu của JD; chọn nhiều kỹ năng thì phải đạt tất cả. */
+    @Test
+    void skillFilterRequiresJdMinimumAndAllSelectedSkills() throws Exception {
+        candidatesAre(false,
+            candidate("Đủ cả hai", Map.of(JAVA, new BigDecimal("80"), SQL, new BigDecimal("60"))),
+            candidate("Java chưa đủ", Map.of(JAVA, new BigDecimal("50"), SQL, new BigDecimal("60"))),
+            candidate("Chỉ Java", Map.of(JAVA, new BigDecimal("90"))));
+
+        // JD yêu cầu Java tối thiểu 70: người có Java 50 không được tính là "đạt Java".
+        search("?minScore=0&skillIds=" + JAVA).andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(2))
+            .andExpect(jsonPath("$.items[*].fullName",
+                org.hamcrest.Matchers.containsInAnyOrder("Đủ cả hai", "Chỉ Java")));
+        search("?minScore=0&skillIds=" + JAVA + "," + SQL).andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].fullName").value("Đủ cả hai"));
+    }
+
     @Test
     void filtersBySkillHeldByCandidate() throws Exception {
         candidatesAre(false,
