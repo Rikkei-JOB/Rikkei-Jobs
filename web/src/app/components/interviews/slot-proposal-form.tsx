@@ -5,7 +5,7 @@ import type { InterviewRound } from "@/interface/hr-application";
 import { getErrorMessage } from "@/services/api";
 import { interviewService } from "@/services/interview.service";
 import { interviewTime, localInterviewInstant } from "./interview-time";
-export function SlotProposalForm({ round, onSaved }: { round: InterviewRound; onSaved: () => void }) {
+export function SlotProposalForm({ round, onSaved, onBusyChange }: { round: InterviewRound; onSaved: () => void; onBusyChange?(busy: boolean): void }) {
   const [rows, setRows] = useState([{ start: "", end: "" }]);
   const [acknowledged, setAcknowledged] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(""), [success, setSuccess] = useState("");
   const inFlight = useRef(false);
@@ -19,19 +19,19 @@ export function SlotProposalForm({ round, onSaved }: { round: InterviewRound; on
       const sorted = [...slots].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
       if (sorted.some((s, i) => i > 0 && Date.parse(s.startAt) < Date.parse(sorted[i - 1].endAt))) { setError("Các khung giờ không được chồng lấn."); return; }
       if (previous && !acknowledged) { setError("Vui lòng xác nhận huỷ lịch và các khung cũ."); return; }
-      inFlight.current = true; setBusy(true);
+      inFlight.current = true; setBusy(true); onBusyChange?.(true);
       await (previous ? interviewService.reschedule(round.id, slots) : interviewService.propose(round.id, slots));
       setSuccess("Đã gửi đề xuất giờ cho ứng viên."); setAcknowledged(false); onSaved();
     } catch (reason) { setError(reason instanceof RangeError ? "Vui lòng nhập đủ thời gian bắt đầu và kết thúc." : getErrorMessage(reason)); }
-    finally { inFlight.current = false; setBusy(false); }
+    finally { inFlight.current = false; setBusy(false); onBusyChange?.(false); }
   }
-  return <div className="mt-4 space-y-3 rounded-lg bg-muted/40 p-4">
-    <h4 className="font-medium">Đề xuất giờ phỏng vấn</h4><p className="text-sm text-muted-foreground">1–5 khung, mỗi khung ít nhất 30 phút · Asia/Ho_Chi_Minh (UTC+07:00)</p>
+  return <div className="space-y-4">
+    <h4 className="font-semibold text-heading">Đề xuất giờ phỏng vấn</h4><p className="text-sm text-muted-foreground">Chọn 1–5 khung giờ, mỗi khung ít nhất 30 phút. Giờ Việt Nam (UTC+07:00).</p>
     {round.schedule && <p className="text-sm">Lịch: {interviewTime(round.schedule.startAt)} · {({ SCHEDULED: "Đã xác nhận", DONE: "Đã hoàn thành", CANCELLED: "Đã huỷ" })[round.schedule.status]}</p>}
     {round.slots?.filter(s => s.status === "OPEN").map(s => <p key={s.id} className="text-sm">Đang chờ chọn: {interviewTime(s.startAt)} – {interviewTime(s.endAt)}</p>)}
     {rows.map((r, i) => <div key={i} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-      <label className="text-sm">Bắt đầu khung {i + 1}<input aria-label={`Bắt đầu khung ${i + 1}`} type="datetime-local" value={r.start} onChange={e => change(i, "start", e.target.value)} disabled={busy} className="mt-1 w-full rounded-lg border bg-background p-2" /></label>
-      <label className="text-sm">Kết thúc khung {i + 1}<input aria-label={`Kết thúc khung ${i + 1}`} type="datetime-local" value={r.end} onChange={e => change(i, "end", e.target.value)} disabled={busy} className="mt-1 w-full rounded-lg border bg-background p-2" /></label>
+      <label className="min-w-0 text-sm font-medium">Bắt đầu khung {i + 1}<input aria-label={`Bắt đầu khung ${i + 1}`} type="datetime-local" value={r.start} onChange={e => change(i, "start", e.target.value)} disabled={busy} className="mt-2 min-h-11 w-full min-w-0 rounded-lg border border-input bg-background p-2 text-base sm:text-sm" /></label>
+      <label className="min-w-0 text-sm font-medium">Kết thúc khung {i + 1}<input aria-label={`Kết thúc khung ${i + 1}`} type="datetime-local" value={r.end} onChange={e => change(i, "end", e.target.value)} disabled={busy} className="mt-2 min-h-11 w-full min-w-0 rounded-lg border border-input bg-background p-2 text-base sm:text-sm" /></label>
       <Button variant="outline" className="self-end" disabled={rows.length === 1 || busy} onClick={() => setRows(rows.filter((_, index) => index !== i))} aria-label={`Xoá khung ${i + 1}`}>Xoá</Button>
     </div>)}
     <Button variant="outline" disabled={busy || rows.length >= 5} onClick={() => setRows([...rows, { start: "", end: "" }])}>Thêm khung giờ</Button>
