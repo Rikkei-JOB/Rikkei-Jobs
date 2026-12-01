@@ -38,6 +38,8 @@ public class ProfileSecurityConfig {
                         // Danh mục kỹ năng không nhạy cảm; bảng việc làm công khai cần tên kỹ năng cho khách.
                         .requestMatchers(HttpMethod.GET, "/skills").permitAll()
                         .requestMatchers(SecurityConfig.API_DOCS_PATHS).permitAll()
+                        // NT-12: chặn /admin/** ở tầng URL như chain mặc định, để vai trò khác nhận 403 trước khi đọc body.
+                        .requestMatchers(SecurityConfig.ADMIN_PATHS).hasRole("ADMIN")
                         .anyRequest().authenticated()
                 );
         http.addFilterBefore(new JwtAuthenticationFilter(jwtUtils), UsernamePasswordAuthenticationFilter.class);

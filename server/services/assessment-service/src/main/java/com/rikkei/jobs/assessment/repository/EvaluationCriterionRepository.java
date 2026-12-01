@@ -11,4 +11,6 @@ public interface EvaluationCriterionRepository extends JpaRepository<EvaluationC
     List<EvaluationCriterion> findByTemplateId(UUID templateId);
 
     List<EvaluationCriterion> findByTemplateIdIn(Collection<UUID> templateIds);
+
+    void deleteByTemplateId(UUID templateId);
 }

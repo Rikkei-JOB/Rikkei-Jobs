@@ -17,6 +17,7 @@ import { Alert } from "@/app/components/ui/alert";
 import { skillService } from "@/services/skill.service";
 import type { SkillProfileItem, SkillEvidence, SkillLevel, SkillSource } from "@/interface/skill";
 import { getErrorMessage } from "@/services/api";
+import { EvidenceReport, type ReportsByEvidence, useReportsByEvidence } from "@/app/components/skills/data-reports";
 import { BADGE, META, SECONDARY_CTA, SECTION_TITLE, TONE } from "@/app/components/profile/display";
 
 // Bậc kỹ năng theo thang đỏ thương hiệu (DESIGN.md: không thêm màu ngoài bảng màu).
@@ -88,6 +89,8 @@ function SkillProfileContent({ userId, readOnly = false, previewSkills }: SkillP
   const [actionMessage, setActionMessage] = React.useState<{ type: "success" | "error"; text: string } | null>(null);
   const [expandedSkillIds, setExpandedSkillIds] = React.useState<Set<string>>(new Set());
   const [reloadKey, setReloadKey] = React.useState(0);
+  // NT-12: chỉ ở hồ sơ của chính ứng viên mới báo được dữ liệu sai.
+  const reports = useReportsByEvidence(!readOnly && !userId);
 
   React.useEffect(() => {
     if (previewSkills) return;
@@ -269,7 +272,7 @@ function SkillProfileContent({ userId, readOnly = false, previewSkills }: SkillP
               </h3>
               <ul>
                 {groupItems.map(item => (
-                  <SkillRow key={item.skill.id} item={item} expanded={expandedSkillIds.has(item.skill.id)} onToggle={() => toggleExpand(item.skill.id)} />
+                  <SkillRow key={item.skill.id} item={item} expanded={expandedSkillIds.has(item.skill.id)} onToggle={() => toggleExpand(item.skill.id)} reports={reports} />
                 ))}
               </ul>
             </section>
@@ -284,7 +287,7 @@ const SOURCE_SHORT: Record<SkillSource, string> = {
   LMS: "LMS", EXAM: "Khảo thí", INTERNSHIP: "Thực tập", MENTOR: "Mentor", SELF: "Tự khai",
 };
 
-function SkillRow({ item, expanded, onToggle }: { item: SkillProfileItem; expanded: boolean; onToggle: () => void }) {
+function SkillRow({ item, expanded, onToggle, reports }: { item: SkillProfileItem; expanded: boolean; onToggle: () => void; reports: ReportsByEvidence | null }) {
   const verified = item.verifiedScore;
   const level = item.level ? LEVEL_CONFIG[item.level] : null;
   // Set: nguồn SELF từ bằng chứng và từ điểm tự khai chỉ hiện một chip.
@@ -342,7 +345,7 @@ function SkillRow({ item, expanded, onToggle }: { item: SkillProfileItem; expand
 
       {expanded ? (
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {evidenceCount ? item.evidences.map((ev, idx) => <EvidenceItem key={`${ev.source}-${ev.recordedAt}-${idx}`} evidence={ev} />)
+          {evidenceCount ? item.evidences.map((ev, idx) => <EvidenceItem key={ev.id ?? `${ev.source}-${ev.recordedAt}-${idx}`} evidence={ev} reports={reports} />)
             : <p className="py-2 text-xs text-muted-foreground">Chưa có bằng chứng nào được ghi nhận.</p>}
         </div>
       ) : null}
@@ -350,7 +353,7 @@ function SkillRow({ item, expanded, onToggle }: { item: SkillProfileItem; expand
   );
 }
 
-function EvidenceItem({ evidence }: { evidence: SkillEvidence }) {
+function EvidenceItem({ evidence, reports }: { evidence: SkillEvidence; reports: ReportsByEvidence | null }) {
   const sourceInfo = SOURCE_LABEL[evidence.source] || {
     label: evidence.source,
     badgeClass: "bg-muted text-muted-foreground",
@@ -404,6 +407,9 @@ function EvidenceItem({ evidence }: { evidence: SkillEvidence }) {
           )}
         </div>
       </div>
+      {reports && evidence.source !== "SELF" && evidence.id ? (
+        <EvidenceReport evidenceId={evidence.id} reports={reports} />
+      ) : null}
     </div>
   );
 }
