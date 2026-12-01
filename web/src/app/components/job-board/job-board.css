@@ -135,8 +135,9 @@ a.jb-tag:hover { border-color: var(--jb-primary); color: var(--jb-primary); }
 .jb-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--jb-muted); font-size: 13px; }
 .jb-sort .jb-sort-trigger { width: auto; min-width: 160px; min-height: 36px; font-weight: 600; font-size: 13px; }
 
-.jb-board { display: grid; gap: 20px; padding-bottom: 40px; align-items: start; }
-.jb-list { display: grid; gap: 12px; align-content: start; }
+/* minmax(0, 1fr) + min-width:0: ép cột co được ở màn hẹp để tên công ty dài (nowrap) cắt bớt thay vì tràn ngang. */
+.jb-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; padding-bottom: 40px; align-items: start; }
+.jb-list { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 12px; align-content: start; }
 .jb-preview { display: none; }
 @media (min-width: 1024px) {
   .jb-board { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
