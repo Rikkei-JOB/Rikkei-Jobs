@@ -19,7 +19,6 @@ import com.rikkei.jobs.company.entity.JobSkill;
 import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.entity.MatchScore;
 import com.rikkei.jobs.company.entity.MatchScoreId;
-import com.rikkei.jobs.company.repository.BatchMatchWriter;
 import com.rikkei.jobs.company.repository.CompanyRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
@@ -52,8 +51,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Cố ý không dùng @Transactional ở mức method: các lời gọi HTTP (profile, recruitment, danh mục) không được chạy
@@ -76,7 +73,6 @@ public class MatchServiceImpl implements MatchService {
     private final ApplicationClient applications;
     private final ObjectMapper objectMapper;
     private final Clock clock;
-    private final BatchMatchWriter writer;
 
     /** Dữ liệu vào của một kỹ năng JD; verifiedScore null = ứng viên chưa có điểm xác thực. */
     record Input(UUID skillId, boolean required, int minScore, BigDecimal verifiedScore) {
@@ -90,17 +86,15 @@ public class MatchServiceImpl implements MatchService {
 
     @Override
     public MatchResponse forCandidate(UUID jobId, UUID candidateId, String authorization) {
-        Instant started = writer.startedAt(clock);
         Job job = jobRepository.findById(jobId).orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
         if (job.getStatus() != JobStatus.APPROVED) {
             throw new ResourceNotFoundException(NOT_FOUND);
         }
-        return getOrCompute(job, candidateId, authorization, started);
+        return getOrCompute(job, candidateId, authorization);
     }
 
     @Override
     public MatchResponse forViewer(UUID jobId, UUID userId, AuthPrincipal viewer, String authorization) {
-        Instant started = writer.startedAt(clock);
         Job job = jobRepository.findById(jobId).orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
         if (viewer.getRole() == Role.HR) {
             Company company = companyService.findMine(viewer.getUserId());
@@ -109,18 +103,17 @@ public class MatchServiceImpl implements MatchService {
                 throw new ResourceNotFoundException(NOT_FOUND);
             }
         }
-        return getOrCompute(job, userId, authorization, started);
+        return getOrCompute(job, userId, authorization);
     }
 
-    private MatchResponse getOrCompute(Job job, UUID userId, String authorization, Instant started) {
+    private MatchResponse getOrCompute(Job job, UUID userId, String authorization) {
         List<JobSkill> jobSkills = jobSkillRepository.findByJobId(job.getId());
         Map<UUID, BigDecimal> verified = profileSkills.verifiedScores(userId, authorization);
-        return getOrCompute(job, userId, jobSkills, verified, new SkillNames(authorization), started).response();
+        return getOrCompute(job, userId, jobSkills, verified, new SkillNames(authorization)).response();
     }
 
     @Override
     public List<JobMatchItem> topForCandidate(UUID candidateId, String authorization, int limit) {
-        Instant started = writer.startedAt(clock);
         if (limit < 1 || limit > 50) {
             throw new BadRequestException("limit phải từ 1 đến 50.");
         }
@@ -142,7 +135,7 @@ public class MatchServiceImpl implements MatchService {
         }
         return jobs.stream()
                 .map(job -> new Ranked(job, getOrCompute(job, candidateId,
-                        skillsByJob.getOrDefault(job.getId(), List.of()), verified, names, started)))
+                        skillsByJob.getOrDefault(job.getId(), List.of()), verified, names)))
                 .sorted(Comparator.comparingInt((Ranked r) -> r.scored().response().score()).reversed()
                         .thenComparing(r -> r.job().getCreatedAt(), Comparator.nullsLast(Comparator.reverseOrder()))
                         .thenComparing(r -> r.job().getId()))
@@ -184,7 +177,7 @@ public class MatchServiceImpl implements MatchService {
     }
 
     private Scored getOrCompute(Job job, UUID userId, List<JobSkill> jobSkills, Map<UUID, BigDecimal> verified,
-                                SkillNames skillNames, Instant started) {
+                                SkillNames skillNames) {
         List<Input> inputs = jobSkills.stream()
                 .map(s -> new Input(s.getSkillId(), s.isRequired(), s.getMinScore(), verified.get(s.getSkillId())))
                 .sorted(Comparator.comparing(Input::skillId))
@@ -207,7 +200,7 @@ public class MatchServiceImpl implements MatchService {
         MatchResult result = MatchCalculator.calculate(calcInputs, verified);
 
         Detail detail = new Detail(inputs, result.belowMinimum(), items(result.met()), items(result.missing()));
-        save(job, userId, result.score(), detail, started);
+        save(job.getId(), userId, result.score(), detail);
         return new Scored(toResponse(result.score(), detail), inputs);
     }
 
@@ -261,15 +254,12 @@ public class MatchServiceImpl implements MatchService {
         return a == null || b == null ? a == b : a.compareTo(b) == 0;
     }
 
-    private void save(Job job, UUID userId, int score, Detail detail, Instant started) {
+    private void save(UUID jobId, UUID userId, int score, Detail detail) {
         try {
             String json = objectMapper.writeValueAsString(detail);
-            writer.save(job.getId(), job.getVersion(), List.of(new MatchScore(job.getId(), userId, score, json, false, started)));
+            matchScoreRepository.save(new MatchScore(jobId, userId, score, json, false, Instant.now(clock)));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Không ghi được detail của match_scores", e);
-        } catch (ResponseStatusException e) {
-            if (e.getStatusCode() != HttpStatus.CONFLICT) throw e;
-            log.debug("JD changed during matching, returning computed result without caching", e);
         } catch (DataIntegrityViolationException e) {
             log.debug("Xung đột khi lưu match_scores, vẫn trả kết quả vừa tính", e);
         }

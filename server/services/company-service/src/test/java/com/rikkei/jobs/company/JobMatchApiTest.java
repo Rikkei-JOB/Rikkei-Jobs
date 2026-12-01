@@ -44,20 +44,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
-@org.testcontainers.junit.jupiter.Testcontainers
 class JobMatchApiTest extends CompanyApiTestSupport {
-
-    @org.testcontainers.junit.jupiter.Container
-    static org.testcontainers.containers.PostgreSQLContainer<?> db =
-            new org.testcontainers.containers.PostgreSQLContainer<>("postgres:16-alpine");
-
-    @org.springframework.test.context.DynamicPropertySource
-    static void database(org.springframework.test.context.DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", db::getJdbcUrl);
-        registry.add("spring.datasource.username", db::getUsername);
-        registry.add("spring.datasource.password", db::getPassword);
-    }
-
 
     private static final UUID JAVA = skill(1);
     private static final UUID SPRING_BOOT = skill(2);

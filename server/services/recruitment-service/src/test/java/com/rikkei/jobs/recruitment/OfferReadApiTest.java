@@ -34,7 +34,7 @@ class OfferReadApiTest extends ApplicationIntegrationSupport {
     @MockBean IdentityCandidateClient identities;
     @MockBean JobMatchClient matches;
 
-    @Test void hrAndStaffSeeOfferWhileAdminAndCandidateExperienceKeepExistingVisibility() throws Exception {
+    @Test void hrSeesOfferButStaffDoesNotAndCandidateExperienceHasNoSalary() throws Exception {
         OfferResponse offer = readyOffer();
         when(identities.get(user)).thenReturn(new CandidateIdentity(user, "Ứng viên A", "a@example.test"));
         when(matches.get(eq(job), eq(user), anyString())).thenReturn(Optional.empty());
@@ -44,10 +44,6 @@ class OfferReadApiTest extends ApplicationIntegrationSupport {
             .andExpect(jsonPath("$.offer.status").value("SENT"));
         mvc.perform(get("/recruitment/applications/{id}", offer.applicationId())
             .header("Authorization", token(UUID.randomUUID(), Role.STAFF, null)))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.offer.salary").value(12000000))
-            .andExpect(jsonPath("$.allowedTransitions", org.hamcrest.Matchers.hasSize(0)));
-        mvc.perform(get("/recruitment/applications/{id}", offer.applicationId())
-            .header("Authorization", token(UUID.randomUUID(), Role.ADMIN, null)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.offer").doesNotExist());
         mvc.perform(get("/recruitment/me/employment-records").header("Authorization", candidate()))
             .andExpect(status().isOk()).andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(0)));
@@ -81,10 +77,6 @@ class OfferReadApiTest extends ApplicationIntegrationSupport {
             .andExpect(jsonPath("$.onboardConfirmedAt").value("2030-01-01T00:00:00Z"));
         mvc.perform(get("/recruitment/applications/{id}", offer.applicationId())
             .header("Authorization", token(UUID.randomUUID(), Role.STAFF, null)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.onboardConfirmedAt").value("2030-01-01T00:00:00Z"));
-        mvc.perform(get("/recruitment/applications/{id}", offer.applicationId())
-            .header("Authorization", token(UUID.randomUUID(), Role.ADMIN, null)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.onboardConfirmedAt").doesNotExist());
     }
