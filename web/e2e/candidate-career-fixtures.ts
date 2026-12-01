@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { MatchScore } from "../src/interface/hr-application";
 import type { JobLevel, JobSkill, JobType, WorkMode } from "../src/interface/job";
 import type { Skill } from "../src/interface/skill";
 import type { BoardCompany } from "../src/services/job-board.service";
@@ -131,6 +132,28 @@ const matchScores: Record<string, number> = {
   [jobId]: 86,
 };
 
+/** Điểm khớp chi tiết nhất quán với `matchScores` ở danh sách và kỹ năng khai báo trong `fixtureJobs`. */
+const matchDetails: Record<string, MatchScore> = {
+  "10000000-0000-0000-0000-000000000003": {
+    score: 62,
+    belowMinimum: false,
+    met: [{ skill: "Java", required: true, minScore: 70, candidateScore: 72 }],
+    missing: [{ skill: "SQL", required: false, minScore: 60, candidateScore: 30 }],
+  },
+  "10000000-0000-0000-0000-000000000002": {
+    score: 34,
+    belowMinimum: true,
+    met: [],
+    missing: [],
+  },
+  [jobId]: {
+    score: 86,
+    belowMinimum: false,
+    met: [{ skill: "React", required: true, minScore: 75, candidateScore: 90 }],
+    missing: [],
+  },
+};
+
 export const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Authorization,Content-Type",
@@ -146,18 +169,64 @@ function splitCsv(raw: string | null): string[] {
   return (raw ?? "").split(",").map(item => item.trim()).filter(Boolean);
 }
 
-/** Đăng ký route cho bảng việc làm công khai (/skills, /public/jobs, /public/jobs/{id}) và ghi lại các request. */
-export async function boardFixtures(page: Page, options?: { signedIn?: boolean; failMatch?: boolean }) {
-  const { signedIn = true, failMatch = false } = options ?? {};
+/** Đăng ký route cho bảng việc làm công khai (/skills, /public/jobs, /public/jobs/{id}, /jobs/{id}/match/me) và ghi lại các request. */
+export async function boardFixtures(
+  page: Page,
+  options?: { signedIn?: boolean; failMatch?: boolean; failMatchDetail?: boolean },
+) {
+  const { signedIn = true, failMatch = false, failMatchDetail = false } = options ?? {};
   if (signedIn) await signIn(page);
   await apiFixtures(page);
 
   const listRequests: URL[] = [];
   const detailRequests: URL[] = [];
+  const matchRequests: URL[] = [];
+  let failMatchOnce = failMatchDetail;
 
   await page.route("**/api/v1/skills", route => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     return route.fulfill({ headers: cors, json: fixtureSkills });
+  });
+
+  await page.route(/\/api\/v1\/jobs\/[^/?]+\/match\/me(\?.*)?$/, route => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const url = new URL(route.request().url());
+    matchRequests.push(url);
+
+    if (!route.request().headers()["authorization"]) {
+      return route.fulfill({
+        status: 401,
+        headers: cors,
+        json: { code: "UNAUTHORIZED", message: "Chưa đăng nhập." },
+      });
+    }
+
+    const id = decodeURIComponent(url.pathname.split("/").at(-3) ?? "");
+    const job = fixtureJobs.find(item => item.id === id);
+    if (!job) {
+      return route.fulfill({
+        status: 404,
+        headers: cors,
+        json: { code: "NOT_FOUND", message: "Không tìm thấy việc làm." },
+      });
+    }
+
+    if (failMatchOnce) {
+      failMatchOnce = false;
+      return route.fulfill({
+        status: 503,
+        headers: cors,
+        json: {
+          code: "EXTERNAL_UNAVAILABLE",
+          message: "Không lấy được điểm kỹ năng của ứng viên, vui lòng thử lại.",
+        },
+      });
+    }
+
+    return route.fulfill({
+      headers: cors,
+      json: matchDetails[job.id] ?? { score: matchScores[job.id] ?? 0, belowMinimum: false, met: [], missing: [] },
+    });
   });
 
   await page.route(/\/api\/v1\/public\/jobs\/[^/?]+(\?.*)?$/, route => {
@@ -248,7 +317,7 @@ export async function boardFixtures(page: Page, options?: { signedIn?: boolean; 
     return route.fulfill({ headers: cors, json: { items, total, page: pageNumber, size } });
   });
 
-  return { listRequests, detailRequests };
+  return { listRequests, detailRequests, matchRequests };
 }
 
 export async function careerFixtures(page: Page) {
