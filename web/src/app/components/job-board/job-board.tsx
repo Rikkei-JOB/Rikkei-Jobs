@@ -10,6 +10,7 @@ import { useBoardJob, useBoardSearch, useSkillCatalog } from "@/hooks/use-job-bo
 import { ApiError, getErrorMessage } from "@/services/api";
 import { useAuthStore } from "@/hooks/use-auth-store";
 import { SkillFilter } from "./skill-filter";
+import { FilterChips, type FilterChip } from "./filter-chips";
 import { type BoardFilters } from "@/services/job-board.service";
 import { JobDetailView, jobHref } from "./job-detail";
 import { EmptySearchArt } from "./illustrations";
@@ -62,9 +63,6 @@ function JobBoardContent({ basePath }: { basePath: string }) {
   const selectedId = jobs.find(job => job.id === params.get("job"))?.id ?? jobs[0]?.id;
   const preview = useBoardJob(selectedId);
   const suggestions = useMemo(() => topSkills(jobs).map(([skill]) => skill), [jobs]);
-  const hasFilters = filters.q !== "" || filters.position !== "" || filters.skills.length > 0
-    || filters.city !== "all" || filters.level !== "all" || filters.workMode !== "all"
-    || filters.type !== "all" || filters.salary !== "all";
   const matchUnavailable = filters.sort === "match" && search.error instanceof ApiError && search.error.status === 503;
 
   const previewRef = useRef<HTMLElement>(null);
@@ -82,6 +80,23 @@ function JobBoardContent({ basePath }: { basePath: string }) {
     router.replace(`${pathname}${next.size ? `?${next}` : ""}`, { scroll: false });
   }
   const clearAll = () => update({ q: null, position: null, skills: null, city: null, level: null, workMode: null, type: null, salary: null });
+
+  const skillNames = new Map(catalog?.map(skill => [skill.id, skill.name]));
+  const chips: FilterChip[] = [
+    ...(filters.q ? [{ key: "q", label: `Từ khoá: “${filters.q}”`, onRemove: () => update({ q: null }) }] : []),
+    ...(filters.position ? [{ key: "position", label: `Vị trí: ${filters.position}`, onRemove: () => update({ position: null }) }] : []),
+    ...(filters.city !== "all" ? [{ key: "city", label: `Thành phố: ${filters.city}`, onRemove: () => update({ city: null }) }] : []),
+    ...(filters.level !== "all" ? [{ key: "level", label: `Cấp bậc: ${LEVEL_LABEL[filters.level]}`, onRemove: () => update({ level: null }) }] : []),
+    ...(filters.workMode !== "all" ? [{ key: "workMode", label: `Hình thức: ${WORK_MODE_LABEL[filters.workMode]}`, onRemove: () => update({ workMode: null }) }] : []),
+    ...(filters.type !== "all" ? [{ key: "type", label: `Loại hợp đồng: ${TYPE_LABEL[filters.type]}`, onRemove: () => update({ type: null }) }] : []),
+    ...(filters.salary !== "all" ? [{ key: "salary", label: `Mức lương: ${SALARY_LABEL[filters.salary]}`, onRemove: () => update({ salary: null }) }] : []),
+    ...filters.skills.map(id => ({
+      key: `skill:${id}`,
+      label: `Kỹ năng: ${skillNames.get(id) ?? id}`,
+      onRemove: () => update({ skills: filters.skills.filter(other => other !== id).join(",") || null }),
+    })),
+  ];
+  const hasFilters = chips.length > 0;
 
   const filterSelects: { key: "level" | "workMode" | "type" | "salary"; label: string; allLabel: string; options: [string, string][] }[] = [
     { key: "level", label: "Cấp bậc", allLabel: "Tất cả cấp bậc", options: Object.entries(LEVEL_LABEL) },
@@ -124,8 +139,8 @@ function JobBoardContent({ basePath }: { basePath: string }) {
         : search.isPending ? <div className="jb-board"><div className="jb-list" role="status" aria-label="Đang tải">{[0, 1, 2].map(i => <div key={i} className="jb-skeleton" />)}</div></div>
         : jobs.length === 0 ? <div className="jb-empty"><EmptySearchArt className="jb-empty-art" />
           <h3>{hasFilters ? "Không tìm thấy việc làm phù hợp" : "Chưa có tin tuyển dụng đang mở"}</h3>
-          <p>{hasFilters ? "Thử từ khoá ngắn hơn, đổi thành phố hoặc bỏ bớt bộ lọc." : "Tin sẽ xuất hiện ở đây khi doanh nghiệp đăng và được cán bộ duyệt."}</p>
-          {hasFilters && <Button variant="outline" onClick={clearAll}>Xoá bộ lọc</Button>}</div>
+          <p>{hasFilters ? "Thử bỏ bớt bộ lọc bên dưới hoặc dùng từ khoá ngắn hơn." : "Tin sẽ xuất hiện ở đây khi doanh nghiệp đăng và được cán bộ duyệt."}</p>
+          {hasFilters && <><FilterChips chips={chips} /><Button variant="outline" onClick={clearAll}>Xoá bộ lọc</Button></>}</div>
         : <div className="jb-board" aria-busy={search.isPlaceholderData}>
           <div className="jb-list" style={search.isPlaceholderData ? { opacity: .6 } : undefined}>
             {jobs.map(job => <JobCard key={job.id} job={job} href={jobHref(basePath, job.id)}

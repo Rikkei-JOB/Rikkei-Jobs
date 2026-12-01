@@ -288,3 +288,10 @@ a.jb-tag:hover { border-color: var(--jb-primary); color: var(--jb-primary); }
 .jb-skill-clear { margin-top: 4px; min-height: 36px; border: 0; background: transparent; color: #b4232d; font: inherit; font-weight: 600; cursor: pointer; }
 .jb-skill-clear:hover { text-decoration: underline; text-underline-offset: 4px; }
 .jb-skill-popup :is(button, input):focus-visible { outline: 2px solid #b4232d; outline-offset: 2px; }
+
+/* Chip bộ lọc đang bật ở khung trạng thái rỗng */
+.jb-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.jb-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 4px 0 12px; border: 1px solid var(--jb-control); border-radius: 999px; background: var(--jb-background); color: var(--jb-heading); font-size: 13px; font-weight: 600; }
+.jb-chip button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 0; border: 0; border-radius: 50%; background: transparent; color: var(--jb-muted); cursor: pointer; }
+.jb-chip button:hover { background: #fee2e2; color: var(--jb-primary); }
+.jb-chip button svg { width: 14px; height: 14px; margin: 0; color: inherit; }
