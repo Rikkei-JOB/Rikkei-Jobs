@@ -5,7 +5,8 @@ spring:
   application:
     name: company-service
   datasource:
-    url: ${COMPANY_DB_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:rikkei_jobs}}
+    # NT-16: reWriteBatchedInserts gộp batch INSERT thành lệnh nhiều dòng (ghi 1.000 dòng match_scores nhanh hơn nhiều).
+    url: ${COMPANY_DB_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:rikkei_jobs}?reWriteBatchedInserts=true}
     username: ${COMPANY_DB_USER:${POSTGRES_USER:postgres}}
     password: ${COMPANY_DB_PASSWORD:${POSTGRES_PASSWORD:postgres}}
   jpa:
@@ -61,6 +62,9 @@ app:
     sync-interval: ${SEARCH_SYNC_INTERVAL:2s}
     sync-overlap: ${SEARCH_SYNC_OVERLAP:5s}
     sync-async: ${SEARCH_SYNC_ASYNC:true}
+    # NT-16: tính sẵn điểm khớp cho JD đang tuyển, mỗi warm-interval-ms (mặc định 10 giây).
+    warm-enabled: ${SEARCH_WARM_ENABLED:true}
+    warm-interval-ms: ${SEARCH_WARM_INTERVAL_MS:10000}
 management:
   endpoints:
     web:

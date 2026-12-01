@@ -137,6 +137,23 @@ public class CandidateIndexRepository {
             """, UUID.class, jobId);
     }
 
+    /**
+     * NT-16: JD đang tuyển (APPROVED, có kỹ năng) còn người trong bản sao chưa có điểm khớp hoặc điểm đã stale.
+     * Tác vụ nền tính sẵn cho các JD này để HR không phải chờ lần tính đầu.
+     */
+    public List<UUID> jobsNeedingScores() {
+        return jdbc.queryForList("""
+            select j.id from company.jobs j
+            where j.status = 'APPROVED'
+              and exists (select 1 from company.job_skills js where js.job_id = j.id)
+              and exists (
+                  select 1 from company.candidate_index c
+                  where not exists (select 1 from company.match_scores m
+                                    where m.job_id = j.id and m.user_id = c.user_id and m.stale = false))
+            order by j.updated_at desc
+            """, UUID.class);
+    }
+
     public Map<UUID, Map<UUID, BigDecimal>> verifiedScores(Collection<UUID> userIds) {
         Map<UUID, Map<UUID, BigDecimal>> byUser = new HashMap<>();
         for (List<UUID> chunk : chunks(List.copyOf(userIds))) {

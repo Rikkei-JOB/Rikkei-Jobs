@@ -61,8 +61,12 @@ public class CandidateIndexService {
             thread.setDaemon(true);
             return thread;
         });
-    /** Hai lần tìm cùng một JD không cùng tính và ghi một lô (một khoá chung: mỗi lần tính chỉ vài chục ms). */
-    private final ReentrantLock scoreLock = new ReentrantLock();
+    /**
+     * Khoá theo từng JD: hai lần tính cùng một JD không ghi chồng lên nhau, còn tác vụ nền đang tính JD A thì lần tìm
+     * JD B không phải chờ.
+     */
+    private final java.util.concurrent.ConcurrentHashMap<UUID, ReentrantLock> scoreLocks =
+        new java.util.concurrent.ConcurrentHashMap<>();
 
     public CandidateIndexService(PublicCandidateClient publicCandidates, CandidateIndexRepository index,
                                  AppProperties properties, ObjectMapper objectMapper, TransactionTemplate transactions,
@@ -187,6 +191,7 @@ public class CandidateIndexService {
         if (pending.isEmpty()) {
             return 0;
         }
+        ReentrantLock scoreLock = scoreLocks.computeIfAbsent(jobId, id -> new ReentrantLock());
         scoreLock.lock();
         try {
             pending = index.usersNeedingScore(jobId);

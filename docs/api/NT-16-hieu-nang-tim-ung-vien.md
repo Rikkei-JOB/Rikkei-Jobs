@@ -43,6 +43,9 @@ profile-service ──"ai thay đổi từ mốc X"──▶ company-service
   - Trang kết quả là một truy vấn JOIN `match_scores` với `candidate_index`, chỉ lấy cột của thẻ.
   - Quyền mời (recruitment) vẫn hỏi một lần cho cả trang như DN-03.
 - **Đọc chồng an toàn:** đọc lại `sync-overlap` (5s) trước lần kiểm tra trước để không sót transaction commit muộn. Dòng đọc lại mà bản sao đã có cùng thời điểm thì bỏ qua, không ghi thừa và không làm stale điểm khớp.
+- **Tính sẵn ở nền** (`CandidateScoreWarmer`): cứ 10 giây, tác vụ nền tìm JD đang tuyển (APPROVED, có kỹ năng) còn dòng điểm khớp chưa có hoặc stale rồi tính trước. Áp dụng cho JD mới duyệt, JD đổi kỹ năng, ứng viên mới công khai hay đổi điểm. HR không phải chờ lần tính đầu (khoảng 1.000 dòng). Nếu HR tìm trước khi tác vụ kịp chạy, lần tìm tự tính như trước, nên kết quả luôn đúng.
+  - Ghi DB theo lô với `reWriteBatchedInserts=true`.
+  - Khoá tính điểm theo từng JD: nền đang tính JD A thì lần tìm JD B không phải chờ.
 - **Mời ứng viên** (`POST /jobs/{id}/invite/{candidateId}`) vẫn kiểm tra trực tiếp với profile-service, vì là thao tác ghi cần biết chắc ứng viên còn công khai ngay lúc đó.
 
 ## 3. Cơ sở dữ liệu
@@ -70,7 +73,7 @@ profile-service ──"ai thay đổi từ mốc X"──▶ company-service
 | GET | `/internal/profiles/public-candidates/changes` | Mới, nội bộ (gateway không mở). Khoá `X-Internal-Key` và token; trả `{items:[{userId, changedAt, publicCandidate, fullName, avatarUrl, headline, program, className, skills}], hasMore}` |
 | mọi API servlet | – | Header `X-Response-Time` (ví dụ `37ms`): thời gian xử lý ở service. Request chậm hơn 1 giây ghi log WARN |
 
-Cấu hình company-service (`app.search.*`): `sync-interval` (mặc định 2s), `sync-overlap` (5s), `sync-async` (true).
+Cấu hình company-service (`app.search.*`): `sync-interval` (mặc định 2s), `sync-overlap` (5s), `sync-async` (true), `warm-enabled` (true), `warm-interval-ms` (10000). URL DB mặc định có `reWriteBatchedInserts=true`; nếu đặt `COMPANY_DB_URL` riêng thì nên thêm tham số này.
 
 OpenAPI: Swagger UI `http://localhost:8080/api/docs`, chọn **company-service**, API "Tìm ứng viên phù hợp với JD" có mô tả tham số mới.
 
@@ -119,9 +122,15 @@ Máy đo: Windows 11 (10.0.26200), AMD Ryzen 5 5500U (12 luồng), RAM 7,3 GB, b
 | | Trung bình 10 lần | p95 | Nhỏ nhất | Lớn nhất | `total` | Kết quả |
 | --- | --- | --- | --- | --- | --- | --- |
 | Trước (DN-03 gốc) | 2.679 ms | 7.454 ms | 927 ms | 7.454 ms | 500 (`truncated`) | Sai thứ hạng |
-| Sau (NT-16) | **448 ms** | 757 ms | 281 ms | 757 ms | 1.000 | Đúng |
+| Sau (NT-16) | **400 ms** | 647 ms | 258 ms | 647 ms | 1.000 | Đúng |
 
-Bảng đầy đủ từng lần, kèm `X-Response-Time`: [bench-truoc.md](NT-16/bench-truoc.md), [bench-sau.md](NT-16/bench-sau.md). Lần đầu tìm một JD chưa có bộ đệm phải tính 1.000 điểm khớp (khoảng 2–7 giây trên máy này); các lần sau chỉ tính dòng stale.
+Bảng đầy đủ từng lần, kèm `X-Response-Time`: [bench-truoc.md](NT-16/bench-truoc.md), [bench-sau.md](NT-16/bench-sau.md).
+
+**Lần tìm đầu tiên của một JD.** Trước khi có tác vụ tính sẵn, lần tìm đầu phải tính 1.000 điểm khớp: đo được 0,8–3,9 giây trên máy này (JD #7–#12). Sau khi có tác vụ nền, điểm được tính sẵn trong vòng khoảng 20 giây kể từ khi service khởi động (57 JD đang tuyển). Lần tìm đầu tiên của HR trên các JD chưa ai tìm:
+
+| JD seed | #20 | #21 | #22 | #23 | #24 | #25 | #26 | #27 | #30 | #40 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Lần tìm đầu (ms) | 434 | 483 | 356 | 266 | 255 | 596 | 374 | 252 | 379 | 353 |
 
 EXPLAIN (ANALYZE, BUFFERS) cùng dữ liệu, trước khi tạo (bỏ tạm trong transaction) và sau khi có chỉ mục NT-16. Bản đầy đủ: [explain.txt](NT-16/explain.txt).
 
@@ -137,7 +146,7 @@ EXPLAIN (ANALYZE, BUFFERS) cùng dữ liệu, trước khi tạo (bỏ tạm tro
 | Tiêu chí | Cách kiểm | Kết quả |
 | --- | --- | --- |
 | Seed đủ 1.000 hồ sơ PUBLIC và 50 JD | `seed.sql` in bảng đếm ở cuối | Đạt (1.000 / 50) |
-| Gọi API tìm cho 1 JD 10 lần, trung bình < 1 giây | `bench.mjs` | Đạt (448 ms) |
+| Gọi API tìm cho 1 JD 10 lần, trung bình < 1 giây | `bench.mjs`; lần tìm đầu của JD mới cũng dưới 1 giây nhờ tính sẵn | Đạt (400 ms) |
 | EXPLAIN trước/sau chỉ mục | `explain.sql` | Có, mục 7 |
 | Đổi kỹ năng JD thì lần tìm sau cập nhật điểm khớp đúng | `verify-jd-change.mjs`: thay kỹ năng JD #50 qua `PUT /jobs/{id}/skills`, so điểm API với điểm tính từ DB. Kết quả: [doi-ky-nang-jd.md](NT-16/doi-ky-nang-jd.md) | Đạt |
 | Giao diện không gửi request theo từng phím | Gõ "nguyen van" (10 phím, mỗi phím 60ms) trên stack thật: 1 request `q=nguyen van` ([typing-requests.md](screenshots/NT-16/typing-requests.md)). E2E `dn03-hr-sourcing` ca NT-16 kiểm ô tìm và ô điểm | Đạt |
@@ -145,7 +154,7 @@ EXPLAIN (ANALYZE, BUFFERS) cùng dữ liệu, trước khi tạo (bỏ tạm tro
 Test tự động:
 - company-service `JobCandidateSearchApiTest`:
   - các ca DN-03 cũ chạy qua bản sao, bộ đệm và SQL thật;
-  - ca NT-16: tìm không dấu, `q` quá dài, `size` > 50, đổi kỹ năng JD, chỉ tính lại người thay đổi, người gỡ hồ sơ biến mất, profile-service lỗi sau lần đồng bộ đầu vẫn trả kết quả, header `X-Response-Time`.
+  - ca NT-16: tìm không dấu, `q` quá dài, `size` > 50, lọc kỹ năng theo mức JD và đạt tất cả kỹ năng đã chọn, đổi kỹ năng JD, chỉ tính lại người thay đổi, người gỡ hồ sơ biến mất, profile-service lỗi sau lần đồng bộ đầu vẫn trả kết quả, tác vụ tính sẵn chỉ tính JD đang tuyển, header `X-Response-Time`.
 - profile-service `PublicCandidateChangesApiTest`: lọc theo mốc, phân trang khi trùng thời điểm, nhận ra thay đổi điểm kỹ năng, mốc được ghi khi tính lại, không lộ trường liên hệ, sai khoá trả 401.
 - Web `e2e/dn03-hr-sourcing.spec.ts`, ca "NT-16 ô tìm và điểm tối thiểu chỉ gửi request khi ngừng gõ".
 
@@ -154,6 +163,6 @@ Test tự động:
 | Màn | Ảnh |
 | --- | --- |
 | Kết quả tìm (1.000 ứng viên, phân trang) | ![](screenshots/NT-16/results.png) |
-| Tìm theo tên không dấu "nguyen van" | ![](screenshots/NT-16/search-by-name.png) |
+| Tìm theo tên không dấu "nguyen van"; thẻ ghi điểm kỹ năng đạt/thiếu | ![](screenshots/NT-16/search-by-name.png) |
 | Skeleton khi đang tải | ![](screenshots/NT-16/loading-skeleton.png) |
 | Màn hình hẹp (390px) | ![](screenshots/NT-16/mobile.png) |

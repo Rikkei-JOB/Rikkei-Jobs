@@ -39,6 +39,7 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
     private static final UUID SQL = UUID.fromString("00000000-0000-0000-0001-000000000003");
 
     @Autowired com.rikkei.jobs.company.repository.ShortlistRepository shortlists;
+    @Autowired com.rikkei.jobs.company.service.impl.CandidateScoreWarmer warmer;
 
     private Company company;
     private Job job;
@@ -378,6 +379,35 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
         org.mockito.Mockito.doThrow(new CompanyException(CompanyErrorCode.EXTERNAL_UNAVAILABLE))
             .when(publicCandidates).changes(any(), any(), anyString());
         search("").andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+    }
+
+    /** Tác vụ nền tính sẵn điểm khớp cho JD đang tuyển; JD nháp thì không. */
+    @Test
+    void warmerPrecomputesScoresForApprovedJobsOnly() throws Exception {
+        candidatesAre(false, candidate("An", Map.of(JAVA, new BigDecimal("95"))),
+            candidate("Bình", Map.of(JAVA, new BigDecimal("40"))));
+        Job other = saveJob(company.getId(), JobStatus.APPROVED);
+        jobSkills.save(jobSkill(other.getId(), JAVA, true, 70));
+        Job draft = saveJob(company.getId(), JobStatus.DRAFT);
+        jobSkills.save(jobSkill(draft.getId(), JAVA, true, 70));
+        // Lần tìm này đồng bộ bản sao và chỉ tính cho JD đang tìm.
+        search("").andExpect(status().isOk());
+        when(skillCatalog.skills(org.mockito.ArgumentMatchers.isNull()))
+            .thenReturn(List.of(new CatalogSkill(JAVA, "JAVA", "Java")));
+        org.assertj.core.api.Assertions.assertThat(rows(other.getId())).isZero();
+
+        warmer.warmPendingJobs();
+
+        org.assertj.core.api.Assertions.assertThat(rows(other.getId())).isEqualTo(2);
+        org.assertj.core.api.Assertions.assertThat(rows(draft.getId())).isZero();
+        // Chạy lại khi không còn gì để tính thì không làm gì.
+        org.assertj.core.api.Assertions.assertThat(warmer.warmPendingJobs()).isZero();
+    }
+
+    private int rows(UUID jobId) {
+        Integer count = jdbc.queryForObject(
+            "select count(*) from company.match_scores where job_id = ? and stale = false", Integer.class, jobId);
+        return count == null ? 0 : count;
     }
 
     @Test

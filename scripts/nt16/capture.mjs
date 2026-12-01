@@ -54,7 +54,8 @@ await page.screenshot({ path: join(out, "results.png"), fullPage: true, style: h
 const before = requests.length;
 const started = Date.now();
 await page.getByTestId("candidate-query").pressSequentially("nguyen van", { delay: 60 });
-await page.waitForTimeout(1500);
+// Chờ kết quả lọc về thật (máy chậm thì request có thể mất vài giây) rồi mới chụp.
+await page.getByTestId("candidate-name").first().filter({ hasText: /Nguy[eễ]n V[aă]n/i }).waitFor({ timeout: 60_000 });
 await page.waitForLoadState("networkidle");
 const typed = requests.slice(before);
 await page.screenshot({ path: join(out, "search-by-name.png"), fullPage: true, style: hide });

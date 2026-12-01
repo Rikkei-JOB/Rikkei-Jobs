@@ -2,4 +2,4 @@
 
 Số request tới /jobs/{id}/candidates sau khi gõ: 1
 
-- +2012 ms: ?size=20&minScore=50&q=nguyen+van&page=1
+- +2981 ms: ?size=20&minScore=50&q=nguyen+van&page=1

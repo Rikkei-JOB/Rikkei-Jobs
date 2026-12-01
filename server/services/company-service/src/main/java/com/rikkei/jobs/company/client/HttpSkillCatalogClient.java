@@ -37,9 +37,12 @@ public class HttpSkillCatalogClient implements SkillCatalogClient {
     @Override
     public List<CatalogSkill> skills(String authorization) {
         try {
-            JsonNode body = restClient.get()
-                    .uri("/skills")
-                    .header(HttpHeaders.AUTHORIZATION, authorization)
+            // NT-16: tác vụ tính sẵn chạy nền không có token; GET /skills của profile-service là công khai.
+            var request = restClient.get().uri("/skills");
+            if (authorization != null && !authorization.isBlank()) {
+                request = request.header(HttpHeaders.AUTHORIZATION, authorization);
+            }
+            JsonNode body = request
                     .retrieve()
                     .body(JsonNode.class);
             if (body == null || !body.isArray()) {

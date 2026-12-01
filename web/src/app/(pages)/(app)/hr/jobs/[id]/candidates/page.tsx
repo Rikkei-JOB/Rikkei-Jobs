@@ -152,10 +152,11 @@ export default function JobCandidatesPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="grid gap-0.5">
                   <span id="skill-filter-label" className="text-sm font-medium">
-                    Đạt các kỹ năng đã chọn{skillIds.length ? ` · đã chọn ${skillIds.length}` : ""}
+                    Lọc theo kỹ năng{skillIds.length ? ` · đã chọn ${skillIds.length}` : ""}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    Kỹ năng JD yêu cầu: điểm phải đạt mức tối thiểu của JD. Kỹ năng khác: chỉ cần có điểm xác thực.
+                    Ứng viên phải có đủ các kỹ năng đã chọn. Kỹ năng trong JD: điểm phải đạt mức JD yêu cầu. Kỹ năng ngoài
+                    JD: chỉ cần có.
                   </span>
                 </span>
                 {skillIds.length ? (

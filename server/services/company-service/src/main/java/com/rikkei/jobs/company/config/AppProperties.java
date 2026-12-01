@@ -38,6 +38,9 @@ public class AppProperties {
 
         /** NT-16: đã có bản sao thì đồng bộ chạy nền, lần tìm không chờ profile-service. Test tắt để kiểm tra ngay. */
         private boolean syncAsync = true;
+
+        /** NT-16: tác vụ nền tính sẵn điểm khớp cho JD đang tuyển (JD mới duyệt, đổi kỹ năng, ứng viên đổi điểm). */
+        private boolean warmEnabled = true;
     }
 
     @Getter

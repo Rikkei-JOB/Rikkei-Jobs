@@ -43,7 +43,9 @@ import org.springframework.test.web.servlet.MockMvc;
     "app.jobs.auto-close.enabled=false",
     // NT-16: mỗi lần tìm đều hỏi lại "ai thay đổi", để thay đổi khai báo trong test có hiệu lực ngay.
     "app.search.sync-interval=0s",
-    "app.search.sync-async=false"
+    "app.search.sync-async=false",
+    // Test gọi tác vụ tính sẵn trực tiếp khi cần, không để nó chạy theo lịch xen vào test khác.
+    "app.search.warm-enabled=false"
 })
 @AutoConfigureMockMvc
 public abstract class CompanyApiTestSupport {

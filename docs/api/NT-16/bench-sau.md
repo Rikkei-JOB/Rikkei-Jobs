@@ -4,18 +4,18 @@
 
 | Lần | Thời gian (client) | X-Response-Time | HTTP | Tổng ứng viên | Trên trang | truncated |
 |---|---|---|---|---|---|---|
-| 1 | 395 ms | 365ms | 200 | 1000 | 20 | false |
-| 2 | 451 ms | 427ms | 200 | 1000 | 20 | false |
-| 3 | 395 ms | 353ms | 200 | 1000 | 20 | false |
-| 4 | 358 ms | 322ms | 200 | 1000 | 20 | false |
-| 5 | 480 ms | 392ms | 200 | 1000 | 20 | false |
-| 6 | 411 ms | 359ms | 200 | 1000 | 20 | false |
-| 7 | 281 ms | 251ms | 200 | 1000 | 20 | false |
-| 8 | 308 ms | 284ms | 200 | 1000 | 20 | false |
-| 9 | 757 ms | 715ms | 200 | 1000 | 20 | false |
-| 10 | 643 ms | 609ms | 200 | 1000 | 20 | false |
+| 1 | 505 ms | 464ms | 200 | 1000 | 20 | false |
+| 2 | 475 ms | 448ms | 200 | 1000 | 20 | false |
+| 3 | 423 ms | 383ms | 200 | 1000 | 20 | false |
+| 4 | 388 ms | 359ms | 200 | 1000 | 20 | false |
+| 5 | 647 ms | 617ms | 200 | 1000 | 20 | false |
+| 6 | 444 ms | 416ms | 200 | 1000 | 20 | false |
+| 7 | 283 ms | 256ms | 200 | 1000 | 20 | false |
+| 8 | 292 ms | 264ms | 200 | 1000 | 20 | false |
+| 9 | 258 ms | 227ms | 200 | 1000 | 20 | false |
+| 10 | 288 ms | 252ms | 200 | 1000 | 20 | false |
 
-**Trung bình 10 lần: 448 ms** · lần đầu 395 ms · trung bình các lần sau 454 ms · p95 757 ms · nhỏ nhất 281 ms · lớn nhất 757 ms
+**Trung bình 10 lần: 400 ms** · lần đầu 505 ms · trung bình các lần sau 389 ms · p95 647 ms · nhỏ nhất 258 ms · lớn nhất 647 ms
 
 Đạt tiêu chí (< 1 giây trung bình, mọi lần 200): **ĐẠT**
 

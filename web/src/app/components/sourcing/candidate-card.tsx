@@ -24,6 +24,14 @@ function formatScore(score: number) {
   return Math.round(score).toString();
 }
 
+/**
+ * Điểm của kỹ năng còn thiếu: một chữ số thập phân, làm tròn xuống, để 49,78/50 không hiện thành "50/50"
+ * (trông như đã đạt). Ví dụ 28 → "28", 49,78 → "49.7".
+ */
+function formatMissing(score: number) {
+  return (Math.floor(score * 10) / 10).toString();
+}
+
 function ringColor(score: number) {
   if (score < 50) return "text-red-500";
   if (score < 80) return "text-amber-500";
@@ -66,7 +74,7 @@ export function CandidateCardItem({ candidate, onToggleShortlist, onInvite, busy
         <p className="mt-1 text-xs text-muted-foreground">
           <span className="font-medium text-red-600">Thiếu:</span>{" "}
           {candidate.missing
-            .map((s) => (s.candidateScore > 0 ? `${s.skill} ${formatScore(s.candidateScore)}/${s.minScore}` : `${s.skill} (chưa có)`))
+            .map((s) => (s.candidateScore > 0 ? `${s.skill} ${formatMissing(s.candidateScore)}/${s.minScore}` : `${s.skill} (chưa có)`))
             .join(" · ")}
         </p>
       ) : null}
