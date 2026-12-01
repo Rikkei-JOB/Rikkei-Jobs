@@ -126,7 +126,7 @@ Các thư mục khung có thể chỉ chứa `.gitkeep`. Mock đã đủ 11 endp
 | assessment-service | 8087 | Phiếu đánh giá mentor, tự đánh giá, chỉ số năng lực |
 | learning-service | 8084 | Skill gap, gợi ý môn học bổ sung qua LMS |
 | recruitment-service | 8083 | Ứng tuyển, phỏng vấn, offer, nhận việc |
-| ai-service | 8088 | Gợi ý nghề nghiệp, hỗ trợ CV, phỏng vấn bằng Gemini |
+| ai-service | 8088 | Gợi ý việc làm (AI-01), hỗ trợ CV, phỏng vấn bằng AI (OpenAI / Gemini / Claude / mock) |
 
 Đây là phạm vi nghiệp vụ dự kiến. Hiện đã triển khai: đăng nhập và JWT ở `identity-service` (NT-01),
 Skill Profile ở `profile-service` (HS-01), hồ sơ doanh nghiệp, tài khoản HR và logo ở `company-service` (DN-01);
@@ -145,9 +145,15 @@ Các ranh giới dữ liệu cần giữ khi triển khai:
 - `internship-service` sở hữu ghép ứng viên và nghiệm thu thực tập IOC;
   phiếu đánh giá mentor thuộc `assessment-service`.
 - `learning-service` tính skill gap và gợi ý môn học bổ sung qua LMS;
-  `ai-service` dùng Gemini để gợi ý nghề nghiệp, hỗ trợ CV và phỏng vấn.
+  `ai-service` dùng AI để gợi ý việc làm, hỗ trợ CV và phỏng vấn.
 
-Các kết nối LMS, IOC và Gemini nằm trong package `client/` của service phụ trách.
+Các kết nối LMS, IOC và AI nằm trong package `client/` của service phụ trách.
+
+### Quy ước AI chung
+
+- Biến `AI_PROVIDER` = `openai` | `gemini` | `claude` | `mock` (mặc định `mock`). Chế độ `mock` không gọi mạng, không cần khoá API: trả câu ghép từ dữ liệu trong prompt (gắn `[Mock]`) để mentor chạy thử. Khoá: `AI_API_KEY`; model: `AI_MODEL` (trống thì dùng mặc định của provider); quá `AI_TIMEOUT_SECONDS` (10) thì dùng câu mặc định.
+- Mọi lời gọi AI đi qua một service chung: `AiService` của `ai-service`, không gọi thẳng `AiClient`. AI lỗi hoặc quá hạn thì `AiService` trả rỗng, tính năng tự dùng câu mặc định. AI-05 bổ sung che dữ liệu, hạn mức, nhật ký vào service này.
+- Prompt không chứa tên, email, phone của người dùng. Chi tiết AI-01: [docs/api/AI-01-job-recommendations.md](docs/api/AI-01-job-recommendations.md).
 Hiện có client LMS SSO của `identity-service` (`HttpLmsClient`, gọi mock ở cổng 9000, gắn `X-Service-Key`) và client gọi API nội bộ của identity từ `company-service` (DN-01).
 
 ## Hướng dẫn khởi chạy
@@ -319,14 +325,14 @@ curl --fail http://localhost:8082/actuator/health
 
 PowerShell có thể dùng `Invoke-RestMethod http://localhost:8082/actuator/health`. Kỳ vọng khi service và DB hoạt động là `{"status":"UP"}`. Nếu đổi cổng service, thay cổng trong URL kiểm tra.
 
-Để chạy khung service không cần DB, dùng `ai-service`:
+`ai-service` cần Postgres (schema `ai`) từ AI-01:
 
 ```sh
 mvn -f server/pom.xml -pl services/ai-service -am clean package
 java -jar server/services/ai-service/target/ai-service-1.0.0-SNAPSHOT.jar
 ```
 
-Health: `http://localhost:8088/actuator/health`. Chưa có Gemini client, nên chưa cần API key Gemini để chạy phần khung này.
+Health: `http://localhost:8088/actuator/health`. Mặc định `AI_PROVIDER=mock`, không cần khoá API.
 
 Chạy service khác bằng cách thay tên ở cả lệnh build lẫn đường dẫn JAR, dùng cổng trong bảng phạm vi service. Gateway chạy được (cổng 8080). `identity-service` đã cấp JWT; chạy kèm seed tài khoản mẫu bằng profile `dev`. Để chạy bằng `spring-boot:run`, cài thư viện dùng chung trước rồi chạy riêng từng module (không dùng `-am spring-boot:run`, vì `-am` chạy cả parent POM và báo `Unable to find a suitable main class`). Trên PowerShell đặt tham số `-D...` trong dấu nháy:
 

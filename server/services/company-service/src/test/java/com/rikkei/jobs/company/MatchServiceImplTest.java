@@ -53,7 +53,8 @@ class MatchServiceImplTest {
         when(matchScoreRepository.findById(any())).thenReturn(Optional.empty());
         when(matchScoreRepository.save(any(MatchScore.class))).thenThrow(new DataIntegrityViolationException("dup"));
 
-        MatchServiceImpl service = new MatchServiceImpl(jobRepository, jobSkillRepository, matchScoreRepository,
+        MatchServiceImpl service = new MatchServiceImpl(jobRepository, jobSkillRepository,
+                mock(com.rikkei.jobs.company.repository.CompanyRepository.class), matchScoreRepository,
                 mock(CompanyService.class), skillCatalog, profileSkills, mock(ApplicationClient.class),
                 new ObjectMapper(), Clock.systemUTC());
 
