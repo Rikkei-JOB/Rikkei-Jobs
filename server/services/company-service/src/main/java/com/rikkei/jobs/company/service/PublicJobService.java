@@ -24,7 +24,8 @@ public interface PublicJobService {
     /** Tìm việc làm công khai; ứng viên đã đăng nhập nhận thêm matchScore, viewer/authorization có thể null. */
     PageResponse<PublicJobItem> search(JobQuery query, AuthPrincipal viewer, String authorization);
 
-    PublicJobDetail get(UUID jobId);
+    /** Chi tiết việc làm công khai; khi track = true ghi một lượt xem (viewer có thể null). */
+    PublicJobDetail get(UUID jobId, AuthPrincipal viewer, boolean track);
 
     List<PublicCompanyItem> companies();
 

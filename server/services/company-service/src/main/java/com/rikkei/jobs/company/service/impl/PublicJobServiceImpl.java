@@ -67,6 +67,7 @@ public class PublicJobServiceImpl implements PublicJobService {
     private final JobSkillRepository jobSkillRepository;
     private final CompanyRepository companyRepository;
     private final JobListMatcher matcher;
+    private final JobViewRecorder viewRecorder;
     private final AppProperties appProperties;
     private final Clock clock;
 
@@ -169,19 +170,23 @@ public class PublicJobServiceImpl implements PublicJobService {
                 scores.get(job.getId()))).toList();
     }
 
+    /** Cố ý không dùng @Transactional(readOnly = true): ghi lượt xem không được nằm trong transaction chỉ-đọc. */
     @Override
-    @Transactional(readOnly = true)
-    public PublicJobDetail get(UUID jobId) {
+    public PublicJobDetail get(UUID jobId, AuthPrincipal viewer, boolean track) {
         Job job = jobRepository.findOne(Specification.where(visible(JobRules.today(clock))).and(equal("id", jobId)))
                 .orElseThrow(() -> new ResourceNotFoundException(JOB_NOT_FOUND));
         Company company = companyRepository.findById(job.getCompanyId())
                 .orElseThrow(() -> new ResourceNotFoundException(JOB_NOT_FOUND));
         List<JobSkillResponse> skills = jobSkillRepository.findByJobId(job.getId()).stream()
                 .sorted(SKILL_ORDER).map(PublicJobServiceImpl::skill).toList();
-        return new PublicJobDetail(job.getId(), job.getTitle(), job.getPosition(), job.getLevel(), job.getType(),
-                job.getQuantity(), job.getCity(), job.getAddress(), job.getWorkMode(), job.getSalaryMin(),
-                job.getSalaryMax(), job.getDescription(), job.getRequirements(), job.getBenefits(), job.getDeadline(),
-                job.getCreatedAt(), skills, summary(company));
+        PublicJobDetail detail = new PublicJobDetail(job.getId(), job.getTitle(), job.getPosition(), job.getLevel(),
+                job.getType(), job.getQuantity(), job.getCity(), job.getAddress(), job.getWorkMode(),
+                job.getSalaryMin(), job.getSalaryMax(), job.getDescription(), job.getRequirements(), job.getBenefits(),
+                job.getDeadline(), job.getCreatedAt(), skills, summary(company));
+        if (track) {
+            viewRecorder.record(job.getId(), viewer == null ? null : viewer.getUserId());
+        }
+        return detail;
     }
 
     @Override

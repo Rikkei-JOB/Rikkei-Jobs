@@ -75,13 +75,20 @@ public class PublicJobController {
                 salaryFrom, salaryTo, companyId, sort, page, size), principal, authorization);
     }
 
-    @Operation(summary = "Chi tiết việc làm", description = "Không cần đăng nhập. JD chưa duyệt, đã đóng, hết hạn "
-            + "hoặc của công ty bị khoá trả 404.")
+    @Operation(
+            summary = "Chi tiết việc làm",
+            description = "Không cần đăng nhập. Mỗi lần trả 200 với track=true (mặc định) ghi một lượt xem vào job_views "
+                    + "(user_id lấy từ token mọi vai trò, khách là null); track=false dành cho xem nhanh và prefetch. "
+                    + "JD chưa duyệt, đã đóng, hết hạn hoặc của công ty bị khoá trả 404 và không ghi lượt xem.")
     @ApiResponse(responseCode = "200", description = "Chi tiết JD kèm công ty và kỹ năng")
+    @ApiResponse(responseCode = "400", description = "BAD_REQUEST: id không phải UUID hoặc track không phải boolean")
     @ApiResponse(responseCode = "404", description = "NOT_FOUND: không có tin hoặc tin không còn hiển thị")
     @GetMapping("/jobs/{id}")
-    public PublicJobDetail get(@PathVariable UUID id) {
-        return publicJobService.get(id);
+    public PublicJobDetail get(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "true") boolean track,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return publicJobService.get(id, principal, track);
     }
 
     @Operation(summary = "Danh sách công ty", description = "Không cần đăng nhập. Công ty ACTIVE kèm số tin đang tuyển, "
