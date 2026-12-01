@@ -75,7 +75,7 @@ Owned files: web only. New board types/service/hooks/components/css/routes/tests
 - [x] Run relevant backend tests against isolated Testcontainers DB (never shared dev database), frontend tests, typecheck/lint and production build.
 - [x] Start isolated local stack or selectively override ports, verify actual gateway board, collect reproducible SQL evidence and screenshots.
 - [x] Update docs/api/UT-04-job-kanban.md with O(N) metadata limitation, cache freshness semantics, routes/config and acceptance evidence.
-- [ ] Commit scoped changes, push feature branch and create PR into test with [UT-04] title, SQL logs, tests, screenshots and known limitations. No merge.
+- [x] Commit scoped changes, push feature branch and create PR into test with [UT-04] title, SQL logs, tests, screenshots and known limitations. No merge.
 
 ## Execution ledger
 
@@ -86,3 +86,5 @@ Owned files: web only. New board types/service/hooks/components/css/routes/tests
 - Review fixes: page generation guards; authoritative recovery before replay; shared drawer busy lock; guarded matching writes shared by single and bulk paths; STAFF read visibility without mutations.
 
 - Integrated origin/test cf151a5 (AI-01/NT-12). Preserved recommendation matching with the shared guarded writer and updated gateway route inventory assertion. Re-ran 46 browser tests, build, lint and affected backend reactor.
+
+- Delivery: https://github.com/Rikkei-JOB/Rikkei-Jobs/pull/50 into test; branch feature/UT-04-job-kanban pushed. No merge performed.
