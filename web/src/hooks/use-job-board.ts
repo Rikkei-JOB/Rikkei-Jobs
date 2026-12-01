@@ -3,7 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/hooks/use-auth-store";
-import { jobBoardService, type BoardFilters } from "@/services/job-board.service";
+import { jobBoardService, type BoardFilters, type BoardJobDetail } from "@/services/job-board.service";
 
 export const JOB_PAGE_SIZE = 20;
 
@@ -16,6 +16,7 @@ export const jobBoardKeys = {
   search: (filters: BoardFilters, companyId: string | undefined, size: number, viewerId: string | null) =>
     ["job-board", "search", filters, companyId ?? null, size, viewerId] as const,
   job: (id: string) => ["job-board", "job", id] as const,
+  jobView: (id: string) => ["job-board", "job-view", id] as const,
   companies: ["job-board", "companies"] as const,
   company: (id: string) => ["job-board", "company", id] as const,
 };
@@ -49,6 +50,29 @@ export function useBoardJob(id: string | undefined) {
     queryFn: () => jobBoardService.get(id!, catalog ?? []),
     enabled: Boolean(id) && catalog !== undefined,
     staleTime: 60_000,
+  });
+}
+
+/**
+ * Chi tiết cho trang riêng: mỗi lần mount trang gửi đúng một request `track=true` để ghi một lượt xem.
+ * gcTime 0 + staleTime vô hạn: rời trang là bỏ cache, mở lại thì ghi lượt mới; đang ở trang thì không tự gọi lại.
+ * `queryFn` không nằm trong khoá nên catalog đổi sau đó không gây request thứ hai.
+ * Dữ liệu tạm lấy từ cache xem nhanh/prefetch (`track=false`) để hiện ngay trong lúc chờ.
+ */
+export function useBoardJobView(id: string | undefined) {
+  const client = useQueryClient();
+  const { data: catalog } = useSkillCatalog();
+  const hydrated = useAuthStore(s => s.hasHydrated);
+  return useQuery({
+    queryKey: jobBoardKeys.jobView(id ?? ""),
+    queryFn: () => jobBoardService.get(id!, catalog ?? [], true),
+    // Chờ store đăng nhập nạp xong để request đã có token (tính matchScore) và không bị gọi hai lần.
+    enabled: Boolean(id) && catalog !== undefined && hydrated,
+    gcTime: 0,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    placeholderData: () => (id ? client.getQueryData<BoardJobDetail>(jobBoardKeys.job(id)) : undefined),
   });
 }
 
