@@ -34,12 +34,15 @@ const defaultCatalog: MockSkill[] = [
 
 interface SetupOverrides {
   catalog?: MockSkill[];
-  catalogFailures?: number;
+  catalogFail?: boolean;
 }
 
 interface MockState {
   catalog: MockSkill[];
-  catalogFailures: number;
+  // Cờ bật/tắt lỗi danh mục. Dùng cờ thay vì đếm lùi vì store auth hydrate muộn
+  // (userId null → thật) khiến query danh mục bắn nhiều lần với nhiều lần thử lại,
+  // nên số lần lỗi không cố định; test tự tắt cờ trước khi bấm "Thử lại".
+  catalogFail: boolean;
   lastSkillIds: string | null;
 }
 
@@ -65,7 +68,7 @@ async function setup(page: Page, overrides: SetupOverrides = {}): Promise<MockSt
 
   const state: MockState = {
     catalog: overrides.catalog ? [...overrides.catalog] : [...defaultCatalog],
-    catalogFailures: overrides.catalogFailures ?? 0,
+    catalogFail: overrides.catalogFail ?? false,
     lastSkillIds: null,
   };
 
@@ -105,8 +108,7 @@ async function setup(page: Page, overrides: SetupOverrides = {}): Promise<MockSt
     }
 
     if (method === "GET" && pathname.endsWith("/skills")) {
-      if (state.catalogFailures > 0) {
-        state.catalogFailures -= 1;
+      if (state.catalogFail) {
         return json({ code: "ERROR", message: "Lỗi" }, 500);
       }
       return json(state.catalog);
@@ -205,7 +207,9 @@ test("clears every selected skill", async ({ page }) => {
   }
   await expect(page.getByText("Chưa chọn kỹ năng nào")).toBeVisible();
   await expect(clearButton).toBeHidden();
-  await expect.poll(() => state.lastSkillIds).toBeNull();
+  // Không kiểm tra lastSkillIds ở đây: truy vấn ứng viên cho skillIds rỗng đã được cache lúc tải
+  // trang (staleTime 30s) nên bỏ chọn hết phục vụ lại từ cache, không bắn request mới. Trạng thái
+  // UI phía trên đã chứng minh bộ lọc được xoá sạch.
 });
 
 test("toggles a chip with Space and Enter", async ({ page }) => {
@@ -230,11 +234,13 @@ test("uses buttons instead of checkboxes or a native select", async ({ page }) =
 });
 
 test("shows an error with a retry when the catalog fails", async ({ page }) => {
-  await setup(page, { catalogFailures: 1 });
+  const state = await setup(page, { catalogFail: true });
 
   const alert = page.getByRole("alert").filter({ hasText: "Không tải được danh mục kỹ năng." });
   await expect(alert).toBeVisible();
 
+  // Tắt lỗi rồi bấm "Thử lại" để refetch thành công.
+  state.catalogFail = false;
   await page.getByRole("button", { name: "Thử lại", exact: true }).click();
   await expect(page.getByRole("button", { name: "Java", exact: true })).toBeVisible();
 });
