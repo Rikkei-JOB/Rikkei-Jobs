@@ -131,13 +131,25 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
 
     @Test
     void neverReturnsContactFields() throws Exception {
-        candidatesAre(false, candidate("An", Map.of(JAVA, new BigDecimal("95"))));
-
+        var applied = candidate("An", Map.of(JAVA, new BigDecimal("95")));
+        candidatesAre(false, applied);
+        when(invitations.invitability(any(), anyString())).thenReturn(new InvitationClient.InvitabilityResult(
+            Map.of(applied.userId(), new InvitationClient.Invitability(false, "ALREADY_APPLIED", true)), false));
+        search("").andExpect(status().isOk());
+        warmer.warmPendingJobs();
         search("").andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].userId").value(applied.userId().toString()))
+            .andExpect(jsonPath("$.items[0].applied").value(true))
             .andExpect(jsonPath("$.items[0].email").doesNotExist())
             .andExpect(jsonPath("$.items[0].phone").doesNotExist())
             .andExpect(content().string(Matchers.not(Matchers.containsString("\"email\""))))
             .andExpect(content().string(Matchers.not(Matchers.containsString("\"phone\""))));
+        for (String table : List.of("candidate_index", "match_scores")) {
+            var rows = jdbc.queryForList("select * from company." + table);
+            org.assertj.core.api.Assertions.assertThat(rows).isNotEmpty();
+            org.assertj.core.api.Assertions.assertThat(rows.toString()).doesNotContain("email", "phone", "@example.test");
+        }
     }
 
     @Test
