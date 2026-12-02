@@ -41,13 +41,13 @@ paths:
                   skillCount: 8
                 - id: 00000000-0000-0000-0004-000000000002
                   code: FRONTEND_REACT_FRESHER
-                  name: Frontend React Fresher
-                  description: Lập trình viên frontend React mới vào nghề
+                  name: Frontend ReactJS Fresher
+                  description: Lập trình viên frontend ReactJS mới vào nghề
                   skillCount: 7
                 - id: 00000000-0000-0000-0004-000000000003
                   code: TESTER
                   name: Tester
-                  description: Kiểm thử phần mềm
+                  description: Kỹ sư kiểm thử phần mềm
                   skillCount: 7
                 - id: 00000000-0000-0000-0004-000000000004
                   code: FULLSTACK
@@ -108,7 +108,7 @@ paths:
                   summary: Id không phải UUID
                   value:
                     code: BAD_REQUEST
-                    message: Dữ liệu yêu cầu không hợp lệ
+                    message: Dữ liệu yêu cầu không đúng định dạng hoặc giá trị không hợp lệ.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -186,25 +186,25 @@ paths:
                   name: Java Backend Fresher
                 readiness: 50
                 items:
-                  - skill: { id: 00000000-0000-0000-0001-000000000001, code: OOP, name: Lập trình hướng đối tượng }
+                  - skill: { id: 00000000-0000-0000-0001-000000000013, code: OOP, name: Lập trình hướng đối tượng }
                     mandatory: true
                     required: 60
                     current: 0.00
                     gap: 60.00
                     priority: HIGH
-                  - skill: { id: 00000000-0000-0000-0001-000000000002, code: REST_API, name: REST API }
+                  - skill: { id: 00000000-0000-0000-0001-000000000005, code: REST_API, name: REST API }
                     mandatory: true
                     required: 60
                     current: 0.00
                     gap: 60.00
                     priority: HIGH
-                  - skill: { id: 00000000-0000-0000-0001-000000000003, code: TESTING, name: Kiểm thử }
+                  - skill: { id: 00000000-0000-0000-0001-000000000015, code: TESTING, name: Kiểm thử phần mềm }
                     mandatory: false
                     required: 50
                     current: 0.00
                     gap: 50.00
                     priority: MEDIUM
-                  - skill: { id: 00000000-0000-0000-0001-000000000004, code: DOCKER, name: Docker }
+                  - skill: { id: 00000000-0000-0000-0001-000000000011, code: DOCKER, name: Docker }
                     mandatory: false
                     required: 40
                     current: 0.00
