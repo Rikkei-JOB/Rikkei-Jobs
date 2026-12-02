@@ -2,7 +2,7 @@
 
 ## Bổ sung tích hợp DN-03 ngày 2026-12-02
 
-Nhánh `codex/ut03-dn03-contact-integration`, base test tại `50dfa61`. Tái sử dụng UT-03; không thêm bảng/migration hay endpoint.
+Nhánh `feature/UT-03-dn03-contact-integration`, base test tại `50dfa61`. Tái sử dụng UT-03; không thêm bảng/migration hay endpoint.
 
 Backend chạy `mvn -f server/pom.xml -pl services/recruitment-service,services/company-service,services/profile-service,api-gateway -am test`: BUILD SUCCESS. Gateway 44, profile 221 (1 skip), company 404, recruitment 287 test; các common module cũng pass. PostgreSQL dùng Testcontainers riêng. Ban đầu InterviewLiveFlowTest không khởi động mock vì thiếu node_modules; `npm --prefix mock ci` giải quyết lỗi môi trường này.
 
