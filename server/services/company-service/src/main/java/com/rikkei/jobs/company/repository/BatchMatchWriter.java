@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -33,9 +34,39 @@ public class BatchMatchWriter {
 
     @Transactional
     public void save(UUID jobId, Long expectedVersion, List<MatchScore> rows) {
-        Long current = jdbc.queryForObject("select version from " + schema + ".jobs where id=? for share", Long.class, jobId);
+        Long current = jdbc.execute((ConnectionCallback<Long>) connection -> {
+            // H2 supports FOR UPDATE but not PostgreSQL's FOR SHARE.
+            String lock = connection.getMetaData().getDatabaseProductName().equalsIgnoreCase("H2")
+                ? " for update" : " for share";
+            try (var statement = connection.prepareStatement("select version from " + schema + ".jobs where id=?" + lock)) {
+                statement.setObject(1, jobId);
+                try (var result = statement.executeQuery()) {
+                    return result.next() ? result.getLong(1) : null;
+                }
+            }
+        });
         if (!Objects.equals(current, expectedVersion)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "JD changed during matching; retry refresh");
+        }
+        if (Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection ->
+                connection.getMetaData().getDatabaseProductName().equalsIgnoreCase("H2")))) {
+            for (MatchScore row : rows) {
+                List<Timestamp> existing = jdbc.query("select computed_at from " + schema
+                    + ".match_scores where job_id=? and user_id=?", (rs, n) -> rs.getTimestamp(1),
+                    row.getJobId(), row.getUserId());
+                if (existing.isEmpty()) {
+                    jdbc.update("insert into " + schema
+                        + ".match_scores(job_id,user_id,score,detail,stale,computed_at) values (?,?,?,?,?,?)",
+                        row.getJobId(), row.getUserId(), row.getScore(), row.getDetail(), false,
+                        Timestamp.from(row.getComputedAt()));
+                } else if (existing.get(0).toInstant().isBefore(row.getComputedAt())) {
+                    jdbc.update("update " + schema
+                        + ".match_scores set score=?,detail=?,stale=false,computed_at=? where job_id=? and user_id=?",
+                        row.getScore(), row.getDetail(), Timestamp.from(row.getComputedAt()),
+                        row.getJobId(), row.getUserId());
+                }
+            }
+            return;
         }
         jdbc.batchUpdate("insert into " + schema + ".match_scores(job_id,user_id,score,detail,stale,computed_at) "
             + "values (?,?,?,?,?,?) on conflict(job_id,user_id) do update set score=excluded.score, "
