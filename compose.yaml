@@ -206,6 +206,8 @@ services:
     environment:
       <<: *backend-env
       SERVER_PORT: "8084"
+      PROFILE_SERVICE_URL: http://profile-service:8082
+      COMPANY_SERVICE_URL: http://company-service:8085
 
   internship-service:
     <<: *backend
