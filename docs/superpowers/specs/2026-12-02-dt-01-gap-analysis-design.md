@@ -1,6 +1,6 @@
 # DT-01: Phân tích khoảng thiếu hụt năng lực theo vị trí mục tiêu hoặc JD
 
-Ngày: 2026-12-02. Trạng thái: **chờ duyệt**. Chưa có plan, chưa tạo nhánh, chưa commit.
+Ngày: 2026-12-02 (cập nhật sau khi merge UI-01: danh mục 45 mã). Trạng thái: **chờ duyệt**. Chưa có plan, chưa tạo nhánh, chưa commit.
 Phụ thuộc: HS-01 (`verified_score`), DN-02 (`job_skills`). DT-03 sẽ làm màn hình hoàn chỉnh trên nền này.
 
 ## 1. Mục tiêu và lý do
@@ -55,7 +55,7 @@ Quyết định của bạn: nút "Phân tích so với JD này" chỉ xem thử
 1. Đề bài dùng `required` cho cả "kỹ năng bắt buộc" (để tính HIGH) lẫn "mức yêu cầu" (cột trong `gap_results`, trường JSON `required`). Hai nghĩa trùng tên. Tôi đặt cờ bắt buộc là **`mandatory`** (boolean); `required` giữ nghĩa mức điểm yêu cầu như đề bài. `position_skills` thêm cột `mandatory`.
 2. `gap_results` lưu **mọi** kỹ năng của mục tiêu (kể cả `gap = 0`) để dựng lại được `readiness`; API chỉ trả dòng `gap > 0`.
 
-`V2__seed_positions.sql`: 4 vị trí với UUID cố định `00000000-0000-0000-0004-00000000000N`. `skill_id` dùng UUID cố định của 19 mã kỹ năng hiện có (`…0001-0000000000NN`; id giữ nguyên dù mã đã đổi ở profile-service V4), vì không join được sang DB service khác. Dữ liệu là mẫu, có thể chỉnh số; B = bắt buộc, U = ưu tiên:
+`V2__seed_positions.sql`: 4 vị trí với UUID cố định `00000000-0000-0000-0004-00000000000N`. `skill_id` dùng UUID cố định của 19 mã kỹ năng gốc (`…0001-0000000000NN`, NN từ 01 đến 20; id giữ nguyên dù mã đã đổi ở profile-service V4), vì không join được sang DB service khác. Danh mục hiện có 45 mã (UI-01 thêm 26 mã ở profile-service V20, id `…0021` trở đi), nhưng vị trí mẫu chỉ dùng tập 19 mã gốc. Dữ liệu là mẫu, có thể chỉnh số; B = bắt buộc, U = ưu tiên:
 
 | Vị trí | Kỹ năng (mã `min_score`) |
 | --- | --- |
@@ -64,12 +64,15 @@ Quyết định của bạn: nút "Phân tích so với JD này" chỉ xem thử
 | Tester (`TESTER`) | B: TESTING 70, SQL 50, REST_API 55, COMMUNICATION 60, AGILE 50. U: GIT 40, LINUX 40 |
 | Fullstack (`FULLSTACK`) | B: JAVA 60, SPRING_BOOT 55, SQL 55, JAVASCRIPT 60, REACTJS 60, REST_API 60, GIT 50. U: DOCKER 40, CLEAN_CODE 40 |
 
-Chỉ dùng 19 mã đang có trong profile-service (`docs/conventions.md` mục 6, đã khớp DB sau V4: `TESTING`, `DSA`, `CLEAN_CODE`, `AGILE`, `SECURITY`, `CLOUD`). Không dùng mã cũ của V2 (`UNIT_TESTING`, `TYPESCRIPT`, `NEXTJS`, `PROBLEM_SOLVING`, `CI_CD`) vì đã bị đổi mã. DT-01 không thêm kỹ năng; kỹ năng mới (nếu có) do thiết kế UI riêng thêm, và vị trí mẫu không phụ thuộc chúng.
+Chỉ dùng 19 mã gốc trong profile-service (`docs/conventions.md` mục 6, đã khớp DB sau V4: `TESTING`, `DSA`, `CLEAN_CODE`, `AGILE`, `SECURITY`, `CLOUD`). Không dùng mã cũ của V2 (`UNIT_TESTING`, `PROBLEM_SOLVING`) vì đã bị đổi mã. `TYPESCRIPT`, `NEXTJS`, `CI_CD` hiện tồn tại lại trong V20 nhưng là mã mới với id khác id cũ của V2; vị trí mẫu cũng không dùng chúng.
+
+**26 mã mới của V20 (45 mã tổng) chưa có ánh xạ LMS/Khảo thí/PM**, nên không ai có `verified_score` cho chúng (xem `docs/conventions.md` mục 6). Vì vậy 4 vị trí mẫu không dùng chúng: nếu dùng thì `current` luôn bằng 0 và kỹ năng không bao giờ đạt. DT-01 không thêm kỹ năng, không thêm ánh xạ.
 
 ### 4.2 Công thức (`GapCalculator`, lớp thuần Java, dùng chung)
 
 Với mỗi kỹ năng của mục tiêu `(skillId, mandatory, required)`:
 - `current` = `verified_score` làm tròn 2 chữ số (HALF_UP); không có thì `0`. **`self_score` không có đường vào.**
+- **Kỹ năng chưa có ánh xạ điểm xác minh** (26 mã V20): `JobSkillClient` có thể trả JD đòi các mã này; khi đó `current = 0` và kỹ năng luôn nằm trong danh sách thiếu, đúng theo công thức (không đoán điểm). Chấp nhận ở DT-01; khi mock có ánh xạ cho chúng thì kết quả tự đúng, không cần sửa code. Ghi rõ lưu ý này trong `DT-01-gap-analysis.md`.
 - `gap = required − current`. Kỹ năng đạt khi `current ≥ required`; kỹ năng đạt **không** vào danh sách.
 - `readiness` = số kỹ năng đạt / tổng số kỹ năng của mục tiêu × 100, số nguyên HALF_UP. Mục tiêu không có kỹ năng nào → `0`, `items` rỗng. (Khác điểm khớp DN-06: đây là đếm kỹ năng đạt, theo đề bài, không có trọng số.)
 - `priority`: `HIGH` nếu `mandatory` và `gap > 20`; `MEDIUM` nếu `gap > 10` (gồm cả kỹ năng bắt buộc có `10 < gap ≤ 20`); còn lại `LOW`. Đúng biên: `gap = 20` → MEDIUM, `gap = 10` → LOW.
@@ -122,7 +125,7 @@ Với mỗi kỹ năng của mục tiêu `(skillId, mandatory, required)`:
 | Tài liệu | Tác động |
 | --- | --- |
 | `docs/mock-contract.md` | **Không chạm.** DT-01 không gọi hệ thống ngoài nào (LMS, Khảo thí, lms-pm, Meet) |
-| `docs/conventions.md` | **Không chạm.** Không đổi 19 mã kỹ năng, vai trò hay hợp đồng nội bộ. Nếu khi làm thấy phải sửa (ví dụ vị trí cần kỹ năng chưa có trong danh mục), **dừng và hỏi** |
+| `docs/conventions.md` | **Không chạm.** Không đổi danh mục kỹ năng (45 mã, 19 mã gốc + 26 mã V20), vai trò hay hợp đồng nội bộ. Nếu khi làm thấy phải sửa (ví dụ vị trí cần kỹ năng chưa có trong danh mục, hoặc cần ánh xạ điểm cho mã V20), **dừng và hỏi** |
 | `docs/architecture/service-conventions.md` | Cập nhật bảng route của learning-service (tiền tố gateway mới); đây là tài liệu nhóm nhưng không nằm trong danh sách phải dừng |
 | `docs/api/` | Thêm `DT-01-gap-analysis.md`, `dt01-openapi.yaml`, `DT-01.http`; cập nhật OpenAPI của company-service cho endpoint nội bộ |
 
@@ -153,7 +156,7 @@ Chạy: `mvn -f server/pom.xml -pl services/learning-service -am clean test`; ch
 3. `V2__seed_positions.sql`: 4 vị trí và `position_skills` theo mục 4.1.
 4. Entity và repository: `TargetPosition`, `PositionSkill`, `CandidateTarget`, `GapResult`.
 5. Cấu hình test H2 (`MODE=PostgreSQL`) cho learning-service; `LearningPingControllerTest` vẫn chạy.
-6. Test seed: có đúng 4 vị trí; mọi `skill_id` thuộc 19 mã kỹ năng của danh mục; không `position_skills` nào có `min_score` ngoài 1..100.
+6. Test seed: có đúng 4 vị trí; mọi `skill_id` thuộc 19 mã kỹ năng gốc (id `…0001-0000000000NN`, NN 01..20; không dùng mã V20); không `position_skills` nào có `min_score` ngoài 1..100.
 7. Test ràng buộc: `candidate_targets` từ chối dòng có cả hai hoặc không có `position_id`/`job_id`.
 
 ### M2: Client liên service và endpoint nội bộ của company-service
@@ -204,7 +207,7 @@ Chạy: `npm run type-check && npm run lint && npm run build` trong `web/`, rồ
 Chạy: kiểm tra từng tài liệu bằng cách chạy thật các request trong `.http`.
 1. `docs/api/dt01-openapi.yaml` (bốn endpoint) và cập nhật OpenAPI của company-service (endpoint nội bộ).
 2. `docs/api/DT-01.http`: các request mục 6, dùng token ứng viên mẫu.
-3. `docs/api/DT-01-gap-analysis.md`: bảng, công thức, ví dụ tính tay, lưu ý (`mandatory` khác `required`, quy tắc JD hiển thị).
+3. `docs/api/DT-01-gap-analysis.md`: bảng, công thức, ví dụ tính tay, lưu ý (`mandatory` khác `required`, quy tắc JD hiển thị, 26 mã V20 chưa có điểm xác minh nên luôn `current = 0`).
 4. Phần "cách chạy" cho PR: lệnh khởi động profile/company/learning/gateway/web, tài khoản và dữ liệu mẫu.
 5. Chạy toàn bộ `mvn -f server/pom.xml clean test`; ghi kết quả.
 6. Chạy `lint` và `build` ở máy (CI không chặn lỗi frontend).
@@ -223,3 +226,4 @@ Chạy: kiểm tra từng tài liệu bằng cách chạy thật các request tr
 5. JD chỉ phân tích được khi `APPROVED` hoặc `CLOSED` (mục 4.3).
 6. Số liệu `min_score` của 4 vị trí mẫu (mục 4.1) là con số do tôi đặt, có thể chỉnh.
 7. PR vào `test` thay vì `develop`.
+8. Vị trí mẫu chỉ dùng 19 mã gốc; JD dùng mã V20 vẫn phân tích, nhưng các mã đó luôn `current = 0` cho tới khi có ánh xạ điểm (mục 4.2).
