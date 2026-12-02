@@ -106,4 +106,21 @@ public class InternalApplicationController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid internal service key");
         }
     }
+
+    public record MembersRequest(UUID jobId, List<UUID> userIds) {}
+    public record MembersResponse(List<UUID> userIds) {}
+
+    @org.springframework.web.bind.annotation.PostMapping("/members")
+    @PreAuthorize("hasAnyRole('HR','STAFF')")
+    public MembersResponse members(@org.springframework.web.bind.annotation.RequestBody MembersRequest request,
+        @RequestHeader(value="X-Internal-Key",required=false) String provided) {
+        verify(provided);
+        if(request.jobId()==null || request.userIds()==null || request.userIds().size()>100 || request.userIds().stream().anyMatch(java.util.Objects::isNull))
+            throw new BadRequestException("jobId và tối đa 100 userIds là bắt buộc.");
+        var ids=request.userIds().stream().distinct().toList();
+        if(ids.isEmpty())return new MembersResponse(List.of());
+        return new MembersResponse(jdbc.query("select distinct user_id from recruitment.applications where job_id=? and user_id in ("
+            +String.join(",",java.util.Collections.nCopies(ids.size(),"?"))+") order by user_id",
+            (rs,i)->rs.getObject("user_id",UUID.class),java.util.stream.Stream.concat(java.util.stream.Stream.of(request.jobId()),ids.stream()).toArray()));
+    }
 }

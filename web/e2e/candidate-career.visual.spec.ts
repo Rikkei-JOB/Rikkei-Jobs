@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { careerFixtures, careerJobs, closedJobId, cors, jobsApiPattern } from "./candidate-career-fixtures";
+import { boardFixtures, cors, fixtureJobs, reactJob } from "./candidate-career-fixtures";
 import { jobId } from "./ut01-fixtures";
 
 const viewports = [
@@ -13,7 +13,7 @@ const viewports = [
 for (const viewport of viewports) {
   test(`capture ${viewport.name} candidate flow with API fixtures`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await careerFixtures(page);
+    await boardFixtures(page);
     const output = path.resolve("../docs/design/candidate-local");
     await mkdir(output, { recursive: true });
     async function capture(state: string) {
@@ -31,31 +31,37 @@ for (const viewport of viewports) {
     }
 
     await page.goto("/candidate/jobs");
-    await expect(page.getByRole("article")).toHaveCount(careerJobs.length);
+    await expect(page.locator(".jb-list").getByRole("article")).toHaveCount(fixtureJobs.length);
+    if (viewport.width >= 1024) {
+      await expect(page.getByRole("complementary", { name: "Xem nhanh việc làm" }).getByRole("article")).toBeVisible();
+    }
     await capture("01-list");
     await page.goto(`/candidate/jobs/${jobId}`);
-    await expect(page.getByRole("heading", { name: "Chuẩn bị ứng tuyển" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: reactJob.title })).toBeVisible();
     await capture("02-detail");
-    await page.getByRole("button", { name: "Ứng tuyển", exact: true }).click();
-    await expect(page.getByLabel("Chọn CV")).toBeVisible();
+    await page.getByRole("article", { name: reactJob.title }).getByRole("button", { name: "Ứng tuyển", exact: true }).click();
+    await expect(page.getByRole("radio", { name: "CV Backend", exact: true })).toBeVisible();
     await capture("03-apply");
     await page.keyboard.press("Escape");
 
     await page.goto("/candidate/jobs?q=khong-co-ket-qua");
-    await expect(page.getByText("Không tìm thấy vị trí phù hợp")).toBeVisible();
+    await expect(page.getByText("Không tìm thấy việc làm phù hợp")).toBeVisible();
     await capture("04-empty");
-    await page.goto(`/candidate/jobs/${closedJobId}`);
-    await expect(page.getByRole("button", { name: "Đã đóng nhận hồ sơ", exact: true })).toBeDisabled();
-    await capture("05-closed");
 
-    await page.route("**/profile/cvs", route => route.fulfill({ headers: cors, json: [] }));
+    await page.route("**/profile/cvs", route => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+      return route.fulfill({ headers: cors, json: [] });
+    });
     await page.goto(`/candidate/jobs/${jobId}`);
-    await page.getByRole("button", { name: "Ứng tuyển", exact: true }).click();
+    await page.getByRole("article", { name: reactJob.title }).getByRole("button", { name: "Ứng tuyển", exact: true }).click();
     await expect(page.getByText("Bạn chưa có CV để ứng tuyển.")).toBeVisible();
     await capture("06-no-cv");
     await page.keyboard.press("Escape");
 
-    await page.route(jobsApiPattern, route => route.fulfill({ status: 503, headers: cors, json: { code: "UNAVAILABLE", message: "Chưa kết nối được dữ liệu việc làm. Vui lòng thử lại." } }));
+    await page.route(/\/api\/v1\/public\/jobs(\?.*)?$/, route => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+      return route.fulfill({ status: 503, headers: cors, json: { code: "UNAVAILABLE", message: "Chưa kết nối được dữ liệu việc làm. Vui lòng thử lại." } });
+    });
     await page.goto("/candidate/jobs");
     await expect(page.getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
     await capture("07-error");

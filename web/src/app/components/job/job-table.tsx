@@ -2,6 +2,8 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { Columns3 } from "lucide-react"
+import { buttonVariants } from "@/app/components/ui/button"
 import type { JobSummary } from "@/interface/job"
 import type { JobApplicationStatsItem } from "@/interface/sourcing"
 import { JobStatusBadge } from "@/app/components/job/job-status-badge"
@@ -48,7 +50,7 @@ export function JobTable({ items, companyLocked = false, onFeedback, stats }: Jo
   }
   return (
     <div className="overflow-x-auto rounded-xl border bg-background" role="region" aria-label="Danh sách tin tuyển dụng" tabIndex={0}>
-      <table className="hr-table min-w-[640px]">
+      <table className="hr-table hr-job-table">
         <caption className="sr-only">Tin tuyển dụng của công ty</caption>
         <thead className="bg-muted/50 text-muted-foreground">
           <tr>
@@ -58,7 +60,7 @@ export function JobTable({ items, companyLocked = false, onFeedback, stats }: Jo
             <th className="px-3 py-2 font-medium">Ứng viên</th>
             <th className="px-3 py-2 font-medium">Trạng thái</th>
             <th className="px-3 py-2 font-medium">Cập nhật</th>
-            <th className="w-10 px-3 py-2 font-medium">
+            <th className="w-px px-3 py-2 font-medium">
               <span className="sr-only">Thao tác</span>
             </th>
           </tr>
@@ -97,7 +99,18 @@ export function JobTable({ items, companyLocked = false, onFeedback, stats }: Jo
                 </td>
                 <td className="px-3 py-2">{formatDate(job.updatedAt)}</td>
                 <td className="px-3 py-2">
-                  <JobRowMenu job={job} companyLocked={companyLocked} onFeedback={onFeedback} />
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/hr/jobs/${job.id}/board`}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={`Bảng tuyển dụng: ${job.title}`}
+                      className={buttonVariants({ variant: "outline", size: "sm" })}
+                    >
+                      <Columns3 aria-hidden="true" className="size-4" />
+                      Bảng tuyển dụng
+                    </Link>
+                    <JobRowMenu job={job} companyLocked={companyLocked} onFeedback={onFeedback} />
+                  </div>
                 </td>
               </tr>
             )

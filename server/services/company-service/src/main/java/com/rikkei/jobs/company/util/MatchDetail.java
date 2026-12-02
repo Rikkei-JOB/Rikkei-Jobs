@@ -7,9 +7,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Cột detail (JSON) của match_scores, dùng chung cho màn chi tiết điểm khớp (DN-06) và màn tìm ứng viên (DN-03, NT-16).
+ * Cột detail (JSON) của match_scores mà màn tìm ứng viên (DN-03, NT-16) đọc và ghi. Phải giữ đúng tên trường như
+ * {@code MatchServiceImpl.Detail} (DN-06/DN-04), để màn chi tiết điểm khớp dùng lại được dòng do màn tìm ghi và ngược lại.
  * {@code inputs} là đầu vào đã dùng để tính: DN-06 so với điểm hiện tại để biết bản đệm còn đúng hay không.
- * Đổi tên trường ở đây là đổi định dạng dữ liệu đã lưu: dòng cũ sẽ không đọc được và bị tính lại.
  */
 public final class MatchDetail {
     private MatchDetail() {

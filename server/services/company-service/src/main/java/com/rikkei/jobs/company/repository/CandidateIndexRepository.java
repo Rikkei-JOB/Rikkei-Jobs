@@ -35,9 +35,6 @@ public class CandidateIndexRepository {
 
     public record SyncState(Instant syncedUntil, UUID lastUserId, Instant checkedAt) {}
 
-    /** Một dòng điểm khớp đã tính, để ghi vào match_scores. */
-    public record ScoreRow(UUID userId, int score, String detail) {}
-
     /** Một thẻ trên trang kết quả: điểm và giải thích từ match_scores, thông tin hiển thị từ bản sao. */
     public record CardRow(UUID userId, int score, String detail, String fullName, String avatarUrl, String headline,
                           String program, String className) {}
@@ -165,22 +162,6 @@ public class CandidateIndexRepository {
                 }, chunk.toArray());
         }
         return byUser;
-    }
-
-    /** Thay các dòng điểm khớp của JD cho những người vừa tính lại (stale = false). */
-    public void replaceScores(UUID jobId, List<ScoreRow> rows, Instant computedAt) {
-        List<UUID> ids = rows.stream().map(ScoreRow::userId).toList();
-        for (List<UUID> chunk : chunks(ids)) {
-            List<Object> args = new ArrayList<>();
-            args.add(jobId);
-            args.addAll(chunk);
-            jdbc.update("delete from company.match_scores where job_id = ? and user_id in (" + marks(chunk.size()) + ")",
-                args.toArray());
-        }
-        Timestamp at = Timestamp.from(computedAt);
-        jdbc.batchUpdate("insert into company.match_scores (job_id, user_id, score, detail, stale, computed_at)"
-                + " values (?, ?, ?, ?, false, ?)",
-            rows.stream().map(r -> new Object[] {jobId, r.userId(), r.score(), r.detail(), at}).toList());
     }
 
     // ---------- Trang kết quả ----------

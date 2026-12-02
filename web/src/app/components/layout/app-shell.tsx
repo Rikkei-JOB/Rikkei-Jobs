@@ -5,7 +5,9 @@ import { useLogout } from "@/hooks/use-logout"
 import type { User } from "@/interface/auth"
 import { CandidateShell } from "./candidate-shell"
 import { HrShell } from "./hr-shell"
-import { AdminShell, MentorShell, StaffShell } from "./role-shells"
+import { MentorShell } from "./mentor-shell"
+import { AdminShell } from "./role-shells"
+import { StaffShell } from "./staff-shell"
 
 /** Khung chung sau đăng nhập: chọn thanh điều hướng theo vai trò. */
 export function AppShell({ user, children }: { user: User; children: React.ReactNode }) {
@@ -15,8 +17,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
   switch (user.role) {
     case "CANDIDATE":
       return <CandidateShell>{children}</CandidateShell>
-    // Mỗi vai trò làm việc một bố cục (cùng nền sáng): HR thanh ngang (UT-02), Mentor sidebar,
-    // cán bộ thanh trên + rail icon, quản trị sidebar nhóm mục + breadcrumb (role-shells.tsx).
+    // HR, Cán bộ, Mentor dùng thanh ngang (WorkShell); Quản trị giữ sidebar nhóm mục + breadcrumb (AdminShell).
     case "HR":
       return <HrShell user={user} onLogout={logout}>{children}</HrShell>
     case "STAFF":

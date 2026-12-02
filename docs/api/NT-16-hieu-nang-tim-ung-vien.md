@@ -34,7 +34,7 @@ profile-service ──"ai thay đổi từ mốc X"──▶ company-service
 - **Thời điểm thay đổi của ứng viên** lấy giá trị muộn hơn trong hai mốc:
   - `candidate_profiles.updated_at`: sửa hồ sơ, công khai, rút, duyệt;
   - `skill_profile_states.skills_changed_at` (cột mới): đặt mỗi lần tính lại điểm kỹ năng, kể cả khi kỹ năng bị xoá hẳn.
-- **Bộ đệm điểm khớp = `match_scores` của DN-06.** Dùng cùng định dạng `detail` (lớp chung `MatchDetail`), nên màn chi tiết điểm khớp dùng lại được dòng do màn tìm ghi.
+- **Bộ đệm điểm khớp = `match_scores` của DN-06.** Dùng cùng định dạng `detail` với `MatchServiceImpl` (lớp `MatchDetail` giữ đúng tên trường JSON), nên màn chi tiết điểm khớp dùng lại được dòng do màn tìm ghi. Ghi qua `BatchMatchWriter` của DN-04: giữ dòng JD và so `version` (JD đổi kỹ năng giữa lúc tính thì bỏ lượt ghi, các dòng vẫn stale), chỉ ghi khi bản mới hơn bản đang có.
   - Mỗi lần tìm **chỉ tính lại dòng stale hoặc chưa có** của JD đó, rồi đọc đúng một trang.
   - JD đổi kỹ năng: DN-02 đã đánh dấu stale cả JD (`markStaleByJobId`).
   - Điểm kỹ năng của ứng viên đổi: lúc đồng bộ, mọi dòng của người đó bị đánh dấu stale.
@@ -52,8 +52,8 @@ profile-service ──"ai thay đổi từ mốc X"──▶ company-service
 
 | Service | Migration | Nội dung |
 | --- | --- | --- |
-| company | `V8__nt16_candidate_index.sql` | Bảng `candidate_index`, `candidate_index_skills`, `candidate_sync_state`. Chỉ mục `match_scores(job_id, score DESC, user_id)`, `match_scores(user_id)`, `candidate_index_skills(skill_id, user_id)` |
-| profile | `V18__nt16_candidate_search.sql` | Cột `skill_profile_states.skills_changed_at`. Chỉ mục `skill_scores(skill_id, verified_score)`, `candidate_profiles(updated_at)`, `skill_profile_states(skills_changed_at)` |
+| company | `V10__nt16_candidate_index.sql` | Bảng `candidate_index`, `candidate_index_skills`, `candidate_sync_state`. Chỉ mục `match_scores(job_id, score DESC, user_id)`, `match_scores(user_id)`, `candidate_index_skills(skill_id, user_id)` |
+| profile | `V19__nt16_candidate_search.sql` | Cột `skill_profile_states.skills_changed_at`. Chỉ mục `skill_scores(skill_id, verified_score)`, `candidate_profiles(updated_at)`, `skill_profile_states(skills_changed_at)` |
 
 Đối chiếu với chỉ mục đặc tả yêu cầu:
 

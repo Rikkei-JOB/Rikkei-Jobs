@@ -1,0 +1,96 @@
+openapi: 3.0.3
+info:
+  title: Rikkei Jobs - ai-service
+  version: 1.0.0
+  description: >-
+    AI-01 gợi ý việc làm từ hồ sơ năng lực. Mọi lời gọi mô hình đi qua AiService (AI_PROVIDER = openai | gemini | claude | mock).
+    Theo docs/conventions.md - thành công trả thẳng DTO, lỗi là { code, message, errors? }. Đường dẫn qua gateway
+    (gateway bỏ /api/v1; ai-service phục vụ /ai/** và /me/job-recommendations).
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Qua gateway
+tags:
+  - name: recommendation
+    description: Gợi ý việc làm phù hợp (AI-01), vai trò CANDIDATE
+paths:
+  /me/job-recommendations:
+    get:
+      tags: [recommendation]
+      summary: Việc làm phù hợp với tôi
+      description: |
+        Vai trò CANDIDATE. Lấy JD APPROVED còn hạn (công ty ACTIVE) xếp theo điểm khớp DN-06 giảm dần, qua company-service
+        GET /jobs/matches/me (chuyển tiếp token). Top 5 có lời giải thích ≤ 60 từ do AI viết (aiGenerated = true).
+        Prompt chỉ gồm tên kỹ năng, điểm đã xác thực của ứng viên và mức yêu cầu của JD - không có tên, email, phone, id, tên JD hay công ty.
+        AI lỗi hoặc quá 10 giây (AI_TIMEOUT_SECONDS) thì vẫn trả danh sách, explanation là câu mặc định dựng từ dữ liệu khớp (aiGenerated = false).
+        Kết quả lưu ở bảng job_recommendations 24 giờ: gọi lại trong 24 giờ không gọi AI thêm, trừ khi fingerprint đổi (kỹ năng JD hoặc điểm
+        đã xác thực đổi) hoặc refresh = true. Câu mặc định của top 5 (do AI lỗi) không được giữ, lần sau sẽ thử AI lại.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 20, default: 10 } }
+        - { name: refresh, in: query, required: false, description: true thì bỏ qua lời giải thích đã lưu (nút Làm mới), schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Danh sách gợi ý theo thứ tự điểm khớp (có thể rỗng)
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/JobRecommendation' } }
+              example:
+                - jobId: 6f1c2b6e-1d7a-4c55-9a51-0c8e3c9c1a01
+                  title: Java Backend Intern
+                  companyName: Công ty A
+                  companyLogoUrl: null
+                  city: Hà Nội
+                  workMode: HYBRID
+                  deadline: '2026-12-31'
+                  score: 92
+                  metSkills: [Java, Spring Boot, SQL]
+                  missingSkills: [Docker]
+                  explanation: '[Mock] Vị trí này khá phù hợp với bạn (khớp 92%). Điểm mạnh: Java, Spring Boot, SQL. Cần bổ sung: Docker.'
+                  aiGenerated: true
+        '400':
+          description: BAD_REQUEST - limit ngoài 1..20
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải CANDIDATE) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - không gọi được company-service (hoặc company-service không gọi được profile-service)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    JobRecommendation:
+      type: object
+      required: [jobId, title, score, metSkills, missingSkills, explanation, aiGenerated]
+      properties:
+        jobId: { type: string, format: uuid }
+        title: { type: string }
+        companyName: { type: string, nullable: true }
+        companyLogoUrl: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        workMode: { type: string, nullable: true, enum: [ONSITE, HYBRID, REMOTE] }
+        deadline: { type: string, format: date, nullable: true }
+        score: { type: integer, minimum: 0, maximum: 100, description: Điểm khớp DN-06 (%) }
+        metSkills: { type: array, items: { type: string } }
+        missingSkills: { type: array, items: { type: string } }
+        explanation: { type: string, description: ≤ 60 từ }
+        aiGenerated: { type: boolean, description: true - do AI viết (FE gắn nhãn "Do AI tạo"); false - câu mặc định }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        errors: { type: object, additionalProperties: { type: string } }

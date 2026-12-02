@@ -8,7 +8,8 @@ import com.rikkei.jobs.company.config.AppProperties;
 import com.rikkei.jobs.company.config.exception.CompanyException;
 import com.rikkei.jobs.company.entity.JobSkill;
 import com.rikkei.jobs.company.repository.CandidateIndexRepository;
-import com.rikkei.jobs.company.repository.CandidateIndexRepository.ScoreRow;
+import com.rikkei.jobs.company.entity.MatchScore;
+import com.rikkei.jobs.company.repository.BatchMatchWriter;
 import com.rikkei.jobs.company.repository.CandidateIndexRepository.SyncState;
 import com.rikkei.jobs.company.util.MatchCalculator;
 import com.rikkei.jobs.company.util.MatchCalculator.JobSkillInput;
@@ -27,7 +28,9 @@ import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -50,6 +53,7 @@ public class CandidateIndexService {
     private final CandidateIndexRepository index;
     private final AppProperties properties;
     private final ObjectMapper objectMapper;
+    private final BatchMatchWriter writer;
     private final TransactionTemplate transactions;
     private final Clock clock;
     /** Một tiến trình đồng bộ tại một thời điểm: hai lần tìm cùng lúc không cùng ghi một lô vào bản sao. */
@@ -70,13 +74,14 @@ public class CandidateIndexService {
 
     public CandidateIndexService(PublicCandidateClient publicCandidates, CandidateIndexRepository index,
                                  AppProperties properties, ObjectMapper objectMapper, TransactionTemplate transactions,
-                                 Clock clock) {
+                                 Clock clock, BatchMatchWriter writer) {
         this.publicCandidates = publicCandidates;
         this.index = index;
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.transactions = transactions;
         this.clock = clock;
+        this.writer = writer;
     }
 
     /**
@@ -186,7 +191,9 @@ public class CandidateIndexService {
      * Tính lại điểm khớp của JD cho những người chưa có hoặc stale. {@code names} chỉ được gọi khi thật sự có dòng phải
      * tính (lấy tên kỹ năng tốn một lời gọi danh mục).
      */
-    public int refreshScores(UUID jobId, List<JobSkill> jobSkills, Supplier<Map<UUID, String>> names) {
+    public int refreshScores(UUID jobId, Long jobVersion, List<JobSkill> jobSkills, Supplier<Map<UUID, String>> names) {
+        // Mốc thời gian lấy trước mọi thao tác đọc, như BatchMatchService của DN-04: bản tính chậm hơn không đè bản mới hơn.
+        Instant started = writer.startedAt(clock);
         List<UUID> pending = index.usersNeedingScore(jobId);
         if (pending.isEmpty()) {
             return 0;
@@ -204,14 +211,23 @@ public class CandidateIndexService {
                     s.isRequired(), s.getMinScore()))
                 .toList();
             Map<UUID, Map<UUID, BigDecimal>> scores = index.verifiedScores(pending);
-            List<ScoreRow> rows = new ArrayList<>(pending.size());
+            List<MatchScore> rows = new ArrayList<>(pending.size());
             for (UUID userId : pending) {
                 Map<UUID, BigDecimal> verified = scores.getOrDefault(userId, Map.of());
                 MatchResult result = MatchCalculator.calculate(inputs, verified);
-                rows.add(new ScoreRow(userId, result.score(), detail(jobSkills, verified, result)));
+                rows.add(new MatchScore(jobId, userId, result.score(), detail(jobSkills, verified, result), false, started));
             }
-            Instant now = clock.instant();
-            transactions.executeWithoutResult(tx -> index.replaceScores(jobId, rows, now));
+            try {
+                // Ghi như DN-04: giữ dòng JD và so version (JD đổi kỹ năng giữa chừng thì 409, không ghi điểm cũ đè cờ stale),
+                // chỉ ghi khi bản này mới hơn bản đang có.
+                writer.save(jobId, jobVersion, rows);
+            } catch (ResponseStatusException e) {
+                if (e.getStatusCode() != HttpStatus.CONFLICT) {
+                    throw e;
+                }
+                log.debug("JD {} vừa đổi trong lúc tính điểm khớp; các dòng vẫn stale và sẽ được tính lại", jobId);
+                return 0;
+            }
             return rows.size();
         } finally {
             scoreLock.unlock();

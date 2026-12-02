@@ -30,6 +30,7 @@ public class CandidateScoreWarmer {
     private final CandidateIndexRepository index;
     private final CandidateIndexService candidateIndex;
     private final JobSkillRepository jobSkills;
+    private final com.rikkei.jobs.company.repository.JobRepository jobs;
     private final SkillCatalogClient skillCatalog;
     private final AppProperties properties;
 
@@ -43,20 +44,24 @@ public class CandidateScoreWarmer {
 
     /** Tính sẵn cho mọi JD cần; trả số JD đã tính. Lỗi ở một JD không chặn các JD khác. */
     public int warmPendingJobs() {
-        List<UUID> jobs = index.jobsNeedingScores();
-        if (jobs.isEmpty()) {
+        List<UUID> pendingJobs = index.jobsNeedingScores();
+        if (pendingJobs.isEmpty()) {
             return 0;
         }
         Map<UUID, String> names = null;
         int warmed = 0;
-        for (UUID jobId : jobs) {
+        for (UUID jobId : pendingJobs) {
             try {
+                Long version = jobs.findById(jobId).map(com.rikkei.jobs.company.entity.Job::getVersion).orElse(null);
+                if (version == null) {
+                    continue;
+                }
                 List<JobSkill> skills = jobSkills.findByJobId(jobId);
                 if (names == null) {
                     names = skillNames();
                 }
                 Map<UUID, String> catalog = names;
-                if (candidateIndex.refreshScores(jobId, skills, () -> catalog) > 0) {
+                if (candidateIndex.refreshScores(jobId, version, skills, () -> catalog) > 0) {
                     warmed++;
                 }
             } catch (RuntimeException e) {

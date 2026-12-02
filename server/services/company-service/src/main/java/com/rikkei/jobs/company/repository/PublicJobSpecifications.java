@@ -11,6 +11,8 @@ import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -40,12 +42,12 @@ public final class PublicJobSpecifications {
     }
 
     /**
-     * Từ khoá khớp tiêu đề, vị trí hoặc tên công ty; hoặc JD có một trong {@code skillIds}
+     * Từ khoá khớp tiêu đề, vị trí hoặc tên công ty; hoặc JD có một trong {@code qSkillIds}
      * (tên kỹ năng nằm ở profile-service nên frontend đổi từ khoá thành id kỹ năng).
      * {@code pattern} đã viết thường và thoát ký tự LIKE.
      */
-    public static Specification<Job> keyword(String pattern, Collection<UUID> skillIds) {
-        if (pattern == null && (skillIds == null || skillIds.isEmpty())) {
+    public static Specification<Job> keyword(String pattern, Collection<UUID> qSkillIds) {
+        if (pattern == null && (qSkillIds == null || qSkillIds.isEmpty())) {
             return null;
         }
         return (root, query, cb) -> {
@@ -59,10 +61,10 @@ public final class PublicJobSpecifications {
                         cb.like(cb.lower(cb.coalesce(root.get("position"), "")), pattern, ESCAPE),
                         root.get("companyId").in(byName));
             }
-            if (skillIds != null && !skillIds.isEmpty()) {
+            if (qSkillIds != null && !qSkillIds.isEmpty()) {
                 Subquery<UUID> bySkill = query.subquery(UUID.class);
                 Root<JobSkill> skill = bySkill.from(JobSkill.class);
-                bySkill.select(skill.get("jobId")).where(skill.get("skillId").in(skillIds));
+                bySkill.select(skill.get("jobId")).where(skill.get("skillId").in(qSkillIds));
                 any = cb.or(any, root.get("id").in(bySkill));
             }
             return any;
@@ -71,6 +73,28 @@ public final class PublicJobSpecifications {
 
     public static Specification<Job> equal(String field, Object value) {
         return value == null ? null : (root, query, cb) -> cb.equal(root.get(field), value);
+    }
+
+    /** Vị trí chứa chuỗi đã cho (không phân biệt hoa thường); JD không ghi vị trí (NULL) tự bị loại. */
+    public static Specification<Job> positionContains(String pattern) {
+        return pattern == null ? null : (root, query, cb) -> cb.like(cb.lower(root.get("position")), pattern, ESCAPE);
+    }
+
+    /** JD có ít nhất một kỹ năng trong danh sách (bắt buộc hay ưu tiên đều tính). */
+    public static Specification<Job> anySkill(Collection<UUID> skillIds) {
+        if (skillIds == null) {
+            return null;
+        }
+        List<UUID> validIds = skillIds.stream().filter(Objects::nonNull).toList();
+        if (validIds.isEmpty()) {
+            return null;
+        }
+        return (root, query, cb) -> {
+            Subquery<UUID> bySkill = query.subquery(UUID.class);
+            Root<JobSkill> skill = bySkill.from(JobSkill.class);
+            bySkill.select(skill.get("jobId")).where(skill.get("skillId").in(validIds));
+            return root.get("id").in(bySkill);
+        };
     }
 
     /** Thành phố chứa chuỗi đã cho (không phân biệt hoa thường) để "Hồ Chí Minh" khớp "TP. Hồ Chí Minh". */

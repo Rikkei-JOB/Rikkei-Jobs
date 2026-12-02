@@ -17,6 +17,17 @@ public class AppProperties {
     private DevData devData = new DevData();
     private Search search = new Search();
     private Invite invite = new Invite();
+    private JobBoard jobBoard = new JobBoard();
+
+    @Getter
+    @Setter
+    public static class JobBoard {
+        /**
+         * DN-04: trần số JD mới nhất khớp bộ lọc được tính điểm và xếp khi {@code sort=match};
+         * vượt trần thì JD cũ hơn không được xếp.
+         */
+        private int matchSortLimit = 1000;
+    }
 
     @Getter
     @Setter

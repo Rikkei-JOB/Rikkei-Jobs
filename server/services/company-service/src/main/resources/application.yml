@@ -65,6 +65,9 @@ app:
     # NT-16: tính sẵn điểm khớp cho JD đang tuyển, mỗi warm-interval-ms (mặc định 10 giây).
     warm-enabled: ${SEARCH_WARM_ENABLED:true}
     warm-interval-ms: ${SEARCH_WARM_INTERVAL_MS:10000}
+  # DN-04: tran so JD moi nhat khop bo loc duoc tinh diem va xep khi sort=match.
+  job-board:
+    match-sort-limit: ${JOB_BOARD_MATCH_SORT_LIMIT:1000}
 management:
   endpoints:
     web:

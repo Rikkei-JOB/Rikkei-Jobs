@@ -125,7 +125,7 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
     private CandidateSearchResponse build(Job job, List<JobSkill> required, CandidateIndexRepository.Filter filter,
         int page, int size, String authorization) {
         candidateIndex.sync(authorization);
-        candidateIndex.refreshScores(job.getId(), required, () -> skillNames(authorization));
+        candidateIndex.refreshScores(job.getId(), job.getVersion(), required, () -> skillNames(authorization));
 
         long total = indexRepository.count(filter);
         // (page - 1) * size tràn kiểu int khi page rất lớn: tính bằng long, quá tổng thì khỏi truy vấn trang.

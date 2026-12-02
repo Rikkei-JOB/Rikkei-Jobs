@@ -15,6 +15,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties = {
+    "spring.datasource.url=jdbc:h2:mem:aiping;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
+    "spring.datasource.username=sa",
+    "spring.datasource.password=",
     "app.jwt.secret=test_secret_test_secret_test_secret_test_secret"
 })
 @AutoConfigureMockMvc

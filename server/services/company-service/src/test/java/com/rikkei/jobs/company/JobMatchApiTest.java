@@ -44,7 +44,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
+@org.testcontainers.junit.jupiter.Testcontainers
 class JobMatchApiTest extends CompanyApiTestSupport {
+
+    @org.testcontainers.junit.jupiter.Container
+    static org.testcontainers.containers.PostgreSQLContainer<?> db =
+            new org.testcontainers.containers.PostgreSQLContainer<>("postgres:16-alpine");
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void database(org.springframework.test.context.DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", db::getJdbcUrl);
+        registry.add("spring.datasource.username", db::getUsername);
+        registry.add("spring.datasource.password", db::getPassword);
+    }
+
 
     private static final UUID JAVA = skill(1);
     private static final UUID SPRING_BOOT = skill(2);
@@ -409,5 +422,51 @@ class JobMatchApiTest extends CompanyApiTestSupport {
                                 "skills", List.of(skillBody(JAVA, true, 60))))))
                 .andExpect(status().isOk());
         assertThat(matchScores.findById(id).orElseThrow().isStale()).isTrue();
+    }
+
+    @Test
+    void topMatchesSortedByScoreAndOnlyVisibleJobs() throws Exception {
+        Job low = jd6(company.getId(), JobStatus.APPROVED);   // C1 được 78
+        Job high = jd7(company.getId(), JobStatus.APPROVED);  // C1 đạt mọi kỹ năng
+        jd7(company.getId(), JobStatus.DRAFT);
+        Job expired = jd7(company.getId(), JobStatus.APPROVED);
+        expired.setDeadline(java.time.LocalDate.now().minusDays(1));
+        jobs.save(expired);
+        Company locked = saveCompany("3333333333", CompanyStatus.LOCKED);
+        jd7(locked.getId(), JobStatus.APPROVED);
+
+        mvc.perform(get("/jobs/matches/me").header("Authorization", bearer(token(C1, Role.CANDIDATE))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].jobId").value(high.getId().toString()))
+                .andExpect(jsonPath("$[0].score").value(100))
+                .andExpect(jsonPath("$[0].company.name").value(company.getName()))
+                .andExpect(jsonPath("$[1].jobId").value(low.getId().toString()))
+                .andExpect(jsonPath("$[1].score").value(78))
+                .andExpect(jsonPath("$[1].fingerprint").isString());
+
+        verify(profileSkills, times(1)).verifiedScores(eq(C1), anyString());
+    }
+
+    @Test
+    void topMatchesFingerprintChangesWhenVerifiedScoreChanges() throws Exception {
+        jd7(company.getId(), JobStatus.APPROVED);
+        String auth = bearer(token(C1, Role.CANDIDATE));
+        String first = json.readTree(mvc.perform(get("/jobs/matches/me").header("Authorization", auth))
+                .andReturn().getResponse().getContentAsString()).get(0).get("fingerprint").asText();
+
+        when(profileSkills.verifiedScores(eq(C1), anyString())).thenReturn(c1Scores(new BigDecimal("40")));
+        String second = json.readTree(mvc.perform(get("/jobs/matches/me").header("Authorization", auth))
+                .andReturn().getResponse().getContentAsString()).get(0).get("fingerprint").asText();
+
+        assertThat(second).isNotEqualTo(first);
+    }
+
+    @Test
+    void topMatchesLimitAndRole() throws Exception {
+        mvc.perform(get("/jobs/matches/me?limit=0").header("Authorization", bearer(token(C1, Role.CANDIDATE))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/jobs/matches/me").header("Authorization", bearer(token(HR1, Role.HR))))
+                .andExpect(status().isForbidden());
     }
 }

@@ -22,7 +22,7 @@ giữ điểm xác minh HS-01 độc lập với điểm ứng viên tự đánh
 
 Nền tảng tuyển dụng và phát triển sự nghiệp, sử dụng backend Spring Boot và frontend Next.js. Repo hiện có khung 8 service sau API gateway (`/api/v1`), đăng nhập SSO/HR bằng JWT (NT-01), khung phân quyền theo vai trò, Swagger UI `/api/docs` và layout theo vai trò ở frontend (NT-02), backend Skill Profile (HS-01), hồ sơ doanh nghiệp và tài khoản HR (DN-01), đồng bộ dữ liệu học tập, thi, thực tập từ mock (NT-05), trang Quản trị cho ADMIN với danh mục kỹ năng, trọng số, mẫu phiếu, báo dữ liệu sai và nhật ký thay đổi (NT-12), cùng mock Express đủ 11 endpoint hệ thống ngoài (LMS, Khảo thí, lms-pm, Rikkei Meet) và [mock JD/CV dùng chung cho UT-01](mock/README.md#mock-jdcv-cho-ut-01). API nghiệp vụ của các service còn lại do các task sau bổ sung.
 
-Hướng dẫn chi tiết theo task: đăng nhập và tài khoản mẫu [NT-01](docs/api/NT-01-authentication.md); khung phân quyền và Swagger UI [NT-02](docs/api/NT-02-phan-quyen.md); API kỹ năng, migration và dữ liệu demo [HS-01 backend](docs/hs01-independent-backend.md); hồ sơ doanh nghiệp, tài khoản HR, logo [DN-01](docs/api/DN-01-company-hr.md) (OpenAPI [company-openapi.yaml](docs/api/company-openapi.yaml), request mẫu [DN-01.http](docs/api/DN-01.http)); giao diện doanh nghiệp và khoá/mở khoá HR [DN-05](docs/api/DN-05-company-hr-ui.md) (request mẫu [DN-05.http](docs/api/DN-05.http)); cán bộ duyệt JD, khoá/mở khoá công ty, trang việc làm công khai [DN-07](docs/api/DN-07-job-review.md) (request mẫu [DN-07.http](docs/api/DN-07.http)); JD của HR, kỹ năng yêu cầu và ngữ cảnh JD cho ứng tuyển [DN-02](docs/api/DN-02-jobs.md) (request mẫu [DN-02.http](docs/api/DN-02.http)); đồng bộ dữ liệu, job đêm, sửa tay [NT-05](docs/api/NT-05-dong-bo-du-lieu.md); quản trị kỹ năng, trọng số, mẫu phiếu, báo sai, nhật ký [NT-12](docs/api/NT-12-quan-tri.md); hiệu năng tìm ứng viên, seed 1.000 hồ sơ, số đo và EXPLAIN [NT-16](docs/api/NT-16-hieu-nang-tim-ung-vien.md). Với các task này, dùng hướng dẫn chuyên biệt thay cho các ghi chú trạng thái khung bên dưới.
+Hướng dẫn chi tiết theo task: đăng nhập và tài khoản mẫu [NT-01](docs/api/NT-01-authentication.md); khung phân quyền và Swagger UI [NT-02](docs/api/NT-02-phan-quyen.md); API kỹ năng, migration và dữ liệu demo [HS-01 backend](docs/hs01-independent-backend.md); hồ sơ doanh nghiệp, tài khoản HR, logo [DN-01](docs/api/DN-01-company-hr.md) (OpenAPI [company-openapi.yaml](docs/api/company-openapi.yaml), request mẫu [DN-01.http](docs/api/DN-01.http)); giao diện doanh nghiệp và khoá/mở khoá HR [DN-05](docs/api/DN-05-company-hr-ui.md) (request mẫu [DN-05.http](docs/api/DN-05.http)); cán bộ duyệt JD, khoá/mở khoá công ty, trang việc làm công khai [DN-07](docs/api/DN-07-job-review.md) (request mẫu [DN-07.http](docs/api/DN-07.http)); JD của HR, kỹ năng yêu cầu và ngữ cảnh JD cho ứng tuyển [DN-02](docs/api/DN-02-jobs.md) (request mẫu [DN-02.http](docs/api/DN-02.http)); đồng bộ dữ liệu, job đêm, sửa tay [NT-05](docs/api/NT-05-dong-bo-du-lieu.md); trang việc làm cho ứng viên (lọc, điểm khớp, sắp xếp, lượt xem JD) [DN-04](docs/api/DN-04-job-board.md) (request mẫu [DN-04.http](docs/api/DN-04.http)); quản trị kỹ năng, trọng số, mẫu phiếu, báo sai, nhật ký [NT-12](docs/api/NT-12-quan-tri.md); hiệu năng tìm ứng viên, seed 1.000 hồ sơ, số đo và EXPLAIN [NT-16](docs/api/NT-16-hieu-nang-tim-ung-vien.md). Với các task này, dùng hướng dẫn chuyên biệt thay cho các ghi chú trạng thái khung bên dưới.
 
 Nhóm giữ cấu trúc `server/`, `web/` và dùng **`test`** làm nhánh tích hợp. Tạo `feature/<mã>-<tên>` từ `test`, mở PR vào `test` với tiêu đề `[NT-01] ...`. Xem [quy ước chung](docs/conventions.md).
 
@@ -126,7 +126,7 @@ Các thư mục khung có thể chỉ chứa `.gitkeep`. Mock đã đủ 11 endp
 | assessment-service | 8087 | Phiếu đánh giá mentor, tự đánh giá, chỉ số năng lực |
 | learning-service | 8084 | Skill gap, gợi ý môn học bổ sung qua LMS |
 | recruitment-service | 8083 | Ứng tuyển, phỏng vấn, offer, nhận việc |
-| ai-service | 8088 | Gợi ý nghề nghiệp, hỗ trợ CV, phỏng vấn bằng Gemini |
+| ai-service | 8088 | Gợi ý việc làm (AI-01), hỗ trợ CV, phỏng vấn bằng AI (OpenAI / Gemini / Claude / mock) |
 
 Đây là phạm vi nghiệp vụ dự kiến. Hiện đã triển khai: đăng nhập và JWT ở `identity-service` (NT-01),
 Skill Profile ở `profile-service` (HS-01), hồ sơ doanh nghiệp, tài khoản HR và logo ở `company-service` (DN-01);
@@ -145,9 +145,15 @@ Các ranh giới dữ liệu cần giữ khi triển khai:
 - `internship-service` sở hữu ghép ứng viên và nghiệm thu thực tập IOC;
   phiếu đánh giá mentor thuộc `assessment-service`.
 - `learning-service` tính skill gap và gợi ý môn học bổ sung qua LMS;
-  `ai-service` dùng Gemini để gợi ý nghề nghiệp, hỗ trợ CV và phỏng vấn.
+  `ai-service` dùng AI để gợi ý việc làm, hỗ trợ CV và phỏng vấn.
 
-Các kết nối LMS, IOC và Gemini nằm trong package `client/` của service phụ trách.
+Các kết nối LMS, IOC và AI nằm trong package `client/` của service phụ trách.
+
+### Quy ước AI chung
+
+- Biến `AI_PROVIDER` = `openai` | `gemini` | `claude` | `mock` (mặc định `mock`). Chế độ `mock` không gọi mạng, không cần khoá API: trả câu ghép từ dữ liệu trong prompt (gắn `[Mock]`) để mentor chạy thử. Khoá: `AI_API_KEY`; model: `AI_MODEL` (trống thì dùng mặc định của provider); quá `AI_TIMEOUT_SECONDS` (10) thì dùng câu mặc định.
+- Mọi lời gọi AI đi qua một service chung: `AiService` của `ai-service`, không gọi thẳng `AiClient`. AI lỗi hoặc quá hạn thì `AiService` trả rỗng, tính năng tự dùng câu mặc định. AI-05 bổ sung che dữ liệu, hạn mức, nhật ký vào service này.
+- Prompt không chứa tên, email, phone của người dùng. Chi tiết AI-01: [docs/api/AI-01-job-recommendations.md](docs/api/AI-01-job-recommendations.md).
 Hiện có client LMS SSO của `identity-service` (`HttpLmsClient`, gọi mock ở cổng 9000, gắn `X-Service-Key`) và client gọi API nội bộ của identity từ `company-service` (DN-01).
 
 ## Hướng dẫn khởi chạy
@@ -170,6 +176,7 @@ và dependency. Frontend vẫn chạy riêng theo mục 5 bên dưới.
 
 - Gateway: `http://localhost:8080`; Swagger UI: `http://localhost:8080/api/docs`.
 - Mock LMS: `http://localhost:9000`; MailHog: `http://localhost:8025`.
+- Quản lý database bằng Adminer: `http://localhost:8089` (chỉ truy cập trên máy local). Chọn PostgreSQL, server `postgres`, database `rikkei_jobs`, username/password theo `POSTGRES_USER`/`POSTGRES_PASSWORD` trong `.env` (mặc định `postgres`/`postgres`). Chạy riêng bằng `docker compose up -d db-manager`.
 - Các backend vẫn được publish ở cổng 8081–8088 như bảng service phía trên.
 - Frontend dùng `NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1` trong `web/.env.local`.
 - Tài khoản HR: `hr1@rikkeijobs.test` / `Test@123`; LMS dùng tài khoản mẫu ở tab Qua LMS.
@@ -319,14 +326,14 @@ curl --fail http://localhost:8082/actuator/health
 
 PowerShell có thể dùng `Invoke-RestMethod http://localhost:8082/actuator/health`. Kỳ vọng khi service và DB hoạt động là `{"status":"UP"}`. Nếu đổi cổng service, thay cổng trong URL kiểm tra.
 
-Để chạy khung service không cần DB, dùng `ai-service`:
+`ai-service` cần Postgres (schema `ai`) từ AI-01:
 
 ```sh
 mvn -f server/pom.xml -pl services/ai-service -am clean package
 java -jar server/services/ai-service/target/ai-service-1.0.0-SNAPSHOT.jar
 ```
 
-Health: `http://localhost:8088/actuator/health`. Chưa có Gemini client, nên chưa cần API key Gemini để chạy phần khung này.
+Health: `http://localhost:8088/actuator/health`. Mặc định `AI_PROVIDER=mock`, không cần khoá API.
 
 Chạy service khác bằng cách thay tên ở cả lệnh build lẫn đường dẫn JAR, dùng cổng trong bảng phạm vi service. Gateway chạy được (cổng 8080). `identity-service` đã cấp JWT; chạy kèm seed tài khoản mẫu bằng profile `dev`. Để chạy bằng `spring-boot:run`, cài thư viện dùng chung trước rồi chạy riêng từng module (không dùng `-am spring-boot:run`, vì `-am` chạy cả parent POM và báo `Unable to find a suitable main class`). Trên PowerShell đặt tham số `-D...` trong dấu nháy:
 
