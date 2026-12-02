@@ -176,6 +176,7 @@ và dependency. Frontend vẫn chạy riêng theo mục 5 bên dưới.
 
 - Gateway: `http://localhost:8080`; Swagger UI: `http://localhost:8080/api/docs`.
 - Mock LMS: `http://localhost:9000`; MailHog: `http://localhost:8025`.
+- Quản lý database bằng Adminer: `http://localhost:8089` (chỉ truy cập trên máy local). Chọn PostgreSQL, server `postgres`, database `rikkei_jobs`, username/password theo `POSTGRES_USER`/`POSTGRES_PASSWORD` trong `.env` (mặc định `postgres`/`postgres`). Chạy riêng bằng `docker compose up -d db-manager`.
 - Các backend vẫn được publish ở cổng 8081–8088 như bảng service phía trên.
 - Frontend dùng `NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1` trong `web/.env.local`.
 - Tài khoản HR: `hr1@rikkeijobs.test` / `Test@123`; LMS dùng tài khoản mẫu ở tab Qua LMS.

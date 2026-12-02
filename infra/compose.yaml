@@ -14,6 +14,18 @@ services:
     networks:
       - rikkei-network
 
+  # PostgreSQL web manager: http://localhost:8089
+  db-manager:
+    image: adminer:5
+    container_name: rikkei-db-manager
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "127.0.0.1:8089:8080"
+    networks:
+      - rikkei-network
+
   # Cache & Session
   redis:
     image: redis:7-alpine
