@@ -7,7 +7,9 @@ import type { Role } from "@/interface/auth";
  */
 const KEY = "rikkei-jobs-next-path";
 
-/** Only canonical, role-owned pathnames; never a URL, query or encoded separator. */
+const isPublicJobPath = (path: string) => /^\/jobs\/[^/]+$/.test(path);
+
+/** Only canonical role-owned paths or public JD details; never a URL, query or encoded separator. */
 function safeNextPath(path: string): boolean {
   if (!path.startsWith("/") || /[\\?#\s\u0000-\u001f]/.test(path) || /%2f|%5c/i.test(path)) return false;
   try {
@@ -15,7 +17,7 @@ function safeNextPath(path: string): boolean {
     if (/[\\%?#\s\u0000-\u001f]/.test(decoded) || decoded.includes("//")) return false;
     const url = new URL(path, "https://local.invalid");
     return url.origin === "https://local.invalid" && url.pathname === path
-      && Object.values(ROLE_HOME).some(home => path === home || path.startsWith(`${home}/`));
+      && (isPublicJobPath(path) || Object.values(ROLE_HOME).some(home => path === home || path.startsWith(`${home}/`)));
   } catch { return false; }
 }
 
@@ -28,7 +30,7 @@ export function rememberNextPath(path: string): void {
   }
 }
 
-/** Trang sau đăng nhập: trang đã nhớ nếu thuộc vai trò này, ngược lại là ROLE_LANDING (ứng viên về trang chủ). Đọc xong thì xoá. */
+/** Trang đã nhớ của vai trò này; ứng viên được quay lại JD công khai. Đọc xong thì xoá. */
 export function pathAfterLogin(role: Role): string {
   let saved: string | null = null;
   try {
@@ -38,5 +40,5 @@ export function pathAfterLogin(role: Role): string {
     saved = null;
   }
   const home = ROLE_HOME[role];
-  return saved && safeNextPath(saved) && (saved === home || saved.startsWith(`${home}/`)) ? saved : ROLE_LANDING[role];
+  return saved && safeNextPath(saved) && (saved === home || saved.startsWith(`${home}/`) || (role === "CANDIDATE" && isPublicJobPath(saved))) ? saved : ROLE_LANDING[role];
 }
