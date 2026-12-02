@@ -145,7 +145,7 @@ class ItSkillCatalogMigrationTest {
             var jdbc = new JdbcTemplate(dataSource);
             jdbc.execute("SET SCHEMA profile");
 
-            String script = new ClassPathResource("db/migration/V19__more_it_skills.sql")
+            String script = new ClassPathResource("db/migration/V20__more_it_skills.sql")
                     .getContentAsString(StandardCharsets.UTF_8);
 
             jdbc.execute(script);
