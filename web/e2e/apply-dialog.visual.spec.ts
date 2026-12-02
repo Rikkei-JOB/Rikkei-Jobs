@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { careerFixtures } from "./candidate-career-fixtures";
+import { careerFixtures, reactJob } from "./candidate-career-fixtures";
 import { jobId } from "./ut01-fixtures";
 
 for (const viewport of [{ name: "desktop", width: 1440, height: 1000 }, { name: "tablet", width: 834, height: 1112 }, { name: "mobile", width: 390, height: 844 }, { name: "narrow", width: 360, height: 640 }]) {
@@ -10,7 +10,8 @@ for (const viewport of [{ name: "desktop", width: 1440, height: 1000 }, { name: 
     await careerFixtures(page);
     await page.route("**/profile/uploaded-cvs", route => route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, json: [{ id: "50000000-0000-0000-0000-000000000001", name: "CV Nguyễn Văn An — Kỹ sư phát triển phần mềm.pdf", sizeBytes: 185312, createdAt: "2026-11-26T01:00:00Z" }] }));
     await page.goto(`/candidate/jobs/${jobId}`);
-    await page.getByRole("button", { name: "Ứng tuyển", exact: true }).click();
+    const applyButton = page.getByRole("article", { name: reactJob.title }).getByRole("button", { name: "Ứng tuyển", exact: true });
+    await applyButton.click();
     const output = path.resolve("../docs/design/apply-dialog"); await mkdir(output, { recursive: true });
     await page.evaluate(() => document.fonts.ready);
     await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
@@ -25,6 +26,6 @@ for (const viewport of [{ name: "desktop", width: 1440, height: 1000 }, { name: 
     await page.getByRole("tab", { name: "CV đã tải" }).click(); await page.getByRole("radio").check(); await capture("saved");
     await page.getByRole("tab", { name: "Tải CV mới" }).click();
     await page.getByLabel("Chọn tệp CV").setInputFiles({ name: "CV Nguyễn.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-fixture") }); await capture("upload");
-    await page.keyboard.press("Escape");; await expect(page.getByRole("button", { name: "Ứng tuyển", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape"); await expect(applyButton).toBeFocused();
   });
 }
