@@ -59,12 +59,19 @@ class ShortlistApiTest extends CompanyApiTestSupport {
 
         add(job.getId(), candidate, HR1).andExpect(status().isCreated())
             .andExpect(jsonPath("$.shortlisted").value(true));
-
+        org.mockito.Mockito.when(invitations.invitability(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+            .thenReturn(new com.rikkei.jobs.company.client.InvitationClient.InvitabilityResult(Map.of(candidate,
+                new com.rikkei.jobs.company.client.InvitationClient.Invitability(false,"ALREADY_APPLIED",true)), false));
+        list(job.getId(), HR1).andExpect(status().isOk());
         list(job.getId(), HR1).andExpect(status().isOk())
             .andExpect(jsonPath("$.total").value(1))
             .andExpect(jsonPath("$.items[0].email").doesNotExist())
             .andExpect(jsonPath("$.items[0].phone").doesNotExist())
+            .andExpect(jsonPath("$.items[0].applied").value(true))
             .andExpect(jsonPath("$.items[0].userId").value(candidate.toString()));
+        var cached = jdbc.queryForList("select * from company.candidate_index where user_id=?", candidate);
+        org.assertj.core.api.Assertions.assertThat(cached).hasSize(1);
+        org.assertj.core.api.Assertions.assertThat(cached.toString()).doesNotContain("email", "phone", "@example.test");
     }
 
     @Test

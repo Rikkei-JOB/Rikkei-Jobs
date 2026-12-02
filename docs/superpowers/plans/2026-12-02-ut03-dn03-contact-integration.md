@@ -52,7 +52,7 @@
 
 ## Task 2: Dialog liên hệ trong DN-03
 
-**Interfaces:** Bổ sung `onContact: () => void` vào CandidateCardProps. Tạo `SourcingContactDialog({candidate: CandidateCard, jobId: string, jobTitle: string, onClose: () => void})`; parent chỉ render khi đang mở. Dùng `CandidateContactPanel({userId, jobId})` và `contactService.status/request/reveal` hiện có, không thêm endpoint.
+**Interfaces:** Bổ sung `onContact: (trigger: HTMLButtonElement) => void` vào CandidateCardProps. Tạo `SourcingContactDialog({candidate: CandidateCard, jobId: string, jobTitle: string, onClose: () => void})`; parent chỉ render khi đang mở. Dùng `CandidateContactPanel({userId, jobId})` và `contactService.status/request/reveal` hiện có, không thêm endpoint.
 
 - [x] Viết fixture và bài `opensContactFromSuggestedAndShortlistWithoutRevealing` trong ut03-sourcing-contact.spec.ts: mỗi tab mở đúng ứng viên, đúng JD; render danh sách 0 call status/contact; mở dialog chỉ 1 status, 0 contact, không gọi invite/shortlist mutation. Chạy test để thấy thiếu nút Liên hệ.
 - [x] Sửa card, thêm dialog, gắn parent; title gồm tên ứng viên và ngữ cảnh JD, nút đóng, nhãn `Liên hệ: đã ẩn`; chỉ mount một panel khi mở. Không fetch quyền riêng cho từng thẻ.
@@ -71,7 +71,7 @@
 - [x] Bổ sung ảnh dialog locked/PENDING/eligible/revealed và request form tại 1440/768/390 vào test visual có sẵn hoặc file test mới; kiểm không tràn ngang, nút đóng/gửi nhìn thấy hoặc cuộn tới được, tên/lý do dài xuống dòng.
 - [x] Chạy web type-check, lint, build và E2E DN-03/UT-03 bị ảnh hưởng. Nếu workflow CI chạy toàn bộ E2E, chạy toàn bộ một lần; chỉ chạy lại thêm khi còn lỗi hoặc thay đổi. Không commit ảnh ngoài phạm vi do test khác sinh lại.
 - [x] Cập nhật docs UT-03 nêu điểm vào DN-03, email đăng nhập/phone hiện tại, quyền không hết hạn và log không lưu contact. Ghi lệnh/kết quả thực tế, bảng privacy endpoint và giới hạn nội dung CV/free text.
-- [ ] `git diff --check`; review diff theo spec: kiểm response HR, actor company từ phiên, cache NT-16, audit commit, lifecycle và dialog lồng. Sửa finding và chạy lại test tương ứng.
+- [x] `git diff --check`; review diff theo spec: kiểm response HR, actor company từ phiên, cache NT-16, audit commit, lifecycle và dialog lồng. Sửa finding và chạy lại test tương ứng.
 - [ ] Commit `docs(UT-03): document sourcing contact verification`; push nhánh vào remote và mở PR vào test với tiêu đề đã chốt. Theo dõi CI đến kết quả, sửa nếu fail trong phạm vi; bàn giao PR và trạng thái, không merge.
 
 ## Thứ tự và điều kiện hoàn tất

@@ -42,11 +42,12 @@ interface CandidateCardProps {
   candidate: Candidate;
   onToggleShortlist: () => void;
   onInvite: () => void;
-  onContact: () => void;
+  onContact: (trigger: HTMLButtonElement) => void;
+  contactDisabled?: boolean;
   busy?: boolean;
 }
 
-export function CandidateCardItem({ candidate, onToggleShortlist, onInvite, onContact, busy = false }: CandidateCardProps) {
+export function CandidateCardItem({ candidate, onToggleShortlist, onInvite, onContact, contactDisabled = false, busy = false }: CandidateCardProps) {
   const subline = [candidate.headline, candidate.className ? `Lớp ${candidate.className}` : null]
     .filter(Boolean)
     .join(" · ");
@@ -82,7 +83,7 @@ export function CandidateCardItem({ candidate, onToggleShortlist, onInvite, onCo
 
       <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
         <span className="mr-auto text-xs text-muted-foreground">Liên hệ: đã ẩn</span>
-        <Button type="button" variant="outline" className="min-h-11" onClick={onContact}>Liên hệ</Button>
+        <Button type="button" variant="outline" className="min-h-11" disabled={contactDisabled} onClick={event => onContact(event.currentTarget)}>Liên hệ</Button>
         <Button
           type="button"
           variant="outline"

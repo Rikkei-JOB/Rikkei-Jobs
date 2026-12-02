@@ -198,6 +198,35 @@ test("browser navigation drops revealed contact", async ({ page }) => {
   await expect(dialog(page)).not.toContainText("contact-only@example.test");
 });
 
+test("previous filter cards cannot open contact while new results are pending", async ({ page }) => {
+  await sourcing(page, true);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(`**/api/v1/jobs/${jobId}/candidates**`, async route => {
+    await held;
+    await route.fulfill({ json: { items: [], total: 0, page: 1, size: 20 } });
+  });
+  const requested = page.waitForRequest(r => r.url().includes("/candidates?") && r.url().includes("q="));
+  await page.getByTestId("candidate-query").fill("Không có ứng viên");
+  await expect(page.getByRole("button", { name: "Liên hệ", exact: true })).toBeDisabled();
+  await requested;
+  await expect(page.getByRole("button", { name: "Liên hệ", exact: true })).toBeDisabled();
+  release();
+  await expect(page.getByTestId("candidate-name")).toHaveCount(0);
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("closing restores the contact trigger even when activation did not focus it", async ({ page }) => {
+  await sourcing(page);
+  await page.getByRole("button", { name: "Liên hệ", exact: true }).evaluate(button => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await expect(dialog(page).getByRole("button", { name: "Xin mở liên hệ", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Liên hệ", exact: true })).toBeFocused();
+});
+
 test("sourcing request through staff approval to candidate access history", async ({ page, browser }) => {
   const { state } = await sourcing(page);
   await openContact(page);
@@ -222,7 +251,9 @@ test("sourcing request through staff approval to candidate access history", asyn
   const candidateContext = await browser.newContext();
   const candidatePage = await candidateContext.newPage();
   await contactFixtures(candidatePage, "CANDIDATE", false, state);
-  await candidatePage.route("**/api/v1/me/contact-access-logs**", route => route.fulfill({ json: { items: [1, 2].map(i => ({ id: `log-${i}`, companyId: "50000000-0000-0000-0000-000000000003", companyName: "Công ty A", userId: candidateId, via: "APPROVED_REQUEST", createdAt: "2026-12-02T01:00:00Z" })), total: 2, page: 1, size: 20 } }));
+  expect(state.logs).toHaveLength(2);
+  expect(state.logs?.every(log => log.companyId === "50000000-0000-0000-0000-000000000003" && log.userId === candidateId)).toBe(true);
+  await candidatePage.route("**/api/v1/me/contact-access-logs**", route => route.fulfill({ json: { items: state.logs, total: state.logs?.length ?? 0, page: 1, size: 20 } }));
   await candidatePage.goto("/candidate/contact-access-logs");
   await expect(candidatePage.getByRole("heading", { name: "Công ty đã xem liên hệ", exact: true })).toBeVisible();
   await expect(candidatePage.getByText("Công ty A", { exact: true })).toBeVisible();

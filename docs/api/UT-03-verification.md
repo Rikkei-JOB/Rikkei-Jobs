@@ -20,7 +20,7 @@ Backend chạy `mvn -f server/pom.xml -pl services/recruitment-service,services/
 
 UI integration dùng fixture HTTP, không coi là bằng chứng kết nối backend thật. Bài xuyên suốt dùng ba browser context độc lập cho HR/STAFF/ứng viên và chia sẻ trạng thái fixture; tránh thay role trên cùng phiên. Visual đã mở kiểm tra desktop locked, tablet request và mobile revealed; toàn bộ trạng thái ở thư mục sourcing.
 
-Frontend: type-check PASS, lint 0 error (1 warning có sẵn ở commitlint.config.mjs), production build PASS. Toàn bộ Playwright chạy với CI=true: 237 passed, 20 skipped theo điều kiện có sẵn, 0 failed. Bộ mới ut03-sourcing-contact có 15 bài, gồm responsive, request/approval/history và lifecycle dữ liệu. Review cuối nhánh được ghi bổ sung sau khi hoàn tất.
+Frontend: type-check PASS, lint 0 error (1 warning có sẵn ở commitlint.config.mjs), production build PASS. Toàn bộ Playwright chạy với CI=true: 239 passed, 20 skipped theo điều kiện có sẵn, 0 failed. Bộ mới ut03-sourcing-contact có 17 bài, gồm responsive, request/approval/history và lifecycle dữ liệu. Review cuối nhánh phát hiện và đã sửa: khóa contact trên previous-data/typing rows, xóa lựa chọn khi kết quả settled loại ứng viên, trả focus theo event.currentTarget. Test delayed-filter và unfocused-activation tái hiện RED rồi GREEN; 17 bài sourcing-contact pass. Bổ sung applied candidate trên warm search/shortlist và kiểm payload DB cache; 43 bài API liên quan pass. Fixture lịch sử nay lấy từ audit entries sinh khi reveal, không trả hai dòng cố định. Một góp ý Minor để lại: câu hướng dẫn form vẫn nói chọn JD khi jobId đã có (không ảnh hưởng payload hoặc quyền).
 
 ---
 

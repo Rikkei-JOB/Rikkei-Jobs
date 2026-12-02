@@ -50,8 +50,6 @@ export default function JobCandidatesPage() {
   const contactContext = JSON.stringify([jobId, tab, queryInput, minScoreInput, skillIds, page, shortlistPage, token, companyId]);
   const [contactSelection, setContactSelection] = React.useState<{ candidate: CandidateCard; context: string } | null>(null);
   const contactTrigger = React.useRef<HTMLElement | null>(null);
-  // Clear the selection during the context change, so returning to an old filter cannot reopen contact.
-  if (contactSelection && contactSelection.context !== contactContext) setContactSelection(null);
 
   const job = useJob(jobId);
   const skills = useSkillCatalog();
@@ -78,6 +76,12 @@ export default function JobCandidatesPage() {
   const current = active.data;
   const items = current?.items ?? [];
   const typing = queryInput.trim() !== query || minScoreInput !== minScoreText;
+  const contactDisabled = typing || active.isFetching || active.isPlaceholderData || Boolean(active.error);
+  // Previous-data rows belong to the old query, and a refreshed result may remove a selected candidate.
+  if (contactSelection && (contactSelection.context !== contactContext ||
+    (!active.isFetching && !active.isPlaceholderData && !items.some(candidate => candidate.userId === contactSelection.candidate.userId)))) {
+    setContactSelection(null);
+  }
 
   async function onToggleShortlist(candidate: CandidateCard) {
     setFeedback(null);
@@ -249,8 +253,10 @@ export default function JobCandidatesPage() {
                   busy={toggleShortlist.isPending || invite.isPending}
                   onToggleShortlist={() => void onToggleShortlist(candidate)}
                   onInvite={() => setInviting(candidate)}
-                  onContact={() => {
-                    contactTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                  contactDisabled={contactDisabled}
+                  onContact={trigger => {
+                    if (contactDisabled) return;
+                    contactTrigger.current = trigger;
                     setContactSelection({ candidate, context: contactContext });
                   }}
                 />
