@@ -1,6 +1,6 @@
 # UT-03: Tích hợp bảo vệ liên hệ vào DN-03
 
-Ngày: 2026-12-02. Trạng thái: chờ người dùng duyệt thiết kế. Phương án 1 đã được chọn.
+Ngày: 2026-12-02. Trạng thái: người dùng đã duyệt thiết kế ngày 2026-12-02. Phương án 1 đã được chọn.
 
 ## Mục tiêu và hiện trạng
 
