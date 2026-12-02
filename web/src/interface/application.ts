@@ -14,3 +14,4 @@ export interface ApplicationDetail extends ApplicationSummary {
 export interface ApplicationPage { items: ApplicationSummary[]; total: number; page: number; size: number }
 export interface ApplyPayload { cvId: string; coverLetter?: string }
 export interface CvChoice { id: string; name: string; targetPosition: string | null }
+export interface UploadedCvChoice { id: string; name: string; sizeBytes: number; createdAt: string }
