@@ -27,6 +27,7 @@ export async function apiFixtures(page: Page) {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     let body: unknown = {};
     if (url.pathname.endsWith("/auth/me")) body = candidateUser;
+    else if (url.pathname.endsWith("/profile/uploaded-cvs")) body = [];
     else if (url.pathname.endsWith("/profile/cvs")) body = [
       { id: cvId, name: "CV Backend", targetPosition: "Java Developer" },
       { id: "40000000-0000-0000-0000-000000000002", name: "CV Frontend", targetPosition: "React Developer" },

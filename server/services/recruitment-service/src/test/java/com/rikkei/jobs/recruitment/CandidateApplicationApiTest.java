@@ -16,6 +16,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CandidateApplicationApiTest extends ApplicationIntegrationSupport {
     @Autowired CvSnapshotStorage snapshots;
 
+    @Test void savedUploadedCvSnapshotSurvivesSourceDeletion() throws Exception {
+        byte[] uploaded = "%PDF-1.7\noriginal-uploaded-cv".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        when(cvs.exportOwnedPdf(eq(cv), anyString())).thenReturn(new CvPdf(uploaded));
+        var id = apply();
+        // The profile-service library source is no longer available; stored application bytes remain authoritative.
+        when(cvs.exportOwnedPdf(eq(cv), anyString())).thenThrow(new com.rikkei.jobs.common.config.exception.ResourceNotFoundException("CV đã xoá"));
+        mvc.perform(get("/recruitment/applications/" + id + "/cv").header("Authorization", candidate()))
+            .andExpect(status().isOk()).andExpect(content().bytes(uploaded));
+        assertThat(snapshots.read(id)).isEqualTo(uploaded);
+    }
+
     @Test void submissionIsAtomicAndDuplicateIs409() throws Exception {
         var id = apply();
         assertThat(count("applications")).isEqualTo(1);

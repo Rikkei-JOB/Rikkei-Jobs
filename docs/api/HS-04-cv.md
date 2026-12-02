@@ -20,6 +20,23 @@ Mọi đường dẫn dưới đây đi qua gateway với tiền tố `/api/v1`.
 
 CV của người khác trả 404, không lộ sự tồn tại. recruitment-service gọi thẳng `GET /profile/cvs/{id}/pdf` trên profile-service, chuyển tiếp JWT ứng viên.
 
+### Thư viện CV tải từ máy
+
+Popup ứng tuyển có ba tab: CV hệ thống, CV đã tải và Tải CV mới. File được lưu theo tài khoản ngay khi chọn **Tải lên và lưu**, độc lập với việc nộp đơn, và có thể dùng cho các lần ứng tuyển sau.
+
+| Method | Path | Kết quả |
+| --- | --- | --- |
+| GET | `/profile/uploaded-cvs` | Mảng `{id, name, sizeBytes, createdAt}`, mới nhất trước |
+| POST | `/profile/uploaded-cvs` | Multipart `file` → 201 `{id, name, sizeBytes, createdAt}` |
+| DELETE | `/profile/uploaded-cvs/{id}` | 204; chỉ xoá CV tải lên của chính ứng viên |
+| GET | `/profile/cvs/{id}/pdf` | Với ID CV tải lên: trả đúng bytes PDF đã lưu; hỗ trợ `inline=true` |
+
+Các endpoint yêu cầu CANDIDATE và trả `Cache-Control: private, no-store`. File người khác hoặc file tải chung qua `/files` chưa được lưu vào thư viện CV không được dùng làm CV ứng tuyển. Tệp CV không được công khai qua trang QR.
+
+Chỉ nhận PDF không rỗng, có ít nhất một trang, đọc được và không mã hoá, tối đa **5.242.880 bytes (5MiB, nhãn UI 5MB)**. Backend kiểm tra chữ ký và phân tích PDF; không tin MIME/đuôi tệp do trình duyệt gửi. Sai định dạng → 400; quá dung lượng → 413 `FILE_TOO_LARGE`; lỗi lưu trữ → 503. Tên file được bỏ đường dẫn/ký tự điều khiển và giới hạn 255 ký tự. CV tải lên không dùng giới hạn 5 CV hệ thống.
+
+Migration `V14__uploaded_cv_library.sql` thêm metadata `uploaded_files.cv_name`; các file chứng chỉ/portfolio hiện tại không tự xuất hiện trong thư viện. Xoá CV nguồn không thay đổi snapshot của các đơn đã nộp. Giao diện lấy PDF bằng request có JWT rồi tạo Blob URL để xem, không gắn JWT vào URL. Khi upload lỗi mạng chưa rõ kết quả, kiểm tra thư viện trước khi tải lại để tránh tạo bản trùng.
+
 ### Phần và mục
 
 `section`: `SUMMARY`, `SKILLS`, `LANGUAGES`, `INTERNSHIP`, `PROJECTS`, `EDUCATION`, `CERTIFICATES` (thứ tự mặc định khi tạo).
