@@ -12,6 +12,7 @@ export const JOB_PAGE_SIZE = 20;
  * chi tiết, kỹ năng và công ty vẫn công khai, không gắn.
  */
 export const jobBoardKeys = {
+  all: ["job-board"] as const,
   skills: ["job-board", "skills"] as const,
   search: (filters: BoardFilters, companyId: string | undefined, size: number, viewerId: string | null) =>
     ["job-board", "search", filters, companyId ?? null, size, viewerId] as const,
