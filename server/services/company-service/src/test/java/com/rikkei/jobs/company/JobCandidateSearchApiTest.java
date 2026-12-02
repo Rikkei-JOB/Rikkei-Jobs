@@ -132,7 +132,8 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
     @Test
     void neverReturnsContactFields() throws Exception {
         candidatesAre(false, candidate("An", Map.of(JAVA, new BigDecimal("95"))));
-
+        search("").andExpect(status().isOk());
+        warmer.warmPendingJobs();
         search("").andExpect(status().isOk())
             .andExpect(jsonPath("$.items[0].email").doesNotExist())
             .andExpect(jsonPath("$.items[0].phone").doesNotExist())

@@ -62,6 +62,8 @@ class ShortlistApiTest extends CompanyApiTestSupport {
 
         list(job.getId(), HR1).andExpect(status().isOk())
             .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].email").doesNotExist())
+            .andExpect(jsonPath("$.items[0].phone").doesNotExist())
             .andExpect(jsonPath("$.items[0].userId").value(candidate.toString()));
     }
 
