@@ -26,6 +26,8 @@
 .hr-account { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border-radius: 8px; }
 .hr-account:hover, .hr-icon-button:hover { background: var(--brand-soft); }
 .hr-avatar { width: 32px; height: 32px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-size: 12px; font-weight: 600; }
+/* Chip tài khoản HR khi hiện logo công ty: bỏ nền tròn để khung vuông bo góc của CompanyMark hiển thị vừa khít. */
+.hr-avatar-logo { background: transparent; border-radius: 8px; overflow: hidden; }
 .hr-account-name { max-width: 150px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hr-icon-button { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; flex-shrink: 0; }
 .hr-icon-button svg { width: 20px; height: 20px; }

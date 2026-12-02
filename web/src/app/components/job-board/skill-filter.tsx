@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { ChevronDown } from "lucide-react";
 import type { Skill } from "@/interface/skill";
+import { groupSkills } from "@/lib/skill-groups";
 import "@/app/components/ui/select-menu.css";
 
 interface SkillFilterProps {
@@ -18,15 +19,7 @@ interface SkillFilterProps {
  */
 export function SkillFilter({ catalog, value, onChange }: SkillFilterProps) {
   // Nhóm kỹ năng theo thứ tự xuất hiện đầu tiên của `group` trong danh mục.
-  const groups = useMemo(() => {
-    const map = new Map<string, Skill[]>();
-    for (const skill of catalog) {
-      const items = map.get(skill.group);
-      if (items) items.push(skill);
-      else map.set(skill.group, [skill]);
-    }
-    return Array.from(map.entries());
-  }, [catalog]);
+  const groups = useMemo(() => groupSkills(catalog), [catalog]);
 
   // Chỉ đếm các id đang chọn thực sự nằm trong `catalog`.
   const selectedCount = useMemo(() => {

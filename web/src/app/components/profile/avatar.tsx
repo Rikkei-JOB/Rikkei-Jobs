@@ -4,26 +4,19 @@ import * as React from "react";
 import { Camera, Trash2 } from "lucide-react";
 import { Alert } from "@/app/components/ui/alert";
 import { Button } from "@/app/components/ui/button";
+import { useMyAvatar, useSetMyAvatar } from "@/hooks/use-my-avatar";
 import { qualificationService } from "@/services/profile-qualifications.service";
 import { validateProfileFile } from "@/schemas/profile-qualifications.schema";
 import { getErrorMessage } from "@/services/api";
 import { ICON_DANGER } from "./display";
 
 /** Ảnh đại diện tròn ở đầu thẻ hồ sơ: bấm biểu tượng máy ảnh để đổi ảnh. Thông báo hiện ở hàng riêng bên dưới. */
-export function ProfileAvatar({ initialFileUrl, fallback }: { initialFileUrl: string | null; fallback: string }) {
-  const [fileUrl, setFileUrl] = React.useState<string | null>(initialFileUrl);
-  const [src, setSrc] = React.useState<string | null>(null);
+export function ProfileAvatar({ fallback }: { fallback: string }) {
+  const { src, fileUrl, isError, reload } = useMyAvatar();
+  const setAvatar = useSetMyAvatar();
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
-  const [reload, setReload] = React.useState(0);
-  React.useEffect(() => {
-    let ignore = false; let objectUrl: string | null = null;
-    if (fileUrl) qualificationService.readFile(fileUrl).then(blob => {
-      if (!ignore) { objectUrl = URL.createObjectURL(blob); setSrc(objectUrl); }
-    }).catch(err => { if (!ignore) setError(getErrorMessage(err, "Không thể tải ảnh đại diện.")); });
-    return () => { ignore = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [fileUrl, reload]);
   async function upload(file: File) {
     setSaved(false); setError(null);
     const invalid = validateProfileFile(file, true);
@@ -31,14 +24,23 @@ export function ProfileAvatar({ initialFileUrl, fallback }: { initialFileUrl: st
     setBusy(true);
     try {
       const url = await qualificationService.upload(file);
-      const profile = await qualificationService.saveAvatar(url); setSrc(null); setFileUrl(profile.avatarUrl); setSaved(true);
+      const profile = await qualificationService.saveAvatar(url);
+      const newUrl = profile.avatarUrl;
+      // Đọc ảnh đúng một lần rồi ghi thẳng vào cache dùng chung.
+      try {
+        const blob = await qualificationService.readFile(newUrl as string);
+        await setAvatar({ fileUrl: newUrl, blob, loadFailed: false });
+      } catch {
+        await setAvatar({ fileUrl: newUrl, blob: null, loadFailed: true });
+      }
+      setSaved(true);
     } catch (err) { setError(getErrorMessage(err, "Không thể cập nhật ảnh đại diện.")); }
     finally { setBusy(false); }
   }
   async function remove() {
     if (!window.confirm("Xoá ảnh đại diện?")) return;
     setBusy(true); setSaved(false); setError(null);
-    try { await qualificationService.saveAvatar(null); setFileUrl(null); setSrc(null); setSaved(true); }
+    try { await qualificationService.saveAvatar(null); await setAvatar({ fileUrl: null, blob: null, loadFailed: false }); setSaved(true); }
     catch (err) { setError(getErrorMessage(err, "Không thể xoá ảnh đại diện.")); }
     finally { setBusy(false); }
   }
@@ -58,9 +60,9 @@ export function ProfileAvatar({ initialFileUrl, fallback }: { initialFileUrl: st
       </div>
       {fileUrl ? <Button variant="ghost" className={ICON_DANGER} aria-label="Xoá ảnh đại diện" onClick={() => void remove()} disabled={busy}><Trash2 /></Button> : null}
     </div>
-    {busy || error || saved ? <div className="order-last basis-full space-y-2">
+    {busy || error || isError || saved ? <div className="order-last basis-full space-y-2">
       {busy ? <p role="status" className="text-xs text-muted-foreground">Đang cập nhật ảnh đại diện...</p> : null}
-      {error ? <div className="space-y-2"><Alert variant="destructive">{error}</Alert>{fileUrl ? <Button onClick={() => { setError(null); setReload(v => v + 1); }}>Tải lại ảnh</Button> : null}</div> : null}
+      {error || isError ? <div className="space-y-2"><Alert variant="destructive">{error ?? "Không thể tải ảnh đại diện."}</Alert>{fileUrl ? <Button onClick={() => { setError(null); reload(); }}>Tải lại ảnh</Button> : null}</div> : null}
       {saved ? <Alert variant="success">Đã cập nhật ảnh đại diện</Alert> : null}
     </div> : null}
   </>;

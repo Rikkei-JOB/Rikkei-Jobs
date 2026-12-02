@@ -11,6 +11,7 @@ import { ROLE_MENU } from "@/config/menu";
 import { ROLE_HOME, ROLE_LABEL } from "@/config/roles";
 import { useAuthStore } from "@/hooks/use-auth-store";
 import { useLogout } from "@/hooks/use-logout";
+import { useMyAvatar } from "@/hooks/use-my-avatar";
 import type { User } from "@/interface/auth";
 import { CandidateNotifications } from "./candidate-notifications";
 import "./candidate-shell.css";
@@ -109,11 +110,12 @@ function NavDropdown({ group, pathname }: { group: NavGroup; pathname: string })
 function CandidateActions({ user, pathname }: { user: User; pathname: string }) {
   const token = useAuthStore(s => s.token);
   const logout = useLogout();
+  const avatar = useMyAvatar();
   const fullName = user.fullName?.trim() || "Ứng viên";
   return <div className="flex items-center gap-1">
     <CandidateNotifications key={`${user.id}:${token}`} userId={user.id} token={token} />
     <Menu.Root><Menu.Trigger className="candidate-account" aria-label="Tài khoản ứng viên">
-      <span className="candidate-avatar" aria-hidden="true">{fullName.split(/\s+/).slice(-2).map(name => name.charAt(0)).join("")}</span>
+      <span className="candidate-avatar" aria-hidden="true">{avatar.src ? <picture><img src={avatar.src} alt="" /></picture> : fullName.split(/\s+/).slice(-2).map(name => name.charAt(0)).join("")}</span>
       <span className="candidate-account-name max-xl:hidden">{fullName}</span><ChevronDown className="max-md:hidden" aria-hidden="true" /></Menu.Trigger>
       <Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={12} collisionPadding={16} className="candidate-overlay"><Menu.Popup className="candidate-popup candidate-account-popup">
         <div className="candidate-account-info"><strong>{fullName}</strong><span>Ứng viên</span></div>
