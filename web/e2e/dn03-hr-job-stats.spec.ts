@@ -93,5 +93,8 @@ test("DN-03 recruitment lỗi thì cột hiện gạch ngang, bảng JD vẫn d�
   await page.goto("/hr/jobs");
 
   await expect(page.getByText("Backend Developer Java")).toBeVisible();
-  await expect(page.getByTestId(`job-applicants-${jobId}`)).toHaveText("—");
+  const cell = page.getByTestId(`job-applicants-${jobId}`);
+  await expect(cell.locator("span").first()).toHaveText("—");
+  // NT-16: không có số đơn vẫn luôn có lối vào màn tìm ứng viên.
+  await expect(cell.getByRole("link", { name: "Tìm ứng viên" })).toHaveAttribute("href", `/hr/jobs/${jobId}/candidates`);
 });

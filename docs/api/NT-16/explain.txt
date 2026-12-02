@@ -1,0 +1,238 @@
+Pager usage is off.
+================ TRƯỚC: bỏ tạm chỉ mục NT-16 ================
+BEGIN
+DROP INDEX
+DROP INDEX
+DROP INDEX
+--- (1) Trang kết quả: 20 ứng viên điểm cao nhất của JD (company-service, CandidateIndexRepository.page)
+                                                       QUERY PLAN                                                        
+-------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=2.424..2.427 rows=20 loops=1)
+   Buffers: shared hit=3133
+   ->  Sort (actual time=2.422..2.424 rows=20 loops=1)
+         Sort Key: m.score DESC, c.sort_name, m.user_id
+         Sort Method: top-N heapsort  Memory: 58kB
+         Buffers: shared hit=3133
+         ->  Nested Loop (actual time=0.072..1.895 rows=1000 loops=1)
+               Buffers: shared hit=3124
+               ->  Index Scan using pk_match_scores on match_scores m (actual time=0.047..0.536 rows=1000 loops=1)
+                     Index Cond: (job_id = 'a5fa8cbc-ecfb-ceeb-feb5-607d9a4dc190'::uuid)
+                     Filter: (NOT stale)
+                     Buffers: shared hit=124
+               ->  Index Scan using pk_candidate_index on candidate_index c (actual time=0.001..0.001 rows=1 loops=1000)
+                     Index Cond: (user_id = m.user_id)
+                     Buffers: shared hit=3000
+ Planning:
+   Buffers: shared hit=124
+ Planning Time: 1.377 ms
+ Execution Time: 2.537 ms
+(19 rows)
+
+--- (2) Trang kết quả có điểm tối thiểu 70 và lọc "có kỹ năng X"
+                                                                   QUERY PLAN                                                                    
+-------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=1.977..1.982 rows=20 loops=1)
+   Buffers: shared hit=917
+   ->  Sort (actual time=1.973..1.976 rows=20 loops=1)
+         Sort Key: m.score DESC, c.sort_name, m.user_id
+         Sort Method: top-N heapsort  Memory: 27kB
+         Buffers: shared hit=917
+         ->  Nested Loop (actual time=0.091..1.898 rows=132 loops=1)
+               Join Filter: (m.user_id = c.user_id)
+               Buffers: shared hit=917
+               ->  Nested Loop (actual time=0.076..1.601 rows=132 loops=1)
+                     Buffers: shared hit=521
+                     ->  Index Scan using pk_match_scores on match_scores m (actual time=0.041..0.449 rows=132 loops=1)
+                           Index Cond: (job_id = 'a5fa8cbc-ecfb-ceeb-feb5-607d9a4dc190'::uuid)
+                           Filter: ((NOT stale) AND (score >= 70))
+                           Rows Removed by Filter: 868
+                           Buffers: shared hit=124
+                     ->  Index Only Scan using pk_candidate_index_skills on candidate_index_skills s (actual time=0.008..0.008 rows=1 loops=132)
+                           Index Cond: ((user_id = m.user_id) AND (skill_id = '00000000-0000-0000-0001-000000000005'::uuid))
+                           Heap Fetches: 132
+                           Buffers: shared hit=397
+               ->  Index Scan using pk_candidate_index on candidate_index c (actual time=0.002..0.002 rows=1 loops=132)
+                     Index Cond: (user_id = s.user_id)
+                     Buffers: shared hit=396
+ Planning:
+   Buffers: shared hit=76
+ Planning Time: 1.932 ms
+ Execution Time: 2.126 ms
+(27 rows)
+
+--- (3) Kỹ năng yêu cầu của JD (job_skills theo job_id)
+                            QUERY PLAN                             
+-------------------------------------------------------------------
+ Seq Scan on job_skills (actual time=0.045..0.058 rows=3 loops=1)
+   Filter: (job_id = 'a5fa8cbc-ecfb-ceeb-feb5-607d9a4dc190'::uuid)
+   Rows Removed by Filter: 317
+   Buffers: shared hit=6
+ Planning:
+   Buffers: shared hit=6
+ Planning Time: 0.161 ms
+ Execution Time: 0.073 ms
+(8 rows)
+
+--- (4) profile-service: ứng viên có điểm xác thực ở kỹ năng X (DN-03 lọc theo kỹ năng)
+                                                                QUERY PLAN                                                                 
+-------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=4.007..4.054 rows=501 loops=1)
+   Buffers: shared hit=312
+   ->  Sort (actual time=4.005..4.024 rows=501 loops=1)
+         Sort Key: p.full_name, p.user_id
+         Sort Method: quicksort  Memory: 62kB
+         Buffers: shared hit=312
+         ->  Hash Join (actual time=3.101..3.549 rows=528 loops=1)
+               Hash Cond: (candidate_profiles.user_id = p.user_id)
+               Buffers: shared hit=312
+               ->  Hash Join (actual time=2.093..2.421 rows=528 loops=1)
+                     Hash Cond: (candidate_profiles.user_id = s.user_id)
+                     Buffers: shared hit=261
+                     ->  Seq Scan on candidate_profiles (actual time=0.033..0.242 rows=1000 loops=1)
+                           Filter: ((consent_at IS NOT NULL) AND (consent_withdrawn_at IS NULL) AND ((visibility)::text = 'PUBLIC'::text))
+                           Rows Removed by Filter: 1
+                           Buffers: shared hit=51
+                     ->  Hash (actual time=1.984..1.985 rows=529 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 33kB
+                           Buffers: shared hit=210
+                           ->  Seq Scan on skill_scores s (actual time=0.022..1.868 rows=529 loops=1)
+                                 Filter: ((verified_score IS NOT NULL) AND (skill_id = '00000000-0000-0000-0001-000000000005'::uuid))
+                                 Rows Removed by Filter: 9614
+                                 Buffers: shared hit=210
+               ->  Hash (actual time=0.761..0.762 rows=1001 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 72kB
+                     Buffers: shared hit=51
+                     ->  Seq Scan on candidate_profiles p (actual time=0.014..0.466 rows=1001 loops=1)
+                           Buffers: shared hit=51
+ Planning:
+   Buffers: shared hit=159
+ Planning Time: 2.312 ms
+ Execution Time: 4.262 ms
+(32 rows)
+
+ROLLBACK
+================ SAU: có chỉ mục NT-16 ================
+--- (1) Trang kết quả: 20 ứng viên điểm cao nhất của JD (company-service, CandidateIndexRepository.page)
+                                                        QUERY PLAN                                                         
+---------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.183..0.186 rows=20 loops=1)
+   Buffers: shared hit=87
+   ->  Incremental Sort (actual time=0.181..0.182 rows=20 loops=1)
+         Sort Key: m.score DESC, c.sort_name, m.user_id
+         Presorted Key: m.score
+         Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 45kB  Peak Memory: 45kB
+         Buffers: shared hit=87
+         ->  Nested Loop (actual time=0.042..0.110 rows=21 loops=1)
+               Buffers: shared hit=84
+               ->  Index Scan using ix_match_scores_job_score on match_scores m (actual time=0.027..0.049 rows=21 loops=1)
+                     Index Cond: (job_id = 'a5fa8cbc-ecfb-ceeb-feb5-607d9a4dc190'::uuid)
+                     Filter: (NOT stale)
+                     Buffers: shared hit=21
+               ->  Index Scan using pk_candidate_index on candidate_index c (actual time=0.002..0.002 rows=1 loops=21)
+                     Index Cond: (user_id = m.user_id)
+                     Buffers: shared hit=63
+ Planning:
+   Buffers: shared hit=26
+ Planning Time: 0.735 ms
+ Execution Time: 0.266 ms
+(20 rows)
+
+--- (2) Trang kết quả có điểm tối thiểu 70 và lọc "có kỹ năng X"
+                                                                      QUERY PLAN                                                                      
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.269..0.272 rows=20 loops=1)
+   Buffers: shared hit=148
+   ->  Incremental Sort (actual time=0.268..0.269 rows=20 loops=1)
+         Sort Key: m.score DESC, c.sort_name, m.user_id
+         Presorted Key: m.score
+         Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 26kB  Peak Memory: 26kB
+         Buffers: shared hit=148
+         ->  Nested Loop (actual time=0.047..0.238 rows=21 loops=1)
+               Join Filter: (m.user_id = c.user_id)
+               Buffers: shared hit=148
+               ->  Nested Loop (actual time=0.037..0.178 rows=21 loops=1)
+                     Buffers: shared hit=85
+                     ->  Index Scan using ix_match_scores_job_score on match_scores m (actual time=0.019..0.041 rows=21 loops=1)
+                           Index Cond: ((job_id = 'a5fa8cbc-ecfb-ceeb-feb5-607d9a4dc190'::uuid) AND (score >= 70))
+                           Filter: (NOT stale)
+                           Buffers: shared hit=21
+                     ->  Index Only Scan using ix_candidate_index_skills_skill on candidate_index_skills s (actual time=0.006..0.006 rows=1 loops=21)
+                           Index Cond: ((skill_id = '00000000-0000-0000-0001-000000000005'::uuid) AND (user_id = m.user_id))
+                           Heap Fetches: 21
+                           Buffers: shared hit=64
+               ->  Index Scan using pk_candidate_index on candidate_index c (actual time=0.002..0.002 rows=1 loops=21)
+                     Index Cond: (user_id = s.user_id)
+                     Buffers: shared hit=63
+ Planning:
+   Buffers: shared hit=38
+ Planning Time: 1.075 ms
+ Execution Time: 0.376 ms
+(27 rows)
+
+--- (3) Kỹ năng yêu cầu của JD (job_skills theo job_id)
+                            QUERY PLAN                             
+-------------------------------------------------------------------
+ Seq Scan on job_skills (actual time=0.051..0.062 rows=3 loops=1)
+   Filter: (job_id = 'a5fa8cbc-ecfb-ceeb-feb5-607d9a4dc190'::uuid)
+   Rows Removed by Filter: 317
+   Buffers: shared hit=6
+ Planning Time: 0.154 ms
+ Execution Time: 0.087 ms
+(6 rows)
+
+--- (4) profile-service: ứng viên có điểm xác thực ở kỹ năng X (DN-03 lọc theo kỹ năng)
+                                                                      QUERY PLAN                                                                      
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=1.466..1.513 rows=501 loops=1)
+   Buffers: shared hit=214
+   ->  Sort (actual time=1.464..1.483 rows=501 loops=1)
+         Sort Key: p.full_name, p.user_id
+         Sort Method: quicksort  Memory: 62kB
+         Buffers: shared hit=214
+         ->  Hash Join (actual time=0.798..1.069 rows=528 loops=1)
+               Hash Cond: (candidate_profiles.user_id = p.user_id)
+               Buffers: shared hit=214
+               ->  Seq Scan on candidate_profiles (actual time=0.020..0.174 rows=1000 loops=1)
+                     Filter: ((consent_at IS NOT NULL) AND (consent_withdrawn_at IS NULL) AND ((visibility)::text = 'PUBLIC'::text))
+                     Rows Removed by Filter: 1
+                     Buffers: shared hit=51
+               ->  Hash (actual time=0.767..0.768 rows=529 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 51kB
+                     Buffers: shared hit=163
+                     ->  Hash Join (actual time=0.402..0.638 rows=529 loops=1)
+                           Hash Cond: (p.user_id = s.user_id)
+                           Buffers: shared hit=163
+                           ->  Seq Scan on candidate_profiles p (actual time=0.001..0.071 rows=1001 loops=1)
+                                 Buffers: shared hit=51
+                           ->  Hash (actual time=0.392..0.393 rows=529 loops=1)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 33kB
+                                 Buffers: shared hit=112
+                                 ->  Bitmap Heap Scan on skill_scores s (actual time=0.132..0.318 rows=529 loops=1)
+                                       Recheck Cond: ((skill_id = '00000000-0000-0000-0001-000000000005'::uuid) AND (verified_score IS NOT NULL))
+                                       Heap Blocks: exact=105
+                                       Buffers: shared hit=112
+                                       ->  Bitmap Index Scan on ix_skill_scores_skill_verified (actual time=0.112..0.112 rows=529 loops=1)
+                                             Index Cond: ((skill_id = '00000000-0000-0000-0001-000000000005'::uuid) AND (verified_score IS NOT NULL))
+                                             Buffers: shared hit=7
+ Planning:
+   Buffers: shared hit=68
+ Planning Time: 1.352 ms
+ Execution Time: 1.677 ms
+(35 rows)
+
+--- (3b) Như (3) nhưng tắt Seq Scan: khoá chính pk_job_skills (job_id, skill_id) phục vụ được lọc theo job_id
+SET
+                                     QUERY PLAN                                     
+------------------------------------------------------------------------------------
+ Bitmap Heap Scan on job_skills (actual time=0.033..0.035 rows=3 loops=1)
+   Recheck Cond: (job_id = 'a5fa8cbc-ecfb-ceeb-feb5-607d9a4dc190'::uuid)
+   Heap Blocks: exact=1
+   Buffers: shared hit=3
+   ->  Bitmap Index Scan on pk_job_skills (actual time=0.020..0.021 rows=3 loops=1)
+         Index Cond: (job_id = 'a5fa8cbc-ecfb-ceeb-feb5-607d9a4dc190'::uuid)
+         Buffers: shared hit=2
+ Planning Time: 0.237 ms
+ Execution Time: 0.127 ms
+(9 rows)
+
+RESET

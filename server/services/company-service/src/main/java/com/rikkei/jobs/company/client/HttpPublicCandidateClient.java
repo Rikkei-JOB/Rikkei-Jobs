@@ -7,6 +7,7 @@ import com.rikkei.jobs.company.config.exception.CompanyException;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -79,6 +80,47 @@ public class HttpPublicCandidateClient implements PublicCandidateClient {
             throw e;
         } catch (Exception e) {
             log.error("Không lấy được danh sách ứng viên công khai: {}", e.getMessage());
+            throw unavailable();
+        }
+    }
+
+    @Override
+    public Changes changes(Instant since, UUID afterUserId, String authorization) {
+        if (serviceKey == null || serviceKey.isBlank()) {
+            log.error("Thiếu app.internal.service-key, không gọi được profile-service");
+            throw unavailable();
+        }
+        try {
+            JsonNode body = restClient.get()
+                    .uri(uri -> {
+                        var builder = uri.path("/internal/profiles/public-candidates/changes")
+                                .queryParam("since", since.toString())
+                                .queryParam("limit", limit);
+                        if (afterUserId != null) {
+                            builder.queryParam("afterUserId", afterUserId);
+                        }
+                        return builder.build();
+                    })
+                    .header("X-Internal-Key", serviceKey)
+                    .header(HttpHeaders.AUTHORIZATION, authorization)
+                    .retrieve()
+                    .body(JsonNode.class);
+            if (body == null || !body.path("items").isArray()) {
+                log.error("profile-service trả danh sách thay đổi sai định dạng");
+                throw unavailable();
+            }
+            List<Change> items = new ArrayList<>();
+            for (JsonNode node : body.get("items")) {
+                Candidate c = toCandidate(node);
+                items.add(new Change(c.userId(), Instant.parse(node.get("changedAt").asText()),
+                        node.path("publicCandidate").asBoolean(false), c.fullName(), c.avatarUrl(), c.headline(),
+                        c.program(), c.className(), c.verifiedScores()));
+            }
+            return new Changes(items, body.path("hasMore").asBoolean(false));
+        } catch (CompanyException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Không lấy được thay đổi ứng viên công khai: {}", e.getMessage());
             throw unavailable();
         }
     }

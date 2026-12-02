@@ -9,11 +9,12 @@ import java.util.UUID;
 public interface CandidateSourcingService {
 
     /**
-     * Tìm ứng viên công khai hợp với JD, sắp theo điểm khớp giảm dần.
+     * Tìm ứng viên công khai hợp với JD, sắp theo điểm khớp giảm dần (NT-16: đọc từ bộ đệm match_scores).
      *
      * @param skillIds rỗng nghĩa là không lọc theo kỹ năng
+     * @param query    tìm theo tên hoặc headline, không phân biệt hoa thường và dấu; rỗng nghĩa là không lọc
      */
-    CandidateSearchResponse search(UUID hrUserId, UUID jobId, Integer minScore, List<UUID> skillIds,
+    CandidateSearchResponse search(UUID hrUserId, UUID jobId, Integer minScore, List<UUID> skillIds, String query,
         int page, int size, String authorization);
 
     /** Cùng bộ thẻ đầy đủ như tìm kiếm, nhưng nguồn là danh sách quan tâm của JD. */

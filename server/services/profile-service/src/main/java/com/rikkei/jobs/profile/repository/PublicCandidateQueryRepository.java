@@ -1,6 +1,8 @@
 package com.rikkei.jobs.profile.repository;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -76,6 +78,60 @@ public class PublicCandidateQueryRepository {
                 c.program(), c.className(), skillsByUser.getOrDefault(c.userId(), List.of())))
             .toList();
         return new Result(items, truncated);
+    }
+
+    /**
+     * NT-16: một người thay đổi (sửa hồ sơ, công khai, rút, duyệt, tính lại điểm kỹ năng).
+     * {@code publicCandidate = false} nghĩa là người này không còn (hoặc chưa) công khai: company-service bỏ khỏi bản sao.
+     */
+    public record Change(UUID userId, Instant changedAt, boolean publicCandidate, String fullName, String avatarUrl,
+                         String headline, String program, String className, List<Skill> skills) {}
+
+    public record Changes(List<Change> items, boolean hasMore) {}
+
+    /**
+     * NT-16: những người thay đổi kể từ mốc ({@code since}, {@code afterUserId}), xếp theo thời điểm thay đổi rồi theo id
+     * để lấy tiếp trang sau không bỏ sót người có cùng thời điểm (seed tạo cả nghìn hồ sơ trong một transaction).
+     * Thời điểm thay đổi = muộn nhất của candidate_profiles.updated_at và skill_profile_states.skills_changed_at.
+     */
+    public Changes findChanges(Instant since, UUID afterUserId, int limit) {
+        Timestamp from = Timestamp.from(since);
+        UUID after = afterUserId == null ? new UUID(0, 0) : afterUserId;
+        String sql = """
+            select l.user_id, l.changed_at, p.full_name, p.avatar_url, p.headline, p.program, p.class_code,
+                   case when v.user_id is null then false else true end as public_candidate
+            from (
+                select c.user_id, max(c.changed_at) as changed_at
+                from (
+                    select user_id, updated_at as changed_at from profile.candidate_profiles where updated_at >= ?
+                    union all
+                    select user_id, skills_changed_at from profile.skill_profile_states where skills_changed_at >= ?
+                ) c
+                group by c.user_id
+            ) l
+            left join profile.candidate_profiles p on p.user_id = l.user_id
+            left join profile.public_candidate_ids v on v.user_id = l.user_id
+            where l.changed_at > ? or (l.changed_at = ? and l.user_id > ?)
+            order by l.changed_at, l.user_id
+            limit ?
+            """;
+        List<Change> rows = jdbc.query(sql, (rs, i) -> new Change(rs.getObject("user_id", UUID.class),
+                rs.getTimestamp("changed_at").toInstant(), rs.getBoolean("public_candidate"), rs.getString("full_name"),
+                rs.getString("avatar_url"), rs.getString("headline"), rs.getString("program"), rs.getString("class_code"),
+                List.of()),
+            from, from, from, from, after, limit + 1);
+        boolean hasMore = rows.size() > limit;
+        List<Change> kept = hasMore ? rows.subList(0, limit) : rows;
+        List<UUID> publicIds = kept.stream().filter(Change::publicCandidate).map(Change::userId).toList();
+        Map<UUID, List<Skill>> skills = publicIds.isEmpty() ? Map.of() : loadSkills(publicIds);
+        List<Change> items = kept.stream()
+            .map(c -> c.publicCandidate()
+                ? new Change(c.userId(), c.changedAt(), true, c.fullName(), c.avatarUrl(), c.headline(), c.program(),
+                    c.className(), skills.getOrDefault(c.userId(), List.of()))
+                // Người không công khai: chỉ cần id để company-service gỡ khỏi bản sao, không gửi thông tin hồ sơ.
+                : new Change(c.userId(), c.changedAt(), false, null, null, null, null, null, List.of()))
+            .toList();
+        return new Changes(items, hasMore);
     }
 
     /** Trả về mọi kỹ năng đã xác minh của những người đã chọn, không chỉ các kỹ năng dùng để lọc. */
