@@ -6,6 +6,8 @@ import * as React from "react";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { CandidateCardItem } from "@/app/components/sourcing/candidate-card";
 import { InviteDialog } from "@/app/components/sourcing/invite-dialog";
+import { SourcingContactDialog } from "@/app/components/contact/sourcing-contact-dialog";
+import { useAuthStore } from "@/hooks/use-auth-store";
 import { Alert } from "@/app/components/ui/alert";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
@@ -43,6 +45,13 @@ export default function JobCandidatesPage() {
   const [inviting, setInviting] = React.useState<CandidateCard | null>(null);
   const [feedback, setFeedback] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState("suggested");
+  const token = useAuthStore(state => state.token);
+  const companyId = useAuthStore(state => state.user?.companyId);
+  const contactContext = JSON.stringify([jobId, tab, queryInput, minScoreInput, skillIds, page, shortlistPage, token, companyId]);
+  const [contactSelection, setContactSelection] = React.useState<{ candidate: CandidateCard; context: string } | null>(null);
+  const contactTrigger = React.useRef<HTMLElement | null>(null);
+  // Clear the selection during the context change, so returning to an old filter cannot reopen contact.
+  if (contactSelection && contactSelection.context !== contactContext) setContactSelection(null);
 
   const job = useJob(jobId);
   const skills = useSkillCatalog();
@@ -92,7 +101,7 @@ export default function JobCandidatesPage() {
           </Button>
           <h1 className="mt-1 text-xl font-bold break-words">{job.data?.title ?? "Tìm ứng viên"}</h1>
           <p className="text-xs text-muted-foreground">
-            Chỉ hiện ứng viên đã công khai hồ sơ. Không có email hay số điện thoại ở màn này.
+            Chỉ hiện ứng viên đã công khai hồ sơ. Xem liên hệ khi có quyền; mỗi lần xem đều được ghi nhật ký.
           </p>
         </div>
         {stats ? (
@@ -240,6 +249,10 @@ export default function JobCandidatesPage() {
                   busy={toggleShortlist.isPending || invite.isPending}
                   onToggleShortlist={() => void onToggleShortlist(candidate)}
                   onInvite={() => setInviting(candidate)}
+                  onContact={() => {
+                    contactTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                    setContactSelection({ candidate, context: contactContext });
+                  }}
                 />
               ))}
             </div>
@@ -256,6 +269,10 @@ export default function JobCandidatesPage() {
         </TabsContent>
       </Tabs>
 
+      {contactSelection && contactSelection.context === contactContext ? <SourcingContactDialog
+        candidate={contactSelection.candidate} jobId={jobId} jobTitle={job.data?.title ?? "Tin tuyển dụng"}
+        returnFocus={contactTrigger} onClose={() => setContactSelection(null)}
+      /> : null}
       {inviting ? (
         <InviteDialog
           candidateName={inviting.fullName ?? "ứng viên"}
