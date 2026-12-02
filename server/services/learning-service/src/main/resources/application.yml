@@ -12,6 +12,13 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      hibernate.default_schema: ${LEARNING_DB_SCHEMA:learning}
+  flyway:
+    enabled: true
+    schemas: ${LEARNING_DB_SCHEMA:learning}
+    default-schema: ${LEARNING_DB_SCHEMA:learning}
+    locations: classpath:db/migration
 
 app:
   jwt:
