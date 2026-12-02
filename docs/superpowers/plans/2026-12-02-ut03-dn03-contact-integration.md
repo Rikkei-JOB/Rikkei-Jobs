@@ -72,8 +72,10 @@
 - [x] Chạy web type-check, lint, build và E2E DN-03/UT-03 bị ảnh hưởng. Nếu workflow CI chạy toàn bộ E2E, chạy toàn bộ một lần; chỉ chạy lại thêm khi còn lỗi hoặc thay đổi. Không commit ảnh ngoài phạm vi do test khác sinh lại.
 - [x] Cập nhật docs UT-03 nêu điểm vào DN-03, email đăng nhập/phone hiện tại, quyền không hết hạn và log không lưu contact. Ghi lệnh/kết quả thực tế, bảng privacy endpoint và giới hạn nội dung CV/free text.
 - [x] `git diff --check`; review diff theo spec: kiểm response HR, actor company từ phiên, cache NT-16, audit commit, lifecycle và dialog lồng. Sửa finding và chạy lại test tương ứng.
-- [ ] Commit `docs(UT-03): document sourcing contact verification`; push nhánh vào remote và mở PR vào test với tiêu đề đã chốt. Theo dõi CI đến kết quả, sửa nếu fail trong phạm vi; bàn giao PR và trạng thái, không merge.
+- [x] Commit `docs(UT-03): document sourcing contact verification`; push nhánh vào remote và mở PR vào test với tiêu đề đã chốt. Theo dõi CI đến kết quả, sửa nếu fail trong phạm vi; bàn giao PR và trạng thái, không merge.
 
 ## Thứ tự và điều kiện hoàn tất
 
 Task 1 -> Task 2 -> Task 3. Không thêm migration/API nếu kiểm chứng hiện trạng đã đáp ứng contract. Hoàn tất khi privacy/audit tests và UI integration pass, ảnh kiểm chứng được kiểm tra, PR đúng base test và báo chính xác trạng thái CI.
+
+PR bàn giao: https://github.com/Rikkei-JOB/Rikkei-Jobs/pull/59. Review Important đã sửa và test lại; CI theo dõi trên PR.
