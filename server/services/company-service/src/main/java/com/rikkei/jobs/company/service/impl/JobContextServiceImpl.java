@@ -4,13 +4,16 @@ import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.company.client.IdentityClient;
 import com.rikkei.jobs.company.client.IdentityUserStatus;
 import com.rikkei.jobs.company.dto.response.JobApplicationContextResponse;
+import com.rikkei.jobs.company.dto.response.JobSkillsResponse;
 import com.rikkei.jobs.company.entity.Company;
 import com.rikkei.jobs.company.entity.CompanyHr;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
+import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.repository.CompanyHrRepository;
 import com.rikkei.jobs.company.repository.CompanyRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
+import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.service.JobContextService;
 import com.rikkei.jobs.company.util.JobRules;
 import java.time.OffsetDateTime;
@@ -20,6 +23,7 @@ import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -30,6 +34,7 @@ public class JobContextServiceImpl implements JobContextService {
     private static final int LOOKUP_BATCH_SIZE = 100;
 
     private final JobRepository jobs;
+    private final JobSkillRepository jobSkills;
     private final CompanyRepository companies;
     private final CompanyHrRepository companyHrs;
     private final IdentityClient identity;
@@ -50,6 +55,19 @@ public class JobContextServiceImpl implements JobContextService {
         return new JobApplicationContextResponse(job.getId(), company.getId(), job.getTitle(), company.getName(),
                 job.getStatus().name(), deadline, company.getStatus() == CompanyStatus.LOCKED,
                 activeHrEmails(company.getId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public JobSkillsResponse skillRequirements(UUID jobId) {
+        Job job = jobs.findById(jobId).orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+        if (job.getStatus() != JobStatus.APPROVED && job.getStatus() != JobStatus.CLOSED) {
+            throw new ResourceNotFoundException(NOT_FOUND);
+        }
+        List<JobSkillsResponse.SkillRequirement> skills = jobSkills.findByJobId(job.getId()).stream()
+                .map(s -> new JobSkillsResponse.SkillRequirement(s.getSkillId(), s.isRequired(), s.getMinScore()))
+                .toList();
+        return new JobSkillsResponse(job.getId(), job.getTitle(), job.getStatus().name(), skills);
     }
 
     private List<String> activeHrEmails(UUID companyId) {
