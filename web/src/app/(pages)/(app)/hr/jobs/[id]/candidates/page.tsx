@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import * as React from "react";
 import { CandidateCardItem } from "@/app/components/sourcing/candidate-card";
 import { InviteDialog } from "@/app/components/sourcing/invite-dialog";
+import { SkillBlockFilter } from "@/app/components/sourcing/skill-block-filter";
 import { Alert } from "@/app/components/ui/alert";
 import { Button } from "@/app/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs";
@@ -104,25 +105,14 @@ export default function JobCandidatesPage() {
                 className="w-20 rounded-md border px-2 py-1 text-sm"
               />
             </label>
-            <label className="flex items-start gap-2 text-sm" htmlFor="skill-filter">
-              Kỹ năng
-              <select
-                id="skill-filter"
-                multiple
-                value={skillIds}
-                onChange={(event) =>
-                  setSkillIds(Array.from(event.target.selectedOptions, (option) => option.value))
-                }
-                size={4}
-                className="min-w-40 rounded-md border px-2 py-1 text-sm"
-              >
-                {(skills.data ?? []).map((skill) => (
-                  <option key={skill.id} value={skill.id}>
-                    {skill.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SkillBlockFilter
+              catalog={skills.data ?? []}
+              value={skillIds}
+              onChange={setSkillIds}
+              isLoading={skills.isPending}
+              isError={skills.isError}
+              onRetry={() => void skills.refetch()}
+            />
           </div>
         ) : null}
 
