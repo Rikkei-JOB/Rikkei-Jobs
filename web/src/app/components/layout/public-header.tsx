@@ -19,6 +19,8 @@ interface NavLink { href: string; label: string; icon: LucideIcon }
 interface NavGroup { label: string; items: NavLink[] }
 
 const JOBS: NavLink = { href: "/jobs", label: "Việc làm IT", icon: Briefcase };
+// Ứng viên đã đăng nhập xem việc làm trong khung ứng viên.
+const CANDIDATE_JOBS: NavLink = { ...JOBS, href: "/candidate/jobs" };
 const COMPANIES: NavLink = { href: "/companies", label: "Công ty", icon: Building2 };
 
 /** Lấy mục của ứng viên từ ROLE_MENU (một nguồn cho nhãn và biểu tượng); "Ứng tuyển" hiển thị là "Đơn ứng tuyển". */
@@ -29,7 +31,7 @@ function candidateItems(hrefs: string[]): NavLink[] {
 
 /** Điều hướng của ứng viên đã đăng nhập: giống nhau ở trang chủ, trang việc làm và mọi trang /candidate. */
 const CANDIDATE_NAV: (NavLink | NavGroup)[] = [
-  JOBS,
+  CANDIDATE_JOBS,
   COMPANIES,
   { label: "Ứng tuyển", items: candidateItems(["/candidate/applications", "/candidate/invitations", "/candidate/interviews"]) },
   // UT-03: lịch sử doanh nghiệp xem thông tin liên hệ nằm cùng nhóm hồ sơ (như khung ứng viên cũ).

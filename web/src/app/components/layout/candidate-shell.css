@@ -10,6 +10,8 @@
 .candidate-account-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .candidate-account > svg { width: 14px; height: 14px; }
 .candidate-main { max-width: 1200px; width: 100%; flex: 1; margin: 0 auto; padding: 32px 24px; min-width: 0; }
+/* Bảng việc làm (.jb) tự có hero và container 1200px nên không chịu khung hẹp của trang ứng viên. */
+.candidate-main:has(> .jb) { max-width: none; padding: 0; }
 .candidate-overlay { z-index: 40; }
 .candidate-popup { color: #334155; color-scheme: light; background: white; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 12px 40px rgb(15 23 42 / .12); font-size: 14px; max-height: min(720px, var(--available-height)); overflow-y: auto; }
 .candidate-group-popup, .candidate-account-popup { min-width: 230px; max-width: calc(100vw - 32px); padding: 8px; }

@@ -57,6 +57,8 @@ cho toàn repo, kể cả khi chỉ sửa `server/` hoặc `mock/`.
   `NT-01` hoặc `TB8FC07`. Phần tên gồm các cụm chữ thường hoặc chữ số phân cách
   bằng dấu `-`. `main` và `test` là tên hợp lệ. Quy ước mở PR vào `test`
   áp dụng như trên.
+- PR hoàn tác do GitHub tạo được dùng tên `revert-<số-PR>-feature/<mã>-<tên>`;
+  phần tên task vẫn phải tuân theo quy tắc của feature branch.
 
 GitHub Actions chạy job `Check branch and commit messages` trên PR vào `test`.
 Job kiểm tra tên branch nguồn và các commit trong PR. Sau khi chạy thử,

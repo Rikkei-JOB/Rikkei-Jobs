@@ -17,8 +17,15 @@ export class ApiError extends Error {
   }
 }
 
-/** Các endpoint này tự xử lý 401 (sai mật khẩu, vé hết hạn...), không được coi là "phiên hết hạn". */
-const PUBLIC_AUTH_PATHS = ["/auth/login", "/auth/sso", "/auth/forgot-password", "/auth/reset-password", "/profile/public/", "/public/"];
+/** Các endpoint đăng nhập công khai: KHÔNG gắn bearer. Token cũ của tài khoản đã bị khoá (401 ACCOUNT_DISABLED)
+ *  sẽ làm hỏng cả việc đăng nhập bằng tài khoản khác. */
+const NO_BEARER_PATHS = ["/auth/login", "/auth/sso", "/auth/forgot-password", "/auth/reset-password"];
+
+/** Các endpoint tự xử lý 401 (sai mật khẩu, vé hết hạn...), không được coi là "phiên hết hạn" để đá về /login.
+ *  Gồm cả endpoint đọc công khai (/public/, /profile/public/): chúng NHẬN bearer khi có để cá nhân hoá kết quả
+ *  (ví dụ điểm khớp matchScore của /public/jobs), nhưng backend bỏ qua token không hợp lệ/hết hạn và vẫn phục vụ
+ *  như khách, nên 401 ở đây không phải phiên hết hạn. */
+const SELF_HANDLED_401_PATHS = [...NO_BEARER_PATHS, "/profile/public/", "/public/"];
 
 export const api = axios.create({
   baseURL: env.apiUrl,
@@ -28,10 +35,10 @@ export const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const token = useAuthStore.getState().token;
-  // Không gắn bearer cho các endpoint đăng nhập công khai: token cũ của tài khoản đã bị khoá (401 ACCOUNT_DISABLED)
-  // sẽ làm hỏng cả việc đăng nhập bằng tài khoản khác.
-  const isPublicAuthCall = PUBLIC_AUTH_PATHS.some((path) => (config.url ?? "").startsWith(path));
-  if (token && !isPublicAuthCall) {
+  // Không gắn bearer cho các endpoint đăng nhập công khai (xem NO_BEARER_PATHS). Các endpoint đọc công khai
+  // (/public/) vẫn được gắn bearer khi có để backend tính điểm khớp cho ứng viên.
+  const skipBearer = NO_BEARER_PATHS.some((path) => (config.url ?? "").startsWith(path));
+  if (token && !skipBearer) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -52,14 +59,14 @@ api.interceptors.response.use(
     const { status, data } = error.response as AxiosResponse<ApiErrorBody | undefined>;
     const apiError = new ApiError(status, data?.code, data?.message ?? "Đã có lỗi xảy ra. Vui lòng thử lại.", data?.errors);
     const url = error.config?.url ?? "";
-    const isPublicAuthCall = PUBLIC_AUTH_PATHS.some((path) => url.startsWith(path));
+    const isSelfHandled401 = SELF_HANDLED_401_PATHS.some((path) => url.startsWith(path));
 
     // A delayed response from a previous login must not invalidate the new session.
     const currentToken = useAuthStore.getState().token;
     const requestAuthorization = error.config?.headers?.get("Authorization");
     const belongsToCurrentSession = Boolean(currentToken) && requestAuthorization === `Bearer ${currentToken}`;
     if (typeof window !== "undefined" && belongsToCurrentSession) {
-      if (status === 401 && !isPublicAuthCall) {
+      if (status === 401 && !isSelfHandled401) {
         rememberNextPath(window.location.pathname);
         useAuthStore.getState().clear();
         // Điều hướng cứng (tải lại trang) để xoá sạch trạng thái của phiên đã hết hạn.

@@ -21,6 +21,9 @@ jobs:
       - name: Check source branch
         run: sh scripts/check-feature-branch.sh "$GITHUB_HEAD_REF"
 
+      - name: Test branch naming rules
+        run: sh scripts/check-feature-branch.test.sh
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24

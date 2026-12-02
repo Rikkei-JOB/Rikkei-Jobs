@@ -5,6 +5,7 @@ import { Briefcase, Building2, CalendarClock, Clock, Layers, MapPin, Users } fro
 import { ApplyButton } from "@/app/components/applications/apply-button";
 import { LEVEL_LABEL, TYPE_LABEL, WORK_MODE_LABEL, formatDate } from "@/app/components/job/job-labels";
 import { postedAgo, type BoardCompany, type BoardJobDetail } from "@/services/job-board.service";
+import { JobMatchPanel } from "./job-match-panel";
 import { CompanyLogo, JobBadges, Salary, SaveJobButton } from "./job-parts";
 
 export const jobHref = (basePath: string, id: string) => `${basePath}/${encodeURIComponent(id)}`;
@@ -40,6 +41,7 @@ export function JobDetailView({ job, basePath, variant }: { job: BoardJobDetail;
       <div className="jb-actions"><JobApplyAction job={job} /><SaveJobButton jobId={job.id} jobTitle={job.title} large /></div>
     </header>
     <div className="jb-detail-body">
+      <JobMatchPanel jobId={job.id} />
       <div className="jb-facts">
         {(job.address || job.city) && <div><MapPin aria-hidden="true" /><span>{job.address ?? job.city}</span></div>}
         {job.workMode && <div><Briefcase aria-hidden="true" /><span>{WORK_MODE_LABEL[job.workMode]}{job.type ? ` · ${TYPE_LABEL[job.type]}` : ""}</span></div>}

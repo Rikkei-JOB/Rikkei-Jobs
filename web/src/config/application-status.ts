@@ -13,7 +13,7 @@ export const APPLICATION_STEPS: ApplicationStatus[] = ["SUBMITTED", "SCREENING",
 export function isApplicationStatus(value: string | null): value is ApplicationStatus {
   return value !== null && Object.hasOwn(APPLICATION_STATUS, value);
 }
-const jobsRoot = (process.env.NEXT_PUBLIC_JOB_PAGE_PATH ?? "/jobs").replace(/\/$/, "");
+const jobsRoot = (process.env.NEXT_PUBLIC_JOB_PAGE_PATH ?? "/candidate/jobs").replace(/\/$/, "");
 export const applicationLinks = {
   cvs: process.env.NEXT_PUBLIC_CV_PAGE_PATH ?? "/candidate/cvs",
   jobs: jobsRoot,
