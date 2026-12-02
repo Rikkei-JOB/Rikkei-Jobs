@@ -149,6 +149,7 @@ test("staff mobile menu lists every item with group headings", async ({ page }) 
     "Duyệt hồ sơ",
     "Duyệt JD",
     "Mở liên hệ",
+    "Bảng tuyển dụng",
     "Đơn ứng tuyển",
     "Doanh nghiệp",
     "Ghép thực tập",
@@ -156,7 +157,7 @@ test("staff mobile menu lists every item with group headings", async ({ page }) 
     "Báo cáo",
     "Nhật ký liên hệ",
   ];
-  await expect(mobileNav.getByRole("link")).toHaveCount(10);
+  await expect(mobileNav.getByRole("link")).toHaveCount(items.length);
   for (const label of items) {
     await expect(mobileNav.getByRole("link", { name: label, exact: true })).toBeVisible();
   }

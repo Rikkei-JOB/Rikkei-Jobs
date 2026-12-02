@@ -21,6 +21,9 @@ export interface JobRecommendation {
 
 /** GET /api/v1/me/job-recommendations; refresh = true bỏ qua lời giải thích đã lưu 24 giờ. */
 export const jobRecommendationService = {
-  mine: async (refresh = false) =>
-    (await api.get<JobRecommendation[]>("/me/job-recommendations", { params: { limit: 10, refresh: refresh || undefined } })).data,
+  mine: async (refresh = false) => {
+    const { data } = await api.get<JobRecommendation[]>("/me/job-recommendations", { params: { limit: 10, refresh: refresh || undefined } });
+    if (!Array.isArray(data)) throw new Error("Invalid job recommendations response");
+    return data;
+  },
 };

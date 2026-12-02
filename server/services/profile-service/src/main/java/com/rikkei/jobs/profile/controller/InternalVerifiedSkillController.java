@@ -43,4 +43,22 @@ public class InternalVerifiedSkillController {
             .map(s -> new VerifiedSkill(s.getId().getSkillId(), s.getVerifiedScore(), s.getUpdatedAt()))
             .toList();
     }
+
+    public record BatchRequest(@jakarta.validation.constraints.NotNull
+        @jakarta.validation.constraints.Size(max=100) List<@jakarta.validation.constraints.NotNull UUID> userIds) {}
+    public record BatchItem(UUID userId, UUID skillId, BigDecimal verifiedScore, Instant updatedAt) {}
+    public record BatchResponse(List<BatchItem> items) {}
+
+    @org.springframework.web.bind.annotation.PostMapping("/verified-skills/batch")
+    @PreAuthorize("hasAnyRole('HR','STAFF')")
+    public BatchResponse bulk(@jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody BatchRequest request,
+        @RequestHeader(value="X-Internal-Key",required=false) String provided) {
+        if (key == null || key.isBlank() || provided == null || !MessageDigest.isEqual(
+            key.getBytes(StandardCharsets.UTF_8), provided.getBytes(StandardCharsets.UTF_8))) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid internal service key");
+        }
+        if (request.userIds().isEmpty()) return new BatchResponse(List.of());
+        return new BatchResponse(scores.findAllByIdUserIdInAndVerifiedScoreIsNotNull(request.userIds()).stream()
+            .map(s -> new BatchItem(s.getId().getUserId(),s.getId().getSkillId(),s.getVerifiedScore(),s.getUpdatedAt())).toList());
+    }
 }

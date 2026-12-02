@@ -59,5 +59,5 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
 
   if (!job.data || !company.data || !catalog.data) return <p className="text-xs text-muted-foreground">Đang tải...</p>
 
-  return <JobForm key={job.data.id} job={job.data} companyLocked={company.data.status === "LOCKED"} />
+  return <div className="space-y-4"><Button render={<Link href={`/hr/jobs/${id}/board`} />} nativeButton={false}>Mở bảng tuyển dụng</Button><JobForm key={job.data.id} job={job.data} companyLocked={company.data.status === "LOCKED"} /></div>
 }

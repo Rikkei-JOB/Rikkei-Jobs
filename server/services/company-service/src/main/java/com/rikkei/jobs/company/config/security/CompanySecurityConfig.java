@@ -49,6 +49,8 @@ public class CompanySecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/public/jobs", "/public/jobs/*", "/public/companies",
                                 "/public/companies/*").permitAll()
                         .requestMatchers(SecurityConfig.API_DOCS_PATHS).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/internal/jobs/*/match-scores",
+                                "/internal/jobs/*/match-scores/refresh").hasAnyRole("HR", "STAFF")
                         // /internal/** do InternalKeyFilter bảo vệ, JWT không áp dụng.
                         .requestMatchers(InternalKeyFilter.INTERNAL_PATTERN).permitAll()
                         .anyRequest().authenticated()

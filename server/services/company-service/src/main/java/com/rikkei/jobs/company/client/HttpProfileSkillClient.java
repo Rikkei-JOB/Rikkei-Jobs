@@ -67,6 +67,25 @@ public class HttpProfileSkillClient implements ProfileSkillClient {
         }
     }
 
+    @Override
+    public Map<UUID, Map<UUID, BigDecimal>> verifiedScoresBatch(java.util.List<UUID> userIds, String authorization) {
+        if (serviceKey == null || serviceKey.isBlank()) throw unavailable();
+        try {
+            JsonNode body = restClient.post().uri("/internal/profiles/verified-skills/batch")
+                .header("X-Internal-Key", serviceKey).header(HttpHeaders.AUTHORIZATION, authorization)
+                .body(Map.of("userIds", userIds)).retrieve().body(JsonNode.class);
+            if (body == null || !body.path("items").isArray()) throw unavailable();
+            Map<UUID, Map<UUID, BigDecimal>> result = new HashMap<>();
+            for (JsonNode item : body.get("items")) {
+                UUID user = UUID.fromString(item.path("userId").asText());
+                UUID skill = UUID.fromString(item.path("skillId").asText());
+                if (!userIds.contains(user) || !item.path("verifiedScore").isNumber()) throw unavailable();
+                result.computeIfAbsent(user, ignored -> new HashMap<>()).put(skill, item.get("verifiedScore").decimalValue());
+            }
+            return result;
+        } catch (Exception e) { throw unavailable(); }
+    }
+
     private static CompanyException unavailable() {
         return new CompanyException(CompanyErrorCode.EXTERNAL_UNAVAILABLE, UNAVAILABLE);
     }
