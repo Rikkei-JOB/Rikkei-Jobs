@@ -1,6 +1,6 @@
 # DT-01: Phân tích khoảng thiếu hụt năng lực theo vị trí mục tiêu hoặc JD
 
-Ngày: 2026-12-02 (cập nhật sau khi merge UI-01: danh mục 45 mã). Trạng thái: **đang thực thi** trên nhánh `feature/DT-01-gap-analysis` (M1, M2 xong; M3 đến M6 có plan ở `docs/superpowers/plans/`).
+Ngày: 2026-12-02 (cập nhật sau khi merge UI-01: danh mục 45 mã). Trạng thái: **đang thực thi** trên nhánh `feature/DT-01-gap-analysis` (M1 đến M5 xong; M6 là tài liệu và PR, plan ở `docs/superpowers/plans/`).
 Phụ thuộc: HS-01 (`verified_score`), DN-02 (`job_skills`). DT-03 sẽ làm màn hình hoàn chỉnh trên nền này.
 
 ## 1. Mục tiêu và lý do
@@ -136,13 +136,13 @@ Không dùng worktree; làm trên nhánh `feature/DT-01-<tên>` tạo từ `test
 
 ## 6. Ví dụ tính tay (dùng làm test nghiệm thu)
 
-Điểm xác minh từ `docs/matching.md` (làm tròn 2 chữ số): C1 Java 82,06, Spring Boot 80,45, SQL 81,15, Git 90; C2 Java 65, SQL 65, Git 80; C3 Java 49,12, SQL 58,85.
+Điểm xác minh từ `docs/matching.md` (làm tròn 2 chữ số): C1 Java 82,06, Spring Boot 79,55, SQL 81,15, Git 90; C2 Java 65, SQL 65, Git 80; C3 Java 56,11, Spring Boot 72, SQL 58,85 (không có Git). Các số này đã đồng bộ với profile-service live ở commit `77d6cfd`.
 
 **C1 × Java Backend Fresher → `readiness 50`.** Đạt: Java, SQL, Spring Boot, Git (4/8). Thiếu theo thứ tự: OOP (gap 60, HIGH), REST_API (60, HIGH), TESTING (50, MEDIUM), DOCKER (40, MEDIUM).
 
-**C3 × Java Backend Fresher → `readiness 0`.** Thứ tự: OOP 60 HIGH, REST_API 60 HIGH, SPRING_BOOT 60 HIGH, GIT 50 HIGH, TESTING 50 MEDIUM, DOCKER 40 MEDIUM, JAVA 20,88 HIGH (vì > 20), SQL 1,15 LOW. Java chen trước SQL nhưng sau DOCKER vì `gap` giảm dần.
+**C3 × Java Backend Fresher → `readiness 13`.** Đạt 1/8 (Spring Boot 72 ≥ 60), 12,5 làm tròn nửa lên thành 13. Thứ tự: OOP 60 HIGH, REST_API 60 HIGH, GIT 50 HIGH (bắt buộc nên đứng trước TESTING cùng gap 50), TESTING 50 MEDIUM, DOCKER 40 MEDIUM, JAVA 13,89 MEDIUM (bắt buộc nhưng gap ≤ 20), SQL 1,15 LOW. Java đứng sau DOCKER vì `gap` giảm dần.
 
-**C3 × JD7 (Java/SQL/Git bắt buộc, `min_score` 60) → `readiness 0`.** Git 60 HIGH, Java 10,88 MEDIUM (bắt buộc nhưng gap ≤ 20), SQL 1,15 LOW. Chứng minh phân tích dùng đúng `min_score` của JD.
+**C3 × JD7 (Java/SQL/Git bắt buộc, `min_score` 60) → `readiness 0`.** Git 60 HIGH, Java 3,89 LOW (bắt buộc nhưng gap ≤ 10), SQL 1,15 LOW. Chứng minh phân tích dùng đúng `min_score` của JD.
 
 **C2 × JD7 → `readiness 100`, `items` rỗng** (Java 65, SQL 65, Git 80 đều ≥ 60). Chứng minh kỹ năng đạt không nằm trong danh sách.
 
