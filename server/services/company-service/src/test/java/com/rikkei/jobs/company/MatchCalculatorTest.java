@@ -51,7 +51,7 @@ class MatchCalculatorTest {
     void example1BackendJdPartialMatch() {
         Map<UUID, BigDecimal> c1 = Map.of(
                 JAVA, new BigDecimal("82.058824"),
-                SPRING_BOOT, new BigDecimal("80.454545"),
+                SPRING_BOOT, new BigDecimal("79.545455"),
                 SQL, new BigDecimal("81.153846"),
                 GIT, new BigDecimal("90"));
 
@@ -71,12 +71,12 @@ class MatchCalculatorTest {
     @Test
     void example2RequiredOnlyBelowMinimum() {
         Map<UUID, BigDecimal> c3 = Map.of(
-                JAVA, new BigDecimal("49.117647"),
+                JAVA, new BigDecimal("56.111111"),
                 SQL, new BigDecimal("58.846154"));
 
         MatchResult r = MatchCalculator.calculate(jd7(), c3);
 
-        assertThat(r.score()).isEqualTo(60);
+        assertThat(r.score()).isEqualTo(64);
         assertThat(r.belowMinimum()).isTrue();
         assertThat(r.met()).isEmpty();
         assertThat(names(r.missing())).containsExactly("Git", "Java", "SQL");
@@ -162,12 +162,12 @@ class MatchCalculatorTest {
     @Test
     void ignoresScoresOfSkillsNotInJob() {
         Map<UUID, BigDecimal> c3 = Map.of(
-                JAVA, new BigDecimal("49.117647"),
+                JAVA, new BigDecimal("56.111111"),
                 SQL, new BigDecimal("58.846154"),
                 DOCKER, new BigDecimal("100"));
 
         MatchResult r = MatchCalculator.calculate(jd7(), c3);
 
-        assertThat(r.score()).isEqualTo(60);
+        assertThat(r.score()).isEqualTo(64);
     }
 }

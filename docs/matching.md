@@ -37,13 +37,13 @@ Với mỗi kỹ năng của JD (bảng `job_skills`: `required` = bắt buộc 
 
 Kỹ năng (UUID cố định của profile-service): Java `…0001-000000000001`, Spring Boot `…02`, SQL `…03`, Git `…04`, Docker `…11`, Giao tiếp `…18`.
 
-`verified_score` của ba ứng viên mẫu, tính tay từ `profile-service/src/main/resources/hs01/candidates.json` theo trọng số `skill_mappings`:
+`verified_score` của ba ứng viên mẫu, tính từ `profile-service/src/main/resources/hs01/candidates.json` theo trọng số `skill_mappings`. **Nguồn chuẩn là bảng `profile.skill_scores`** (profile-service tính lại khi khởi động; NT-05 có thể cập nhật thêm), các số dưới đây lấy đúng từ đó:
 
 | Ứng viên | Java | Spring Boot | SQL | Git | Docker | Giao tiếp |
 | --- | --- | --- | --- | --- | --- | --- |
-| C1 `lms-sv-001` | 82,058824 | 80,454545 | 81,153846 | 90 | — | chỉ tự khai 65 |
+| C1 `lms-sv-001` | 82,058824 | 79,545455 | 81,153846 | 90 | — | chỉ tự khai 65 |
 | C2 `lms-sv-002` | 65 | — | 65 | 80 | — | — |
-| C3 `lms-sv-003` | 49,117647 | — | 58,846154 | — | — | — |
+| C3 `lms-sv-003` | 56,111111 | 72 | 58,846154 | — | — | — |
 
 Hai JD mẫu (Công ty A, `APPROVED`, seed bởi `DevDataSeeder` của company-service khi chạy profile `dev`):
 
@@ -59,7 +59,7 @@ Mỗi ví dụ có test cho đúng con số này (`MatchCalculatorTest.example1�
 | Kỹ năng | Loại | `v` | `min_score` | `s = min(v / min_score, 1)` |
 | --- | --- | --- | --- | --- |
 | Java | bắt buộc | 82,058824 | 80 | 1 |
-| Spring Boot | bắt buộc | 80,454545 | 70 | 1 |
+| Spring Boot | bắt buộc | 79,545455 | 70 | 1 |
 | SQL | bắt buộc | 81,153846 | 90 | 0,901709 |
 | Docker | ưu tiên | 0 (không có) | 50 | 0 |
 | Giao tiếp | ưu tiên | 0 (chỉ tự khai 65, không tính) | 60 | 0 |
@@ -72,16 +72,16 @@ Mỗi ví dụ có test cho đúng con số này (`MatchCalculatorTest.example1�
 - `met`: Java, Spring Boot, Git. `missing`: SQL (81,153846 / 90), Docker (0 / 50), Giao tiếp (0 / 60).
 - **Điểm tự khai 65 của Giao tiếp không được tính.** Nếu tính, `s` của Giao tiếp = min(65 / 60, 1) = 1, `P = 2/3`, điểm = 67,7065 + 20 = 87,7 → **88**. Con số 78 chứng minh tự khai không cộng điểm.
 
-### Ví dụ 2: JD7 × C3, có kỹ năng dưới 50% → `score 60`, `belowMinimum true`
+### Ví dụ 2: JD7 × C3, có kỹ năng dưới 50% → `score 64`, `belowMinimum true`
 
 | Kỹ năng | Loại | `v` | `min_score` | `s` |
 | --- | --- | --- | --- | --- |
-| Java | bắt buộc | 49,117647 | 60 | 0,818627 |
+| Java | bắt buộc | 56,111111 | 60 | 0,935185 |
 | SQL | bắt buộc | 58,846154 | 60 | 0,980769 |
 | Git | bắt buộc | 0 (không có) | 60 | 0 |
 
-- JD chỉ có bắt buộc nên điểm = `100 × R`; `R = (0,818627 + 0,980769 + 0) / 3 = 0,599799`.
-- `100 × 0,599799 = 59,98` → làm tròn **60**.
+- JD chỉ có bắt buộc nên điểm = `100 × R`; `R = (0,935185 + 0,980769 + 0) / 3 = 0,638651`.
+- `100 × 0,638651 = 63,87` → làm tròn **64**.
 - `belowMinimum = true` vì Git `v = 0 < 0,5 × 60 = 30`.
 - `met` rỗng (không kỹ năng nào đạt đủ `min_score`); `missing`: Git, Java, SQL.
 
@@ -103,4 +103,4 @@ Mỗi ví dụ có test cho đúng con số này (`MatchCalculatorTest.example1�
 | `v = min_score` tính là đạt, kể cả khi khác số chữ số thập phân | `70` và `70.000000` | `scoreEqualToMinIsMet` |
 | Biên `belowMinimum` | `min_score 60`: `v = 30` không bật, `v = 29,999999` bật | `belowMinimumBoundary` |
 | Làm tròn 0,5 lên | `s = 1` và `0,51` → 75,5 → 76 | `roundsHalfUp` |
-| Điểm của kỹ năng không thuộc JD bị bỏ qua | thêm Docker 100 vào C3 vẫn ra 60 | `ignoresScoresOfSkillsNotInJob` |
+| Điểm của kỹ năng không thuộc JD bị bỏ qua | thêm Docker 100 vào C3 vẫn ra 64 | `ignoresScoresOfSkillsNotInJob` |
