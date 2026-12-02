@@ -1,6 +1,6 @@
 # DT-01: Phân tích khoảng thiếu hụt năng lực theo vị trí mục tiêu hoặc JD
 
-Ngày: 2026-12-02 (cập nhật sau khi merge UI-01: danh mục 45 mã). Trạng thái: **chờ duyệt**. Chưa có plan, chưa tạo nhánh, chưa commit.
+Ngày: 2026-12-02 (cập nhật sau khi merge UI-01: danh mục 45 mã). Trạng thái: **đang thực thi** trên nhánh `feature/DT-01-gap-analysis` (M1, M2 xong; M3 đến M6 có plan ở `docs/superpowers/plans/`).
 Phụ thuộc: HS-01 (`verified_score`), DN-02 (`job_skills`). DT-03 sẽ làm màn hình hoàn chỉnh trên nền này.
 
 ## 1. Mục tiêu và lý do
@@ -49,13 +49,13 @@ Quyết định của bạn: nút "Phân tích so với JD này" chỉ xem thử
 | `target_positions` | `id UUID PK`, `code` unique, `name`, `description` | Seed 4 vị trí |
 | `position_skills` | `position_id`, `skill_id`, `mandatory BOOLEAN`, `min_score` 1..100, PK `(position_id, skill_id)`, FK `position_id` | `skill_id` là id danh mục profile-service, không FK chéo service |
 | `candidate_targets` | `user_id PK`, `position_id NULL`, `job_id NULL`, `chosen_at` | CHECK đúng một trong `position_id`/`job_id` khác NULL; mỗi ứng viên một dòng, đổi mục tiêu là ghi đè |
-| `gap_results` | `user_id`, `target_type` (`POSITION`\|`JOB`), `target_id`, `skill_id`, `mandatory`, `required`, `current`, `gap`, `computed_at`, PK `(user_id, target_type, target_id, skill_id)` | Ảnh chụp kết quả, DT-02/DT-03 sẽ đọc; DT-01 không đọc lại |
+| `gap_results` | `user_id`, `target_type` (`POSITION`\|`JOB`), `target_id`, `skill_id`, `mandatory`, `required`, `current`, `gap`, `computed_at`, PK `(user_id, target_type, target_id, skill_id)` | Ảnh chụp kết quả, DT-02/DT-03 sẽ đọc; DT-01 không đọc lại. Kiểu cột: `required` INTEGER; `current`, `gap` NUMERIC(5,2); `CHECK (gap >= 0)` |
 
 **Hai chỗ khác đề bài (quyết định của tôi):**
 1. Đề bài dùng `required` cho cả "kỹ năng bắt buộc" (để tính HIGH) lẫn "mức yêu cầu" (cột trong `gap_results`, trường JSON `required`). Hai nghĩa trùng tên. Tôi đặt cờ bắt buộc là **`mandatory`** (boolean); `required` giữ nghĩa mức điểm yêu cầu như đề bài. `position_skills` thêm cột `mandatory`.
 2. `gap_results` lưu **mọi** kỹ năng của mục tiêu (kể cả `gap = 0`) để dựng lại được `readiness`; API chỉ trả dòng `gap > 0`.
 
-`V2__seed_positions.sql`: 4 vị trí với UUID cố định `00000000-0000-0000-0004-00000000000N`. `skill_id` dùng UUID cố định của 19 mã kỹ năng gốc (`…0001-0000000000NN`, NN từ 01 đến 20; id giữ nguyên dù mã đã đổi ở profile-service V4), vì không join được sang DB service khác. Danh mục hiện có 45 mã (UI-01 thêm 26 mã ở profile-service V20, id `…0021` trở đi), nhưng vị trí mẫu chỉ dùng tập 19 mã gốc. Dữ liệu là mẫu, có thể chỉnh số; B = bắt buộc, U = ưu tiên:
+`V2__seed_positions.sql`: 4 vị trí với UUID cố định `00000000-0000-0000-0004-00000000000N`. `skill_id` dùng UUID cố định của 19 mã kỹ năng gốc (`…0001-0000000000NN`, NN thuộc 01..16 và 18..20, **không có 17** vì ENGLISH đã xoá ở profile-service V15; id giữ nguyên dù mã đã đổi ở profile-service V4), vì không join được sang DB service khác. Danh mục hiện có 45 mã (UI-01 thêm 26 mã ở profile-service V20, id `…0021` trở đi), nhưng vị trí mẫu chỉ dùng tập 19 mã gốc. Dữ liệu là mẫu, có thể chỉnh số; B = bắt buộc, U = ưu tiên:
 
 | Vị trí | Kỹ năng (mã `min_score`) |
 | --- | --- |
@@ -73,7 +73,7 @@ Chỉ dùng 19 mã gốc trong profile-service (`docs/conventions.md` mục 6, �
 Với mỗi kỹ năng của mục tiêu `(skillId, mandatory, required)`:
 - `current` = `verified_score` làm tròn 2 chữ số (HALF_UP); không có thì `0`. **`self_score` không có đường vào.**
 - **Kỹ năng chưa có ánh xạ điểm xác minh** (26 mã V20): `JobSkillClient` có thể trả JD đòi các mã này; khi đó `current = 0` và kỹ năng luôn nằm trong danh sách thiếu, đúng theo công thức (không đoán điểm). Chấp nhận ở DT-01; khi mock có ánh xạ cho chúng thì kết quả tự đúng, không cần sửa code. Ghi rõ lưu ý này trong `DT-01-gap-analysis.md`.
-- `gap = required − current`. Kỹ năng đạt khi `current ≥ required`; kỹ năng đạt **không** vào danh sách.
+- `gap = max(0, required − current)`, 2 chữ số thập phân. Kỹ năng đạt khi `current ≥ required` (khi đó `gap = 0`, khớp `CHECK (gap >= 0)` của `gap_results`); kỹ năng đạt **không** vào danh sách. So sánh bằng `BigDecimal.compareTo` trên `current` đã làm tròn (điểm 69,995 làm tròn thành 70,00 thì đạt mức 70).
 - `readiness` = số kỹ năng đạt / tổng số kỹ năng của mục tiêu × 100, số nguyên HALF_UP. Mục tiêu không có kỹ năng nào → `0`, `items` rỗng. (Khác điểm khớp DN-06: đây là đếm kỹ năng đạt, theo đề bài, không có trọng số.)
 - `priority`: `HIGH` nếu `mandatory` và `gap > 20`; `MEDIUM` nếu `gap > 10` (gồm cả kỹ năng bắt buộc có `10 < gap ≤ 20`); còn lại `LOW`. Đúng biên: `gap = 20` → MEDIUM, `gap = 10` → LOW.
 - Thứ tự `items`: `gap` giảm dần; bằng nhau thì kỹ năng bắt buộc trước, rồi theo mã kỹ năng tăng dần.
@@ -82,9 +82,9 @@ Với mỗi kỹ năng của mục tiêu `(skillId, mandatory, required)`:
 
 | Method | Đường dẫn | Mô tả |
 | --- | --- | --- |
-| GET | `/target-positions` | `[{id, code, name, description, skillCount}]` |
-| PUT | `/me/target` | Body `{positionId}` hoặc `{jobId}`, đúng một trường (không thì 400 `VALIDATION_ERROR`). Vị trí hoặc JD không có → 404. Trả `target` như dưới đây |
-| GET | `/me/target` | Mục tiêu đã lưu; chưa chọn → 404 `TARGET_NOT_SET` (cần cho FE) |
+| GET | `/target-positions` | `[{id, code, name, description, skillCount}]`, xếp theo `id` tăng dần (đúng thứ tự seed) |
+| PUT | `/me/target` | Body `{positionId}` hoặc `{jobId}`, đúng một trường (thiếu cả hai hoặc có cả hai → 400 `VALIDATION_ERROR`, khoá lỗi `exactlyOneTarget`; id không phải UUID → 400 `BAD_REQUEST`). Vị trí hoặc JD không có → 404. Thành công → **200** với `{type, id, name}` (xem dưới) |
+| GET | `/me/target` | Mục tiêu đã lưu dạng `{type, id, name}`; chưa chọn → 404 `TARGET_NOT_SET` (cần cho FE) |
 | GET | `/me/gap-analysis?jobId=` | Có `jobId`: phân tích JD đó, **không** đổi mục tiêu đã lưu. Không có: dùng mục tiêu đã lưu; chưa chọn → 404 `TARGET_NOT_SET` |
 
 `GET /me/gap-analysis` trả:
@@ -100,8 +100,11 @@ Với mỗi kỹ năng của mục tiêu `(skillId, mandatory, required)`:
 }
 ```
 
-- Mỗi lần gọi tính lại từ đầu, rồi thay thế các dòng `gap_results` của `(user, target_type, target_id)` trong một transaction (xoá rồi chèn). Cả lệnh xem thử `?jobId=` cũng ghi `gap_results` nhưng không đụng `candidate_targets`.
-- Tên kỹ năng lấy từ `GET /skills` một lần cho mỗi request; không có trong danh mục thì dùng chính `skillId` làm `name` (như DN-06).
+- `target` (trong `gap-analysis`, và thân trả về của `PUT`/`GET /me/target`) có dạng `{type, id, name}`: `type` là `POSITION` hoặc `JOB`, `name` là tên vị trí hoặc tiêu đề JD.
+- `current` và `gap` trong JSON là số với 2 chữ số thập phân (`60.00`, `20.88`); `required` là số nguyên. Ví dụ ở trên viết gọn `0` và `60`.
+- Mỗi lần gọi tính lại từ đầu, rồi thay thế các dòng `gap_results` của `(user, target_type, target_id)` trong một transaction (xoá rồi chèn). Cả lệnh xem thử `?jobId=` cũng ghi `gap_results` nhưng không đụng `candidate_targets`. Chỉ ghi **sau khi** mọi lời gọi sang service khác đã thành công (lỗi thì không ghi và không xoá bản cũ). Nếu ghi bị trùng khoá do hai request song song, bỏ qua lỗi (ghi log cảnh báo) và vẫn trả 200, vì kết quả trả về không phụ thuộc bản đã ghi.
+- Tên kỹ năng lấy từ `GET /skills` một lần cho mỗi request; không có trong danh mục thì dùng chính `skillId` làm `name` và cả `code` (như DN-06); `code` này cũng dùng để xếp thứ tự khi hoà `gap`.
+- Mục tiêu đã lưu là JD nhưng JD không còn hợp lệ (company trả 404): `GET /me/target` trả `{type: "JOB", id, name: null}` và **giữ nguyên** dòng đã lưu để giao diện báo "JD không còn khả dụng"; `GET /me/gap-analysis` trả 404 `NOT_FOUND` "Không tìm thấy JD". Company không trả lời → 503 ở cả hai.
 - `JOB`: `target.name` là tiêu đề JD. JD được phép khi `status` là `APPROVED` hoặc `CLOSED` (kể cả quá hạn); `DRAFT`/`PENDING`/`REJECTED` trả 404 để không lộ yêu cầu của JD chưa duyệt. Đây là quyết định của tôi.
 - Lỗi profile/company không trả lời: 503 `EXTERNAL_UNAVAILABLE`, không thử lại, không bao giờ trả điểm 0 giả. Dạng lỗi `{code, message}`, thông báo tiếng Việt.
 - Quyền: `@PreAuthorize(Roles.CANDIDATE)`; người gọi lấy từ JWT, không nhận `userId` từ client.
@@ -227,3 +230,5 @@ Chạy: kiểm tra từng tài liệu bằng cách chạy thật các request tr
 6. Số liệu `min_score` của 4 vị trí mẫu (mục 4.1) là con số do tôi đặt, có thể chỉnh.
 7. PR vào `test` thay vì `develop`.
 8. Vị trí mẫu chỉ dùng 19 mã gốc; JD dùng mã V20 vẫn phân tích, nhưng các mã đó luôn `current = 0` cho tới khi có ánh xạ điểm (mục 4.2).
+9. Dạng trả về `{type, id, name}` của `PUT`/`GET /me/target` (200), `name: null` khi JD đã lưu không còn hợp lệ (mục 4.3).
+10. `gap` không âm, `current`/`gap` hai chữ số thập phân, `code` mặc định bằng `skillId`, bỏ qua lỗi trùng khoá khi ghi snapshot song song (mục 4.2, 4.3).
