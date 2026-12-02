@@ -64,7 +64,7 @@ export function PersonalProfile() {
       <div className="h-20 border-b border-[#FECDD3] bg-[#FFF1F2]" aria-hidden />
       <CardContent className="space-y-4">
         <div className="-mt-14 flex flex-wrap items-end justify-between gap-3">
-          <ProfileAvatar initialFileUrl={profile.avatarUrl} fallback={initialsOf(profile.fullName)} />
+          <ProfileAvatar fallback={initialsOf(profile.fullName)} />
           <div className="flex items-center gap-2">
             <VisibilityBadge profile={profile} />
             <Button variant="outline" className={SECONDARY_CTA} onClick={() => setEditing(true)}><Pencil aria-hidden />Sửa thông tin</Button>

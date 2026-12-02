@@ -27,6 +27,7 @@ const HR_CONFIG: WorkShellConfig = {
     { label: "Thông tin công ty", href: "/hr/company", icon: Building2 },
     { label: "Đổi mật khẩu", href: "/change-password", icon: KeyRound },
   ],
+  showCompanyLogo: true,
 };
 
 export function HrShell({ user, children, onLogout }: { user: User; children: ReactNode; onLogout(): void }) {

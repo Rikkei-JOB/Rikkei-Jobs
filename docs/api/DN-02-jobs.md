@@ -5,7 +5,7 @@
 | Mã task | DN-02 |
 | Service | `company-service` (cổng 8085) qua `api-gateway`; đọc danh mục kỹ năng của `profile-service` (cổng 8082, `GET /skills`); tra email HR qua API nội bộ của `identity-service` (cổng 8081) |
 | Frontend | `/hr/jobs` (danh sách), `/hr/jobs/new` (tạo), `/hr/jobs/{id}` (sửa hoặc chỉ xem) trong `web/src/app/(pages)/(app)/hr/jobs` |
-| Phụ thuộc | DN-01, DN-05 (công ty, `company_hr`, `HrLockedFilter`), HS-01/HS-02 (danh mục 19 kỹ năng, `GET /skills`), UT-01 (hợp đồng `application-context`) |
+| Phụ thuộc | DN-01, DN-05 (công ty, `company_hr`, `HrLockedFilter`), HS-01/HS-02 (danh mục 45 kỹ năng, `GET /skills`), UT-01 (hợp đồng `application-context`) |
 | OpenAPI | [company-openapi.yaml](company-openapi.yaml) (tag `job`, `internal`) |
 | Request mẫu | [DN-02.http](DN-02.http) |
 | Thiết kế | [2026-11-17-dn-02-jobs-design.md](../superpowers/specs/2026-11-17-dn-02-jobs-design.md) |
@@ -184,7 +184,7 @@ docker compose --env-file .env -f infra/compose.yaml up -d postgres mailhog
 (cd mock && npm ci && npm start)                                      # mock LMS :9000 (SSO của staff1, candidate1)
 mvn -f server/pom.xml -pl services/identity-service,services/profile-service,services/company-service,api-gateway -am install -DskipTests
 mvn -f server/services/identity-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"   # :8081, seed tài khoản mẫu
-mvn -f server/services/profile-service/pom.xml spring-boot:run                                     # :8082, danh mục 19 kỹ năng (Flyway)
+mvn -f server/services/profile-service/pom.xml spring-boot:run                                     # :8082, danh mục 45 kỹ năng (Flyway)
 mvn -f server/services/company-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"    # :8085, seed Công ty A/B/C + 16 JD mẫu
 mvn -f server/api-gateway/pom.xml spring-boot:run                                                  # :8080
 (cd web && cp .env.example .env.local && npm ci && npm run dev -- --port 3000)                    # http://localhost:3000

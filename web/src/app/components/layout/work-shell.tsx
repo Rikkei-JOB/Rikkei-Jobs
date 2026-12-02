@@ -10,6 +10,8 @@ import type { NavGroup } from "@/config/menu";
 import type { User } from "@/interface/auth";
 import { SiteFooter } from "./site-footer";
 import { BrandLogo } from "@/app/components/ui/brand-logo";
+import { CompanyMark } from "@/app/components/company/company-mark";
+import { useMyCompany } from "@/hooks/use-my-company";
 import "./hr-shell.css";
 
 /** Cấu hình khung làm việc dùng chung cho HR, cán bộ (Staff) và Mentor. */
@@ -28,6 +30,7 @@ export interface WorkShellConfig {
   contentId: string;
   groups: NavGroup[];
   accountLinks: { label: string; href: string; icon: LucideIcon }[]; // trước mục "Đăng xuất"
+  showCompanyLogo?: boolean; // chỉ HR bật, hiện logo công ty ở chip tài khoản
 }
 
 // Trang chủ của khung chỉ sáng khi đúng đường dẫn, không sáng cho mọi trang con.
@@ -65,10 +68,13 @@ function DesktopGroup({ group, pathname, home }: { group: NavGroup; pathname: st
 
 function HeaderActions({ user, pathname, onLogout, config }: { user: User; pathname: string; onLogout(): void; config: WorkShellConfig }) {
   const [panel, setPanel] = useState<"account" | "navigation" | null>(null);
+  const company = useMyCompany(Boolean(config.showCompanyLogo) && user.role === "HR", { refetchOnMount: false, retry: false });
+  const logoUrl = company.data?.logoUrl ?? null;
   const name = user.fullName?.trim() || config.fallbackName;
+  const companyName = company.data?.name ?? name;
   return <div className="hr-header-actions">
     <Menu.Root open={panel === "account"} onOpenChange={open => setPanel(open ? "account" : null)}>
-      <Menu.Trigger className="hr-account" aria-label={config.accountAria}><span className="hr-avatar" aria-hidden="true">{name.split(/\s+/).slice(-2).map(part => part[0]).join("")}</span><span className="hr-account-name">{name}</span><ChevronDown size={16} aria-hidden="true" /></Menu.Trigger>
+      <Menu.Trigger className="hr-account" aria-label={config.accountAria}>{logoUrl ? <span className="hr-avatar hr-avatar-logo" aria-hidden="true"><CompanyMark name={companyName} logoUrl={logoUrl} size={32} /></span> : <span className="hr-avatar" aria-hidden="true">{name.split(/\s+/).slice(-2).map(part => part[0]).join("")}</span>}<span className="hr-account-name">{name}</span><ChevronDown size={16} aria-hidden="true" /></Menu.Trigger>
       <Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={12} collisionPadding={16} className="hr-overlay hr-theme"><Menu.Popup className="hr-popup hr-account-popup">
         <div className="hr-account-info"><strong>{name}</strong><span>{config.roleLine}</span></div>
         {config.accountLinks.map(link => <Menu.LinkItem key={link.href} render={<Link href={link.href} />} closeOnClick className="hr-menu-link" aria-current={selected(pathname, link.href, config.home) ? "page" : undefined}><link.icon aria-hidden="true" />{link.label}</Menu.LinkItem>)}
