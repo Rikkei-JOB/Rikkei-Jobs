@@ -96,9 +96,9 @@ Content-Type: application/json
 GET {{gw}}/me/target
 Authorization: Bearer {{c1Sso.response.body.accessToken}}
 
-### 2.6 Phan tich theo muc tieu (C1) -> 200 readiness 50
-# items theo thu tu: OOP (60.00, HIGH), REST_API (60.00, HIGH), TESTING (50.00, MEDIUM), DOCKER (40.00, MEDIUM).
-# Ky nang da dat (Java, SQL, Spring Boot, Git) khong co trong danh sach.
+### 2.6 Phan tich theo muc tieu (C1) -> 200 readiness 63
+# items theo thu tu: OOP (60.00, HIGH), TESTING (50.00, MEDIUM), DOCKER (40.00, MEDIUM).
+# Ky nang da dat (Java, SQL, Spring Boot, Git, REST_API) khong co trong danh sach.
 GET {{gw}}/me/gap-analysis
 Authorization: Bearer {{c1Sso.response.body.accessToken}}
 
@@ -109,14 +109,15 @@ Content-Type: application/json
 
 { "positionId": "{{posJava}}" }
 
-### 2.7b Phan tich (C3) -> 200 readiness 13
-# items theo thu tu: OOP 60.00 HIGH, REST_API 60.00 HIGH, GIT 50.00 HIGH, TESTING 50.00 MEDIUM,
-# DOCKER 40.00 MEDIUM, JAVA 13.89 MEDIUM, SQL 1.15 LOW.
+### 2.7b Phan tich (C3) -> 200 readiness 25
+# items theo thu tu: OOP 60.00 HIGH, GIT 50.00 HIGH, TESTING 50.00 MEDIUM,
+# DOCKER 40.00 MEDIUM, JAVA 16.59 MEDIUM, SQL 1.15 LOW.
+# Da dat: Spring Boot 72, REST_API 72 (khong co trong danh sach).
 GET {{gw}}/me/gap-analysis
 Authorization: Bearer {{c3Sso.response.body.accessToken}}
 
 ### 2.8a Xem thu JD7 (C3) -> 200 readiness 0
-# items: GIT 60.00 HIGH, JAVA 3.89 LOW, SQL 1.15 LOW. Xem thu KHONG doi muc tieu da chon.
+# items: GIT 60.00 HIGH, JAVA 6.59 LOW, SQL 1.15 LOW. Xem thu KHONG doi muc tieu da chon.
 GET {{gw}}/me/gap-analysis?jobId={{jd7}}
 Authorization: Bearer {{c3Sso.response.body.accessToken}}
 
