@@ -184,9 +184,15 @@ paths:
                   type: POSITION
                   id: 00000000-0000-0000-0004-000000000001
                   name: Java Backend Fresher
-                readiness: 63
+                readiness: 50
                 items:
                   - skill: { id: 00000000-0000-0000-0001-000000000013, code: OOP, name: Lập trình hướng đối tượng }
+                    mandatory: true
+                    required: 60
+                    current: 0.00
+                    gap: 60.00
+                    priority: HIGH
+                  - skill: { id: 00000000-0000-0000-0001-000000000005, code: REST_API, name: REST API }
                     mandatory: true
                     required: 60
                     current: 0.00

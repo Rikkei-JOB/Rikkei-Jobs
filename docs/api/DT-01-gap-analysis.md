@@ -50,7 +50,7 @@ Ví dụ phản hồi `GapAnalysis` (JSON dùng dấu chấm; `current`, `gap` c
 ```json
 {
   "target": { "type": "POSITION", "id": "00000000-0000-0000-0004-000000000001", "name": "Java Backend Fresher" },
-  "readiness": 63,
+  "readiness": 50,
   "items": [
     {
       "skill": { "id": "…", "code": "OOP", "name": "Lập trình hướng đối tượng" },
@@ -111,56 +111,58 @@ Bốn vị trí, id cố định `00000000-0000-0000-0004-00000000000N` (N = 1..
 
 JD mẫu **JD7** `00000000-0000-0000-0003-000000000007` "Fresher Java (mẫu DN-06)": Java, SQL, Git đều bắt buộc, `min_score` 60.
 
-Điểm xác minh của ứng viên mẫu (dữ liệu demo của profile-service, làm tròn 2 chữ số khi tính):
+Điểm xác minh của ứng viên mẫu lấy từ [docs/matching.md](../matching.md) mục 3 (làm tròn 2 chữ số khi tính):
 
-| Ứng viên | Tài khoản LMS | Java | Spring Boot | SQL | Git | REST_API |
-| --- | --- | --- | --- | --- | --- | --- |
-| C1 | `lms-sv-001` | 82,058824 | 79,545455 | 81,153846 | 90 | 83,333333 |
-| C2 | `lms-sv-002` | 65 | — | 65 | 80 | — |
-| C3 | `lms-sv-003` | 53,409091 | 72 | 58,846154 | — | 72 |
+| Ứng viên | Tài khoản LMS | Java | Spring Boot | SQL | Git |
+| --- | --- | --- | --- | --- | --- |
+| C1 | `lms-sv-001` | 82,058824 | 79,545455 | 81,153846 | 90 |
+| C2 | `lms-sv-002` | 65 | — | 65 | 80 |
+| C3 | `lms-sv-003` | 56,111111 | 72 | 58,846154 | — |
 
-Dấu "—" là chưa có điểm xác minh, tính là 0. Lưu ý: [docs/matching.md](../matching.md) mục 3 lập cho DN-06 (JD6/JD7) nên không liệt kê REST_API và còn ghi C3 Java 56,11 (giá trị cũ); DT-01 dùng số chạy thật ở trên, `matching.md` sẽ được đồng bộ sau trong một thay đổi riêng.
+Dấu "—" là chưa có điểm xác minh, tính là 0. Đây là điểm **baseline** của demo (`candidates.json`), khớp `matching.md` và các test. **Lưu ý:** `NightlySyncJob` (NT-05) chạy theo lịch có thể thêm bằng chứng thực tập IOC làm đổi điểm live (ví dụ C3 Java còn 53,41 và C1/C3 có thêm REST_API); số trong tài liệu này là baseline trước khi sync chạy.
 
 ## 6. Ví dụ tính tay
 
 Các ví dụ này là ca nghiệm thu (request tương ứng trong [DT-01.http](DT-01.http)).
 
-### A. C1 × Java Backend Fresher → `readiness 63`
+### A. C1 × Java Backend Fresher → `readiness 50`
 
-Đạt 5/8 kỹ năng: Java 82,06 ≥ 70, SQL 81,15 ≥ 60, Spring Boot 79,55 ≥ 60, REST_API 83,33 ≥ 60, Git 90 ≥ 50. Năm kỹ năng này **không có** trong `items`. 5/8 = 62,5 làm tròn nửa lên thành 63.
+Đạt 4/8 kỹ năng: Java 82,06 ≥ 70, SQL 81,15 ≥ 60, Spring Boot 79,55 ≥ 60, Git 90 ≥ 50. Bốn kỹ năng này **không có** trong `items`.
 
 | Kỹ năng | Loại | `required` | `current` | `gap` | `priority` |
 | --- | --- | --- | --- | --- | --- |
 | OOP | bắt buộc | 60 | 0,00 | 60,00 | HIGH |
+| REST_API | bắt buộc | 60 | 0,00 | 60,00 | HIGH |
 | TESTING | ưu tiên | 50 | 0,00 | 50,00 | MEDIUM |
 | DOCKER | ưu tiên | 40 | 0,00 | 40,00 | MEDIUM |
 
-Kết luận: `readiness 63`, 3 kỹ năng thiếu. TESTING là ưu tiên nên không lên HIGH dù `gap` 50.
+Kết luận: `readiness 50`, 4 kỹ năng thiếu. TESTING là ưu tiên nên không lên HIGH dù `gap` 50.
 
-### B. C3 × Java Backend Fresher → `readiness 25`
+### B. C3 × Java Backend Fresher → `readiness 13`
 
-Đạt 2/8 kỹ năng: Spring Boot 72 ≥ 60 và REST_API 72 ≥ 60. 2/8 = 25.
+Đạt 1/8 kỹ năng: chỉ Spring Boot 72 ≥ 60. 1/8 = 12,5 làm tròn nửa lên thành 13.
 
 | Kỹ năng | Loại | `required` | `current` | `gap` | `priority` |
 | --- | --- | --- | --- | --- | --- |
 | OOP | bắt buộc | 60 | 0,00 | 60,00 | HIGH |
+| REST_API | bắt buộc | 60 | 0,00 | 60,00 | HIGH |
 | GIT | bắt buộc | 50 | 0,00 | 50,00 | HIGH |
 | TESTING | ưu tiên | 50 | 0,00 | 50,00 | MEDIUM |
 | DOCKER | ưu tiên | 40 | 0,00 | 40,00 | MEDIUM |
-| JAVA | bắt buộc | 70 | 53,41 | 16,59 | MEDIUM |
+| JAVA | bắt buộc | 70 | 56,11 | 13,89 | MEDIUM |
 | SQL | bắt buộc | 60 | 58,85 | 1,15 | LOW |
 
-Kết luận: `readiness 25`. GIT đứng trước TESTING vì cùng `gap` 50 và GIT bắt buộc. JAVA bắt buộc nhưng `gap` 16,59 ≤ 20 nên chỉ MEDIUM (70 − 53,41 = 16,59). SQL 60 − 58,85 = 1,15 nên LOW.
+Kết luận: `readiness 13` (do làm tròn nửa lên). GIT đứng trước TESTING vì cùng `gap` 50 và GIT bắt buộc. JAVA bắt buộc nhưng `gap` 13,89 ≤ 20 nên chỉ MEDIUM (70 − 56,11 = 13,89). SQL 60 − 58,85 = 1,15 nên LOW.
 
 ### C. C3 × JD7 → `readiness 0`
 
 | Kỹ năng | Loại | `required` | `current` | `gap` | `priority` |
 | --- | --- | --- | --- | --- | --- |
 | GIT | bắt buộc | 60 | 0,00 | 60,00 | HIGH |
-| JAVA | bắt buộc | 60 | 53,41 | 6,59 | LOW |
+| JAVA | bắt buộc | 60 | 56,11 | 3,89 | LOW |
 | SQL | bắt buộc | 60 | 58,85 | 1,15 | LOW |
 
-Kết luận: `readiness 0` (0/3 đạt). Java cần 60 chứ không phải 70 của vị trí (60 − 53,41 = 6,59), nên phân tích dùng đúng `min_score` của JD. GIT không có điểm xác minh nên `current` 0.
+Kết luận: `readiness 0` (0/3 đạt). Java cần 60 chứ không phải 70 của vị trí (60 − 56,11 = 3,89), nên phân tích dùng đúng `min_score` của JD. GIT không có điểm xác minh nên `current` 0.
 
 ### D. C2 × JD7 → `readiness 100`, `items: []`
 
@@ -238,8 +240,8 @@ Backend (`server/services/learning-service/src/test/java/com/rikkei/jobs/learnin
 
 | # | Ca | Tiêu chí |
 | --- | --- | --- |
-| 1 | Ví dụ A: C1 × Java Backend Fresher | `readiness 63`; `items` đúng thứ tự OOP, TESTING, DOCKER |
-| 2 | Ví dụ B: C3 × Java Backend Fresher | `readiness 25`; thứ tự OOP, GIT, TESTING, DOCKER, JAVA, SQL |
+| 1 | Ví dụ A: C1 × Java Backend Fresher | `readiness 50`; `items` đúng thứ tự OOP, REST_API, TESTING, DOCKER |
+| 2 | Ví dụ B: C3 × Java Backend Fresher | `readiness 13`; thứ tự OOP, REST_API, GIT, TESTING, DOCKER, JAVA, SQL |
 | 3 | Ví dụ C: C3 × JD7 | `readiness 0`; dùng `min_score` 60 của JD |
 | 4 | Ví dụ D: C2 × JD7 | `readiness 100`, `items: []` |
 | 5 | Mã lỗi chính | 404 `TARGET_NOT_SET`, 404 `NOT_FOUND` (JD không hợp lệ), 400 `VALIDATION_ERROR`, 503 `EXTERNAL_UNAVAILABLE` |
@@ -266,7 +268,7 @@ Frontend: 9 kịch bản Playwright ở `web/e2e/dt01-gap-analysis.spec.ts` (API
 
 | Hạng mục | Kết quả | Ghi chú |
 | --- | --- | --- |
-| Chạy thật `DT-01.http` (bốn ví dụ) | đạt | readiness 63 / 25 / 0 / 100 và từng dòng `items` khớp API live; 8 ca lỗi đúng mã; `gap_results` có cả dòng `gap = 0` |
+| Chạy thật `DT-01.http` (bốn ví dụ) | đạt | Luồng, 8 ca lỗi (đúng mã) và snapshot `gap_results` (có cả dòng `gap = 0`) chạy thật đúng; số ví dụ baseline (readiness 50/13/0/100) khớp công thức có test `GapCalculatorTest` và `GapAnalysisApiTest`. Điểm live đổi sau NT-05 nightly-sync (xem mục 5) |
 | `mvn clean test` | đạt | BUILD SUCCESS, 1282 test, 0 lỗi (gồm learning-service và recruitment-service) |
 | `npm run lint` / `build` | đạt | `type-check`, `lint`, `build` đều qua; Playwright 23/23 (9 kịch bản DT-01 + hồi quy DN-04, topbar) |
 | Ảnh màn hình | đạt | `docs/design/gap-analysis/` đủ 18 ảnh, 3 trạng thái × 3 cỡ |
