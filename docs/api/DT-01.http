@@ -1,0 +1,201 @@
+# DT-01 - request mau phan tich khoang thieu nang luc (IntelliJ HTTP Client hoac VS Code REST Client).
+# Xem docs/api/DT-01-gap-analysis.md. Chay tu tren xuong duoi.
+# Chay truoc: Postgres, mock (9000), identity (profile dev), profile-service (profile dev + PROFILE_DEMO_DATA_ENABLED=true),
+# company-service (profile dev), learning-service, gateway (8080).
+# BAT BUOC: INTERNAL_SERVICE_KEY=dev-internal-key cho company, profile VA learning (neu khong API tra 503 EXTERNAL_UNAVAILABLE).
+# Tai khoan mau: lms-sv-001 (C1), lms-sv-002 (C2), lms-sv-003 (C3); hr1@rikkeijobs.test / Test@123.
+# CHAY LAI TU DAU thi truoc tien xoa muc tieu da chon o Postgres, de cac ket qua mong doi dung:
+#   delete from learning.candidate_targets;
+# Diem mong doi tinh tay tu du lieu mau (profile-service demo + V2__seed_positions.sql).
+
+@gw = http://localhost:8080/api/v1
+# File nay KHONG can UUID ung vien: moi request dung token lay tu SSO o muc 1 (c1, c2, c3).
+@c1 = khong-can-uuid-ung-vien-token-lay-tu-sso
+@c2 = khong-can-uuid-ung-vien-token-lay-tu-sso
+@c3 = khong-can-uuid-ung-vien-token-lay-tu-sso
+@jd7 = 00000000-0000-0000-0003-000000000007
+# JD DRAFT cua Cong ty A (DevDataSeeder): khong phan tich duoc
+@jdDraft = 00000000-0000-0000-0003-000000000004
+@posJava = 00000000-0000-0000-0004-000000000001
+@posFrontend = 00000000-0000-0000-0004-000000000002
+
+############################## 1. Token ##############################
+
+### 1a. Xin ve SSO cho lms-sv-001 (chi dev) -> 200 {ticket, issuedAt}
+# @name c1Ticket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-sv-001" }
+
+### 1b. Doi ve lay token ung vien C1 (trong 60 giay, dung mot lan) -> 200 {accessToken, user}
+# @name c1Sso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{c1Ticket.response.body.ticket}}" }
+
+### 1c. Xin ve SSO cho lms-sv-002 (chi dev) -> 200 {ticket, issuedAt}
+# @name c2Ticket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-sv-002" }
+
+### 1d. Doi ve lay token ung vien C2 (trong 60 giay, dung mot lan) -> 200 {accessToken, user}
+# @name c2Sso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{c2Ticket.response.body.ticket}}" }
+
+### 1e. Xin ve SSO cho lms-sv-003 (chi dev) -> 200 {ticket, issuedAt}
+# @name c3Ticket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-sv-003" }
+
+### 1f. Doi ve lay token ung vien C3 (trong 60 giay, dung mot lan) -> 200 {accessToken, user}
+# @name c3Sso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{c3Ticket.response.body.ticket}}" }
+
+### 1g. hr1 (Cong ty A) -> 200 {accessToken, ...}
+# @name hr1Login
+POST {{gw}}/auth/login
+Content-Type: application/json
+
+{ "email": "hr1@rikkeijobs.test", "password": "Test@123" }
+
+############################## 2. Phan tich khoang thieu ##############################
+
+### 2.1 Danh sach vi tri muc tieu (C1) -> 200, 4 vi tri xep theo id
+# skillCount lan luot 8, 7, 7, 9.
+GET {{gw}}/target-positions
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.2 Xem muc tieu khi chua chon (C1) -> 404 TARGET_NOT_SET
+GET {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.3 Phan tich khi chua chon muc tieu (C1) -> 404 TARGET_NOT_SET
+GET {{gw}}/me/gap-analysis
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.4 Chon vi tri Java Backend Fresher (C1) -> 200 {type:POSITION, id, name:"Java Backend Fresher"}
+PUT {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "positionId": "{{posJava}}" }
+
+### 2.5 Xem muc tieu (C1) -> 200, cung noi dung 2.4
+GET {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.6 Phan tich theo muc tieu (C1) -> 200 readiness 50
+# items theo thu tu: OOP (60.00, HIGH), REST_API (60.00, HIGH), TESTING (50.00, MEDIUM), DOCKER (40.00, MEDIUM).
+# Ky nang da dat (Java, SQL, Spring Boot, Git) khong co trong danh sach.
+GET {{gw}}/me/gap-analysis
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.7a Chon vi tri Java Backend Fresher (C3) -> 200
+PUT {{gw}}/me/target
+Authorization: Bearer {{c3Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "positionId": "{{posJava}}" }
+
+### 2.7b Phan tich (C3) -> 200 readiness 13
+# items theo thu tu: OOP 60.00 HIGH, REST_API 60.00 HIGH, GIT 50.00 HIGH, TESTING 50.00 MEDIUM,
+# DOCKER 40.00 MEDIUM, JAVA 13.89 MEDIUM, SQL 1.15 LOW.
+GET {{gw}}/me/gap-analysis
+Authorization: Bearer {{c3Sso.response.body.accessToken}}
+
+### 2.8a Xem thu JD7 (C3) -> 200 readiness 0
+# items: GIT 60.00 HIGH, JAVA 3.89 LOW, SQL 1.15 LOW. Xem thu KHONG doi muc tieu da chon.
+GET {{gw}}/me/gap-analysis?jobId={{jd7}}
+Authorization: Bearer {{c3Sso.response.body.accessToken}}
+
+### 2.8b Muc tieu cua C3 van la Java Backend Fresher -> 200
+GET {{gw}}/me/target
+Authorization: Bearer {{c3Sso.response.body.accessToken}}
+
+### 2.9 Xem thu JD7 (C2) -> 200 readiness 100, items []
+GET {{gw}}/me/gap-analysis?jobId={{jd7}}
+Authorization: Bearer {{c2Sso.response.body.accessToken}}
+
+### 2.10a Chon JD7 lam muc tieu (C1) -> 200 {type:JOB, id, name:"Fresher Java (mau DN-06)"}
+PUT {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "jobId": "{{jd7}}" }
+
+### 2.10b Phan tich theo JD7 (C1) -> 200, target la JOB, items theo yeu cau cua JD7
+GET {{gw}}/me/gap-analysis
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.10c Doi sang vi tri Frontend (C1) -> 200 {type:POSITION, ...}
+PUT {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "positionId": "{{posFrontend}}" }
+
+### 2.10d Phan tich lai (C1) -> 200, target va items doi theo ngay
+GET {{gw}}/me/gap-analysis
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.11a Loi: body rong -> 400 VALIDATION_ERROR
+PUT {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{}
+
+### 2.11b Loi: co ca positionId va jobId -> 400 VALIDATION_ERROR
+PUT {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "positionId": "{{posJava}}", "jobId": "{{jd7}}" }
+
+### 2.11c Loi: positionId khong phai UUID -> 400 BAD_REQUEST
+PUT {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "positionId": "khong-phai-uuid" }
+
+### 2.11d Loi: positionId khong ton tai -> 404 NOT_FOUND
+PUT {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "positionId": "00000000-0000-0000-0004-0000000000ff" }
+
+### 2.11e Loi: JD DRAFT khong phan tich duoc -> 404 NOT_FOUND
+PUT {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "jobId": "{{jdDraft}}" }
+
+### 2.11f Loi: jobId khong phai UUID -> 400 BAD_REQUEST
+GET {{gw}}/me/gap-analysis?jobId=abc
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.11g Loi: HR khong phai ung vien -> 403 FORBIDDEN
+GET {{gw}}/me/gap-analysis
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+
+### 2.11h Loi: khong co Authorization -> 401
+GET {{gw}}/me/gap-analysis
+
+### 2.12 Dich vu ngoai khong san sang (khong phai request)
+# Dung profile-service hoac company-service roi goi lai request 2.6 -> 503 EXTERNAL_UNAVAILABLE.
+# Khong co diem 0 gia va snapshot cu trong learning.gap_results khong bi doi.
