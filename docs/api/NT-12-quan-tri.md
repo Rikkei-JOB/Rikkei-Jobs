@@ -109,7 +109,7 @@ Request mẫu: [NT-12.http](NT-12.http).
 
 - **Trọng số:** LMS 30, EXAM 30, INTERNSHIP 25, MENTOR 15 (tổng 100).
 - **Mẫu phiếu:** hai mẫu seed của DG-01, "Java Backend – Thực tập" (5 tiêu chí) và "Phỏng vấn kỹ thuật chung" (5 tiêu chí), trọng số bằng nhau.
-- **Kỹ năng:** 20 kỹ năng của HS-01, tất cả đang bật.
+- **Kỹ năng:** 45 kỹ năng của HS-01 (19 mã gốc theo mentor và 26 mã thêm ở V19), tất cả đang bật.
 - **Bằng chứng để thử báo sai và sửa:** `candidate1` sau khi đồng bộ có môn "Lập trình Java" 8,5/10, tức 85/100 ở kỹ năng Java.
 
 ## 7. Kịch bản nghiệm thu
