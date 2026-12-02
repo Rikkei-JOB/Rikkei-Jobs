@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -22,4 +23,8 @@ public class SkillProfileState {
 
     @Column(nullable = false)
     private boolean approved;
+
+    /** NT-16: lần cuối điểm kỹ năng được tính lại; company-service dựa vào đây để biết ai cần tính lại điểm khớp. */
+    @Column(name = "skills_changed_at")
+    private Instant skillsChangedAt;
 }

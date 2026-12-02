@@ -46,6 +46,14 @@ services:
       timeout: 5s
       retries: 20
 
+  db-manager:
+    extends:
+      file: infra/compose.yaml
+      service: db-manager
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   redis:
     extends:
       file: infra/compose.yaml

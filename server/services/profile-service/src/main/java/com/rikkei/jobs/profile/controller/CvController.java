@@ -5,6 +5,7 @@ import com.rikkei.jobs.common.config.security.principle.Roles;
 import com.rikkei.jobs.profile.dto.CvDtos.*;
 import com.rikkei.jobs.profile.service.CvPdfRenderer;
 import com.rikkei.jobs.profile.service.CvService;
+import com.rikkei.jobs.profile.service.ProfileFileService;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -23,6 +24,7 @@ public class CvController {
     private static final String NO_STORE = "private, no-store";
     private final CvService service;
     private final CvPdfRenderer renderer;
+    private final ProfileFileService files;
 
     @GetMapping("/cvs") @PreAuthorize(Roles.CANDIDATE)
     public ResponseEntity<List<CvSummary>> list(@AuthenticationPrincipal AuthPrincipal p) {
@@ -54,17 +56,23 @@ public class CvController {
     @GetMapping(value = "/cvs/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE) @PreAuthorize(Roles.CANDIDATE)
     public ResponseEntity<byte[]> pdf(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id,
         @RequestParam(defaultValue = "false") boolean inline) {
-        return pdfResponse(id, inline, renderer.render(service.render(p.getUserId(), id)));
+        var uploaded = files.findCvPdf(p.getUserId(), id);
+        byte[] bytes = uploaded.map(ProfileFileService.Download::bytes).orElseGet(() -> renderer.render(service.render(p.getUserId(), id)));
+        var builder = inline ? ContentDisposition.inline() : ContentDisposition.attachment();
+        var disposition = uploaded.isPresent()
+            ? builder.filename(uploaded.get().filename(), java.nio.charset.StandardCharsets.UTF_8).build()
+            : builder.filename("cv-" + id + ".pdf").build();
+        return pdfResponse(bytes, disposition);
     }
 
     /** Xem trước theo bản nháp chưa lưu; không ghi DB. */
     @PostMapping(value = "/cvs/{id}/preview", produces = MediaType.APPLICATION_PDF_VALUE) @PreAuthorize(Roles.CANDIDATE)
     public ResponseEntity<byte[]> preview(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id, @Valid @RequestBody SectionsRequest r) {
-        return pdfResponse(id, true, renderer.render(service.render(p.getUserId(), id, r)));
+        var disposition = ContentDisposition.inline().filename("cv-" + id + ".pdf").build();
+        return pdfResponse(renderer.render(service.render(p.getUserId(), id, r)), disposition);
     }
 
-    private static ResponseEntity<byte[]> pdfResponse(UUID id, boolean inline, byte[] bytes) {
-        var disposition = (inline ? ContentDisposition.inline() : ContentDisposition.attachment()).filename("cv-" + id + ".pdf").build();
+    private static ResponseEntity<byte[]> pdfResponse(byte[] bytes, ContentDisposition disposition) {
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
             .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
             .header(HttpHeaders.CACHE_CONTROL, NO_STORE).header("X-Content-Type-Options", "nosniff")

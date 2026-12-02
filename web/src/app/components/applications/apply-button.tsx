@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/app/components/ui/button";
 import { useAuthStore } from "@/hooks/use-auth-store";
 import { ApplyDialog } from "./apply-dialog";
+import { rememberNextPath } from "@/helper/next-path";
 
 export function ApplyButton({ jobId, acceptingApplications, jobTitle, companyName, className = "" }: {
   jobId: string; acceptingApplications: boolean; jobTitle?: string; companyName?: string; className?: string;
@@ -15,7 +16,7 @@ export function ApplyButton({ jobId, acceptingApplications, jobTitle, companyNam
   const user = useAuthStore(s => s.user);
   const hydrated = useAuthStore(s => s.hasHydrated);
   const router = useRouter();
-  if (hydrated && !user) return <Button render={<Link href="/login" />} nativeButton={false} className={`career-primary h-11 px-5 ${className}`}>Đăng nhập để ứng tuyển</Button>;
+  if (hydrated && !user) return <Button render={<Link href="/login" onClick={() => rememberNextPath(`/jobs/${encodeURIComponent(jobId)}`)} />} nativeButton={false} className={`career-primary h-11 px-5 ${className}`}>Đăng nhập để ứng tuyển</Button>;
   return <>
     <Button ref={triggerRef} data-application-open={open ? "" : undefined} aria-haspopup="dialog" aria-expanded={open}
       disabled={!hydrated || !acceptingApplications || user?.role !== "CANDIDATE" || user.mustChangePassword}

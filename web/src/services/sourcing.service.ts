@@ -12,7 +12,12 @@ const job = (id: string) => `/jobs/${encodeURIComponent(id)}`;
 export const sourcingService = {
   search: async (jobId: string, params: CandidateSearchParams, signal?: AbortSignal) =>
     (await api.get<CandidateSearchResult>(`${job(jobId)}/candidates`, {
-      params: { size: 20, ...params, skillIds: params.skillIds?.length ? params.skillIds.join(",") : undefined },
+      params: {
+        size: 20,
+        ...params,
+        skillIds: params.skillIds?.length ? params.skillIds.join(",") : undefined,
+        q: params.q?.trim() || undefined,
+      },
       signal,
     })).data,
 

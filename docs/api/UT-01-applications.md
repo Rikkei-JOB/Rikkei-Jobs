@@ -14,6 +14,8 @@ Các endpoint ứng viên yêu cầu JWT role CANDIDATE. Controller recruitment 
 
 Thư giới thiệu tối đa 5.000 ký tự, lý do rút bắt buộc sau trim và tối đa 1.000. Thời gian UTC ISO 8601; FE hiển thị giờ Việt Nam. Phân trang từ 1, size 1–100, mặc định 20. Status không hợp lệ trả 400.
 
+`cvId` có thể là ID CV hệ thống hoặc CV tải lên đã lưu trong thư viện riêng `/profile/uploaded-cvs`. Payload ứng tuyển không đổi. Recruitment gọi endpoint PDF có xác thực hiện có; profile-service kiểm tra quyền sở hữu và chỉ nhận các file được lưu dưới dạng CV. Sau khi nộp, recruitment giữ bản PDF độc lập, nên xoá file khỏi thư viện không ảnh hưởng CV ứng viên/HR tải từ đơn. Chi tiết định dạng PDF tối đa 5MB và API thư viện tại [HS-04](HS-04-cv.md#thư-viện-cv-tải-từ-máy).
+
 Luật: SUBMITTED → SCREENING → INTERVIEW → OFFER → HIRED; REJECTED từ mọi bước trước HIRED; WITHDRAWN chỉ từ 3 bước đầu. Không mở lại bản ghi terminal. Được nộp lại cùng JD sau REJECTED/WITHDRAWN bằng bản ghi và PDF mới. Các trạng thái khác chặn đơn mới với 409, kể cả request đồng thời.
 
 Lỗi giữ `{code,message}`: 400 validation; 401 token; 403 quyền; 404 tài nguyên; 409 trạng thái/trùng đơn; 502 dữ liệu dependency sai; 503 dependency/storage không sẵn sàng. JD được kiểm tra APPROVED, `deadline > now`, company không khoá trước và sau khi xuất PDF; deadline kiểm lại trong transaction ghi đơn. Thay đổi trạng thái JD ngay sau lần kiểm cuối không có transaction nguyên tử xuyên service.
