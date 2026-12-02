@@ -1,0 +1,332 @@
+openapi: 3.0.3
+info:
+  title: Rikkei Jobs - learning-service
+  version: 1.0.0
+  description: >-
+    DT-01 phân tích khoảng thiếu năng lực theo vị trí mục tiêu hoặc JD. Chỉ dùng điểm đã xác thực (verified_score);
+    điểm tự khai (self_score) không bao giờ được dùng.
+    Theo docs/conventions.md - thành công trả thẳng DTO, lỗi là { code, message, errors? }. Đường dẫn qua gateway
+    (gateway bỏ /api/v1; learning-service phục vụ /target-positions, /me/target và /me/gap-analysis).
+    Mọi endpoint chỉ cho vai trò CANDIDATE.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Qua gateway
+tags:
+  - name: target
+    description: Vị trí mục tiêu mẫu và mục tiêu nghề nghiệp đã chọn (DT-01), vai trò CANDIDATE
+  - name: gap-analysis
+    description: Phân tích khoảng thiếu năng lực (DT-01), vai trò CANDIDATE
+security:
+  - bearerAuth: []
+paths:
+  /target-positions:
+    get:
+      tags: [target]
+      summary: Danh sách vị trí mục tiêu mẫu
+      description: |
+        Vai trò CANDIDATE. Trả danh sách các vị trí mục tiêu mẫu sắp xếp theo id tăng dần,
+        kèm tổng số kỹ năng yêu cầu (skillCount) của từng vị trí.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Danh sách vị trí mục tiêu mẫu, xếp theo id tăng dần
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/TargetPosition' } }
+              example:
+                - id: 00000000-0000-0000-0004-000000000001
+                  code: JAVA_BACKEND_FRESHER
+                  name: Java Backend Fresher
+                  description: Lập trình viên Java backend mới vào nghề
+                  skillCount: 8
+                - id: 00000000-0000-0000-0004-000000000002
+                  code: FRONTEND_REACT_FRESHER
+                  name: Frontend React Fresher
+                  description: Lập trình viên frontend React mới vào nghề
+                  skillCount: 7
+                - id: 00000000-0000-0000-0004-000000000003
+                  code: TESTER
+                  name: Tester
+                  description: Kiểm thử phần mềm
+                  skillCount: 7
+                - id: 00000000-0000-0000-0004-000000000004
+                  code: FULLSTACK
+                  name: Fullstack
+                  description: Lập trình viên fullstack
+                  skillCount: 9
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /me/target:
+    put:
+      tags: [target]
+      summary: Đặt mục tiêu nghề nghiệp của tôi
+      description: |
+        Vai trò CANDIDATE. Chọn một vị trí mục tiêu mẫu (positionId) hoặc một JD (jobId) làm mục tiêu, ghi đè mục tiêu đã lưu trước đó.
+        Body phải có đúng một trong hai trường: thiếu cả hai hoặc có cả hai thì trả 400 VALIDATION_ERROR (khoá lỗi exactlyOneTarget,
+        message "Chỉ chọn đúng một trong positionId hoặc jobId"). Id không phải UUID hợp lệ thì trả 400 BAD_REQUEST.
+        Vị trí không tồn tại, hoặc JD không có / chưa được duyệt thì trả 404 NOT_FOUND.
+        Khi chọn JD, learning-service gọi company-service để kiểm tra JD; không gọi được thì trả 503 EXTERNAL_UNAVAILABLE.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetTargetRequest' }
+            examples:
+              chonViTri:
+                summary: Chọn vị trí mục tiêu mẫu
+                value: { positionId: 00000000-0000-0000-0004-000000000001 }
+              chonJd:
+                summary: Chọn một JD
+                value: { jobId: 6f1c2b6e-1d7a-4c55-9a51-0c8e3c9c1a01 }
+      responses:
+        '200':
+          description: Mục tiêu nghề nghiệp đã lưu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Target' }
+              example:
+                type: POSITION
+                id: 00000000-0000-0000-0004-000000000001
+                name: Java Backend Fresher
+        '400':
+          description: VALIDATION_ERROR (thiếu cả hai hoặc có cả hai trường, khoá lỗi exactlyOneTarget) hoặc BAD_REQUEST (id không phải UUID)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                validation:
+                  summary: Thiếu cả hai hoặc có cả hai
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Dữ liệu không hợp lệ
+                    errors:
+                      exactlyOneTarget: Chỉ chọn đúng một trong positionId hoặc jobId
+                badRequest:
+                  summary: Id không phải UUID
+                  value:
+                    code: BAD_REQUEST
+                    message: Dữ liệu yêu cầu không hợp lệ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND - không tìm thấy vị trí mục tiêu, hoặc JD không có / chưa được duyệt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+    get:
+      tags: [target]
+      summary: Xem mục tiêu nghề nghiệp hiện tại của tôi
+      description: |
+        Vai trò CANDIDATE. Trả về mục tiêu nghề nghiệp đã lưu. Chưa chọn thì trả 404 TARGET_NOT_SET.
+        Nếu mục tiêu đã lưu là JD nhưng JD không còn hợp lệ thì vẫn trả 200 với name là null (giữ nguyên dòng đã lưu).
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Mục tiêu nghề nghiệp hiện tại (name có thể là null khi JD đã lưu không còn hợp lệ)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Target' }
+              examples:
+                viTri:
+                  summary: Mục tiêu là vị trí mẫu
+                  value:
+                    type: POSITION
+                    id: 00000000-0000-0000-0004-000000000001
+                    name: Java Backend Fresher
+                jdKhongConHopLe:
+                  summary: Mục tiêu là JD nhưng JD không còn hợp lệ
+                  value:
+                    type: JOB
+                    id: 6f1c2b6e-1d7a-4c55-9a51-0c8e3c9c1a01
+                    name: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/TargetNotSet'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+  /me/gap-analysis:
+    get:
+      tags: [gap-analysis]
+      summary: Phân tích khoảng thiếu năng lực của tôi
+      description: |
+        Vai trò CANDIDATE. So điểm đã xác thực (verified_score) với yêu cầu của mục tiêu; không bao giờ dùng điểm tự khai (self_score).
+        Có jobId thì xem thử theo JD đó và không đổi mục tiêu đã lưu; không có jobId thì dùng mục tiêu đã lưu.
+        items chỉ chứa kỹ năng còn thiếu (gap > 0), sắp theo gap giảm dần; hai kỹ năng cùng gap thì kỹ năng bắt buộc đứng trước, sau đó theo code.
+        Mỗi lần gọi ghi lại một snapshot vào bảng gap_results (cả khi xem thử theo jobId).
+        Lỗi: 400 BAD_REQUEST (jobId không phải UUID); 404 TARGET_NOT_SET (chưa chọn mục tiêu) hoặc NOT_FOUND "Không tìm thấy JD"
+        (gồm cả khi mục tiêu đã lưu là JD đã mất); 503 EXTERNAL_UNAVAILABLE khi không gọi được dịch vụ liên quan
+        (không thử lại, không trả điểm 0 giả).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: jobId
+          in: query
+          required: false
+          description: Id JD để xem thử khoảng thiếu; không đổi mục tiêu đã lưu. Bỏ trống thì dùng mục tiêu đã lưu.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Kết quả phân tích khoảng thiếu (items chỉ gồm kỹ năng còn thiếu)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GapAnalysis' }
+              example:
+                target:
+                  type: POSITION
+                  id: 00000000-0000-0000-0004-000000000001
+                  name: Java Backend Fresher
+                readiness: 50
+                items:
+                  - skill: { id: 00000000-0000-0000-0001-000000000001, code: OOP, name: Lập trình hướng đối tượng }
+                    mandatory: true
+                    required: 60
+                    current: 0.00
+                    gap: 60.00
+                    priority: HIGH
+                  - skill: { id: 00000000-0000-0000-0001-000000000002, code: REST_API, name: REST API }
+                    mandatory: true
+                    required: 60
+                    current: 0.00
+                    gap: 60.00
+                    priority: HIGH
+                  - skill: { id: 00000000-0000-0000-0001-000000000003, code: TESTING, name: Kiểm thử }
+                    mandatory: false
+                    required: 50
+                    current: 0.00
+                    gap: 50.00
+                    priority: MEDIUM
+                  - skill: { id: 00000000-0000-0000-0001-000000000004, code: DOCKER, name: Docker }
+                    mandatory: false
+                    required: 40
+                    current: 0.00
+                    gap: 40.00
+                    priority: MEDIUM
+        '400':
+          description: BAD_REQUEST - jobId không phải UUID hợp lệ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: TARGET_NOT_SET (chưa chọn mục tiêu) hoặc NOT_FOUND "Không tìm thấy JD" (kể cả khi mục tiêu đã lưu là JD đã mất)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                targetNotSet:
+                  value: { code: TARGET_NOT_SET, message: Bạn chưa chọn mục tiêu nghề nghiệp }
+                notFound:
+                  value: { code: NOT_FOUND, message: Không tìm thấy JD }
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    Unauthorized:
+      description: UNAUTHORIZED - thiếu hoặc sai token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: FORBIDDEN (không phải CANDIDATE) hoặc MUST_CHANGE_PASSWORD
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TargetNotSet:
+      description: TARGET_NOT_SET - chưa chọn mục tiêu nghề nghiệp
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: TARGET_NOT_SET, message: Bạn chưa chọn mục tiêu nghề nghiệp }
+    ExternalUnavailable:
+      description: EXTERNAL_UNAVAILABLE - không kết nối được dịch vụ liên quan (company-service hoặc profile-service)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: EXTERNAL_UNAVAILABLE, message: 'Không kết nối được dịch vụ liên quan, vui lòng thử lại' }
+  schemas:
+    TargetPosition:
+      type: object
+      description: Vị trí mục tiêu mẫu kèm tổng số kỹ năng yêu cầu
+      required: [id, code, name, skillCount]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, example: JAVA_BACKEND_FRESHER }
+        name: { type: string, example: Java Backend Fresher }
+        description: { type: string, nullable: true }
+        skillCount: { type: integer, description: Tổng số kỹ năng yêu cầu của vị trí, example: 8 }
+    SetTargetRequest:
+      type: object
+      description: Phải có đúng một trong hai trường positionId hoặc jobId (thiếu cả hai hoặc có cả hai thì 400 VALIDATION_ERROR, khoá lỗi exactlyOneTarget).
+      oneOf:
+        - required: [positionId]
+        - required: [jobId]
+      properties:
+        positionId: { type: string, format: uuid, description: Id vị trí mục tiêu mẫu }
+        jobId: { type: string, format: uuid, description: Id JD }
+    Target:
+      type: object
+      description: Mục tiêu đã lưu hoặc đang phân tích của ứng viên
+      required: [type, id]
+      properties:
+        type: { type: string, enum: [POSITION, JOB] }
+        id: { type: string, format: uuid }
+        name:
+          type: string
+          nullable: true
+          description: Tên vị trí, hoặc tiêu đề JD; null khi mục tiêu là JD không còn hợp lệ
+    SkillRef:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, example: OOP }
+        name: { type: string, description: Tên hiển thị lấy từ danh mục kỹ năng của profile-service, example: Lập trình hướng đối tượng }
+    GapItem:
+      type: object
+      description: Một kỹ năng còn thiếu (gap > 0)
+      required: [skill, mandatory, required, current, gap, priority]
+      properties:
+        skill: { $ref: '#/components/schemas/SkillRef' }
+        mandatory: { type: boolean, description: Cờ kỹ năng bắt buộc của mục tiêu (khác với required) }
+        required: { type: integer, minimum: 1, maximum: 100, description: Mức điểm yêu cầu của kỹ năng (khác với mandatory) }
+        current: { type: number, description: 'Điểm đã xác thực hiện tại, đúng 2 chữ số thập phân', example: 0.00 }
+        gap: { type: number, description: 'Điểm còn thiếu, đúng 2 chữ số thập phân', example: 60.00 }
+        priority:
+          type: string
+          enum: [HIGH, MEDIUM, LOW]
+          description: HIGH khi kỹ năng bắt buộc và gap > 20; MEDIUM khi gap > 10; còn lại LOW (gap = 20 là MEDIUM, gap = 10 là LOW)
+    GapAnalysis:
+      type: object
+      required: [target, readiness, items]
+      properties:
+        target: { $ref: '#/components/schemas/Target' }
+        readiness:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Số kỹ năng đã đạt / tổng kỹ năng của mục tiêu x 100, làm tròn nửa lên; mục tiêu không có kỹ năng thì 0
+        items:
+          type: array
+          description: Chỉ chứa kỹ năng còn thiếu (gap > 0), sắp gap giảm dần, hoà thì kỹ năng bắt buộc trước rồi theo code
+          items: { $ref: '#/components/schemas/GapItem' }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        errors: { type: object, additionalProperties: { type: string }, nullable: true }
