@@ -42,7 +42,7 @@ class JobApplicationStatsApiTest extends CompanyApiTestSupport {
         return new ApplicationStatsClient.JobStats(
             Map.of("SUBMITTED", submitted, "SCREENING", 0L, "INTERVIEW", interview,
                 "OFFER", 0L, "HIRED", 0L, "REJECTED", 0L),
-            invited, appliedFromInvite);
+            invited, appliedFromInvite, submitted + interview + 1);
     }
 
     @Test
@@ -69,7 +69,8 @@ class JobApplicationStatsApiTest extends CompanyApiTestSupport {
 
         stats(HR1).andExpect(status().isOk())
             .andExpect(jsonPath("$.items[0].title").value("JD mẫu"))
-            .andExpect(jsonPath("$.items[0].status").value("APPROVED"));
+            .andExpect(jsonPath("$.items[0].status").value("APPROVED"))
+            .andExpect(jsonPath("$.items[0].totalApplications").value(2));
     }
 
     @Test

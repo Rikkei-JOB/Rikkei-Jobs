@@ -14,5 +14,5 @@ import java.util.UUID;
 public record JobApplicationStatsResponse(List<Item> items) {
 
     public record Item(UUID jobId, String title, String status, LocalDate deadline,
-                       Map<String, Long> counts, long invitedCount, long appliedFromInviteCount) {}
+                       Map<String, Long> counts, long invitedCount, long appliedFromInviteCount, long totalApplications) {}
 }

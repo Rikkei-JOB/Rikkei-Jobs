@@ -68,7 +68,7 @@ public class HttpApplicationStatsClient implements ApplicationStatsClient {
                     .forEachRemaining(e -> counts.put(e.getKey(), e.getValue().asLong()));
                 result.put(UUID.fromString(node.get("jobId").asText()),
                         new JobStats(counts, node.path("invitedCount").asLong(),
-                                node.path("appliedFromInviteCount").asLong()));
+                                node.path("appliedFromInviteCount").asLong(), node.path("totalApplications").asLong()));
             }
             return result;
         } catch (CompanyException e) {

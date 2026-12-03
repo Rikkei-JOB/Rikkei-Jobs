@@ -30,7 +30,7 @@ public class InternalApplicationController {
 
     /** DN-03: đủ 6 khoá trạng thái (không đếm WITHDRAWN) cộng hai số về lời mời, cho bảng JD của HR. */
     public record JobStats(UUID jobId, Map<ApplicationStatus, Long> counts,
-                           long invitedCount, long appliedFromInviteCount) {}
+                           long invitedCount, long appliedFromInviteCount, long totalApplications) {}
 
     public record JobStatsList(List<JobStats> items) {}
 
@@ -69,15 +69,17 @@ public class InternalApplicationController {
             COUNTED.forEach(s -> zeros.put(s, 0L));
             counted.put(id, zeros);
         }
+        Map<UUID, Long> totals = new LinkedHashMap<>();
         String placeholders = ids.stream().map(i -> "?").collect(java.util.stream.Collectors.joining(","));
         jdbc.query("select job_id, status, count(*) as total from recruitment.applications"
-            + " where job_id in (" + placeholders + ") and status <> 'WITHDRAWN'"
+            + " where job_id in (" + placeholders + ")"
             + " group by job_id, status", rs -> {
                 UUID jobId = rs.getObject("job_id", UUID.class);
                 ApplicationStatus status = ApplicationStatus.valueOf(rs.getString("status"));
                 Map<ApplicationStatus, Long> row = counted.get(jobId);
                 if (row != null) {
-                    row.put(status, rs.getLong("total"));
+                    totals.merge(jobId, rs.getLong("total"), Long::sum);
+                    if (COUNTED.contains(status)) row.put(status, rs.getLong("total"));
                 }
             }, ids.toArray());
 
@@ -87,7 +89,7 @@ public class InternalApplicationController {
 
         return new JobStatsList(ids.stream().map(id -> {
             long[] invites = inviteCounts.getOrDefault(id, new long[] {0L, 0L});
-            return new JobStats(id, counted.get(id), invites[0], invites[1]);
+            return new JobStats(id, counted.get(id), invites[0], invites[1], totals.getOrDefault(id, 0L));
         }).toList());
     }
 
