@@ -60,9 +60,9 @@ class InterviewRoundConcurrencyTest extends ApplicationIntegrationSupport {
         var start = new CountDownLatch(1);
         try {
             Callable<Void> pass = () -> { start.await(); rounds.updateInvited(mentor, roundId,
-                new UpdateRoundRequest(InterviewRoundResult.PASS, BigDecimal.valueOf(80), null)); return null; };
+                new UpdateRoundRequest(InterviewRoundResult.PASS, null)); return null; };
             Callable<Void> fail = () -> { start.await(); rounds.updateInvited(mentor, roundId,
-                new UpdateRoundRequest(InterviewRoundResult.FAIL, BigDecimal.valueOf(40), null)); return null; };
+                new UpdateRoundRequest(InterviewRoundResult.FAIL, null)); return null; };
             Future<Void> first = executor.submit(pass);
             Future<Void> second = executor.submit(fail);
             start.countDown();

@@ -17,19 +17,18 @@ const resultLabels = { PENDING: "Chờ kết quả", PASS: "Đạt", FAIL: "Khô
 
 function RoundResultForm({ applicationId, round, onSaved, onBusyChange }: { applicationId: string; round: InterviewRound; onSaved(): void; onBusyChange(busy: boolean): void }) {
   const [result, setResult] = useState<RoundResult | "">(round.result === "PENDING" ? "" : round.result);
-  const [score, setScore] = useState(round.score?.toString() ?? "");
   const [note, setNote] = useState(round.note ?? "");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const saving = useRef(false);
   const [uncertain, setUncertain] = useState(false);
-  const pending = useRef<{ submitted: { result: RoundResult; score: number | null; note: string | null }; before: Pick<InterviewRound, "result" | "score" | "note"> } | null>(null);
+  const pending = useRef<{ submitted: { result: RoundResult; note: string | null }; before: Pick<InterviewRound, "result" | "note"> } | null>(null);
   async function reconcile() {
     if (saving.current || !pending.current) return;
     saving.current = true; setBusy(true);
     try {
       const detail = await hrApplicationService.detail(applicationId);
       const current = detail.rounds.find(item => item.id === round.id);
-      const matches = (value: Pick<InterviewRound, "result" | "score" | "note">) => current && current.result === value.result && current.score === value.score && (current.note || null) === value.note;
+      const matches = (value: Pick<InterviewRound, "result" | "note">) => current && current.result === value.result && (current.note || null) === value.note;
       if (matches(pending.current.submitted)) {
         pending.current = null; setUncertain(false); onSaved();
       } else if (detail.status === "INTERVIEW" && matches(pending.current.before)) {
@@ -41,8 +40,8 @@ function RoundResultForm({ applicationId, round, onSaved, onBusyChange }: { appl
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!result || saving.current || pending.current) return;
-    const submitted = { result, score: result === "PENDING" || score === "" ? null : Number(score), note: note.trim() || null };
-    pending.current = { submitted, before: { result: round.result, score: round.score, note: round.note || null } };
+    const submitted = { result, note: note.trim() || null };
+    pending.current = { submitted, before: { result: round.result, note: round.note || null } };
     saving.current = true; setBusy(true); onBusyChange(true); setError("");
     try {
       await hrApplicationService.updateRound(applicationId, round.id, submitted);
@@ -59,7 +58,6 @@ function RoundResultForm({ applicationId, round, onSaved, onBusyChange }: { appl
     <div className="grid gap-5 sm:grid-cols-2">
       <label className="space-y-2 text-sm font-medium">Kết quả<SelectMenu aria-label={`Kết quả vòng ${round.roundNo}`} value={result} placeholder="Chọn kết quả" disabled={busy || uncertain} onValueChange={value => setResult(value as RoundResult)}
         options={[{ value: "PASS", label: "Đạt" }, { value: "FAIL", label: "Không đạt" }, { value: "PENDING", label: "Chờ kết quả" }]} /></label>
-      <label className="space-y-2 text-sm font-medium">Điểm (0–100)<input aria-label={`Điểm vòng ${round.roundNo}`} type="number" min="0" max="100" step="0.01" disabled={busy || uncertain || !result || result === "PENDING"} value={score} onChange={e => setScore(e.target.value)} className="block min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm" /></label>
     </div>
     <label className="block space-y-2 text-sm font-medium">Ghi chú<textarea aria-label={`Ghi chú vòng ${round.roundNo}`} disabled={busy || uncertain} value={note} onChange={e => setNote(e.target.value)} maxLength={2000} rows={4} className="block w-full rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm" /></label>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -78,7 +76,7 @@ export function InterviewRoundCard({ applicationId, round, revisions, canEdit, o
   const slots = round.slots?.filter(slot => slot.status === "OPEN" && Date.parse(slot.startAt) > now) ?? [];
   const completed = round.result !== "PENDING";
   const awaitingResult = Boolean(schedule && (schedule.status === "DONE" || Date.parse(schedule.endAt) <= now));
-  const status = completed ? `${resultLabels[round.result]}${round.score != null ? ` · ${round.score}/100` : ""}`
+  const status = completed ? resultLabels[round.result]
     : awaitingResult ? "Chờ đánh giá" : schedule || legacyScheduledAt ? "Đã xếp lịch" : slots.length ? "Chờ ứng viên chọn giờ" : cancelledSchedule ? "Lịch đã huỷ" : "Chờ đặt lịch";
   const tone = completed ? round.result === "PASS" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-800"
     : schedule && !awaitingResult ? "border-blue-200 bg-blue-50 text-blue-800" : "border-amber-200 bg-amber-50 text-amber-800";
@@ -100,7 +98,7 @@ export function InterviewRoundCard({ applicationId, round, revisions, canEdit, o
           {cancelledSchedule && <p className="text-muted-foreground">Lịch đã huỷ: {interviewTime(cancelledSchedule.startAt)} – {interviewClock(cancelledSchedule.endAt)} · Giờ Việt Nam</p>}
           {slots.map(slot => <p key={slot.id}>{interviewTime(slot.startAt)} – {interviewClock(slot.endAt)} · Chờ chọn</p>)}
           {revisions.map(item => <p key={item.id} className="break-words text-xs text-muted-foreground">{formatApplicationDate(item.createdAt)} · {resultLabels[item.oldResult]} → {resultLabels[item.newResult]}
-            {item.oldScore !== item.newScore ? ` · ${item.oldScore ?? "—"} → ${item.newScore ?? "—"} điểm` : ""}{item.oldNote !== item.newNote ? ` · Ghi chú: ${item.oldNote || "—"} → ${item.newNote || "—"}` : ""}</p>)}
+            {item.oldNote !== item.newNote ? ` · Ghi chú: ${item.oldNote || "—"} → ${item.newNote || "—"}` : ""}</p>)}
           {!round.note && !slots.length && !revisions.length && !cancelledSchedule && <p className="text-muted-foreground">Chưa có ghi chú hoặc lịch sử cập nhật.</p>}
         </div>
       </details>

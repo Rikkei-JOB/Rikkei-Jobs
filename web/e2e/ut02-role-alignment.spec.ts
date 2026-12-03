@@ -35,13 +35,15 @@ test("ADMIN xem đơn và số điện thoại nhưng không có thao tác chỉ
 test("MENTOR chỉ chấm vòng được mời", async ({ page }) => {
   await signIn(page, "MENTOR");
   let result = "PENDING";
+  let saved: Record<string, unknown> | undefined;
   await page.route("**/api/v1/**", route => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/auth/me")) return route.fulfill({ headers: cors, json: { id: "mentor-user", role: "MENTOR" } });
     if (path.endsWith("/mentor/rounds") && route.request().method() === "GET") return route.fulfill({ headers: cors, json: { items: [{ jobTitle: "Java Developer", companyName: "Công ty A", applicationStatus: "INTERVIEW", round: { id: roundId, applicationId: id, roundNo: 1, name: "Kỹ thuật", interviewerEmail: "mentor@example.test", scheduledAt: now, result, score: result === "PASS" ? 85 : null, note: null, createdAt: now } }], total: 1, page: 1, size: 20 } });
     if (path.endsWith(`/mentor/rounds/${roundId}`) && route.request().method() === "PUT") {
-      result = route.request().postDataJSON().result;
+      saved = route.request().postDataJSON();
+      result = String(saved!.result);
       return route.fulfill({ headers: cors, json: { id: roundId, result, score: 85 } });
     }
     return route.fulfill({ headers: cors, json: {} });
@@ -54,11 +56,14 @@ test("MENTOR chỉ chấm vòng được mời", async ({ page }) => {
   // Nút radio được ẩn để nhãn hiển thị thay, nên bấm vào nhãn rồi kiểm tra trạng thái chọn.
   await card.getByText("Đạt", { exact: true }).click();
   await expect(card.getByRole("radio", { name: "Đạt", exact: true })).toBeChecked();
-  await card.getByLabel(/Điểm chuyên môn/).fill("85");
+  await expect(card.getByLabel(/Điểm chuyên môn/)).toHaveCount(0);
   await card.getByRole("button", { name: "Lưu đánh giá" }).click();
   await expect.poll(() => result).toBe("PASS");
-  await page.getByRole("tab", { name: /Đã chấm/ }).click();
-  await expect(page.getByRole("article", { name: "Vòng 1 · Kỹ thuật" }).getByText("85/100")).toBeVisible();
+  expect(saved).toEqual({ result: "PASS", note: null });
+  await page.getByRole("tab", { name: /Đã đánh giá/ }).click();
+  await expect(page.getByRole("tab", { name: /Đã đánh giá/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("article", { name: "Vòng 1 · Kỹ thuật" })).toBeVisible();
+  await expect(page.getByRole("article", { name: "Vòng 1 · Kỹ thuật" }).getByText("85/100")).toHaveCount(0);
   mkdirSync(resolve(__dirname, "../../docs/api/screenshots"), { recursive: true });
   await page.screenshot({ path: resolve(__dirname, "../../docs/api/screenshots/ut02-mentor-reviews.png"), fullPage: true });
 });

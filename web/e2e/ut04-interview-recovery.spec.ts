@@ -45,7 +45,7 @@ for (const action of ["round", "result", "slots"] as const) for (const commit of
       await page.getByRole("button", { name: "Cập nhật kết quả", exact: true }).click();
       await page.getByLabel("Kết quả vòng 1", { exact: true }).click();
       await page.getByRole("option", { name: "Đạt", exact: true }).click();
-      await page.getByLabel("Điểm vòng 1", { exact: true }).fill("85");
+      await expect(page.getByLabel("Điểm vòng 1", { exact: true })).toHaveCount(0);
       await page.getByLabel("Ghi chú vòng 1", { exact: true }).fill("Bản nháp kết quả");
       submit = page.getByRole("button", { name: "Lưu kết quả", exact: true });
     } else {

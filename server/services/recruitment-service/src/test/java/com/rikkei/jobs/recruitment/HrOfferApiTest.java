@@ -30,7 +30,7 @@ class HrOfferApiTest extends ApplicationIntegrationSupport {
         mvc.perform(post("/recruitment/applications/{id}/offer", id)
             .header("Authorization", hr(company)).contentType("application/json").content(offerBody()))
             .andExpect(status().isConflict());
-        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null, null));
+        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         mvc.perform(post("/recruitment/applications/{id}/offer", id)
             .header("Authorization", hr(company)).contentType("application/json").content(offerBody()))
             .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("SENT"))
@@ -50,7 +50,7 @@ class HrOfferApiTest extends ApplicationIntegrationSupport {
             .andExpect(status().isNotFound());
         var actor = new AuthPrincipal(UUID.randomUUID(), Role.HR, company);
         var round = rounds.create(actor, id, new CreateRoundRequest("Cuối", "hr@example.test", null));
-        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null, null));
+        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         mvc.perform(post("/recruitment/applications/{id}/offer", id)
             .header("Authorization", hr(company)).contentType("application/json")
             .content(offerBody().replace("12000000", "0"))).andExpect(status().isBadRequest());

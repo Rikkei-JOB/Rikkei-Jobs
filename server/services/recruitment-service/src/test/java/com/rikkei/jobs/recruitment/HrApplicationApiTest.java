@@ -93,13 +93,13 @@ class HrApplicationApiTest extends ApplicationIntegrationSupport {
         var round = rounds.create(actor, id, new CreateRoundRequest("Kỹ thuật", "a@example.test", null));
         assertThatThrownBy(() -> transitions.transition(id, ApplicationStatus.OFFER, hrId, null))
             .isInstanceOf(ConflictException.class);
-        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.FAIL, null, null));
+        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.FAIL, null));
         assertThatThrownBy(() -> transitions.transition(id, ApplicationStatus.OFFER, hrId, null))
             .isInstanceOf(ConflictException.class);
-        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null, null));
+        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         transitions.transition(id, ApplicationStatus.OFFER, hrId, null);
         assertThatThrownBy(() -> rounds.update(actor, id, round.id(),
-            new UpdateRoundRequest(InterviewRoundResult.FAIL, null, null))).isInstanceOf(ConflictException.class);
+            new UpdateRoundRequest(InterviewRoundResult.FAIL, null))).isInstanceOf(ConflictException.class);
     }
 
     private String hr(UUID companyId) { return token(UUID.randomUUID(), Role.HR, companyId); }

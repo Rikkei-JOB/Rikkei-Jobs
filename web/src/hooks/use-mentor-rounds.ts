@@ -26,7 +26,7 @@ export function useSaveMentorRound() {
   const client = useQueryClient();
   const userId = useAuthStore(state => state.user?.id);
   return useMutation({
-    mutationFn: ({ roundId, ...payload }: { roundId: string; result: RoundResult; score: number | null; note: string | null }) =>
+    mutationFn: ({ roundId, ...payload }: { roundId: string; result: RoundResult; note: string | null }) =>
       hrApplicationService.updateMentorRound(roundId, payload),
     // Lưu xong hoặc bị từ chối (409: đơn đã rời bước phỏng vấn) đều tải lại để thấy trạng thái mới nhất.
     onSettled: () => client.invalidateQueries({ queryKey: mentorKeys.rounds(userId) }),

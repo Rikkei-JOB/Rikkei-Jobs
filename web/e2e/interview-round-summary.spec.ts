@@ -1,10 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { chooseOption } from "./select-menu";
 import type { InterviewRound } from "../src/interface/hr-application";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS" };
 const pending: InterviewRound = { id: "round-a", applicationId: "app-rounds", roundNo: 1, name: "Phỏng vấn kỹ thuật", interviewerEmail: "mentor@example.test", result: "PENDING", score: null, note: null, scheduledAt: null, createdAt: "2026-12-01T00:00:00Z", slots: [], schedule: null };
-async function fixtures(page: Page, role = "HR", failSave = false, override: Partial<InterviewRound> = {}) {
+async function fixtures(page: Page, role = "HR", failSave: boolean | "uncertain" = false, override: Partial<InterviewRound> = {}) {
   const user = { id: "viewer", role, fullName: "Người kiểm thử", email: "hr@example.test", companyId: role === "HR" ? "company" : null, mustChangePassword: false };
   await page.addInitScript(user => localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { token: "test-token", user }, version: 0 })), user);
   let saved: unknown;
@@ -16,8 +18,10 @@ async function fixtures(page: Page, role = "HR", failSave = false, override: Par
     if (path.endsWith("/auth/me")) return json(user);
     if (path.endsWith("/rounds/round-a") && req.method() !== "GET") {
       saved = req.postDataJSON();
-      if (failSave) return json({ message: "Chưa lưu được kết quả." }, 503);
-      round = { ...round, ...req.postDataJSON() }; return json(round);
+      if (failSave === true) return json({ message: "Chưa lưu được kết quả." }, 503);
+      round = { ...round, ...req.postDataJSON() };
+      if (failSave === "uncertain") return route.abort("failed");
+      return json(round);
     }
     if (path.endsWith("/applications/app-rounds")) return json({ id: "app-rounds", jobId: "job", jobTitle: "Java Developer", companyId: "company", companyName: "Rikkei Software", candidate: { userId: "candidate", fullName: "Nguyễn Văn An", email: null }, status: "INTERVIEW", createdAt: pending.createdAt, updatedAt: pending.createdAt, cvId: "cv", cvSnapshotUrl: "cv", coverLetter: null, match: null, matchStatus: "UNAVAILABLE", rounds: [round, { ...pending, id: "round-b", roundNo: 2, name: "Trao đổi văn hoá", schedule: { id: "schedule", status: "SCHEDULED", startAt: "2030-01-05T02:00:00Z", endAt: "2030-01-05T03:00:00Z" } }, { ...pending, id: "round-c", roundNo: 3, name: "Tổng kết", result: "PASS", score: 85, note: "Ghi chú chi tiết ".repeat(30) }], roundRevisions: [], history: [], allowedTransitions: [], offer: null });
     return json({ items: [], total: 0 });
@@ -30,18 +34,19 @@ test("rounds start compact and result is chosen explicitly in its own dialog", a
   await page.goto("/hr/recruitment/app-rounds?tab=interviews");
   await expect(page.getByText("Chờ đặt lịch", { exact: true })).toBeVisible();
   await expect(page.getByText("Đã xếp lịch", { exact: true })).toBeVisible();
-  await expect(page.getByText("Đạt · 85/100", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt · 85/100", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Đạt", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Điểm vòng 1")).toHaveCount(0);
   await expect(page.getByLabel("Bắt đầu khung 1")).toHaveCount(0);
   const trigger = page.getByRole("button", { name: "Cập nhật kết quả", exact: true }).first();
   await trigger.click();
   await expect(page.getByRole("button", { name: "Lưu kết quả", exact: true })).toBeDisabled();
   await chooseOption(page.getByLabel("Kết quả vòng 1"), "PASS");
-  await page.getByLabel("Điểm vòng 1").fill("85");
+  await expect(page.getByLabel("Điểm vòng 1")).toHaveCount(0);
   await page.getByLabel("Ghi chú vòng 1").fill("Nắm chắc kiến thức Java.");
   await page.getByRole("button", { name: "Lưu kết quả", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(state.saved()).toEqual({ result: "PASS", score: 85, note: "Nắm chắc kiến thức Java." });
+  expect(state.saved()).toEqual({ result: "PASS", note: "Nắm chắc kiến thức Java." });
   await expect(page.getByRole("button", { name: "Sửa kết quả", exact: true }).first()).toBeFocused();
 });
 
@@ -126,5 +131,33 @@ for (const viewport of [{ name: "desktop", width: 1440, height: 1000 }, { name: 
     await expect(dialog.getByLabel("Kết quả vòng 1")).toContainText("Chọn kết quả");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: `../.playwright-mcp/interview-result-${viewport.name}.png` });
+  });
+}
+
+test("uncertain save reconciles result and note while preserving legacy score", async ({ page }) => {
+  const state = await fixtures(page, "HR", "uncertain", { result: "PASS", score: 85 });
+  await page.goto("/hr/recruitment/app-rounds?tab=interviews");
+  await page.getByRole("button", { name: "Sửa kết quả", exact: true }).first().click();
+  await chooseOption(page.getByLabel("Kết quả vòng 1"), "FAIL");
+  await page.getByLabel("Ghi chú vòng 1").fill("Cần cải thiện");
+  await page.getByRole("button", { name: "Lưu kết quả", exact: true }).click();
+  await expect(page.getByText(/Chưa rõ kết quả/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lưu kết quả", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Kiểm tra lại kết quả", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Không đạt", { exact: true })).toBeVisible();
+  expect(state.saved()).toEqual({ result: "FAIL", note: "Cần cải thiện" });
+});
+
+for (const [label, width, height] of [["desktop", 1440, 1000], ["tablet", 768, 1024], ["mobile", 360, 780]] as const) {
+  test(`result editor fits ${label} without score`, async ({ page }) => {
+    await fixtures(page); await page.setViewportSize({ width, height });
+    await page.goto("/hr/recruitment/app-rounds?tab=interviews");
+    await page.getByRole("button", { name: "Cập nhật kết quả", exact: true }).first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByLabel("Điểm vòng 1")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const dir = resolve(__dirname, "../../docs/design/jd-applications"); mkdirSync(dir, { recursive: true });
+    await page.screenshot({ path: resolve(dir, `result-${label}.png`), fullPage: true });
   });
 }

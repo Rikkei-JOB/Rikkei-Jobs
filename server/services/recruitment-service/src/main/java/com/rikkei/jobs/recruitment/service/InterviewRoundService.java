@@ -98,13 +98,10 @@ public class InterviewRoundService {
         UUID applicationId = round.getApplicationId();
         UUID roundId = round.getId();
         if (request == null || request.result() == null) throw new BadRequestException("Kết quả vòng phỏng vấn không hợp lệ.");
-        BigDecimal score = request.result() == InterviewRoundResult.PENDING ? null : request.score();
-        if (score != null && (score.compareTo(BigDecimal.ZERO) < 0 || score.compareTo(BigDecimal.valueOf(100)) > 0)) {
-            throw new BadRequestException("Điểm vòng phỏng vấn phải từ 0 đến 100.");
-        }
+        BigDecimal score = round.getScore();
         String note = request.note() == null ? null : request.note().strip();
         if (note != null && note.length() > 2000) throw new BadRequestException("Ghi chú vòng phỏng vấn quá dài.");
-        if (round.getResult() != request.result() || !Objects.equals(round.getScore(), score)
+        if (round.getResult() != request.result()
             || !Objects.equals(round.getNote(), note)) {
             var revision = new InterviewRoundRevision();
             revision.setId(UUID.randomUUID()); revision.setRoundId(roundId); revision.setApplicationId(applicationId);
@@ -113,7 +110,7 @@ public class InterviewRoundService {
             revision.setOldScore(round.getScore()); revision.setNewScore(score);
             revision.setOldNote(round.getNote()); revision.setNewNote(note);
             revisions.save(revision);
-            round.setResult(request.result()); round.setScore(score); round.setNote(note);
+            round.setResult(request.result()); round.setNote(note);
         }
         if (request.result() != InterviewRoundResult.PENDING) interviewLifecycle.completeForRound(roundId, clock.instant());
         return toResponse(rounds.saveAndFlush(round));

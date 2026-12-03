@@ -57,13 +57,6 @@ export function relativeDay(value: string, now = Date.now()) {
   return diff > 0 ? `Còn ${diff} ngày` : `${-diff} ngày trước`;
 }
 
-/** Xếp loại theo điểm 0–100 để mentor thấy ngay mức đánh giá khi kéo thanh điểm. */
-export function scoreBand(score: number) {
-  if (score >= 85) return { label: "Xuất sắc", tone: "excellent" as const };
-  if (score >= 70) return { label: "Tốt", tone: "good" as const };
-  if (score >= 50) return { label: "Đạt yêu cầu", tone: "fair" as const };
-  return { label: "Chưa đạt", tone: "weak" as const };
-}
 
 export function byScheduleAsc(a: MentorRoundItem, b: MentorRoundItem) {
   return (a.round.scheduledAt ?? "9999").localeCompare(b.round.scheduledAt ?? "9999");

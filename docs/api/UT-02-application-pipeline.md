@@ -54,7 +54,7 @@ FROM recruitment.application_status_notification_outbox WHERE status = 'FAILED';
 
 ## Dữ liệu mẫu và ảnh
 
-Playwright fixtures `web/e2e/ut02-hr-workflow.spec.ts` và `web/e2e/ut02-staff-applications.spec.ts` cấp dữ liệu HTTP mô phỏng để demo UI độc lập DN-04/DN-06/HS-04. HR công ty A có đơn `20000000-0000-0000-0000-000000000002` của “Ứng viên A”, JD Java Developer, đi từ SUBMITTED qua SCREENING đến INTERVIEW, tạo vòng “Kỹ thuật” rồi chấm PASS/85. STAFF thấy đơn `20000000-0000-0000-0000-000000000003` của “Ứng viên B” ở INTERVIEW và lọc theo trạng thái. Fixture không ghi DB. Để demo API live, cần ứng viên, JD và CV do các service sở hữu tạo trước; không tự chèn bản ghi cross-service giả.
+Playwright fixtures `web/e2e/ut02-hr-workflow.spec.ts` và `web/e2e/ut02-staff-applications.spec.ts` cấp dữ liệu HTTP mô phỏng để demo UI độc lập DN-04/DN-06/HS-04. HR công ty A có đơn `20000000-0000-0000-0000-000000000002` của “Ứng viên A”, JD Java Developer, đi từ SUBMITTED qua SCREENING đến INTERVIEW, tạo vòng “Kỹ thuật” rồi đánh giá PASS. STAFF thấy đơn `20000000-0000-0000-0000-000000000003` của “Ứng viên B” ở INTERVIEW và lọc theo trạng thái. Fixture không ghi DB. Để demo API live, cần ứng viên, JD và CV do các service sở hữu tạo trước; không tự chèn bản ghi cross-service giả.
 
 ![HR chi tiết và vòng phỏng vấn](screenshots/ut02-hr-detail.png)
 
@@ -90,3 +90,10 @@ Trước khi merge, một thành viên nhóm review PR `[UT-02]` rồi mentor du
 ### Kiểm chứng bổ sung phân quyền 2026-11-17
 
 `mvn -f server/pom.xml clean test`: 619 test, 0 failure/error, 1 skipped; cả 12 module SUCCESS. Frontend type-check, lint (0 error, 1 warning có sẵn ở `commitlint.config.mjs`), production build và 28/28 Playwright test đạt. Test mới kiểm ADMIN đọc nhưng không sửa, Mentor chỉ thấy/chấm vòng được mời, lấy số điện thoại sau kiểm quyền sở hữu, và hai cập nhật vòng đồng thời ghi revision theo kết quả đã commit. Review code độc lập không ghi nhận lỗi mức critical/important.
+
+
+## Hồ sơ theo JD và đánh giá từng vòng (03/12/2026)
+
+`/hr/recruitment` liệt kê JD của công ty, gồm JD đóng và chưa có hồ sơ. Mỗi JD mở `/hr/recruitment/jobs/[jobId]` để xem đơn theo trạng thái, phân trang 20 dòng và quay lại từ chi tiết đúng bộ lọc. Đường dẫn cũ có `?jobId=` chuyển sang trang mới, giữ status/page.
+
+PUT `/recruitment/applications/{id}/rounds/{roundId}` và PUT `/recruitment/mentor/rounds/{roundId}` nhận `{ "result": "PASS", "note": "Nhận xét" }`. Kết quả PASS/FAIL cho từng vòng; PENDING biểu thị chưa đánh giá hoặc đặt lại kết quả. Không nhập/hiển thị điểm phỏng vấn, không tự đổi trạng thái đơn. Score lịch sử chỉ giữ để bảo toàn dữ liệu; cập nhật result/note không đổi score cũ và revision mới giữ nguyên oldScore/newScore. Điểm phù hợp DN-06 không thay đổi.

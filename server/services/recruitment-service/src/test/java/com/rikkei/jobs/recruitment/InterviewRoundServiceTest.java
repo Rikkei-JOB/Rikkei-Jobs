@@ -70,9 +70,9 @@ class InterviewRoundServiceTest {
         var round = existing(roundId);
         when(rounds.findByIdAndApplicationId(roundId, applicationId)).thenReturn(Optional.of(round));
         service.update(hr, applicationId, roundId,
-            new UpdateRoundRequest(InterviewRoundResult.PASS, new BigDecimal("85"), "Đạt"));
+            new UpdateRoundRequest(InterviewRoundResult.PASS, "Đạt"));
         service.update(hr, applicationId, roundId,
-            new UpdateRoundRequest(InterviewRoundResult.FAIL, new BigDecimal("40"), "Sửa kết quả"));
+            new UpdateRoundRequest(InterviewRoundResult.FAIL, "Sửa kết quả"));
         var saved = ArgumentCaptor.forClass(InterviewRoundRevision.class);
         verify(revisions, times(2)).save(saved.capture());
         assertThat(saved.getAllValues().get(0).getOldResult()).isEqualTo(InterviewRoundResult.PENDING);
@@ -86,26 +86,44 @@ class InterviewRoundServiceTest {
         var roundId = UUID.randomUUID();
         when(rounds.findByIdAndApplicationId(roundId, applicationId)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.update(hr, applicationId, roundId,
-            new UpdateRoundRequest(InterviewRoundResult.PASS, null, null)))
+            new UpdateRoundRequest(InterviewRoundResult.PASS, null)))
             .isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test void editingAfterInterviewIsBlocked() {
         application.setStatus(ApplicationStatus.OFFER);
         assertThatThrownBy(() -> service.update(hr, applicationId, UUID.randomUUID(),
-            new UpdateRoundRequest(InterviewRoundResult.PASS, null, null)))
+            new UpdateRoundRequest(InterviewRoundResult.PASS, null)))
             .isInstanceOf(ConflictException.class);
     }
 
-    @Test void pendingResultClearsPreviousScore() {
+    @Test void pendingResultPreservesLegacyScore() {
         var roundId = UUID.randomUUID();
         var round = existing(roundId);
         round.setResult(InterviewRoundResult.PASS);
         round.setScore(new BigDecimal("90"));
         when(rounds.findByIdAndApplicationId(roundId, applicationId)).thenReturn(Optional.of(round));
         var changed = service.update(hr, applicationId, roundId,
-            new UpdateRoundRequest(InterviewRoundResult.PENDING, new BigDecimal("80"), null));
-        assertThat(changed.score()).isNull();
+            new UpdateRoundRequest(InterviewRoundResult.PENDING, null));
+        assertThat(changed.score()).isEqualByComparingTo("90");
+        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
+    }
+
+    @Test void failResultPreservesScoreAndAuditsOnlyDecisionAndNote() {
+        var roundId = UUID.randomUUID();
+        var round = existing(roundId);
+        round.setResult(InterviewRoundResult.PASS);
+        round.setScore(new BigDecimal("85"));
+        when(rounds.findByIdAndApplicationId(roundId, applicationId)).thenReturn(Optional.of(round));
+        var changed = service.update(hr, applicationId, roundId,
+            new UpdateRoundRequest(InterviewRoundResult.FAIL, "Cần cải thiện"));
+        assertThat(changed.score()).isEqualByComparingTo("85");
+        assertThat(changed.result()).isEqualTo(InterviewRoundResult.FAIL);
+        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
+        var saved = ArgumentCaptor.forClass(InterviewRoundRevision.class);
+        verify(revisions).save(saved.capture());
+        assertThat(saved.getValue().getOldScore()).isEqualByComparingTo("85");
+        assertThat(saved.getValue().getNewScore()).isEqualByComparingTo("85");
     }
 
     private InterviewRound existing(UUID id) {

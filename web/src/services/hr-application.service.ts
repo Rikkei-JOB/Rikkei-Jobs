@@ -26,7 +26,7 @@ export const hrApplicationService = {
   async createRound(id: string, payload: { name: string; interviewerEmail: string; scheduledAt?: string | null }) {
     return (await api.post<InterviewRound>(`${idPath(id)}/rounds`, payload)).data;
   },
-  async updateRound(id: string, roundId: string, payload: { result: RoundResult; score: number | null; note: string | null }) {
+  async updateRound(id: string, roundId: string, payload: { result: RoundResult; note: string | null }) {
     return (await api.put<InterviewRound>(`${idPath(id)}/rounds/${encodeURIComponent(roundId)}`, payload)).data;
   },
   async downloadCv(id: string) {
@@ -35,7 +35,7 @@ export const hrApplicationService = {
   async listMentorRounds(params: { page?: number; size?: number } = {}) {
     return (await api.get<MentorRoundPage>(`${root}/mentor/rounds`, { params })).data;
   },
-  async updateMentorRound(roundId: string, payload: { result: RoundResult; score: number | null; note: string | null }) {
+  async updateMentorRound(roundId: string, payload: { result: RoundResult; note: string | null }) {
     return (await api.put<InterviewRound>(`${root}/mentor/rounds/${encodeURIComponent(roundId)}`, payload)).data;
   },
 };
