@@ -37,7 +37,7 @@ public class InternalMentorEvidenceController {
         @RequestBody MentorEvidenceRequest request) {
         if (key == null || key.isBlank() || provided == null || !MessageDigest.isEqual(
             key.getBytes(StandardCharsets.UTF_8), provided.getBytes(StandardCharsets.UTF_8))) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid internal service key");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Khoá dịch vụ nội bộ không hợp lệ.");
         }
         if (request == null) throw new BadRequestException("Thiếu nội dung yêu cầu.");
         service.importMentorEvidence(userId, request.evaluationRef(), request.records());
