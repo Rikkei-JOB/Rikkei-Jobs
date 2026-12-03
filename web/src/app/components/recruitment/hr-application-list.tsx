@@ -10,45 +10,58 @@ import { APPLICATION_STATUS, formatApplicationDate, isApplicationStatus } from "
 import { useAuthGuard } from "@/hooks/use-auth-guard";
 import { useAuthStore } from "@/hooks/use-auth-store";
 import { hrApplicationService } from "@/services/hr-application.service";
-import { getErrorMessage } from "@/services/api";
-import { HrJobFilter } from "./hr-job-filter";
+import { ApiError, getErrorMessage } from "@/services/api";
+import { jobService } from "@/services/job.service";
+import { hrListReturnUrl } from "./application-navigation";
 import { TaskBanner } from "@/app/components/ui/task-banner";
 import { SelectMenu } from "@/app/components/ui/select-menu";
 
-export function HrApplicationList() {
+export function HrApplicationList({ jobId }: { jobId: string }) {
   const allowed = useAuthGuard({ roles: ["HR"] });
   const viewerId = useAuthStore(state => state.user?.id), token = useAuthStore(state => state.token);
   const search = useSearchParams();
   const router = useRouter();
-  const jobId = search.get("jobId") ?? "";
+  const companyId = useAuthStore(state => state.user?.companyId);
+  const job = useQuery({ queryKey: ["hr-application-job", viewerId, token, jobId], queryFn: async ({ signal }) => {
+    const value = await jobService.get(jobId, signal);
+    if (value.companyId !== companyId) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy JD.");
+    return value;
+  }, enabled: allowed, retry: false, staleTime: 0, refetchOnMount: "always" });
+  const baseUrl = `/hr/recruitment/jobs/${encodeURIComponent(jobId)}`;
   const rawStatus = search.get("status");
   const status = isApplicationStatus(rawStatus) ? rawStatus : undefined;
   const rawPage = Number(search.get("page") ?? 1);
   const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   // Workflow actions can change status and filter membership while this list is unmounted.
-  const query = useQuery({ queryKey: ["hr-applications", viewerId, token, jobId, status, page], queryFn: ({ signal }) => hrApplicationService.listHr({ jobId: jobId || undefined, status, page, size: 20 }, signal), enabled: allowed, staleTime: 0, refetchOnMount: "always" });
+  const query = useQuery({ queryKey: ["hr-applications", viewerId, token, jobId, status, page], queryFn: ({ signal }) => hrApplicationService.listHr({ jobId: jobId || undefined, status, page, size: 20 }, signal), enabled: allowed && job.isSuccess, staleTime: 0, refetchOnMount: "always" });
   function navigate(changes: Record<string, string>) {
     const next = new URLSearchParams(search.toString());
     for (const [key, value] of Object.entries(changes)) { if (value) next.set(key, value); else next.delete(key); }
-    router.push(`/hr/recruitment${next.size ? `?${next}` : ""}`, { scroll: false });
+    router.push(`${baseUrl}${next.size ? `?${next}` : ""}`, { scroll: false });
   }
   if (!allowed) return null;
-  const filtered = Boolean(jobId || status);
-  const listUrl = `/hr/recruitment${search.size ? `?${search}` : ""}`;
+  const filtered = Boolean(status);
+  const listUrl = `${baseUrl}${search.size ? `?${search}` : ""}`;
   const href = (id: string) => `/hr/recruitment/${id}?${new URLSearchParams({ returnTo: listUrl })}`;
   const data = query.isError || query.isFetching ? undefined : query.data;
+  const jdQuery = new URLSearchParams();
+  if (search.get("jdStatus")) jdQuery.set("status", search.get("jdStatus")!);
+  if (search.get("jdPage")) jdQuery.set("page", search.get("jdPage")!);
+  const jdUrl = hrListReturnUrl(`/hr/recruitment${jdQuery.size ? `?${jdQuery}` : ""}`);
+  if (job.isPending) return <div role="status">Đang tải JD…</div>;
+  if (job.isError) return <div className="hr-page"><Link href={jdUrl}>Danh sách JD</Link><div className="hr-surface" role="alert">{getErrorMessage(job.error)}<Button variant="outline" onClick={() => job.refetch()}>Thử lại</Button></div></div>;
   return <div className="hr-page">
-    <TaskBanner title="Hồ sơ ứng tuyển" eyebrow="Quản lý tuyển dụng" description="Kết nối đúng người, đúng cơ hội. Sàng lọc hồ sơ và theo dõi tiến trình tuyển dụng của công ty." illustration="applications" compact />
+    <Link href={jdUrl} className="inline-flex min-h-11 items-center text-sm text-primary">Danh sách JD</Link>
+    <TaskBanner title={job.data.title} eyebrow="Quản lý tuyển dụng" description="Danh sách hồ sơ ứng tuyển vào JD này. Sàng lọc và theo dõi tiến trình của từng ứng viên." illustration="applications" compact />
     <section className="hr-surface hr-filter-bar" aria-label="Bộ lọc hồ sơ">
-      <HrJobFilter value={jobId} onChange={value => navigate({ jobId: value, page: "" })} />
       <div className="min-w-0 flex-1"><label htmlFor="hr-status-filter">Trạng thái</label><SelectMenu id="hr-status-filter" value={status ?? ""} onValueChange={value => navigate({ status: value, page: "" })}
         options={[{ value: "", label: "Tất cả trạng thái" }, ...Object.entries(APPLICATION_STATUS).map(([value, info]) => ({ value, label: info.label }))]} /></div>
-      {filtered && <Button variant="outline" onClick={() => router.push("/hr/recruitment", { scroll: false })}>Xoá bộ lọc</Button>}
+      {filtered && <Button variant="outline" onClick={() => navigate({ status: "", page: "" })}>Xoá bộ lọc</Button>}
     </section>
     {(query.isPending || query.isFetching) && <div role="status" aria-label="Đang tải hồ sơ" className="hr-surface space-y-4"><p>Đang tải hồ sơ…</p>{[1, 2, 3].map(row => <div key={row} className="h-12 rounded-lg bg-muted motion-safe:animate-pulse" />)}</div>}
     {query.isError && <div role="alert" className="hr-surface"><p>{getErrorMessage(query.error)}</p><Button variant="outline" className="mt-3" onClick={() => query.refetch()}>Thử lại</Button></div>}
     {data && <>
-      <div className="hr-results" role="status"><p><strong className="text-foreground">{data.total}</strong> hồ sơ{filtered ? " phù hợp bộ lọc" : " ứng tuyển"}</p>{filtered && <span>Đang lọc: {[jobId && "Vị trí đã chọn", status && APPLICATION_STATUS[status].label].filter(Boolean).join(" · ")}</span>}</div>
+      <div className="hr-results" role="status"><p><strong className="text-foreground">{data.total}</strong> hồ sơ{filtered ? " phù hợp bộ lọc" : " ứng tuyển"}</p>{filtered && <span>Đang lọc: {[status && APPLICATION_STATUS[status].label].filter(Boolean).join(" · ")}</span>}</div>
       {data.items.length === 0 ? <div className="hr-surface py-12 text-center"><Inbox className="mx-auto mb-4 size-9 text-primary" aria-hidden="true" /><h2 className="text-xl font-semibold">Chưa có hồ sơ phù hợp</h2><p className="hr-description">{filtered ? "Thử bỏ bộ lọc để xem các hồ sơ khác." : "Hồ sơ sẽ xuất hiện tại đây khi ứng viên nộp đơn vào tin tuyển dụng."}</p></div> : <>
         <div className="hr-table-container hr-desktop-applications"><table className="hr-table"><caption className="sr-only">Danh sách hồ sơ ứng tuyển</caption><thead><tr>{["Ứng viên", "Vị trí", "Ngày ứng tuyển", "Trạng thái", ""].map((title, index) => <th scope="col" key={index}>{title || <span className="sr-only">Thao tác</span>}</th>)}</tr></thead><tbody>{data.items.map(item => <tr key={item.id}>
           <td className="font-semibold text-heading">{item.candidateName}</td><td>{item.jobTitle}</td><td className="text-sm text-muted-foreground">{formatApplicationDate(item.createdAt)}</td><td><ApplicationStatusBadge status={item.status} /></td><td><Link href={href(item.id)} aria-label={`Xem hồ sơ ${item.candidateName}`} className="gap-1 whitespace-nowrap">Xem hồ sơ<ArrowUpRight size={16} aria-hidden="true" /></Link></td>

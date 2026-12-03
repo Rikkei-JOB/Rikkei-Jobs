@@ -14,11 +14,14 @@ import { sourcingService } from "@/services/sourcing.service";
  */
 export function useJobApplicationStats(enabled = true) {
   const userId = useAuthStore((state) => state.user?.id);
+  const token = useAuthStore(state => state.token);
   const query = useQuery({
-    queryKey: ["jobs", userId ?? null, "application-stats"] as const,
+    queryKey: ["jobs", userId ?? null, "application-stats", token] as const,
     queryFn: ({ signal }) => sourcingService.applicationStats(signal),
     enabled,
     retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const byJob = React.useMemo(() => {

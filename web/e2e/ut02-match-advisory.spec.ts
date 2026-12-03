@@ -1,10 +1,11 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
 import type { MatchScore } from "../src/interface/hr-application";
 const cors={ "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"Authorization,Content-Type", "Access-Control-Allow-Methods":"GET,POST,OPTIONS" };
+const jd="50000000-0000-0000-0000-000000000001";
 const stamp="2026-11-20T00:00:00Z";
 function score(value=78, below=false): MatchScore { return { score:value, belowMinimum:below, met:[], missing:[{skill:"Java",required:true,minScore:80,candidateScore:value}] }; }
 function detail(id: string, match: MatchScore|null, matchStatus?: string) {
-  return {id,jobId:"job",jobTitle:`Java ${id}`,companyId:"company",companyName:"Company",status:"INTERVIEW",createdAt:stamp,updatedAt:stamp,candidate:{userId:`candidate-${id}`,fullName:`Candidate ${id}`,email:"candidate@test.local"},cvId:"cv",cvSnapshotUrl:"cv",coverLetter:null,match,...(matchStatus?{matchStatus}:{}),rounds:[{id:`round-${id}`,applicationId:id,roundNo:1,name:"Kỹ thuật",interviewerEmail:"hr@test.local",scheduledAt:null,result:"PASS",score:80,note:null,createdAt:stamp}],roundRevisions:[],history:[],allowedTransitions:["REJECTED"],offer:null,onboardConfirmedAt:null};
+  return {id,jobId:jd,jobTitle:`Java ${id}`,companyId:"company",companyName:"Company",status:"INTERVIEW",createdAt:stamp,updatedAt:stamp,candidate:{userId:`candidate-${id}`,fullName:`Candidate ${id}`,email:"candidate@test.local"},cvId:"cv",cvSnapshotUrl:"cv",coverLetter:null,match,...(matchStatus?{matchStatus}:{}),rounds:[{id:`round-${id}`,applicationId:id,roundNo:1,name:"Kỹ thuật",interviewerEmail:"hr@test.local",scheduledAt:null,result:"PASS",score:80,note:null,createdAt:stamp}],roundRevisions:[],history:[],allowedTransitions:["REJECTED"],offer:null,onboardConfirmedAt:null};
 }
 async function fixture(page: Page, role: "HR"|"STAFF"|"ADMIN"="HR", initial: MatchScore|null=null, initialStatus?: string) {
   const user={id:"viewer-old",role,fullName:"Viewer",email:"viewer@test.local",companyId:role==="HR"?"company":null,mustChangePassword:false};
@@ -18,7 +19,10 @@ async function fixture(page: Page, role: "HR"|"STAFF"|"ADMIN"="HR", initial: Mat
     if(path.endsWith("/match")){state.calls++;return state.retry(route);}
     const id=path.match(/\/applications\/(app-[ab])$/)?.[1];
     if(id){state.detailCalls++;if(state.detailResponder)return state.detailResponder(route,id);return route.fulfill({headers:cors,json:detail(id,id==="app-b"?score(88):state.initial,id==="app-b"?"AVAILABLE":state.initialStatus)});}
-    if(path.endsWith("/hr/applications"))return route.fulfill({headers:cors,json:{items:["app-a","app-b"].map(id=>({id,jobId:"job",jobTitle:`Java ${id}`,companyId:"company",companyName:"Company",userId:`candidate-${id}`,candidateName:`Candidate ${id}`,status:"INTERVIEW",createdAt:stamp,updatedAt:stamp})),total:2,page:1,size:20}});
+    if(path.endsWith("/companies/me/jobs"))return route.fulfill({headers:cors,json:{items:[{id:jd,title:"Java JD",status:"APPROVED"}],total:1,page:1,size:20}});
+    if(path.endsWith(`/jobs/${jd}`))return route.fulfill({headers:cors,json:{id:jd,title:"Java JD",companyId:"company"}});
+    if(path.endsWith("/companies/me/jobs/application-stats"))return route.fulfill({headers:cors,json:{items:[{jobId:jd,totalApplications:2,counts:{}}]}});
+    if(path.endsWith("/hr/applications"))return route.fulfill({headers:cors,json:{items:["app-a","app-b"].map(id=>({id,jobId:jd,jobTitle:`Java ${id}`,companyId:"company",companyName:"Company",userId:`candidate-${id}`,candidateName:`Candidate ${id}`,status:"INTERVIEW",createdAt:stamp,updatedAt:stamp})),total:2,page:1,size:20}});
     return route.fulfill({headers:cors,json:{}});
   });
   return state;
@@ -75,7 +79,7 @@ test("late retry for old application cannot replace new application's score",asy
   const state=await fixture(page,"HR",null,"UNAVAILABLE");let release!:()=>void,finished!:()=>void;const hold=new Promise<void>(r=>{release=r;}),done=new Promise<void>(r=>{finished=r;});
   state.retry=async route=>{await hold;try{await route.fulfill({headers:cors,json:{matchStatus:"AVAILABLE",match:score(55)}});}catch{}finally{finished();}};
   await page.goto("/hr/recruitment/app-a");await page.getByRole("button",{name:"Thử lại",exact:true}).click();await expect.poll(()=>state.calls).toBe(1);
-  await page.getByRole("link",{name:"Danh sách đơn ứng tuyển"}).click();await page.getByRole("link",{name:"Xem hồ sơ Candidate app-b"}).click();
+  await page.getByRole("link",{name:"Danh sách đơn ứng tuyển"}).click();await page.locator('a[href^="/hr/recruitment/jobs/"]').filter({hasText:"Java JD"}).click();await page.getByRole("link",{name:"Xem hồ sơ Candidate app-b"}).click();
   await expect(page.getByRole("img",{name:"Điểm phù hợp 88%"})).toBeVisible();release();await done;
   await expect(page.getByRole("img",{name:"Điểm phù hợp 88%"})).toBeVisible();await expect(page.getByRole("img",{name:"Điểm phù hợp 55%"})).toHaveCount(0);
 });
@@ -86,7 +90,7 @@ for(const sameViewer of [false,true]) test(`late retry from previous login canno
   await page.goto("/hr/recruitment/app-a");await page.getByRole("button",{name:"Thử lại",exact:true}).click();await expect.poll(()=>state.calls).toBe(1);
   await page.getByRole("button",{name:"Tài khoản HR"}).click();await page.getByRole("menuitem",{name:"Đăng xuất"}).click();await page.getByRole("tab",{name:"Doanh nghiệp",exact:true}).click();await page.getByLabel("Email",{exact:true}).fill("new@test.local");await page.getByLabel("Mật khẩu",{exact:true}).fill("Password123!");await page.getByRole("button",{name:"Đăng nhập",exact:true}).click();
   state.retry=async route=>route.fulfill({headers:cors,json:{matchStatus:"AVAILABLE",match:score(88)}});
-  await page.getByRole("navigation",{name:"Menu HR",exact:true}).getByRole("link",{name:"Hồ sơ ứng tuyển",exact:true}).click();await page.getByRole("link",{name:"Xem hồ sơ Candidate app-a"}).click();
+  await page.getByRole("navigation",{name:"Menu HR",exact:true}).getByRole("link",{name:"Hồ sơ ứng tuyển",exact:true}).click();await page.locator('a[href^="/hr/recruitment/jobs/"]').filter({hasText:"Java JD"}).click();await page.getByRole("link",{name:"Xem hồ sơ Candidate app-a"}).click();
   await page.getByRole("button",{name:"Thử lại",exact:true}).click();await expect.poll(()=>state.calls).toBe(2);await expect(page.getByRole("img",{name:"Điểm phù hợp 88%"})).toBeVisible();
   release();await done;await expect(page.getByRole("img",{name:"Điểm phù hợp 88%"})).toBeVisible();await expect(page.getByRole("img",{name:"Điểm phù hợp 55%"})).toHaveCount(0);
 });
