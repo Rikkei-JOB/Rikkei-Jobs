@@ -201,6 +201,43 @@ test("invalid transition rolls back, valid transition survives reload", async ({
       .getByText("Nguyễn An", { exact: true }),
   ).toBeVisible();
 });
+test("STAFF job dropdown stays inside its toolbar with long titles", async ({ page }) => {
+  await fixture(page, "STAFF");
+  const title = "Chuyên viên phát triển phần mềm Java cấp cao làm việc tại doanh nghiệp công nghệ thông tin Rikkei";
+  await page.route("**/api/v1/staff/jobs?**", (route) => route.fulfill({
+    json: { items: [{ id: "job", title }], total: 1 }, headers: cors,
+  }));
+  await page.route("**/api/v1/staff/companies?**", (route) => route.fulfill({
+    json: { items: [{ id: "company", name: "Rikkei" }], total: 1 }, headers: cors,
+  }));
+  mkdirSync(resolve(__dirname, "../../.playwright-mcp/ut04"), { recursive: true });
+  for (const width of [1440, 834, 390, 360]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/staff/recruitment-board?companyId=company&jobId=job");
+    const trigger = page.getByRole("combobox", { name: "Tin tuyển dụng", exact: true });
+    await expect(trigger).toContainText(title);
+    const bounds = await trigger.evaluate((element) => {
+      const field = element.closest("label")!.getBoundingClientRect();
+      const toolbar = element.closest(".utb-toolbar")!.getBoundingClientRect();
+      const button = element.getBoundingClientRect();
+      return { fieldRight: field.right, toolbarRight: toolbar.right, buttonRight: button.right, buttonWidth: button.width, fieldWidth: field.width };
+    });
+    expect(bounds.buttonRight).toBeLessThanOrEqual(bounds.toolbarRight);
+    expect(bounds.buttonWidth).toBeLessThanOrEqual(bounds.fieldWidth);
+    await trigger.click();
+    const option = page.getByRole("option", { name: title, exact: true });
+    await expect(option).toBeVisible();
+    const popup = page.locator(".ui-select-popup");
+    expect(await popup.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && element.scrollWidth <= element.clientWidth;
+    })).toBe(true);
+    await page.screenshot({ path: resolve(__dirname, `../../.playwright-mcp/ut04/job-dropdown-${width}.png`), fullPage: true });
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
 test("STAFF board is read only", async ({ page }) => {
   await fixture(page, "STAFF");
   await page.goto("/staff/recruitment-board?companyId=company&jobId=job");

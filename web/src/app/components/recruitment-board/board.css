@@ -16,6 +16,7 @@
 }
 .utb-toolbar label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   font-size: 14px;
   font-weight: 600;
