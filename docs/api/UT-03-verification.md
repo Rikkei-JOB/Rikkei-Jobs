@@ -1,5 +1,29 @@
 # UT-03 — Kết quả kiểm chứng ngày 2026-11-26
 
+## Bổ sung tích hợp DN-03 ngày 2026-12-02
+
+PR tích hợp: [#59](https://github.com/Rikkei-JOB/Rikkei-Jobs/pull/59), base `test`. Nhánh `feature/UT-03-dn03-contact-integration`, bắt đầu tại `50dfa61`. Tái sử dụng UT-03; không thêm bảng/migration hay endpoint.
+
+Backend chạy `mvn -f server/pom.xml -pl services/recruitment-service,services/company-service,services/profile-service,api-gateway -am test`: BUILD SUCCESS. Gateway 44, profile 221 (1 skip), company 404, recruitment 287 test; các common module cũng pass. PostgreSQL dùng Testcontainers riêng. Ban đầu InterviewLiveFlowTest không khởi động mock vì thiếu node_modules; `npm --prefix mock ci` giải quyết lỗi môi trường này.
+
+`CandidateContactApiTest.revealsCurrentLoginEmailAndProfilePhoneOnEveryRead` kiểm liên hệ mới, quyền khi PRIVATE, hai log và schema audit không có email/phone. `ContactLiveFlowTest` kiểm HTTP/JWT/RestClient/PostgreSQL thật: STAFF duyệt, upstream đổi email đăng nhập/phone giữa hai lần đọc, response lấy giá trị mới và history tăng hai dòng.
+
+| Đường HR đã rà soát | Cơ chế privacy / kiểm chứng |
+| --- | --- |
+| DN-03 candidates và shortlist | CandidateCardResponse không có email/phone; JobCandidateSearchApiTest kiểm lần tìm sau warm/cache, ShortlistApiTest kiểm response |
+| Cache NT-16 | candidate_index/CardRow chỉ metadata công khai; match_scores chứa điểm/giải thích kỹ năng, không nạp contact; warm/search dùng cùng DTO |
+| Danh sách/chi tiết đơn | HrApplicationReadService tạo CandidateIdentity email/phone null cho HR; ContactResponsePrivacyTest |
+| Board và drawer | Board trả applicationId/candidateName/matchScore/time; drawer dùng chi tiết đơn đã che |
+| Lịch phỏng vấn / offer | DTO dùng ID/tên/lịch và thông tin người phỏng vấn; không có liên hệ ứng viên |
+| contact-access | Chỉ metadata quyền, không ghi log |
+| contact | Nguồn identity email đăng nhập + profile phone hiện tại; ContactCommitFailureTest chứng minh commit lỗi không trả dữ liệu |
+
+UI integration dùng fixture HTTP, không coi là bằng chứng kết nối backend thật. Bài xuyên suốt dùng ba browser context độc lập cho HR/STAFF/ứng viên và chia sẻ trạng thái fixture; tránh thay role trên cùng phiên. Visual đã mở kiểm tra desktop locked, tablet request và mobile revealed; toàn bộ trạng thái ở thư mục sourcing.
+
+Frontend: type-check PASS, lint 0 error (1 warning có sẵn ở commitlint.config.mjs), production build PASS. Toàn bộ Playwright chạy với CI=true: 239 passed, 20 skipped theo điều kiện có sẵn, 0 failed. Bộ mới ut03-sourcing-contact có 17 bài, gồm responsive, request/approval/history và lifecycle dữ liệu. Review cuối nhánh phát hiện và đã sửa: khóa contact trên previous-data/typing rows, xóa lựa chọn khi kết quả settled loại ứng viên, trả focus theo event.currentTarget. Test delayed-filter và unfocused-activation tái hiện RED rồi GREEN; 17 bài sourcing-contact pass. Bổ sung applied candidate trên warm search/shortlist và kiểm payload DB cache; 43 bài API liên quan pass. Fixture lịch sử nay lấy từ audit entries sinh khi reveal, không trả hai dòng cố định. Một góp ý Minor để lại: câu hướng dẫn form vẫn nói chọn JD khi jobId đã có (không ảnh hưởng payload hoặc quyền).
+
+---
+
 Phạm vi: DB, BE, FE của UT-03; không triển khai DN-03. Nhánh đích PR: test. Tự triển khai và tự review, không dùng subagent theo yêu cầu người dùng.
 
 ## Kết quả

@@ -40,6 +40,14 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Keep Testcontainers modules and docker-java on the same Docker-compatible version. -->
+            <dependency>
+                <groupId>org.testcontainers</groupId>
+                <artifactId>testcontainers-bom</artifactId>
+                <version>1.21.4</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <!-- Spring Boot Dependencies -->
             <dependency>
                 <groupId>org.springframework.boot</groupId>

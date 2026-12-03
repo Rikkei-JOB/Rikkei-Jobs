@@ -1,5 +1,7 @@
 package com.rikkei.jobs.company.service.impl;
 
+import com.rikkei.jobs.company.repository.CandidateIndexRepository;
+import com.rikkei.jobs.company.util.MatchDetail;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.company.client.CatalogSkill;
@@ -31,11 +33,13 @@ import com.rikkei.jobs.company.util.MatchCalculator.JobSkillInput;
 import com.rikkei.jobs.company.util.MatchCalculator.MatchResult;
 import com.rikkei.jobs.company.util.MatchCalculator.SkillMatch;
 import com.rikkei.jobs.company.util.JobRules;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -48,10 +52,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * DN-03: company-service trả lời câu hỏi "người này có hợp không".
  *
- * <p>Sắp theo điểm khớp nên <b>không thể</b> phân trang ở profile-service: lấy trang 1 theo thứ tự của nó rồi
- * sắp lại chỉ cho ra thứ tự đúng trong phạm vi trang đó. Vì vậy lấy cả tập, tính điểm, sắp, rồi mới cắt trang.
- * Điểm tính tại chỗ và <b>không</b> ghi vào bảng đệm match_scores của DN-06: bảng đó đánh khoá theo từng cặp
- * (JD, ứng viên) và phục vụ màn chi tiết; đổ hàng trăm hàng vào mỗi lần HR kéo thanh lọc là ghi thừa vô ích.
+ * <p>NT-16: trước đây mỗi lần tìm lấy cả tập ứng viên công khai từ profile-service (trần 500), tính điểm trong bộ nhớ
+ * rồi mới cắt trang. Nay company-service giữ bản sao ứng viên công khai ({@link CandidateIndexService}) và dùng
+ * match_scores của DN-06 làm bộ đệm điểm khớp: mỗi lần tìm chỉ tính lại dòng stale hoặc chưa có, rồi đọc đúng một trang
+ * bằng SQL có chỉ mục (job_id, score DESC). Bộ lọc, thứ tự và thẻ ứng viên giữ nguyên như DN-03.
  */
 @Service
 @RequiredArgsConstructor
@@ -61,7 +65,13 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
     private static final Map<String, Long> ZERO_COUNTS = Map.of("SUBMITTED", 0L, "SCREENING", 0L,
         "INTERVIEW", 0L, "OFFER", 0L, "HIRED", 0L, "REJECTED", 0L);
 
+    /** NT-16: size tối đa của một trang tìm ứng viên. */
+    private static final int MAX_PAGE_SIZE = 50;
+    private static final int MAX_QUERY_LENGTH = 100;
+
     private final PublicCandidateClient publicCandidates;
+    private final CandidateIndexService candidateIndex;
+    private final CandidateIndexRepository indexRepository;
     private final SkillCatalogClient skillCatalog;
     private final ApplicationClient applications;
     private final InvitationClient invitations;
@@ -73,13 +83,19 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
     private final AppProperties properties;
     private final Clock clock;
 
+    /**
+     * Không gắn @Transactional: đồng bộ bản sao gọi HTTP sang profile-service và tự mở transaction cho từng lô ghi.
+     */
     @Override
-    @Transactional(readOnly = true)
     public CandidateSearchResponse search(UUID hrUserId, UUID jobId, Integer minScore, List<UUID> skillIds,
-        int page, int size, String authorization) {
+        String query, int page, int size, String authorization) {
         validatePaging(page, size);
         if (minScore != null && (minScore < 0 || minScore > 100)) {
             throw new BadRequestException("minScore phải từ 0 đến 100.");
+        }
+        String q = query == null ? null : query.strip();
+        if (q != null && q.length() > MAX_QUERY_LENGTH) {
+            throw new BadRequestException("Từ khoá tìm tối đa " + MAX_QUERY_LENGTH + " ký tự.");
         }
         Job job = ownJob(hrUserId, jobId);
         List<JobSkill> required = jobSkills.findByJobId(job.getId());
@@ -87,53 +103,44 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
             // Không có kỹ năng thì mọi điểm đều 0 và trang vô nghĩa; đừng làm phiền profile-service.
             return new CandidateSearchResponse(List.of(), 0, page, size, false, true);
         }
-
-        Set<UUID> filter = skillIds == null ? Set.of() : new LinkedHashSet<>(skillIds);
-        PublicCandidateClient.Result found = publicCandidates.search(filter, Set.of(), authorization);
-        return build(job, required, found.items(), found.truncated(), minScore, page, size, authorization);
+        return build(job, required,
+            new CandidateIndexRepository.Filter(job.getId(), minScore, skillThresholds(skillIds, required), q, false),
+            page, size, authorization);
     }
 
     @Override
-    @Transactional(readOnly = true)
     public CandidateSearchResponse shortlist(UUID hrUserId, UUID jobId, int page, int size,
         String authorization) {
         validatePaging(page, size);
         Job job = ownJob(hrUserId, jobId);
-        List<UUID> userIds = shortlists.findByJobId(job.getId(),
-                org.springframework.data.domain.Pageable.unpaged()).getContent().stream()
-            .map(com.rikkei.jobs.company.entity.Shortlist::getUserId).toList();
-        if (userIds.isEmpty()) {
+        if (shortlists.findByJobId(job.getId(), org.springframework.data.domain.PageRequest.of(0, 1)).isEmpty()) {
             return new CandidateSearchResponse(List.of(), 0, page, size, false, false);
         }
         List<JobSkill> required = jobSkills.findByJobId(job.getId());
-        PublicCandidateClient.Result found =
-            publicCandidates.search(Set.of(), new LinkedHashSet<>(userIds), authorization);
-        return build(job, required, found.items(), false, null, page, size, authorization);
+        // Người đã gỡ hồ sơ xuống không còn trong bản sao nên tự rời tab Quan tâm, như DN-03.
+        return build(job, required, new CandidateIndexRepository.Filter(job.getId(), null, Map.of(), null, true),
+            page, size, authorization);
     }
 
-    private CandidateSearchResponse build(Job job, List<JobSkill> required,
-        List<PublicCandidateClient.Candidate> candidates, boolean truncated, Integer minScore,
+    private CandidateSearchResponse build(Job job, List<JobSkill> required, CandidateIndexRepository.Filter filter,
         int page, int size, String authorization) {
+        candidateIndex.sync(authorization);
+        candidateIndex.refreshScores(job.getId(), job.getVersion(), required, () -> skillNames(authorization));
 
-        List<JobSkillInput> inputs = toInputs(required, authorization);
-        Set<UUID> shortlisted = new HashSet<>(shortlists.findShortlistedUserIds(job.getId(),
-            candidates.stream().map(PublicCandidateClient.Candidate::userId).toList()));
+        long total = indexRepository.count(filter);
+        // (page - 1) * size tràn kiểu int khi page rất lớn: tính bằng long, quá tổng thì khỏi truy vấn trang.
+        long offset = (long) (page - 1) * size;
+        List<CandidateIndexRepository.CardRow> rows = offset >= total ? List.of()
+            : indexRepository.page(filter, offset, size);
 
         record Scored(PublicCandidateClient.Candidate candidate, MatchResult result) {}
-        List<Scored> scored = candidates.stream()
-            .map(c -> new Scored(c, MatchCalculator.calculate(inputs, c.verifiedScores())))
-            .filter(s -> minScore == null || s.result().score() >= minScore)
-            // Điểm bằng nhau thì theo tên rồi theo id, để thứ tự ổn định giữa các lần gọi.
-            .sorted(Comparator.comparingInt((Scored s) -> s.result().score()).reversed()
-                .thenComparing(s -> s.candidate().fullName() == null ? "" : s.candidate().fullName(),
-                    String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(s -> s.candidate().userId()))
+        List<Scored> visible = rows.stream()
+            .map(row -> new Scored(new PublicCandidateClient.Candidate(row.userId(), row.fullName(), row.avatarUrl(),
+                    row.headline(), row.program(), row.className(), Map.of()),
+                MatchDetail.toResult(row.score(), candidateIndex.readDetail(row.detail()))))
             .toList();
-
-        // (page - 1) * size tràn kiểu int khi page rất lớn; ép sang long rồi mới cắt về kích thước tập.
-        int from = (int) Math.min((long) (page - 1) * size, scored.size());
-        int to = (int) Math.min((long) from + size, scored.size());
-        List<Scored> visible = scored.subList(from, to);
+        Set<UUID> shortlisted = visible.isEmpty() ? Set.of() : new HashSet<>(shortlists.findShortlistedUserIds(
+            job.getId(), visible.stream().map(s -> s.candidate().userId()).toList()));
 
         // Chỉ hỏi recruitment về những người đang hiện trên trang, và hỏi đúng một lần cho cả trang.
         InvitationClient.InvitabilityResult permission = visible.isEmpty()
@@ -146,7 +153,7 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
             .map(s -> card(s.candidate(), s.result(), shortlisted.contains(s.candidate().userId()),
                 permission.byUser().get(s.candidate().userId()), permission.quotaFull()))
             .toList();
-        return new CandidateSearchResponse(items, scored.size(), page, size, truncated, false);
+        return new CandidateSearchResponse(items, total, page, size, false, false);
     }
 
     /**
@@ -255,13 +262,36 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
         return !job.getDeadline().isBefore(today);
     }
 
-    private List<JobSkillInput> toInputs(List<JobSkill> required, String authorization) {
+    /**
+     * "Đạt" một kỹ năng đã chọn: kỹ năng JD yêu cầu thì điểm xác thực ≥ điểm tối thiểu của JD (khớp cột "Đạt" trên thẻ),
+     * kỹ năng JD không yêu cầu thì chỉ cần có điểm xác thực. Trùng lặp bị bỏ, giữ thứ tự chọn.
+     */
+    private static Map<UUID, BigDecimal> skillThresholds(List<UUID> skillIds, List<JobSkill> required) {
+        if (skillIds == null || skillIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Integer> jobMin = new HashMap<>();
+        required.forEach(s -> jobMin.put(s.getSkillId(), s.getMinScore()));
+        Map<UUID, BigDecimal> thresholds = new LinkedHashMap<>();
+        for (UUID skillId : new LinkedHashSet<>(skillIds)) {
+            Integer min = jobMin.get(skillId);
+            thresholds.put(skillId, min == null ? new BigDecimal("0.000001") : BigDecimal.valueOf(min));
+        }
+        return thresholds;
+    }
+
+    private Map<UUID, String> skillNames(String authorization) {
         Map<UUID, String> names = new HashMap<>();
         for (CatalogSkill skill : skillCatalog.skills(authorization)) {
             if (skill.name() != null && !skill.name().isBlank()) {
                 names.put(skill.id(), skill.name());
             }
         }
+        return names;
+    }
+
+    private List<JobSkillInput> toInputs(List<JobSkill> required, String authorization) {
+        Map<UUID, String> names = skillNames(authorization);
         return required.stream()
             .map(s -> new JobSkillInput(s.getSkillId(),
                 names.getOrDefault(s.getSkillId(), s.getSkillId().toString()),
@@ -276,8 +306,8 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
     }
 
     private static void validatePaging(int page, int size) {
-        if (page < 1 || size < 1 || size > 100) {
-            throw new BadRequestException("page phải từ 1, size từ 1 đến 100.");
+        if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BadRequestException("page phải từ 1, size từ 1 đến " + MAX_PAGE_SIZE + ".");
         }
     }
 

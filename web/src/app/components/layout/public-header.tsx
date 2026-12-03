@@ -11,6 +11,7 @@ import { ROLE_MENU } from "@/config/menu";
 import { ROLE_HOME, ROLE_LABEL } from "@/config/roles";
 import { useAuthStore } from "@/hooks/use-auth-store";
 import { useLogout } from "@/hooks/use-logout";
+import { useMyAvatar } from "@/hooks/use-my-avatar";
 import type { User } from "@/interface/auth";
 import { CandidateNotifications } from "./candidate-notifications";
 import "./candidate-shell.css";
@@ -19,6 +20,8 @@ interface NavLink { href: string; label: string; icon: LucideIcon }
 interface NavGroup { label: string; items: NavLink[] }
 
 const JOBS: NavLink = { href: "/jobs", label: "Việc làm IT", icon: Briefcase };
+// Ứng viên đã đăng nhập xem việc làm trong khung ứng viên.
+const CANDIDATE_JOBS: NavLink = { ...JOBS, href: "/candidate/jobs" };
 const COMPANIES: NavLink = { href: "/companies", label: "Công ty", icon: Building2 };
 
 /** Lấy mục của ứng viên từ ROLE_MENU (một nguồn cho nhãn và biểu tượng); "Ứng tuyển" hiển thị là "Đơn ứng tuyển". */
@@ -29,12 +32,12 @@ function candidateItems(hrefs: string[]): NavLink[] {
 
 /** Điều hướng của ứng viên đã đăng nhập: giống nhau ở trang chủ, trang việc làm và mọi trang /candidate. */
 const CANDIDATE_NAV: (NavLink | NavGroup)[] = [
-  JOBS,
+  CANDIDATE_JOBS,
   COMPANIES,
   { label: "Ứng tuyển", items: candidateItems(["/candidate/applications", "/candidate/invitations", "/candidate/interviews"]) },
   // UT-03: lịch sử doanh nghiệp xem thông tin liên hệ nằm cùng nhóm hồ sơ (như khung ứng viên cũ).
   { label: "Hồ sơ", items: candidateItems(["/candidate/profile", "/candidate/cvs", "/candidate/contact-access-logs"]) },
-  { label: "Phát triển", items: candidateItems(["/candidate/roadmap", "/candidate/assistant"]) },
+  { label: "Phát triển", items: candidateItems(["/candidate/gap-analysis", "/candidate/roadmap", "/candidate/assistant"]) },
 ];
 
 const isGroup = (entry: NavLink | NavGroup): entry is NavGroup => "items" in entry;
@@ -107,11 +110,12 @@ function NavDropdown({ group, pathname }: { group: NavGroup; pathname: string })
 function CandidateActions({ user, pathname }: { user: User; pathname: string }) {
   const token = useAuthStore(s => s.token);
   const logout = useLogout();
+  const avatar = useMyAvatar();
   const fullName = user.fullName?.trim() || "Ứng viên";
   return <div className="flex items-center gap-1">
     <CandidateNotifications key={`${user.id}:${token}`} userId={user.id} token={token} />
     <Menu.Root><Menu.Trigger className="candidate-account" aria-label="Tài khoản ứng viên">
-      <span className="candidate-avatar" aria-hidden="true">{fullName.split(/\s+/).slice(-2).map(name => name.charAt(0)).join("")}</span>
+      <span className="candidate-avatar" aria-hidden="true">{avatar.src ? <picture><img src={avatar.src} alt="" /></picture> : fullName.split(/\s+/).slice(-2).map(name => name.charAt(0)).join("")}</span>
       <span className="candidate-account-name max-xl:hidden">{fullName}</span><ChevronDown className="max-md:hidden" aria-hidden="true" /></Menu.Trigger>
       <Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={12} collisionPadding={16} className="candidate-overlay"><Menu.Popup className="candidate-popup candidate-account-popup">
         <div className="candidate-account-info"><strong>{fullName}</strong><span>Ứng viên</span></div>

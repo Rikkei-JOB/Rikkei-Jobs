@@ -154,16 +154,16 @@ JD mẫu (Công ty A, `APPROVED`, seed bởi `DevDataSeeder` của company-servi
 
 | Ứng viên | Java | Spring Boot | SQL | Git | Docker | Giao tiếp |
 | --- | --- | --- | --- | --- | --- | --- |
-| C1 `lms-sv-001` | 82,058824 | 80,454545 | 81,153846 | 90 | — | chỉ tự khai 65 |
+| C1 `lms-sv-001` | 82,058824 | 79,545455 | 81,153846 | 90 | — | chỉ tự khai 65 |
 | C2 `lms-sv-002` | 65 | — | 65 | 80 | — | — |
-| C3 `lms-sv-003` | 49,117647 | — | 58,846154 | — | — | — |
+| C3 `lms-sv-003` | 56,111111 | 72 | 58,846154 | — | — | — |
 
 Ba ví dụ (request tương ứng trong `DN-06.http`):
 
 | # | Cặp | Điểm mong đợi | `belowMinimum` | `met` | `missing` |
 | --- | --- | --- | --- | --- | --- |
 | 1 | JD6 × C1 | **78** (không tính tự khai 65; nếu tính sẽ là 88) | false | Java, Spring Boot, Git | SQL, Docker, Giao tiếp |
-| 2 | JD7 × C3 | **60** | true (Git 0 < 30) | rỗng | Git, Java, SQL |
+| 2 | JD7 × C3 | **64** | true (Git 0 < 30) | rỗng | Git, Java, SQL |
 | 3 | JD6 × ứng viên chưa có kỹ năng | **0** | true | rỗng | đủ 6 kỹ năng |
 
 > Điểm của C1–C3 ở trên tính tay từ file seed. Nếu một ứng viên đã mở hồ sơ của mình, đồng bộ NT-05 có thể đã đổi điểm. Kiểm tra bằng `select * from profile.skill_scores where user_id = '<id>';` và cập nhật ví dụ nếu khác.

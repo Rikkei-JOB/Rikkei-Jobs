@@ -19,6 +19,19 @@ const REASON_LABEL: Record<InvitableReason, string> = {
   ALREADY_APPLIED: "Đã nộp đơn",
 };
 
+/** Điểm kỹ năng của ứng viên: bỏ phần lẻ để thẻ gọn (61,21 → 61). */
+function formatScore(score: number) {
+  return Math.round(score).toString();
+}
+
+/**
+ * Điểm của kỹ năng còn thiếu: một chữ số thập phân, làm tròn xuống, để 49,78/50 không hiện thành "50/50"
+ * (trông như đã đạt). Ví dụ 28 → "28", 49,78 → "49.7".
+ */
+function formatMissing(score: number) {
+  return (Math.floor(score * 10) / 10).toString();
+}
+
 function ringColor(score: number) {
   if (score < 50) return "text-red-500";
   if (score < 80) return "text-amber-500";
@@ -29,10 +42,12 @@ interface CandidateCardProps {
   candidate: Candidate;
   onToggleShortlist: () => void;
   onInvite: () => void;
+  onContact: (trigger: HTMLButtonElement) => void;
+  contactDisabled?: boolean;
   busy?: boolean;
 }
 
-export function CandidateCardItem({ candidate, onToggleShortlist, onInvite, busy = false }: CandidateCardProps) {
+export function CandidateCardItem({ candidate, onToggleShortlist, onInvite, onContact, contactDisabled = false, busy = false }: CandidateCardProps) {
   const subline = [candidate.headline, candidate.className ? `Lớp ${candidate.className}` : null]
     .filter(Boolean)
     .join(" · ");
@@ -54,17 +69,21 @@ export function CandidateCardItem({ candidate, onToggleShortlist, onInvite, busy
       {candidate.met.length > 0 ? (
         <p className="mt-3 text-xs text-muted-foreground">
           <span className="font-medium text-emerald-700">Đạt:</span>{" "}
-          {candidate.met.map((s) => s.skill).join(" · ")}
+          {candidate.met.map((s) => `${s.skill} ${formatScore(s.candidateScore)}`).join(" · ")}
         </p>
       ) : null}
       {candidate.missing.length > 0 ? (
         <p className="mt-1 text-xs text-muted-foreground">
           <span className="font-medium text-red-600">Thiếu:</span>{" "}
-          {candidate.missing.map((s) => s.skill).join(" · ")}
+          {candidate.missing
+            .map((s) => (s.candidateScore > 0 ? `${s.skill} ${formatMissing(s.candidateScore)}/${s.minScore}` : `${s.skill} (chưa có)`))
+            .join(" · ")}
         </p>
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+        <span className="mr-auto text-xs text-muted-foreground">Liên hệ: đã ẩn</span>
+        <Button type="button" variant="outline" className="min-h-11" disabled={contactDisabled} onClick={event => onContact(event.currentTarget)}>Liên hệ</Button>
         <Button
           type="button"
           variant="outline"

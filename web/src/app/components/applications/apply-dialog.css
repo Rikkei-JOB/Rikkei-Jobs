@@ -1,0 +1,73 @@
+.apply-dialog {
+  --career-primary: var(--brand, #b4232d);
+  --career-primary-hover: var(--brand-hover, #941c25);
+  --career-primary-soft: var(--brand-soft, #fff1f2);
+  --career-heading: var(--heading, #18233a);
+  --career-text: var(--body, #334155);
+  --career-muted: var(--text-muted, #64748b);
+  --career-border: var(--surface-border, #e2e8f0);
+  max-width: 680px;
+  border: 0;
+  box-shadow: 0 12px 40px rgb(15 23 42 / .12);
+}
+.apply-dialog .career-dialog-heading { background: linear-gradient(115deg, #8f1d2b, var(--career-primary)); color: white; padding: 24px; }
+.apply-heading-main { display: flex; align-items: flex-start; gap: 16px; min-width: 0; }
+.apply-heading-main > div { min-width: 0; }
+.apply-heading-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: rgb(255 255 255 / .15); flex-shrink: 0; }
+.apply-dialog .apply-heading-title { color: white; font-size: 24px; line-height: 32px; font-weight: 700; letter-spacing: -.02em; }
+.apply-job-title { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-weight: 500; overflow-wrap: anywhere; }
+.apply-job-title svg { margin-top: 3px; width: 16px; height: 16px; }
+.apply-company-name { margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
+.apply-dialog .career-dialog-heading .career-description { color: white; margin-top: 16px; font-size: 12px; }
+.apply-dialog .career-dialog-close:hover { background: rgb(255 255 255 / .15); }
+.apply-dialog .career-dialog-heading :focus-visible { outline-color: white; }
+.apply-dialog .career-dialog-body { gap: 24px; }
+.apply-dialog .career-dialog-body > * { min-width: 0; }
+.apply-dialog .career-dialog-footer { background: var(--career-surface); }
+.apply-dialog .career-dialog-footer button { min-height: 44px; }
+.apply-cv-picker h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+.apply-cv-picker h3 > svg, .apply-cv-picker h3 > span { color: var(--career-primary); }
+.apply-cv-tabs[data-slot="tabs-list"] { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px; background: var(--career-background); border-radius: 12px; }
+.apply-cv-tabs [data-slot="tabs-trigger"] { min-height: 44px; height: auto; padding: 8px; gap: 8px; font-size: 14px; color: var(--career-muted); white-space: normal; line-height: 20px; }
+.apply-cv-tabs [data-active] { background: white; color: var(--career-primary); box-shadow: 0 1px 4px rgb(15 23 42 / .12); }
+.apply-cv-tabs [data-slot="tabs-trigger"]:focus-visible { outline: 2px solid var(--career-primary); outline-offset: 2px; }
+.apply-cv-options { border: 0; padding: 0; display: grid; gap: 12px; margin: 4px 0 12px; min-width: 0; }
+.apply-dialog label.apply-cv-option { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 16px; border: 1px solid var(--career-control-border); border-radius: 12px; cursor: pointer; margin: 0; }
+.apply-cv-option:has(input:checked) { border-color: var(--career-primary); background: var(--career-primary-soft); box-shadow: 0 0 0 1px var(--career-primary); }
+.apply-cv-option:has(input:disabled) { cursor: default; }
+.apply-dialog .apply-cv-option input[type="radio"] { width: 20px; height: 20px; min-height: 20px; padding: 0; margin: 0; flex-shrink: 0; accent-color: var(--career-primary); }
+.apply-cv-option > span, .apply-pending-file > span { flex: 1; min-width: 0; }
+.apply-cv-option strong, .apply-pending-file strong { display: block; font-size: 14px; font-weight: 600; color: var(--career-heading); overflow-wrap: anywhere; }
+.apply-cv-option small, .apply-pending-file small { display: block; font-size: 12px; font-weight: 400; color: var(--career-muted); margin-top: 4px; }
+.apply-cv-option > svg { color: var(--career-muted); }
+.apply-cv-actions { display: flex; gap: 16px; flex-wrap: wrap; padding: 0 8px; }
+.apply-cv-actions button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--career-primary); font-weight: 500; font-size: 12px; }
+.apply-cv-actions svg { width: 16px; height: 16px; }
+.apply-delete-confirm, .apply-upload-uncertain { padding: 12px; font-size: 12px; background: #fffbeb; color: #92400e; border-radius: 8px; }
+.apply-cv-empty { display: flex; gap: 12px; align-items: flex-start; padding: 20px; background: var(--career-background); border: 1px solid var(--career-border); border-radius: 12px; }
+.apply-cv-empty > svg { color: var(--career-muted); margin-top: 2px; }
+.apply-cv-empty .career-text-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; }
+.apply-cv-dropzone { border: 2px dashed var(--career-control-border); border-radius: 12px; background: var(--career-background); padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.apply-cv-dropzone > svg { width: 32px; height: 32px; color: var(--career-primary); }
+.apply-cv-dropzone strong { color: var(--career-heading); font-size: 16px; }
+.apply-cv-dropzone p { color: var(--career-muted); font-size: 12px; }
+.apply-cv-dropzone button { min-height: 44px; padding-inline: 16px; }
+.apply-dialog .apply-cv-dropzone input.sr-only { width: 1px; min-height: 1px; }
+.apply-cv-dropzone:has(input:focus-visible) { outline: 2px solid var(--career-primary); outline-offset: 2px; }
+.apply-pending-file { display: flex; gap: 12px; align-items: center; padding: 12px; margin-top: 12px; border: 1px solid var(--career-border); border-radius: 8px; }
+.apply-pending-file > button { min-width: 44px; min-height: 44px; display: grid; place-items: center; color: var(--career-primary); }
+.apply-upload-save { margin-top: 12px; }
+.apply-dialog button:disabled { cursor: not-allowed; }
+.apply-dialog .career-snapshot-note svg { margin-top: 3px; }
+@media (max-width: 767px) {
+  .apply-dialog .career-dialog-heading { padding: 20px 16px; }
+  .apply-dialog .apply-heading-title { font-size: 20px; line-height: 28px; }
+  .apply-heading-main { gap: 12px; }
+  .apply-heading-icon { display: none; }
+  .apply-cv-tabs [data-slot="tabs-trigger"] { padding: 8px 4px; font-size: 12px; gap: 4px; flex-direction: column; }
+  .apply-cv-tabs svg { width: 16px; height: 16px; }
+  .apply-dialog .career-dialog-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .apply-dialog .career-dialog-footer .career-primary { flex: 1; }
+  .apply-cv-dropzone { padding: 20px 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .apply-dialog *, .apply-dialog *::before, .apply-dialog *::after { transition: none !important; animation: none !important; } }

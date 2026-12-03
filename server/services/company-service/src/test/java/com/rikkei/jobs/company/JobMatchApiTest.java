@@ -44,7 +44,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
+@org.testcontainers.junit.jupiter.Testcontainers
 class JobMatchApiTest extends CompanyApiTestSupport {
+
+    @org.testcontainers.junit.jupiter.Container
+    static org.testcontainers.containers.PostgreSQLContainer<?> db =
+            new org.testcontainers.containers.PostgreSQLContainer<>("postgres:16-alpine");
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void database(org.springframework.test.context.DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", db::getJdbcUrl);
+        registry.add("spring.datasource.username", db::getUsername);
+        registry.add("spring.datasource.password", db::getPassword);
+    }
+
 
     private static final UUID JAVA = skill(1);
     private static final UUID SPRING_BOOT = skill(2);
@@ -79,7 +92,7 @@ class JobMatchApiTest extends CompanyApiTestSupport {
                 Set.of(JAVA, SPRING_BOOT, SQL, GIT, DOCKER, COMMUNICATION));
         when(profileSkills.verifiedScores(eq(C1), anyString())).thenReturn(c1Scores(new BigDecimal("81.153846")));
         when(profileSkills.verifiedScores(eq(C3), anyString())).thenReturn(Map.of(
-                JAVA, new BigDecimal("49.117647"), SQL, new BigDecimal("58.846154")));
+                JAVA, new BigDecimal("56.111111"), SQL, new BigDecimal("58.846154")));
     }
 
     private void stubCatalog(List<CatalogSkill> skills) {
@@ -89,7 +102,7 @@ class JobMatchApiTest extends CompanyApiTestSupport {
     private static Map<UUID, BigDecimal> c1Scores(BigDecimal sql) {
         return Map.of(
                 JAVA, new BigDecimal("82.058824"),
-                SPRING_BOOT, new BigDecimal("80.454545"),
+                SPRING_BOOT, new BigDecimal("79.545455"),
                 SQL, sql,
                 GIT, new BigDecimal("90"));
     }
@@ -212,7 +225,7 @@ class JobMatchApiTest extends CompanyApiTestSupport {
 
         staffView(job.getId(), C3)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.score").value(60))
+                .andExpect(jsonPath("$.score").value(64))
                 .andExpect(jsonPath("$.belowMinimum").value(true))
                 .andExpect(jsonPath("$.met", hasSize(0)))
                 .andExpect(jsonPath("$.missing[0].skill").value("Git"))

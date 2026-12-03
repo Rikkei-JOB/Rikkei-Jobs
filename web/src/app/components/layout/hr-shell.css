@@ -18,10 +18,16 @@
 .hr-nav-link { display: inline-flex; align-items: center; border-bottom: 2px solid transparent; white-space: nowrap; font-weight: 500; }
 .hr-nav-link:hover, .hr-nav-link[aria-current=page] { color: var(--brand); }
 .hr-nav-link[aria-current=page] { border-color: var(--brand); }
+.hr-nav-group { gap: 4px; background: none; cursor: pointer; font: inherit; }
+.hr-nav-group:hover, .hr-nav-group[data-current], .hr-nav-group[data-popup-open] { color: var(--brand); }
+.hr-nav-group[data-current] { border-color: var(--brand); }
+.hr-mobile-group { padding: 8px 12px 4px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
 .hr-header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
 .hr-account { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border-radius: 8px; }
 .hr-account:hover, .hr-icon-button:hover { background: var(--brand-soft); }
 .hr-avatar { width: 32px; height: 32px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-size: 12px; font-weight: 600; }
+/* Chip tài khoản HR khi hiện logo công ty: bỏ nền tròn để khung vuông bo góc của CompanyMark hiển thị vừa khít. */
+.hr-avatar-logo { background: transparent; border-radius: 8px; overflow: hidden; }
 .hr-account-name { max-width: 150px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hr-icon-button { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; flex-shrink: 0; }
 .hr-icon-button svg { width: 20px; height: 20px; }
@@ -47,6 +53,7 @@
 .hr-filter-bar :is(select,input) { display: block; width: 100%; margin-top: 8px; }
 .hr-filter-bar > div { flex-basis: 280px; }
 .hr-table { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.hr-job-table { min-width: 1120px; }
 .hr-table th { background: var(--page-background); color: var(--text-muted); font-size: 12px; font-weight: 600; }
 .hr-table :is(th,td) { padding: 16px 20px; border-bottom: 1px solid var(--surface-border); }
 .hr-table tbody tr:last-child td { border-bottom: 0; }
@@ -84,6 +91,7 @@
 .hr-calendar-grid[data-view=list] > section { min-height: 0; border-right: 0; border-bottom: 1px solid var(--surface-border); }
 .hr-calendar-grid[data-view=list] .hr-calendar-events { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); }
 @media (min-width: 1200px) { .hr-detail-grid { grid-template-columns: minmax(0,1fr) 300px; } }
+/* Ngưỡng thu về nút menu: 1199px. @media không đọc được var(), nên Staff (Task 6) ghi đè bằng khối @media riêng. */
 @media (max-width: 1199px) { .hr-desktop-nav { display: none; } .hr-mobile-trigger { display: inline-flex; } .hr-topbar { padding: 0 24px; gap: 16px; } }
 @media (max-width: 767px) {
   .hr-topbar { padding: 0 16px; gap: 8px; } .hr-brand { width: 140px; font-size: 20px; }

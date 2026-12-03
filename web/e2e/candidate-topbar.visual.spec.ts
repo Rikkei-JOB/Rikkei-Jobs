@@ -28,7 +28,8 @@ for (const viewport of [{ name: "desktop", width: 1440, height: 1000 }, { name: 
       await page.screenshot({ path: path.join(output, `${viewport.name}-${name}.png`), animations: "disabled" });
     }
     await page.goto("/candidate/jobs");
-    await expect(page.getByRole("article")).toHaveCount(3);
+    // Khung xem nhanh (desktop) cũng bọc <article>, nên đếm trong danh sách để khỏi đua với tin đang xem nhanh.
+    await expect(page.locator(".jb-list").getByRole("article")).toHaveCount(3);
     await expect(page.getByRole("button", { name: "Thông báo, 2 chưa đọc", exact: true })).toBeVisible();
     await capture("01-topbar");
     await page.getByRole("button", { name: "Thông báo, 2 chưa đọc", exact: true }).click();

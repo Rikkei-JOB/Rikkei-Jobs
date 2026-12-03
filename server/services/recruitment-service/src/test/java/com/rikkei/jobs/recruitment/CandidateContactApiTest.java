@@ -10,6 +10,22 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 class CandidateContactApiTest extends ContactIntegrationSupport {
+    @Test void revealsCurrentLoginEmailAndProfilePhoneOnEveryRead() throws Exception {
+        apply();
+        when(profiles.get(eq(user),anyString())).thenReturn(
+            new com.rikkei.jobs.recruitment.dto.contact.ContactDtos.ContactProfile(user,"Ứng viên A","PRIVATE"));
+        mvc.perform(get(root()).header("Authorization",hr())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.email").value("candidate-canary@example.test"));
+        when(identities.get(user)).thenReturn(new com.rikkei.jobs.recruitment.client.CandidateIdentity(user,"Ứng viên A","updated-login@example.test"));
+        when(contacts.phone(eq(user),anyString())).thenReturn("0987654321");
+        mvc.perform(get(root()).header("Authorization",hr())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.email").value("updated-login@example.test"))
+            .andExpect(jsonPath("$.phone").value("0987654321"));
+        assertThat(count("contact_access_logs")).isEqualTo(2);
+        assertThat(jdbc.queryForList("select company_id from recruitment.contact_access_logs",UUID.class)).containsOnly(company);
+        assertThat(jdbc.queryForList("select column_name from information_schema.columns where table_schema='recruitment' and table_name='contact_access_logs'",String.class))
+            .doesNotContain("email","phone");
+    }
     String root(){return "/candidates/"+user+"/contact";}
     @Test void lockedGets403AndCrossCompanyCannotRead() throws Exception {
         mvc.perform(get(root()).header("Authorization",hr())).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CONTACT_LOCKED"));

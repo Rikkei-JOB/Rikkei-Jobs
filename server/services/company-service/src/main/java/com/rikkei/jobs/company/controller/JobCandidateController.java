@@ -37,17 +37,21 @@ public class JobCandidateController {
     @GetMapping("/candidates")
     @PreAuthorize(Roles.HR)
     @Operation(summary = "Tìm ứng viên phù hợp với JD",
-        description = "Vai trò: HR. Sắp theo điểm khớp giảm dần. minScore 0–100; skillIds lọc thô. "
-            + "truncated=true khi tập ứng viên công khai vượt trần tính điểm; noSkills=true khi JD chưa có kỹ năng. "
+        description = "Vai trò: HR. Sắp theo điểm khớp giảm dần, cùng điểm thì theo tên. minScore 0–100; skillIds: đạt mọi "
+            + "kỹ năng đã chọn (kỹ năng JD yêu cầu: điểm ≥ điểm tối thiểu của JD; kỹ năng khác: có điểm xác thực); q: tìm theo tên hoặc headline (không phân biệt hoa thường và dấu, "
+            + "tối đa 100 ký tự). Bắt buộc phân trang: page từ 1, size 1–50. NT-16: đọc từ bộ đệm điểm khớp "
+            + "match_scores, chỉ tính lại dòng stale (JD đổi kỹ năng hoặc điểm kỹ năng ứng viên đổi); truncated luôn "
+            + "false. noSkills=true khi JD chưa có kỹ năng. Header X-Response-Time: thời gian xử lý ở service. "
             + "Không bao giờ trả email hay số điện thoại của ứng viên.")
     public CandidateSearchResponse search(@AuthenticationPrincipal AuthPrincipal actor,
         @PathVariable UUID jobId,
         @RequestParam(name = "minScore", required = false) Integer minScore,
         @RequestParam(name = "skillIds", required = false) List<UUID> skillIds,
+        @RequestParam(name = "q", required = false) String q,
         @RequestParam(name = "page", defaultValue = "1") int page,
         @RequestParam(name = "size", defaultValue = "20") int size,
         @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
-        return sourcing.search(actor.getUserId(), jobId, minScore, skillIds, page, size, authorization);
+        return sourcing.search(actor.getUserId(), jobId, minScore, skillIds, q, page, size, authorization);
     }
 
     @PostMapping("/invite/{candidateId}")

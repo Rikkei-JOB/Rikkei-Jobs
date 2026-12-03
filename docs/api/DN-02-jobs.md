@@ -5,7 +5,7 @@
 | Mã task | DN-02 |
 | Service | `company-service` (cổng 8085) qua `api-gateway`; đọc danh mục kỹ năng của `profile-service` (cổng 8082, `GET /skills`); tra email HR qua API nội bộ của `identity-service` (cổng 8081) |
 | Frontend | `/hr/jobs` (danh sách), `/hr/jobs/new` (tạo), `/hr/jobs/{id}` (sửa hoặc chỉ xem) trong `web/src/app/(pages)/(app)/hr/jobs` |
-| Phụ thuộc | DN-01, DN-05 (công ty, `company_hr`, `HrLockedFilter`), HS-01/HS-02 (danh mục 19 kỹ năng, `GET /skills`), UT-01 (hợp đồng `application-context`) |
+| Phụ thuộc | DN-01, DN-05 (công ty, `company_hr`, `HrLockedFilter`), HS-01/HS-02 (danh mục 45 kỹ năng, `GET /skills`), UT-01 (hợp đồng `application-context`) |
 | OpenAPI | [company-openapi.yaml](company-openapi.yaml) (tag `job`, `internal`) |
 | Request mẫu | [DN-02.http](DN-02.http) |
 | Thiết kế | [2026-11-17-dn-02-jobs-design.md](../superpowers/specs/2026-11-17-dn-02-jobs-design.md) |
@@ -27,7 +27,7 @@ Tiêu chí nghiệm thu:
 5. Lưu được JD loại `INTERNSHIP` (TT-02 dùng).
 6. PR vào `test`, tiêu đề bắt đầu `[DN-02]`, có cách chạy, dữ liệu mẫu, ảnh màn hình; OpenAPI có endpoint mới; làm đủ DB, BE, FE.
 
-Ngoài phạm vi: duyệt / trả lại JD và màn "Duyệt JD" (UI-01 + DN-07); trang việc làm và chi tiết JD cho ứng viên `GET /public/jobs**` (UI-01), `job_views` (DN-04); tính điểm khớp `GET /jobs/{id}/match/{userId}` (DN-06); STAFF/ADMIN sửa JD hộ; trạng thái "Tạm dừng".
+Ngoài phạm vi: duyệt / trả lại JD và màn "Duyệt JD" (UI-01 + DN-07); trang việc làm và chi tiết JD cho ứng viên `GET /public/jobs**` (UI-01); lọc, điểm khớp, sắp xếp và lượt xem JD (`job_views`) ở [DN-04](DN-04-job-board.md); tính điểm khớp `GET /jobs/{id}/match/{userId}` (DN-06); STAFF/ADMIN sửa JD hộ; trạng thái "Tạm dừng".
 
 ## 2. Cơ sở dữ liệu
 
@@ -184,8 +184,8 @@ docker compose --env-file .env -f infra/compose.yaml up -d postgres mailhog
 (cd mock && npm ci && npm start)                                      # mock LMS :9000 (SSO của staff1, candidate1)
 mvn -f server/pom.xml -pl services/identity-service,services/profile-service,services/company-service,api-gateway -am install -DskipTests
 mvn -f server/services/identity-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"   # :8081, seed tài khoản mẫu
-mvn -f server/services/profile-service/pom.xml spring-boot:run                                     # :8082, danh mục 19 kỹ năng (Flyway)
-mvn -f server/services/company-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"    # :8085, seed Công ty A/B + 5 JD mẫu
+mvn -f server/services/profile-service/pom.xml spring-boot:run                                     # :8082, danh mục 45 kỹ năng (Flyway)
+mvn -f server/services/company-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"    # :8085, seed Công ty A/B/C + 16 JD mẫu
 mvn -f server/api-gateway/pom.xml spring-boot:run                                                  # :8080
 (cd web && cp .env.example .env.local && npm ci && npm run dev -- --port 3000)                    # http://localhost:3000
 ```
@@ -225,7 +225,7 @@ Test backend không cần Postgres: `mvn -f server/pom.xml -B clean test` (compa
 
 ## 7. Dữ liệu mẫu
 
-Chỉ có khi chạy company-service với profile `dev` (`DEV_DATA_ENABLED=true`), chạy lại không tạo trùng. 5 JD của **Công ty A**, `created_by` = hr1, id `00000000-0000-0000-0003-00000000000{1..5}`. Các JD đều Hà Nội, Hybrid, 2 người, lương 10–20 triệu, địa chỉ "Số 1 Duy Tân, Cầu Giấy, Hà Nội"; hạn nộp tính theo `Clock` (hôm nay + 45 ngày) để seed không hết hạn. Seeder không gọi profile-service, dùng thẳng UUID kỹ năng cố định của `V2__skill_catalog.sql` (`JAVA` = `00000000-0000-0000-0001-000000000001`...).
+Chỉ có khi chạy company-service với profile `dev` (`DEV_DATA_ENABLED=true`), chạy lại không tạo trùng. 5 JD của **Công ty A**, `created_by` = hr1, id `00000000-0000-0000-0003-00000000000{1..5}`. Các JD đều Hà Nội, Hybrid, 2 người, lương 10–20 triệu, địa chỉ "Số 1 Duy Tân, Cầu Giấy, Hà Nội"; hạn nộp tính theo `Clock` (hôm nay + 45 ngày) để seed không hết hạn. Seeder không gọi profile-service, dùng thẳng UUID kỹ năng cố định của `V2__skill_catalog.sql` (`JAVA` = `00000000-0000-0000-0001-000000000001`...). JD10–JD16 và công ty C (bị khoá) do DN-04 thêm, xem [DN-04 mục 6](DN-04-job-board.md#6-dữ-liệu-mẫu).
 
 | id (đuôi) | Tiêu đề | Cấp độ | Loại | Trạng thái | Kỹ năng / ghi chú |
 | --- | --- | --- | --- | --- | --- |
@@ -235,7 +235,7 @@ Chỉ có khi chạy company-service với profile `dev` (`DEV_DATA_ENABLED=true
 | `…0004` | Middle Java Developer | MIDDLE | FULLTIME | `DRAFT` | chưa có hạn nộp, chưa có kỹ năng |
 | `…0005` | Senior DevOps | SENIOR | FULLTIME | `CLOSED` | hạn nộp đã qua (hôm nay − 10 ngày) |
 
-Tài khoản (seed của identity/company DN-01): `hr1@rikkeijobs.test` (Công ty A) và `hr2@rikkeijobs.test` (Công ty B), mật khẩu `Test@123`; `candidate1` đăng nhập SSO với `lmsUserId` `lms-sv-001`. `GET /staff/companies` cho Công ty A trả `jdCount = 6` (7 JD seed trừ 1 JD nháp; con số 4 ghi trước đây là của seed DN-02 khi chưa có JD của DN-06).
+Tài khoản (seed của identity/company DN-01): `hr1@rikkeijobs.test` (Công ty A) và `hr2@rikkeijobs.test` (Công ty B), mật khẩu `Test@123`; `candidate1` đăng nhập SSO với `lmsUserId` `lms-sv-001`. `GET /staff/companies` cho Công ty A trả `jdCount = 9` (10 JD seed của Công ty A trừ 1 JD nháp; JD10, JD12, JD13 do DN-04 thêm).
 
 Từ DN-07 có thêm 2 JD của **Công ty B** (`…0008` "Thực tập sinh Marketing" `APPROVED`, `…0009` "Nhân viên vận hành sàn TMĐT" `PENDING`) và 2 JD `APPROVED` của DN-06 (`…0006`, `…0007`). JD HR gửi duyệt được cán bộ duyệt / trả lại ở `/staff/jobs` (DN-07, [DN-07-job-review.md](DN-07-job-review.md)); không còn cần cập nhật SQL tạm.
 

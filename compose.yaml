@@ -46,6 +46,14 @@ services:
       timeout: 5s
       retries: 20
 
+  db-manager:
+    extends:
+      file: infra/compose.yaml
+      service: db-manager
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   redis:
     extends:
       file: infra/compose.yaml
@@ -198,6 +206,8 @@ services:
     environment:
       <<: *backend-env
       SERVER_PORT: "8084"
+      PROFILE_SERVICE_URL: http://profile-service:8082
+      COMPANY_SERVICE_URL: http://company-service:8085
 
   internship-service:
     <<: *backend
@@ -218,6 +228,8 @@ services:
     environment:
       <<: *backend-env
       SERVER_PORT: "8087"
+      # Ghi bằng chứng mentor (DG-01) và nhật ký mẫu phiếu (NT-12) sang profile-service; mặc định localhost không tới được trong container.
+      PROFILE_SERVICE_URL: ${DOCKER_ASSESSMENT_PROFILE_URL:-http://profile-service:8082}
 
   ai-service:
     <<: *backend

@@ -4,7 +4,8 @@ test("STAFF reviews requests and opens filtered access logs",async({page})=>{
   const state=await contactFixtures(page,"STAFF");
   await page.goto("/staff/contact-requests");
   await expect(page.getByRole("heading",{name:"Yêu cầu mở liên hệ",exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"Duyệt",exact:true}).click();
+  // Scope vào nội dung trang: thanh nav cán bộ (M7) cũng có nút nhóm "Duyệt".
+  await page.locator("#staff-content").getByRole("button",{name:"Duyệt",exact:true}).click();
   await expect.poll(()=>state.allowed).toBe(true);
   await expect(page.getByRole("article").getByText("Đã duyệt",{exact:true})).toBeVisible();
   await page.goto("/staff/contact-access-logs");

@@ -27,14 +27,13 @@ class ContactLiveFlowTest {
     static final UUID A=UUID.randomUUID(),B=UUID.randomUUID(),HR_A=UUID.randomUUID(),HR_B=UUID.randomUUID(),
         USER=UUID.randomUUID(),STAFF=UUID.randomUUID(),JOB=UUID.randomUUID();
     static final ObjectMapper JSON=new ObjectMapper();
+    static volatile String currentEmail="live-candidate@example.test", currentPhone="0901234567";
     static final HttpServer upstream=upstream();
     @LocalServerPort int port;
     @Autowired JwtUtils jwt;
     @Autowired JdbcTemplate jdbc;
     @DynamicPropertySource static void config(DynamicPropertyRegistry p) {
-        p.add("spring.datasource.url",()->System.getenv().getOrDefault("UT01_TEST_DB_URL","jdbc:postgresql://localhost:55439/ut03_test"));
-        p.add("spring.datasource.username",()->System.getenv().getOrDefault("UT01_TEST_DB_USER","postgres"));
-        p.add("spring.datasource.password",()->System.getenv().getOrDefault("UT01_TEST_DB_PASSWORD","ut03-test-only"));
+        ApplicationIntegrationSupport.database(p);
         for(String service:List.of("identity","company","profile"))
             p.add("app.recruitment."+service+"-base-url",()->"http://localhost:"+upstream.getAddress().getPort());
     }
@@ -54,9 +53,12 @@ class ContactLiveFlowTest {
         String id=JSON.readTree(created.body()).get("id").asText();
         assertThat(call("POST","/staff/contact-requests/"+id+"/approve",STAFF,Role.STAFF,null,null).statusCode()).isEqualTo(200);
         for(int i=0;i<2;i++){
+            currentEmail=i==0?"live-candidate@example.test":"updated-login@example.test";
+            currentPhone=i==0?"0901234567":"0987654321";
             var revealed=call("GET",contact,HR_B,Role.HR,B,null);
             assertThat(revealed.statusCode()).isEqualTo(200);
-            assertThat(JSON.readTree(revealed.body()).get("email").asText()).isEqualTo("live-candidate@example.test");
+            assertThat(JSON.readTree(revealed.body()).get("email").asText()).isEqualTo(currentEmail);
+            assertThat(JSON.readTree(revealed.body()).get("phone").asText()).isEqualTo(currentPhone);
         }
         assertThat(call("GET",contact,HR_A,Role.HR,A,null).statusCode()).isEqualTo(403);
         var history=call("GET","/me/contact-access-logs",USER,Role.CANDIDATE,null,null);
@@ -79,11 +81,11 @@ class ContactLiveFlowTest {
                         var input=JSON.readTree(e.getRequestBody());UUID hr=UUID.fromString(input.get("userIds").get(0).asText());
                         data=List.of(Map.of("userId",hr,"role","HR","companyId",hr.equals(HR_A)?A:B,"status","ACTIVE"));
                     }else if(path.equals("/internal/users/"+USER)){
-                        data=Map.of("userId",USER,"fullName","Live candidate","email","live-candidate@example.test","role","CANDIDATE");
+                        data=Map.of("userId",USER,"fullName","Live candidate","email",currentEmail,"role","CANDIDATE");
                     }else if(path.endsWith("/contact-metadata")){
                         data=Map.of("userId",USER,"fullName","Live candidate","visibility","PUBLIC");
                     }else if(path.endsWith("/phone")){
-                        data=Map.of("userId",USER,"phone","0901234567");
+                        data=Map.of("userId",USER,"phone",currentPhone);
                     }else if(path.endsWith("/application-context")){
                         data=Map.of("jobId",JOB,"companyId",B,"jobTitle","Java","companyName","Company B",
                             "status","APPROVED","deadline","2035-01-01T00:00:00Z","companyLocked",false,"hrEmails",List.of());

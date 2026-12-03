@@ -37,6 +37,10 @@ public class EvaluationCriterion {
     @Column(name = "weight", nullable = false, precision = 20, scale = 12)
     private BigDecimal weight;
 
+    /** Thứ tự hiển thị do ADMIN sắp (NT-12); tiêu chí seed để 0 và xếp theo id. */
+    @Column(name = "sort_order", nullable = false)
+    private int sortOrder;
+
     @PrePersist
     void onCreate() {
         if (id == null) {

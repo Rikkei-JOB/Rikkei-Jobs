@@ -1,0 +1,76 @@
+package com.rikkei.jobs.gateway;
+
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.*;
+import java.net.http.*;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.*;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.*;
+import static org.assertj.core.api.Assertions.*;
+
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT, properties="logging.level.root=WARN")
+class LearningRouteIntegrationTest {
+    private record Received(String method, String path, String query, String authorization, String body) {}
+    private static final AtomicReference<Received> received = new AtomicReference<>();
+    private static final HttpServer learning = stub();
+    @LocalServerPort int port;
+    @DynamicPropertySource static void address(DynamicPropertyRegistry registry) {
+        registry.add("LEARNING_SERVICE_URL", () -> "http://localhost:" + learning.getAddress().getPort());
+    }
+    @BeforeEach void reset() { received.set(null); }
+    @AfterAll static void stop() { learning.stop(0); }
+
+    private HttpResponse<String> get(String pathAndQuery) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + pathAndQuery))
+            .timeout(Duration.ofSeconds(10)).header("Authorization", "Bearer candidate-token").GET().build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test void routesTargetPositionsMeTargetAndGapAnalysis() throws Exception {
+        assertThat(get("/api/v1/target-positions").statusCode()).isEqualTo(200);
+        assertThat(received.get()).isEqualTo(new Received("GET", "/target-positions", null, "Bearer candidate-token", ""));
+        assertThat(get("/api/v1/me/target").statusCode()).isEqualTo(200);
+        assertThat(received.get()).isEqualTo(new Received("GET", "/me/target", null, "Bearer candidate-token", ""));
+        assertThat(get("/api/v1/me/gap-analysis?jobId=abc").statusCode()).isEqualTo(200);
+        assertThat(received.get()).isEqualTo(new Received("GET", "/me/gap-analysis", "jobId=abc", "Bearer candidate-token", ""));
+    }
+    @Test void forwardsPutBodyOfMeTarget() throws Exception {
+        String body = "{\"positionId\":\"p-1\"}";
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/me/target"))
+            .timeout(Duration.ofSeconds(10)).header("Authorization", "Bearer candidate-token").header("Content-Type", "application/json")
+            .PUT(HttpRequest.BodyPublishers.ofString(body)).build();
+        var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(received.get()).isEqualTo(new Received("PUT", "/me/target", null, "Bearer candidate-token", body));
+    }
+    @Test void learningPrefixStillRouted() throws Exception {
+        assertThat(get("/api/v1/learning/ping").statusCode()).isEqualTo(200);
+        assertThat(received.get().path()).isEqualTo("/learning/ping");
+    }
+    // Đường na ná không được chuyển tiếp: gateway tự trả 404 và stub không nhận request nào.
+    @Test void lookalikePathsAreNotForwarded() throws Exception {
+        for (String path : new String[]{"/api/v1/me/targets", "/api/v1/target-positions-x"}) {
+            assertThat(get(path).statusCode()).isEqualTo(404);
+            assertThat(received.get()).isNull();
+        }
+    }
+    private static HttpServer stub() {
+        try {
+            var server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+            server.createContext("/", exchange -> {
+                received.set(new Received(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath(), exchange.getRequestURI().getRawQuery(),
+                    exchange.getRequestHeaders().getFirst("Authorization"), new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+                byte[] body = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                try (var output = exchange.getResponseBody()) { output.write(body); }
+            });
+            server.start(); return server;
+        } catch (IOException error) { throw new ExceptionInInitializerError(error); }
+    }
+}

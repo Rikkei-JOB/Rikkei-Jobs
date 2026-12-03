@@ -57,6 +57,8 @@ cho toàn repo, kể cả khi chỉ sửa `server/` hoặc `mock/`.
   `NT-01` hoặc `TB8FC07`. Phần tên gồm các cụm chữ thường hoặc chữ số phân cách
   bằng dấu `-`. `main` và `test` là tên hợp lệ. Quy ước mở PR vào `test`
   áp dụng như trên.
+- PR hoàn tác do GitHub tạo được dùng tên `revert-<số-PR>-feature/<mã>-<tên>`;
+  phần tên task vẫn phải tuân theo quy tắc của feature branch.
 
 GitHub Actions chạy job `Check branch and commit messages` trên PR vào `test`.
 Job kiểm tra tên branch nguồn và các commit trong PR. Sau khi chạy thử,
@@ -267,6 +269,10 @@ Demo không gửi email thật. **Nhóm chọn MailHog**: service `mailhog` tron
 
 Seed **19 mã kỹ năng** theo tài liệu hướng dẫn mock của mentor (bản gốc 20 mã; `ENGLISH` bỏ ở profile-service V15 vì ngoại ngữ là mục riêng của hồ sơ, trình độ CEFR, không tính độ khớp). Bộ mã này dùng chung cho cả 3 nhóm và khớp trường `skills` của khoá học trong `mock/data.json`, nên **không đổi tên mã**. Muốn thêm kỹ năng ngoài danh sách thì thêm mã mới, không thay mã có sẵn.
 
+Từ profile-service **V20**, danh mục mở rộng thêm **26 mã kỹ năng IT** (tổng **45 mã**); đây là thao tác **chỉ thêm**, không mã nào có sẵn bị đổi tên hay xoá. 26 mã mới **chưa có ánh xạ** tới LMS/Khảo thí/PM (chưa có dòng trong `skill_mappings`, và `mock/data.json` chưa có khoá học tương ứng), nên chưa ai có `verified_score` cho chúng — độ khớp của chúng hiện chỉ dựa trên kỹ năng tự khai. Muốn chúng được chấm điểm bằng chứng thì cả nhóm thống nhất thêm ánh xạ (sửa `docs/mock-contract.md` và mock trước).
+
+**19 mã gốc theo mentor:**
+
 | Mã | Tên kỹ năng |
 | --- | --- |
 | `JAVA` | Java |
@@ -289,6 +295,37 @@ Seed **19 mã kỹ năng** theo tài liệu hướng dẫn mock của mentor (b�
 | `SECURITY` | Bảo mật |
 | `CLOUD` | Điện toán đám mây |
 
+**26 mã kỹ năng IT thêm ở V20** (hai nhóm mới `Database`, `Mobile`; các nhóm còn lại dùng đúng chữ hiện có):
+
+| Mã | Tên kỹ năng | Nhóm |
+| --- | --- | --- |
+| `PYTHON` | Python | Backend |
+| `NODEJS` | Node.js | Backend |
+| `CSHARP_DOTNET` | C#/.NET | Backend |
+| `PHP` | PHP | Backend |
+| `GO` | Go | Backend |
+| `HIBERNATE_JPA` | Hibernate/JPA | Backend |
+| `MICROSERVICES` | Microservices | Backend |
+| `GRAPHQL` | GraphQL | Backend |
+| `TYPESCRIPT` | TypeScript | Frontend |
+| `NEXTJS` | Next.js | Frontend |
+| `VUEJS` | Vue.js | Frontend |
+| `ANGULAR` | Angular | Frontend |
+| `TAILWIND_CSS` | Tailwind CSS | Frontend |
+| `REDUX` | Redux | Frontend |
+| `POSTGRESQL` | PostgreSQL | Database |
+| `MYSQL` | MySQL | Database |
+| `MONGODB` | MongoDB | Database |
+| `REDIS` | Redis | Database |
+| `CI_CD` | CI/CD | DevOps |
+| `KUBERNETES` | Kubernetes | DevOps |
+| `AWS` | AWS | DevOps |
+| `NGINX` | Nginx | DevOps |
+| `JENKINS` | Jenkins | DevOps |
+| `DESIGN_PATTERNS` | Design Patterns | Foundations |
+| `PROBLEM_SOLVING` | Giải quyết vấn đề | Foundations |
+| `KOTLIN_ANDROID` | Kotlin/Android | Mobile |
+
 Chuỗi bậc trong đề bài được hiểu là khoảng **0–39, 40–69, 70–84, 85–100**, bao gồm hai đầu mút, trên thang 100:
 
 | Mã bậc | Tên | Điểm nguyên |
@@ -304,7 +341,7 @@ Nhóm quy ước điểm thập phân: `0 <= score < 40`, `40 <= score < 70`, `7
 
 - Chạy từ clone sạch theo README, không phụ thuộc file riêng trên máy thành viên.
 - API giữ đúng `/api/v1`, JSON, JWT, role, phân trang và lỗi đã quy định.
-- Đủ 8 tài khoản, HR thuộc đúng Công ty A/B, 3 ID LMS khớp fixture và 19 kỹ năng.
+- Đủ 8 tài khoản, HR thuộc đúng Công ty A/B, 3 ID LMS khớp fixture và 45 kỹ năng (19 mã gốc theo mentor và 26 mã thêm ở V20).
 - Mock thiếu/sai key với JSON hợp lệ trả `401`; đúng key cần đọc được dữ liệu cho `lms-sv-001`, `lms-sv-002`, `lms-sv-003` trên LMS, khảo thí, lms-pm.
 - SSO tạo ticket → verify trả đúng ứng viên; enrollment POST → GET đọc lại; thêm thành viên batch và tạo Meet room kiểm tra được.
 - Timestamp có timezone; điểm biên `39/40`, `69/70`, `84/85`, `100` cho đúng bậc.

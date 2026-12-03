@@ -56,11 +56,12 @@ test("UT-02 HR chuyển bước và chỉ thêm vòng khi đã phỏng vấn", a
   await page.getByLabel("Tên vòng").fill("Kỹ thuật");
   await page.getByLabel("Email người phỏng vấn").fill("interviewer@example.test");
   await page.getByRole("button", { name: "Thêm vòng" }).click();
-  await expect(page.getByRole("heading", { name: "Vòng 1: Kỹ thuật" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vòng 1 · Kỹ thuật" })).toBeVisible();
+  await page.getByRole("button", { name: "Cập nhật kết quả", exact: true }).click();
   await chooseOption(page.getByLabel("Kết quả vòng 1"), "PASS");
   await page.getByLabel("Điểm vòng 1").fill("85");
   await page.getByRole("button", { name: "Lưu kết quả" }).click();
-  await expect(page.getByText("Điểm: 85/100")).toBeVisible();
+  await expect(page.getByText("Đạt · 85/100", { exact: true })).toBeVisible();
   const shot = resolve(__dirname, "../../docs/api/screenshots/ut02-hr-detail.png");
   mkdirSync(resolve(__dirname, "../../docs/api/screenshots"), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });

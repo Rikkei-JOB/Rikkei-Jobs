@@ -4,6 +4,14 @@ UT-03 nằm ở recruitment-service. Email/phone trong JSON danh sách/chi tiế
 
 ## Chạy và demo
 
+### Tích hợp DN-03 (2026-12-02)
+
+Từ `/hr/jobs/{jobId}/candidates`, cả Gợi ý và Quan tâm có nút **Liên hệ** trên từng thẻ. Nút mở dialog trong trang, chỉ kiểm tra quyền; **Xin mở liên hệ** dùng JD đang xem, nhập lý do mà không chọn lại JD. STAFF duyệt ở màn hiện có; HR bấm **Kiểm tra trạng thái**, rồi **Xem liên hệ**. Mỗi lần **Xem lại** là lần đọc mới và sinh log mới.
+
+Email liên hệ là email đăng nhập hiện tại ở identity-service; phone lấy từ profile-service mỗi lần đọc. Đổi liên hệ không mất quyền; HR đang mở màn không tự nhận dữ liệu mới. Đóng dialog hoặc đổi ngữ cảnh/phiên sẽ bỏ contact khỏi state; mở lại cần chủ động xem. Danh sách/shortlist và cache NT-16 không chứa email/phone.
+
+Ảnh tích hợp ở `docs/api/screenshots/ut03/sourcing/`: locked, request, pending, eligible, revealed tại 1440/768/390px. UI tests dùng HTTP fixtures; `ContactLiveFlowTest` dùng HTTP client/server thật và PostgreSQL test để kiểm quyền, dữ liệu cập nhật và log.
+
 Dùng cách chạy repo trong README, bật dev seed identity/company trên DB demo riêng. Migration recruitment `V9__contact_privacy.sql` tự tạo hai bảng; không sửa migration cũ. Không có biến môi trường mới. Các khóa `RECRUITMENT_IDENTITY_SERVICE_KEY`, `RECRUITMENT_PROFILE_SERVICE_KEY`, `RECRUITMENT_COMPANY_SERVICE_KEY` phải khớp service đích; API nội bộ không có route gateway.
 
 Chạy fixture `docs/api/fixtures/ut03-contact-demo.sql` bằng psql trên **DB demo dùng một lần**, sau migration tất cả service. Fixture dùng ba ứng viên và hai công ty/HR từ dev seed; không thay đổi quyết định đã có khi chạy lại. Hồ sơ đã tồn tại ở trạng thái PRIVATE cần công khai bằng HS-05 trước khi xin mở mới. Fixture application chỉ minh họa lịch sử WITHDRAWN, không có tệp CV thật.

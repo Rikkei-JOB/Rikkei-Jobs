@@ -47,6 +47,8 @@ class AssessmentRouteIntegrationTest {
     @ParameterizedTest
     @CsvSource({
             "evaluation-templates,assessment",
+            "admin/evaluation-templates,assessment",
+            "admin/evaluation-templates/" + ID + ",assessment",
             "evaluations/" + ID + ",assessment",
             "profiles/" + ID + "/evaluations,assessment",
             "profiles/" + ID + "/skills,profile"})
