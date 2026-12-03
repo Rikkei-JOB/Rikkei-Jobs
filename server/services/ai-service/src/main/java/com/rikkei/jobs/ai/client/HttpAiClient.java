@@ -11,23 +11,22 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
-/** Gọi REST API của OpenAI, Gemini hoặc Claude. Không thử lại; sai khoá, hết hạn mức… đều ném exception. */
+/**
+ * Gọi REST API của một provider (OpenAI, Gemini hoặc Claude). Model, nhiệt độ, max token lấy từ {@link AiOptions}
+ * mỗi lần gọi. Không thử lại; sai khoá, hết hạn mức… đều ném exception.
+ */
 public class HttpAiClient implements AiClient {
-
-    private static final int MAX_TOKENS = 300;
 
     private final AiProvider provider;
     private final String apiKey;
-    private final String model;
     private final RestClient restClient;
 
-    public HttpAiClient(AiProvider provider, String apiKey, String model, Duration timeout) {
+    public HttpAiClient(AiProvider provider, String apiKey, Duration timeout) {
         if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalStateException("Thiếu AI_API_KEY cho AI_PROVIDER=" + provider);
+            throw new IllegalStateException("Thiếu API key cho provider " + provider);
         }
         this.provider = provider;
         this.apiKey = apiKey;
-        this.model = model;
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(timeout).build());
         factory.setReadTimeout(timeout);
@@ -35,54 +34,75 @@ public class HttpAiClient implements AiClient {
     }
 
     @Override
-    public String complete(String prompt) {
-        String text = switch (provider) {
-            case OPENAI -> openAi(prompt);
-            case GEMINI -> gemini(prompt);
-            case CLAUDE -> claude(prompt);
+    public AiReply complete(String prompt, AiOptions options) {
+        AiReply reply = switch (provider) {
+            case OPENAI -> openAi(prompt, options);
+            case GEMINI -> gemini(prompt, options);
+            case CLAUDE -> claude(prompt, options);
             case MOCK -> throw new IllegalStateException("mock không đi qua HttpAiClient");
         };
-        if (text == null || text.isBlank()) {
+        if (reply.text() == null || reply.text().isBlank()) {
             throw new IllegalStateException(provider + " trả về rỗng");
         }
-        return text.trim();
+        return new AiReply(reply.text().trim(), reply.tokensIn(), reply.tokensOut());
     }
 
-    private String openAi(String prompt) {
+    private AiReply openAi(String prompt, AiOptions o) {
         JsonNode body = restClient.post()
                 .uri("https://api.openai.com/v1/chat/completions")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("model", model, "max_tokens", MAX_TOKENS,
+                .body(Map.of("model", o.model(), "max_tokens", o.maxTokens(), "temperature", o.temperature(),
                         "messages", List.of(Map.of("role", "user", "content", prompt))))
                 .retrieve()
                 .body(JsonNode.class);
-        return body == null ? null : body.path("choices").path(0).path("message").path("content").asText(null);
+        if (body == null) {
+            return new AiReply(null, null, null);
+        }
+        JsonNode usage = body.path("usage");
+        return new AiReply(body.path("choices").path(0).path("message").path("content").asText(null),
+                intOrNull(usage, "prompt_tokens"), intOrNull(usage, "completion_tokens"));
     }
 
-    private String gemini(String prompt) {
+    private AiReply gemini(String prompt, AiOptions o) {
         JsonNode body = restClient.post()
-                .uri("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", model)
+                .uri("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", o.model())
                 .header("x-goog-api-key", apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
-                        "generationConfig", Map.of("maxOutputTokens", MAX_TOKENS)))
+                        "generationConfig", Map.of("maxOutputTokens", o.maxTokens(), "temperature", o.temperature())))
                 .retrieve()
                 .body(JsonNode.class);
-        return body == null ? null
-                : body.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText(null);
+        if (body == null) {
+            return new AiReply(null, null, null);
+        }
+        JsonNode usage = body.path("usageMetadata");
+        return new AiReply(
+                body.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText(null),
+                intOrNull(usage, "promptTokenCount"), intOrNull(usage, "candidatesTokenCount"));
     }
 
-    private String claude(String prompt) {
+    private AiReply claude(String prompt, AiOptions o) {
         JsonNode body = restClient.post()
                 .uri("https://api.anthropic.com/v1/messages")
                 .header("x-api-key", apiKey)
                 .header("anthropic-version", "2023-06-01")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("model", model, "max_tokens", MAX_TOKENS,
+                // Claude chỉ nhận temperature 0..1.
+                .body(Map.of("model", o.model(), "max_tokens", o.maxTokens(), "temperature", Math.min(1.0, o.temperature()),
                         "messages", List.of(Map.of("role", "user", "content", prompt))))
                 .retrieve()
                 .body(JsonNode.class);
-        return body == null ? null : body.path("content").path(0).path("text").asText(null);
+        if (body == null) {
+            return new AiReply(null, null, null);
+        }
+        JsonNode usage = body.path("usage");
+        return new AiReply(body.path("content").path(0).path("text").asText(null),
+                intOrNull(usage, "input_tokens"), intOrNull(usage, "output_tokens"));
+    }
+
+    private static Integer intOrNull(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isNumber() ? value.asInt() : null;
     }
 }

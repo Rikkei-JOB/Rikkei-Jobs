@@ -1,10 +1,13 @@
 package com.rikkei.jobs.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -14,10 +17,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rikkei.jobs.ai.client.AiClient;
+import com.rikkei.jobs.ai.client.AiReply;
 import com.rikkei.jobs.ai.client.CompanyMatchClient;
 import com.rikkei.jobs.ai.client.CompanyMatchClient.Company;
 import com.rikkei.jobs.ai.client.CompanyMatchClient.JobMatch;
 import com.rikkei.jobs.ai.client.CompanyMatchClient.SkillMatch;
+import com.rikkei.jobs.ai.repository.AiConfigRepository;
+import com.rikkei.jobs.ai.repository.AiUsageRepository;
 import com.rikkei.jobs.ai.repository.JobRecommendationRepository;
 import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
 import com.rikkei.jobs.common.config.security.principle.Role;
@@ -54,6 +60,8 @@ class JobRecommendationApiTest {
     @Autowired MockMvc mvc;
     @Autowired JwtUtils jwt;
     @Autowired JobRecommendationRepository repository;
+    @Autowired AiUsageRepository usage;
+    @Autowired AiConfigRepository config;
     @MockBean CompanyMatchClient companyMatches;
     @SpyBean AiClient aiClient;
 
@@ -62,6 +70,8 @@ class JobRecommendationApiTest {
     @BeforeEach
     void setUp() {
         repository.deleteAll();
+        usage.deleteAll();
+        config.deleteAll();
         reset(aiClient);
         matches = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
@@ -103,7 +113,7 @@ class JobRecommendationApiTest {
                 .andExpect(jsonPath("$[5].explanation").value(
                         "Bạn đạt 1/2 kỹ năng JD yêu cầu (Java). Còn thiếu hoặc chưa đủ mức: Docker."));
 
-        verify(aiClient, times(5)).complete(anyString());
+        verify(aiClient, times(5)).complete(anyString(), any());
         assertThat(repository.count()).isEqualTo(6);
     }
 
@@ -112,7 +122,7 @@ class JobRecommendationApiTest {
         call("").andExpect(status().isOk());
         call("").andExpect(status().isOk()).andExpect(jsonPath("$[0].aiGenerated").value(true));
 
-        verify(aiClient, times(5)).complete(anyString());
+        verify(aiClient, times(5)).complete(anyString(), any());
     }
 
     @Test
@@ -124,7 +134,7 @@ class JobRecommendationApiTest {
 
         call("").andExpect(status().isOk()).andExpect(jsonPath("$[0].score").value(99));
 
-        verify(aiClient, times(6)).complete(anyString());
+        verify(aiClient, times(6)).complete(anyString(), any());
     }
 
     @Test
@@ -132,12 +142,12 @@ class JobRecommendationApiTest {
         call("").andExpect(status().isOk());
         call("?refresh=true").andExpect(status().isOk());
 
-        verify(aiClient, times(10)).complete(anyString());
+        verify(aiClient, times(10)).complete(anyString(), any());
     }
 
     @Test
     void aiErrorStillReturnsListWithDefaultSentence() throws Exception {
-        when(aiClient.complete(anyString())).thenThrow(new IllegalStateException("401 invalid api key"));
+        doThrow(new IllegalStateException("401 invalid api key")).when(aiClient).complete(anyString(), any());
 
         call("")
                 .andExpect(status().isOk())
@@ -149,10 +159,10 @@ class JobRecommendationApiTest {
 
     @Test
     void aiSlowerThanTimeoutFallsBack() throws Exception {
-        when(aiClient.complete(anyString())).thenAnswer(inv -> {
+        doAnswer(inv -> {
             Thread.sleep(3000);
-            return "quá muộn";
-        });
+            return new AiReply("quá muộn", null, null);
+        }).when(aiClient).complete(anyString(), any());
         long start = System.currentTimeMillis();
 
         call("").andExpect(status().isOk()).andExpect(jsonPath("$[0].aiGenerated").value(false));
@@ -166,7 +176,7 @@ class JobRecommendationApiTest {
         call("").andExpect(status().isOk());
 
         ArgumentCaptor<String> prompts = ArgumentCaptor.forClass(String.class);
-        verify(aiClient, atLeastOnce()).complete(prompts.capture());
+        verify(aiClient, atLeastOnce()).complete(prompts.capture(), any());
         Pattern email = Pattern.compile("[\\w.+-]+@[\\w-]+\\.[\\w.]+");
         Pattern phone = Pattern.compile("(\\+84|0)\\d{9}");
         for (String p : prompts.getAllValues()) {
@@ -184,7 +194,7 @@ class JobRecommendationApiTest {
 
         call("").andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
 
-        verify(aiClient, never()).complete(anyString());
+        verify(aiClient, never()).complete(anyString(), any());
     }
 
     @Test

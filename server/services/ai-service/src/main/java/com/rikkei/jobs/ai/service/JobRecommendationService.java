@@ -4,6 +4,7 @@ import com.rikkei.jobs.ai.client.CompanyMatchClient;
 import com.rikkei.jobs.ai.client.CompanyMatchClient.JobMatch;
 import com.rikkei.jobs.ai.config.AiProperties;
 import com.rikkei.jobs.ai.dto.response.JobRecommendationResponse;
+import com.rikkei.jobs.ai.entity.AiFeature;
 import com.rikkei.jobs.ai.entity.JobRecommendation;
 import com.rikkei.jobs.ai.repository.JobRecommendationRepository;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
@@ -63,7 +64,7 @@ public class JobRecommendationService {
                     && old.getFingerprint().equals(m.fingerprint()) && (old.isAiGenerated() || !wantsAi)) {
                 rows.add(CompletableFuture.completedFuture(old));
             } else if (wantsAi) {
-                rows.add(aiService.completeAsync(RecommendationText.prompt(m))
+                rows.add(aiService.completeAsync(userId, AiFeature.RECOMMEND, RecommendationText.prompt(m))
                         .thenApply(text -> row(userId, m, text, now)));
             } else {
                 rows.add(CompletableFuture.completedFuture(row(userId, m, Optional.empty(), now)));

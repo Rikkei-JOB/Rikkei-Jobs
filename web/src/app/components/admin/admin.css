@@ -105,3 +105,48 @@ textarea.adm-input { min-height: 72px; resize: vertical; }
 @media (min-width: 768px) { .adm-form-grid { grid-template-columns: 180px minmax(0, 1fr) 220px auto; align-items: end; } }
 .adm-label { display: grid; gap: 6px; color: var(--heading); font-size: 13px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .adm-stat { transition: none; } .adm-stat:hover { transform: none; } }
+
+/* Trợ lý AI (AI-05) */
+.adm-form-2 { display: grid; gap: 16px; }
+@media (min-width: 640px) { .adm-form-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+.adm-label small { font-weight: 400; }
+.adm-label input[type="range"] { accent-color: var(--brand); }
+.adm-warn { display: flex; align-items: flex-start; gap: 6px; color: #92400e; font-size: 12px; font-weight: 500; }
+.adm-warn svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 2px; }
+.adm-ok { display: flex; align-items: center; gap: 6px; color: #15803d; font-size: 13px; font-weight: 600; }
+.adm-ok svg { width: 16px; height: 16px; }
+.adm-switch { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--surface-border); border-radius: 12px; cursor: pointer; }
+.adm-switch input { appearance: none; position: relative; flex-shrink: 0; width: 44px; height: 24px; border-radius: 999px; background: #cbd5e1; cursor: pointer; transition: background .15s ease; }
+.adm-switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: transform .15s ease; }
+.adm-switch input:checked { background: #15803d; }
+.adm-switch input:checked::after { transform: translateX(20px); }
+.adm-switch input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.adm-switch strong { display: block; color: var(--heading); font-size: 14px; }
+.adm-switch small { display: block; color: var(--text-muted); font-size: 12px; }
+.adm-io { display: grid; gap: 4px; font-size: 13px; }
+.adm-io dt { margin-top: 6px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.adm-io dd { padding: 10px 12px; border-radius: 8px; background: #f8fafc; color: var(--heading); white-space: pre-wrap; overflow-wrap: anywhere; }
+.adm-date { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 13px; }
+.adm-date .adm-input { width: auto; }
+.adm-row-click { cursor: pointer; }
+.adm-row-click:hover td { background: #fafafa; }
+.adm-table button.adm-code { border: 0; cursor: pointer; }
+.adm-table button.adm-code:hover { text-decoration: underline; }
+.adm-status { display: inline-flex; align-items: center; gap: 6px; color: var(--heading); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.adm-status svg { width: 16px; height: 16px; }
+.adm-table-compact { min-width: 560px; }
+.adm-table-compact td, .adm-table-compact th { padding: 8px 14px; }
+.adm-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; color: var(--text-muted); font-size: 12px; }
+.adm-legend span, .adm-tip span { display: inline-flex; align-items: center; gap: 6px; }
+.adm-legend i, .adm-tip i { width: 10px; height: 10px; border-radius: 3px; }
+.adm-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; height: 220px; }
+.adm-chart-axis { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 22px; color: var(--text-muted); font-size: 11px; text-align: right; }
+.adm-chart-plot { position: relative; display: flex; align-items: stretch; gap: 2px; border-bottom: 1px solid #c2c2c2; background: linear-gradient(#e7e7e7, #e7e7e7) top / 100% 1px no-repeat; }
+.adm-chart-col { position: relative; display: flex; flex: 1; flex-direction: column; justify-content: flex-end; min-width: 0; padding-bottom: 22px; }
+.adm-chart-col[data-active] { background: rgb(15 23 42 / .04); }
+.adm-chart-col small { position: absolute; bottom: 2px; left: 0; right: 0; color: var(--text-muted); font-size: 10px; text-align: center; white-space: nowrap; overflow: hidden; }
+.adm-chart-stack { display: flex; flex-direction: column-reverse; gap: 2px; width: min(70%, 28px); margin: 0 auto; }
+.adm-chart-stack span { min-height: 2px; }
+.adm-chart-stack span:last-child { border-radius: 4px 4px 0 0; }
+.adm-tip { position: absolute; top: 4px; z-index: 2; display: grid; gap: 2px; min-width: 170px; padding: 8px 10px; border: 1px solid var(--surface-border); border-radius: 10px; background: #fff; box-shadow: 0 8px 20px rgb(15 23 42 / .12); color: var(--heading); font-size: 12px; transform: translateX(-50%); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .adm-switch input, .adm-switch input::after { transition: none; } }

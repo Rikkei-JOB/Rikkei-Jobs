@@ -18,4 +18,9 @@ public class AiExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(ErrorResponse.of("EXTERNAL_UNAVAILABLE", ex.getMessage()));
     }
+
+    @ExceptionHandler(AiBlockedException.class)
+    public ResponseEntity<ErrorResponse> handleAiBlocked(AiBlockedException ex) {
+        return ResponseEntity.status(ex.status()).body(ErrorResponse.of(ex.code(), ex.getMessage()));
+    }
 }

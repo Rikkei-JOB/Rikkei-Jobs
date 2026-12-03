@@ -15,6 +15,8 @@ import {
   Map,
   RefreshCw,
   Send,
+  ScrollText,
+  SlidersHorizontal,
   Sparkles,
   UserRound,
   UserSearch,
@@ -79,6 +81,8 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Duyệt JD", href: "/admin/jobs", icon: FileCheck2 },
     { label: "Đơn ứng tuyển", href: "/admin/applications", icon: UserSearch },
     { label: "Kỹ năng", href: "/admin/skills", icon: Sparkles },
+    { label: "Cấu hình AI", href: "/admin/ai-config", icon: SlidersHorizontal },
+    { label: "Nhật ký AI", href: "/admin/ai-logs", icon: ScrollText },
   ],
 };
 
@@ -112,5 +116,6 @@ export const ROLE_NAV_GROUPS: Partial<Record<Role, NavGroup[]>> = {
     { label: "Người dùng", items: pick("ADMIN", "/admin/users") },
     { label: "Kiểm duyệt", items: pick("ADMIN", "/admin/jobs", "/admin/applications") },
     { label: "Danh mục", items: pick("ADMIN", "/admin/skills") },
+    { label: "Trợ lý AI", items: pick("ADMIN", "/admin/ai-config", "/admin/ai-logs") },
   ],
 };
