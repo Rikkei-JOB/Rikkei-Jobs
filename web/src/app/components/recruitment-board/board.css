@@ -16,6 +16,7 @@
 }
 .utb-toolbar label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   font-size: 14px;
   font-weight: 600;
@@ -31,19 +32,30 @@
   background: var(--surface);
   font-size: 16px;
 }
-.utb-scroll {
-  overflow-x: auto;
+.utb-board {
+  container: recruitment-board / inline-size;
+  min-width: 0;
   max-width: 100%;
-  padding-bottom: 16px;
   isolation: isolate;
 }
 .utb-columns {
   display: grid;
-  grid-template-columns: repeat(6, 280px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
+@container recruitment-board (min-width: 480px) {
+  .utb-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container recruitment-board (min-width: 720px) {
+  .utb-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container recruitment-board (min-width: 1180px) {
+  .utb-columns { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+}
 .utb-column {
+  min-width: 0;
+  overflow-wrap: anywhere;
   align-content: start;
   border: 1px solid var(--surface-border);
   background: var(--page-background);
@@ -66,13 +78,17 @@
   padding: 4px 10px;
   border-radius: 99px;
 }
+.utb-column > button {
+  white-space: normal;
+}
 .utb-over {
   outline: 2px solid var(--brand);
   outline-offset: -2px;
 }
 .utb-card {
+  min-width: 0;
   background: var(--surface);
-  padding: 16px;
+  padding: 12px;
   border-radius: 12px;
   border: 1px solid var(--surface-border);
   box-shadow: 0 2px 8px rgb(15 23 42 / 0.04);
@@ -85,6 +101,7 @@
   gap: 8px;
 }
 .utb-card-title > button:first-child {
+  min-width: 0;
   text-align: left;
   overflow-wrap: anywhere;
   color: var(--heading);
@@ -92,6 +109,7 @@
   min-height: 44px;
 }
 .utb-handle {
+  flex-shrink: 0;
   touch-action: none;
   min-width: 44px;
   min-height: 44px;
@@ -183,7 +201,7 @@
   font-size: 16px;
 }
 .utb-page button:focus-visible,
-.utb-scroll:focus-visible {
+.utb-board:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
@@ -200,8 +218,5 @@
   .utb-drawer-body,
   .utb-drawer > header {
     padding: 16px;
-  }
-  .utb-columns {
-    grid-template-columns: repeat(6, 280px);
   }
 }
