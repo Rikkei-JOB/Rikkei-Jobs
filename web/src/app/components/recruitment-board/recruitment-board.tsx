@@ -629,8 +629,9 @@ function BoardSession({
             }}
           >
             <div
-              className="utb-scroll"
-              aria-label="Bảng tuyển dụng, cuộn ngang để xem các bước"
+              className="utb-board"
+              role="region"
+              aria-label="Bảng tuyển dụng"
               tabIndex={0}
             >
               <div className="utb-columns">

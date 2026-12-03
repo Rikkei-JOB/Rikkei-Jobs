@@ -287,6 +287,21 @@ test("responsive evidence and drawer focus", async ({ page }) => {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    const board = page.getByRole("region", { name: "Bảng tuyển dụng", exact: true });
+    await expect(board.locator("[data-board-column]")).toHaveCount(6);
+    expect(await board.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const columns = await board.locator("[data-board-column]").evaluateAll((elements) =>
+      elements.map((element) => {
+        const { left, right, top } = element.getBoundingClientRect();
+        return { left, right, top };
+      }),
+    );
+    for (const column of columns) {
+      expect(column.left).toBeGreaterThanOrEqual(0);
+      expect(column.right).toBeLessThanOrEqual(width);
+    }
+    if (width === 1440) expect(new Set(columns.map((column) => column.top)).size).toBe(1);
+    if (width <= 390) expect(new Set(columns.map((column) => column.top)).size).toBe(6);
     await page.evaluate(() => {
       const label = document.createElement("p");
       label.textContent = "DỮ LIỆU KIỂM THỬ UT-04";
