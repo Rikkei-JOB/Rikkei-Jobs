@@ -97,3 +97,15 @@ Trước khi merge, một thành viên nhóm review PR `[UT-02]` rồi mentor du
 `/hr/recruitment` liệt kê JD của công ty, gồm JD đóng và chưa có hồ sơ. Mỗi JD mở `/hr/recruitment/jobs/[jobId]` để xem đơn theo trạng thái, phân trang 20 dòng và quay lại từ chi tiết đúng bộ lọc. Đường dẫn cũ có `?jobId=` chuyển sang trang mới, giữ status/page.
 
 PUT `/recruitment/applications/{id}/rounds/{roundId}` và PUT `/recruitment/mentor/rounds/{roundId}` nhận `{ "result": "PASS", "note": "Nhận xét" }`. Kết quả PASS/FAIL cho từng vòng; PENDING biểu thị chưa đánh giá hoặc đặt lại kết quả. Không nhập/hiển thị điểm phỏng vấn, không tự đổi trạng thái đơn. Score lịch sử chỉ giữ để bảo toàn dữ liệu; cập nhật result/note không đổi score cũ và revision mới giữ nguyên oldScore/newScore. Điểm phù hợp DN-06 không thay đổi.
+
+
+## Tìm kiếm danh sách (04/12/2026)
+
+- `GET /companies/me/jobs?q=lap%20trinh`: tìm theo tên JD của công ty HR.
+- `GET /recruitment/hr/applications?jobId=<uuid>&q=nguyen`: tìm theo tên hiện tại của ứng viên trong JD. Khi có từ khóa phải chỉ định jobId.
+- q không bắt buộc, tối đa 200 ký tự; bỏ khoảng trắng thừa, không phân biệt hoa thường và dấu tiếng Việt. Tìm theo chuỗi con, kết hợp status, lọc trước phân trang để total khớp kết quả. Từ khóa rỗng giữ cách đọc phân trang hiện có.
+- UI dùng Enter hoặc nút Tìm kiếm, lưu q trên URL và về trang 1 khi tìm. jdQ giữ từ khóa danh sách JD khi mở danh sách ứng viên. ReturnTo giữ nguyên q và jdQ khi quay lại từ chi tiết hồ sơ.
+- Tên ứng viên do identity-service cung cấp, lookup theo từng lô tối đa 100 người trong tập đơn đã được lọc theo company/JD/status; không tìm qua dữ liệu công ty khác. Tìm có từ khóa đọc tập dữ liệu trong phạm vi rồi chuẩn hóa bằng Java để nhất quán giữa PostgreSQL/H2, tương tự bảng tuyển dụng hiện có.
+
+
+Kiểm chứng tìm kiếm: clean test company-service/recruitment-service và module phụ thuộc: 722 test đạt. Nhóm JD/ứng viên 10 E2E đạt, kiểm tra lại cùng UT-01 tracking với cấu hình local /jobs: 14 đạt. Lượt E2E toàn dự án có 282 đạt, 20 bỏ qua và 2 lỗi kỳ vọng đường dẫn /candidate/jobs do process test chưa nhận cấu hình local /jobs; cả hai đã qua khi chạy lại với đúng cấu hình. Production build và TypeScript đạt; lint 0 lỗi, 1 cảnh báo có sẵn ở commitlint.config.mjs. Rà soát độc lập không có phát hiện cần sửa.

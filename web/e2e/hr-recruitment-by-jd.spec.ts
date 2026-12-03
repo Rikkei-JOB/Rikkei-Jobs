@@ -112,3 +112,31 @@ for (const [label, width, height] of [["desktop", 1440, 1000], ["tablet", 768, 1
     }
   });
 }
+
+test("searches JD and candidate names and preserves search across detail navigation", async ({ page }) => {
+  await fixtures(page);
+  await page.goto("/hr/recruitment?status=APPROVED&page=2");
+  await page.getByRole("searchbox", { name: "Tìm kiếm JD" }).fill("Java");
+  await Promise.all([
+    page.waitForRequest(req => req.url().includes("/companies/me/jobs?") && new URL(req.url()).searchParams.get("q") === "Java"),
+    page.getByRole("button", { name: "Tìm kiếm", exact: true }).click(),
+  ]);
+  await expect(page).toHaveURL(/status=APPROVED&q=Java$/);
+  await page.getByRole("link", { name: /Java Developer/ }).click();
+  await expect(page).toHaveURL(/jdQ=Java/);
+  await page.getByRole("searchbox", { name: "Tìm kiếm ứng viên" }).fill("Nguyễn");
+  await Promise.all([
+    page.waitForRequest(req => req.url().includes("/hr/applications?") && new URL(req.url()).searchParams.get("q") === "Nguyễn"),
+    page.getByRole("button", { name: "Tìm kiếm", exact: true }).click(),
+  ]);
+  await expect(page.getByRole("searchbox", { name: "Tìm kiếm ứng viên" })).toHaveValue("Nguyễn");
+  const listUrl = page.url();
+  await page.getByRole("link", { name: "Xem hồ sơ Nguyễn Văn An" }).first().click();
+  await page.getByRole("link", { name: "Danh sách đơn ứng tuyển" }).click();
+  await expect(page).toHaveURL(listUrl);
+  await page.getByRole("link", { name: "Danh sách JD" }).click();
+  await expect(page.getByRole("searchbox", { name: "Tìm kiếm JD" })).toHaveValue("Java");
+  await page.getByRole("searchbox", { name: "Tìm kiếm JD" }).fill("");
+  await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+  await expect(page).toHaveURL(/status=APPROVED$/);
+});

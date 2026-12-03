@@ -19,3 +19,6 @@ Backend giữ nguyên điểm lịch sử nhưng không nhận cập nhật đi�
 
 
 Kiểm chứng ngày 04/12/2026: 720 backend test đạt; E2E toàn dự án 283 đạt, 20 bỏ qua theo cấu hình; kiểm tra lại mentor sau chỉnh nhãn 2 đạt. Production build và TypeScript đạt; ESLint không lỗi, còn 1 cảnh báo có sẵn ở commitlint.config.mjs. Reviewer độc lập đã rà soát và lỗi cache JD được sửa, có test tái hiện.
+
+
+Hai trang danh sách có ô tìm kiếm: tên JD ở danh sách JD, tên ứng viên ở danh sách theo JD. Nhấn Enter hoặc Tìm kiếm để áp dụng, xoá từ khóa rồi tìm lại để bỏ lọc. Từ khóa kết hợp trạng thái, được lưu trên URL và giữ khi vào/ra hồ sơ. Tìm kiếm hỗ trợ không dấu, không phân biệt hoa thường và xét toàn bộ tập kết quả trước phân trang.

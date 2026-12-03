@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { RecruitmentListSearch } from "./recruitment-list-search";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Inbox } from "lucide-react";
@@ -28,25 +29,27 @@ export function HrApplicationList({ jobId }: { jobId: string }) {
     return value;
   }, enabled: allowed, retry: false, staleTime: 0, refetchOnMount: "always" });
   const baseUrl = `/hr/recruitment/jobs/${encodeURIComponent(jobId)}`;
+  const q = (search.get("q") ?? "").trim();
   const rawStatus = search.get("status");
   const status = isApplicationStatus(rawStatus) ? rawStatus : undefined;
   const rawPage = Number(search.get("page") ?? 1);
   const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   // Workflow actions can change status and filter membership while this list is unmounted.
-  const query = useQuery({ queryKey: ["hr-applications", viewerId, token, jobId, status, page], queryFn: ({ signal }) => hrApplicationService.listHr({ jobId: jobId || undefined, status, page, size: 20 }, signal), enabled: allowed && job.isSuccess, staleTime: 0, refetchOnMount: "always" });
+  const query = useQuery({ queryKey: ["hr-applications", viewerId, token, jobId, status, page, q], queryFn: ({ signal }) => hrApplicationService.listHr({ jobId: jobId || undefined, status, page, size: 20, q: q || undefined }, signal), enabled: allowed && job.isSuccess, staleTime: 0, refetchOnMount: "always" });
   function navigate(changes: Record<string, string>) {
     const next = new URLSearchParams(search.toString());
     for (const [key, value] of Object.entries(changes)) { if (value) next.set(key, value); else next.delete(key); }
     router.push(`${baseUrl}${next.size ? `?${next}` : ""}`, { scroll: false });
   }
   if (!allowed) return null;
-  const filtered = Boolean(status);
+  const filtered = Boolean(status || q);
   const listUrl = `${baseUrl}${search.size ? `?${search}` : ""}`;
   const href = (id: string) => `/hr/recruitment/${id}?${new URLSearchParams({ returnTo: listUrl })}`;
   const data = query.isError || query.isFetching ? undefined : query.data;
   const jdQuery = new URLSearchParams();
   if (search.get("jdStatus")) jdQuery.set("status", search.get("jdStatus")!);
   if (search.get("jdPage")) jdQuery.set("page", search.get("jdPage")!);
+  if (search.get("jdQ")) jdQuery.set("q", search.get("jdQ")!);
   const jdUrl = hrListReturnUrl(`/hr/recruitment${jdQuery.size ? `?${jdQuery}` : ""}`);
   if (job.isPending) return <div role="status">Đang tải JD…</div>;
   if (job.isError) return <div className="hr-page"><Link href={jdUrl}>Danh sách JD</Link><div className="hr-surface" role="alert">{getErrorMessage(job.error)}<Button variant="outline" onClick={() => job.refetch()}>Thử lại</Button></div></div>;
@@ -54,14 +57,15 @@ export function HrApplicationList({ jobId }: { jobId: string }) {
     <Link href={jdUrl} className="inline-flex min-h-11 items-center text-sm text-primary">Danh sách JD</Link>
     <TaskBanner title={job.data.title} eyebrow="Quản lý tuyển dụng" description="Danh sách hồ sơ ứng tuyển vào JD này. Sàng lọc và theo dõi tiến trình của từng ứng viên." illustration="applications" compact />
     <section className="hr-surface hr-filter-bar" aria-label="Bộ lọc hồ sơ">
+      <RecruitmentListSearch value={q} label="Tìm kiếm ứng viên" placeholder="Nhập tên ứng viên…" onSearch={value => navigate({ q: value, page: "" })} />
       <div className="min-w-0 flex-1"><label htmlFor="hr-status-filter">Trạng thái</label><SelectMenu id="hr-status-filter" value={status ?? ""} onValueChange={value => navigate({ status: value, page: "" })}
         options={[{ value: "", label: "Tất cả trạng thái" }, ...Object.entries(APPLICATION_STATUS).map(([value, info]) => ({ value, label: info.label }))]} /></div>
-      {filtered && <Button variant="outline" onClick={() => navigate({ status: "", page: "" })}>Xoá bộ lọc</Button>}
+      {filtered && <Button variant="outline" onClick={() => navigate({ status: "", q: "", page: "" })}>Xoá bộ lọc</Button>}
     </section>
     {(query.isPending || query.isFetching) && <div role="status" aria-label="Đang tải hồ sơ" className="hr-surface space-y-4"><p>Đang tải hồ sơ…</p>{[1, 2, 3].map(row => <div key={row} className="h-12 rounded-lg bg-muted motion-safe:animate-pulse" />)}</div>}
     {query.isError && <div role="alert" className="hr-surface"><p>{getErrorMessage(query.error)}</p><Button variant="outline" className="mt-3" onClick={() => query.refetch()}>Thử lại</Button></div>}
     {data && <>
-      <div className="hr-results" role="status"><p><strong className="text-foreground">{data.total}</strong> hồ sơ{filtered ? " phù hợp bộ lọc" : " ứng tuyển"}</p>{filtered && <span>Đang lọc: {[status && APPLICATION_STATUS[status].label].filter(Boolean).join(" · ")}</span>}</div>
+      <div className="hr-results" role="status"><p><strong className="text-foreground">{data.total}</strong> hồ sơ{filtered ? " phù hợp bộ lọc" : " ứng tuyển"}</p>{filtered && <span>Đang lọc: {[status && APPLICATION_STATUS[status].label, q && `Tên: ${q}`].filter(Boolean).join(" · ")}</span>}</div>
       {data.items.length === 0 ? <div className="hr-surface py-12 text-center"><Inbox className="mx-auto mb-4 size-9 text-primary" aria-hidden="true" /><h2 className="text-xl font-semibold">Chưa có hồ sơ phù hợp</h2><p className="hr-description">{filtered ? "Thử bỏ bộ lọc để xem các hồ sơ khác." : "Hồ sơ sẽ xuất hiện tại đây khi ứng viên nộp đơn vào tin tuyển dụng."}</p></div> : <>
         <div className="hr-table-container hr-desktop-applications"><table className="hr-table"><caption className="sr-only">Danh sách hồ sơ ứng tuyển</caption><thead><tr>{["Ứng viên", "Vị trí", "Ngày ứng tuyển", "Trạng thái", ""].map((title, index) => <th scope="col" key={index}>{title || <span className="sr-only">Thao tác</span>}</th>)}</tr></thead><tbody>{data.items.map(item => <tr key={item.id}>
           <td className="font-semibold text-heading">{item.candidateName}</td><td>{item.jobTitle}</td><td className="text-sm text-muted-foreground">{formatApplicationDate(item.createdAt)}</td><td><ApplicationStatusBadge status={item.status} /></td><td><Link href={href(item.id)} aria-label={`Xem hồ sơ ${item.candidateName}`} className="gap-1 whitespace-nowrap">Xem hồ sơ<ArrowUpRight size={16} aria-hidden="true" /></Link></td>

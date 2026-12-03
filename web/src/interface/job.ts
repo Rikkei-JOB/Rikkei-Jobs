@@ -75,6 +75,7 @@ export interface JobStatusSummary {
 }
 
 export interface JobListParams {
+  q?: string;
   status?: JobStatus;
   page: number;
   size?: number;
