@@ -17,6 +17,7 @@ import com.rikkei.jobs.learning.service.CandidateTargetService;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /** Triển khai dịch vụ chọn và xem lại mục tiêu nghề nghiệp của ứng viên. */
@@ -75,6 +76,16 @@ public class CandidateTargetServiceImpl implements CandidateTargetService {
     }
 
     private void saveTarget(UUID userId, UUID positionId, UUID jobId) {
+        try {
+            upsertTarget(userId, positionId, jobId);
+        } catch (DataIntegrityViolationException ex) {
+            // Hai yêu cầu lần đầu đồng thời cùng chèn khoá chính user_id: dòng đã tồn tại sau khi yêu cầu
+            // kia commit, nên thử lại dạng cập nhật (ghi đè mục tiêu, người ghi sau thắng).
+            upsertTarget(userId, positionId, jobId);
+        }
+    }
+
+    private void upsertTarget(UUID userId, UUID positionId, UUID jobId) {
         CandidateTarget target = candidateTargets.findById(userId).orElseGet(() -> {
             CandidateTarget created = new CandidateTarget();
             created.setUserId(userId);

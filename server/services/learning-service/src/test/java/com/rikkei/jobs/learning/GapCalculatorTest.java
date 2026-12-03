@@ -57,7 +57,7 @@ class GapCalculatorTest {
     @Test
     void example1C1JavaBackend() {
         GapOutcome out = GapCalculator.calculate(javaBackend(), scores(
-                "JAVA", "82.058824", "SPRING_BOOT", "80.454545", "SQL", "81.153846", "GIT", "90"));
+                "JAVA", "82.058824", "SPRING_BOOT", "79.545455", "SQL", "81.153846", "GIT", "90"));
 
         assertThat(out.readiness()).isEqualTo(50);
         assertThat(out.items()).hasSize(8);
@@ -74,33 +74,32 @@ class GapCalculatorTest {
     @Test
     void example2C3JavaBackend() {
         GapOutcome out = GapCalculator.calculate(javaBackend(),
-                scores("JAVA", "49.117647", "SQL", "58.846154"));
+                scores("JAVA", "56.111111", "SQL", "58.846154", "SPRING_BOOT", "72"));
 
-        assertThat(out.readiness()).isEqualTo(0);
+        assertThat(out.readiness()).isEqualTo(13);
         List<GapItem> m = out.missing();
-        assertThat(m).hasSize(8);
+        assertThat(m).hasSize(7);
         assertItem(m.get(0), "OOP", "60.00", GapPriority.HIGH);
         assertItem(m.get(1), "REST_API", "60.00", GapPriority.HIGH);
-        assertItem(m.get(2), "SPRING_BOOT", "60.00", GapPriority.HIGH);
-        assertItem(m.get(3), "GIT", "50.00", GapPriority.HIGH);
-        assertItem(m.get(4), "TESTING", "50.00", GapPriority.MEDIUM);
-        assertItem(m.get(5), "DOCKER", "40.00", GapPriority.MEDIUM);
-        assertItem(m.get(6), "JAVA", "20.88", GapPriority.HIGH);
-        assertItem(m.get(7), "SQL", "1.15", GapPriority.LOW);
-        assertThat(m.get(6).current()).isEqualByComparingTo("49.12");
-        assertThat(m.get(7).current()).isEqualByComparingTo("58.85");
+        assertItem(m.get(2), "GIT", "50.00", GapPriority.HIGH);
+        assertItem(m.get(3), "TESTING", "50.00", GapPriority.MEDIUM);
+        assertItem(m.get(4), "DOCKER", "40.00", GapPriority.MEDIUM);
+        assertItem(m.get(5), "JAVA", "13.89", GapPriority.MEDIUM);
+        assertItem(m.get(6), "SQL", "1.15", GapPriority.LOW);
+        assertThat(m.get(5).current()).isEqualByComparingTo("56.11");
+        assertThat(m.get(6).current()).isEqualByComparingTo("58.85");
     }
 
     @Test
     void example3C3Jd7() {
         GapOutcome out = GapCalculator.calculate(jd7(),
-                scores("JAVA", "49.117647", "SQL", "58.846154"));
+                scores("JAVA", "56.111111", "SQL", "58.846154"));
 
         assertThat(out.readiness()).isEqualTo(0);
         List<GapItem> m = out.missing();
         assertThat(m).hasSize(3);
         assertItem(m.get(0), "GIT", "60.00", GapPriority.HIGH);
-        assertItem(m.get(1), "JAVA", "10.88", GapPriority.MEDIUM);
+        assertItem(m.get(1), "JAVA", "3.89", GapPriority.LOW);
         assertItem(m.get(2), "SQL", "1.15", GapPriority.LOW);
     }
 

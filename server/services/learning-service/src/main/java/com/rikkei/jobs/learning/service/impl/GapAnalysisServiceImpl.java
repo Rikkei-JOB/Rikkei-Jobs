@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
@@ -53,9 +54,10 @@ public class GapAnalysisServiceImpl implements GapAnalysisService {
         try {
             writer.replace(userId, target.type(), target.id(),
                     mapper.toRows(userId, target.type(), target.id(), outcome, Instant.now()));
-        } catch (DataIntegrityViolationException ex) {
-            // Hai yêu cầu đồng thời ghi cùng khoá: bỏ qua, bản của yêu cầu kia đã được lưu.
-            log.warn("Bỏ qua lỗi ghi trùng snapshot khoảng thiếu của user {}", userId, ex);
+        } catch (DataIntegrityViolationException | ConcurrencyFailureException ex) {
+            // Hai yêu cầu đồng thời ghi cùng khoá (trùng khoá) hoặc tranh khoá/deadlock: bỏ qua,
+            // bản của yêu cầu kia đã hoặc đang được lưu; snapshot là phụ, kết quả phân tích vẫn trả về.
+            log.warn("Bỏ qua lỗi ghi đồng thời snapshot khoảng thiếu của user {}", userId, ex);
         }
 
         return mapper.toResponse(new TargetResponse(target.type(), target.id(), target.name()), outcome, catalog);

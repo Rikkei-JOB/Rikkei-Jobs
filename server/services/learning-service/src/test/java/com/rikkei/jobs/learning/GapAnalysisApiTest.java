@@ -46,6 +46,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -154,27 +155,26 @@ class GapAnalysisApiTest {
     }
 
     @Test
-    void c3JavaBackendReadiness0() throws Exception {
+    void c3JavaBackendReadiness13() throws Exception {
         UUID userId = newCandidateId();
         saveTarget(userId, POS_JAVA_BACKEND, null);
         stubScores(userId, c3());
 
         callGap(userId, null)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.readiness").value(0))
-                .andExpect(jsonPath("$.items.length()").value(8))
+                .andExpect(jsonPath("$.readiness").value(13))
+                .andExpect(jsonPath("$.items.length()").value(7))
                 .andExpect(jsonPath("$.items[0].skill.code").value("OOP"))
                 .andExpect(jsonPath("$.items[1].skill.code").value("REST_API"))
-                .andExpect(jsonPath("$.items[2].skill.code").value("SPRING_BOOT"))
-                .andExpect(jsonPath("$.items[3].skill.code").value("GIT"))
-                .andExpect(jsonPath("$.items[4].skill.code").value("TESTING"))
-                .andExpect(jsonPath("$.items[5].skill.code").value("DOCKER"))
-                .andExpect(jsonPath("$.items[6].skill.code").value("JAVA"))
-                .andExpect(jsonPath("$.items[6].gap").value(20.88))
-                .andExpect(jsonPath("$.items[6].priority").value("HIGH"))
-                .andExpect(jsonPath("$.items[7].skill.code").value("SQL"))
-                .andExpect(jsonPath("$.items[7].gap").value(1.15))
-                .andExpect(jsonPath("$.items[7].priority").value("LOW"));
+                .andExpect(jsonPath("$.items[2].skill.code").value("GIT"))
+                .andExpect(jsonPath("$.items[3].skill.code").value("TESTING"))
+                .andExpect(jsonPath("$.items[4].skill.code").value("DOCKER"))
+                .andExpect(jsonPath("$.items[5].skill.code").value("JAVA"))
+                .andExpect(jsonPath("$.items[5].gap").value(13.89))
+                .andExpect(jsonPath("$.items[5].priority").value("MEDIUM"))
+                .andExpect(jsonPath("$.items[6].skill.code").value("SQL"))
+                .andExpect(jsonPath("$.items[6].gap").value(1.15))
+                .andExpect(jsonPath("$.items[6].priority").value("LOW"));
     }
 
     @Test
@@ -197,8 +197,8 @@ class GapAnalysisApiTest {
                 .andExpect(jsonPath("$.items[0].gap").value(60))
                 .andExpect(jsonPath("$.items[0].priority").value("HIGH"))
                 .andExpect(jsonPath("$.items[1].skill.code").value("JAVA"))
-                .andExpect(jsonPath("$.items[1].gap").value(10.88))
-                .andExpect(jsonPath("$.items[1].priority").value("MEDIUM"))
+                .andExpect(jsonPath("$.items[1].gap").value(3.89))
+                .andExpect(jsonPath("$.items[1].priority").value("LOW"))
                 .andExpect(jsonPath("$.items[2].skill.code").value("SQL"))
                 .andExpect(jsonPath("$.items[2].gap").value(1.15))
                 .andExpect(jsonPath("$.items[2].priority").value("LOW"));
@@ -399,6 +399,19 @@ class GapAnalysisApiTest {
     }
 
     @Test
+    void concurrentLockOnSnapshotWriteIsIgnored() throws Exception {
+        UUID userId = newCandidateId();
+        saveTarget(userId, POS_JAVA_BACKEND, null);
+        stubScores(userId, c1());
+        doThrow(new CannotAcquireLockException("lock")).when(writer).replace(any(), any(), any(), any());
+
+        callGap(userId, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.readiness").value(50))
+                .andExpect(jsonPath("$.items.length()").value(4));
+    }
+
+    @Test
     void targetWithoutSkillsGivesZeroReadiness() throws Exception {
         UUID userId = newCandidateId();
         stubScores(userId, c1());
@@ -450,7 +463,7 @@ class GapAnalysisApiTest {
     private static Map<UUID, BigDecimal> c1() {
         return Map.of(
                 JAVA, new BigDecimal("82.058824"),
-                SPRING_BOOT, new BigDecimal("80.454545"),
+                SPRING_BOOT, new BigDecimal("79.545455"),
                 SQL, new BigDecimal("81.153846"),
                 GIT, new BigDecimal("90"));
     }
@@ -460,7 +473,10 @@ class GapAnalysisApiTest {
     }
 
     private static Map<UUID, BigDecimal> c3() {
-        return Map.of(JAVA, new BigDecimal("49.117647"), SQL, new BigDecimal("58.846154"));
+        return Map.of(
+                JAVA, new BigDecimal("56.111111"),
+                SPRING_BOOT, new BigDecimal("72"),
+                SQL, new BigDecimal("58.846154"));
     }
 
     private void stubScores(UUID userId, Map<UUID, BigDecimal> scores) {

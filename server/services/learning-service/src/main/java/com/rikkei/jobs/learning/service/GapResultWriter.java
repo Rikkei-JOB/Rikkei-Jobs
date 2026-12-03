@@ -38,25 +38,10 @@ public class GapResultWriter {
             return;
         }
         // GapResult dùng @IdClass không cài Persistable nên saveAll đơn thuần sẽ gọi merge và gộp âm thầm
-        // các dòng trùng khoá; persist trước để ép INSERT mới và để JPA báo lỗi ngay khi trùng khoá chính.
+        // các dòng trùng khoá; persist để ép INSERT mới và để JPA báo lỗi ngay khi trùng khoá chính.
         for (GapResult row : rows) {
-            GapResult toPersist = entityManager.contains(row) ? copyOf(row) : row;
-            entityManager.persist(toPersist);
+            entityManager.persist(row);
         }
-        gapResults.saveAll(rows);
         entityManager.flush();
-    }
-
-    private static GapResult copyOf(GapResult row) {
-        return new GapResult(
-                row.getUserId(),
-                row.getTargetType(),
-                row.getTargetId(),
-                row.getSkillId(),
-                row.isMandatory(),
-                row.getRequired(),
-                row.getCurrent(),
-                row.getGap(),
-                row.getComputedAt());
     }
 }
