@@ -28,8 +28,13 @@ app:
     base-url: ${COMPANY_SERVICE_URL:http://localhost:8085}
   ai:
     # openai | gemini | claude | mock. mock không gọi mạng, ghép câu từ dữ liệu trong prompt, không cần khoá API.
+    # AI-05: provider/model chỉ dùng để tạo dòng ai_config lần đầu; sau đó quản trị đổi ở màn "Cấu hình AI".
     provider: ${AI_PROVIDER:mock}
     api-key: ${AI_API_KEY:}
+    # Khoá riêng từng provider (tuỳ chọn), để đổi provider trên màn quản trị mà không sửa biến môi trường.
+    openai-api-key: ${AI_OPENAI_API_KEY:}
+    gemini-api-key: ${AI_GEMINI_API_KEY:}
+    claude-api-key: ${AI_CLAUDE_API_KEY:}
     # Trống thì dùng model mặc định của provider (xem AiProperties).
     model: ${AI_MODEL:}
     timeout-seconds: ${AI_TIMEOUT_SECONDS:10}

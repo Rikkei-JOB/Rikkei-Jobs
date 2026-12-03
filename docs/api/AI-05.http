@@ -1,0 +1,59 @@
+# AI-05 - request mau (IntelliJ HTTP Client hoac VS Code REST Client).
+# Chay truoc: docker compose --env-file .env up -d --build ai-service api-gateway
+# Lay token: dang nhap admin1@rikkeijobs.test / Test@123 tren web roi copy accessToken.
+
+@gw = http://localhost:8080/api/v1
+@adminToken = THAY-BANG-TOKEN-CUA-admin1
+@candidateToken = THAY-BANG-TOKEN-CUA-lms-sv-001
+
+### 1. Xem cau hinh
+GET {{gw}}/admin/ai-config
+Authorization: Bearer {{adminToken}}
+
+### 2. Ha han muc xuong 2 luot/ngay
+PUT {{gw}}/admin/ai-config
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"provider": "MOCK", "model": "", "temperature": 0.7, "maxTokens": 300, "dailyLimitPerUser": 2, "enabled": true}
+
+### 3. Thu prompt co du lieu ca nhan -> maskedPrompt chi con [EMAIL], [PHONE]. Goi 3 lan: lan 3 tra 429 RATE_LIMITED
+POST {{gw}}/admin/ai-config/test-prompt
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"prompt": "Toi la An, a@b.com, 0912345678, CCCD 001203004567"}
+
+### 4. Nhat ky bi chan
+GET {{gw}}/admin/ai-logs?status=BLOCKED&page=1&size=20
+Authorization: Bearer {{adminToken}}
+
+### 5. Nhat ky theo tinh nang va khoang ngay
+GET {{gw}}/admin/ai-logs?feature=RECOMMEND&from=2026-12-01&to=2026-12-31
+Authorization: Bearer {{adminToken}}
+
+### 6. Thong ke 14 ngay gan nhat
+GET {{gw}}/admin/ai-usage/summary
+Authorization: Bearer {{adminToken}}
+
+### 7. Tat AI -> thu prompt tra 503 AI_DISABLED "AI dang tam tat"
+PUT {{gw}}/admin/ai-config
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"provider": "MOCK", "model": "", "temperature": 0.7, "maxTokens": 300, "dailyLimitPerUser": 50, "enabled": false}
+
+### 8. Trang thai AI cho nguoi dung thuong
+GET {{gw}}/ai/status
+Authorization: Bearer {{candidateToken}}
+
+### 9. Khong phai ADMIN -> 403
+GET {{gw}}/admin/ai-config
+Authorization: Bearer {{candidateToken}}
+
+### 10. Gia tri sai -> 400 VALIDATION_ERROR
+PUT {{gw}}/admin/ai-config
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"provider": "MOCK", "temperature": 3, "maxTokens": 0, "dailyLimitPerUser": 0, "enabled": true}

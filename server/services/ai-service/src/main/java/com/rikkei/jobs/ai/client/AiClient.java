@@ -2,9 +2,9 @@ package com.rikkei.jobs.ai.client;
 
 /**
  * Một lần gọi mô hình: prompt vào, văn bản ra. Lỗi thì ném exception. Chỉ AiService được gọi interface này;
- * AiService lo timeout, ghi log và trả rỗng để nơi gọi dùng câu mặc định.
+ * AiService lo che dữ liệu, hạn mức, timeout và ghi nhật ký.
  */
 public interface AiClient {
 
-    String complete(String prompt);
+    AiReply complete(String prompt, AiOptions options);
 }

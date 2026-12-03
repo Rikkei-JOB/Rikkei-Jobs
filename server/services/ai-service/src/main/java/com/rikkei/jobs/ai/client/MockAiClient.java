@@ -19,7 +19,17 @@ public class MockAiClient implements AiClient {
     /** Một mục "Tên kỹ năng 82/60 (bắt buộc)"; tên có thể có dấu cách. */
     private static final Pattern ITEM = Pattern.compile("^(.+?) \\d+/\\d+( \\(bắt buộc\\))?$");
 
+    /** Mock không có tokenizer: ước lượng 1 token ≈ 4 ký tự để biểu đồ token vẫn có số khi demo. */
     @Override
+    public AiReply complete(String prompt, AiOptions options) {
+        String text = complete(prompt);
+        return new AiReply(text, estimateTokens(prompt), estimateTokens(text));
+    }
+
+    static int estimateTokens(String text) {
+        return Math.max(1, (text.length() + 3) / 4);
+    }
+
     public String complete(String prompt) {
         Matcher score = SCORE.matcher(prompt);
         Matcher met = MET.matcher(prompt);

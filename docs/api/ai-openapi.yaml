@@ -3,15 +3,20 @@ info:
   title: Rikkei Jobs - ai-service
   version: 1.0.0
   description: >-
-    AI-01 gợi ý việc làm từ hồ sơ năng lực. Mọi lời gọi mô hình đi qua AiService (AI_PROVIDER = openai | gemini | claude | mock).
+    AI-01 gợi ý việc làm từ hồ sơ năng lực; AI-05 kiểm soát AI (cấu hình, nhật ký, hạn mức). Mọi lời gọi mô hình đi qua AiService:
+    che email/số điện thoại/CCCD trước khi gửi, kiểm bật/tắt và hạn mức lượt/ngày, ghi ai_logs.
     Theo docs/conventions.md - thành công trả thẳng DTO, lỗi là { code, message, errors? }. Đường dẫn qua gateway
-    (gateway bỏ /api/v1; ai-service phục vụ /ai/** và /me/job-recommendations).
+    (gateway bỏ /api/v1; ai-service phục vụ /ai/**, /me/job-recommendations, /admin/ai-config, /admin/ai-logs, /admin/ai-usage/**).
 servers:
   - url: http://localhost:8080/api/v1
     description: Qua gateway
 tags:
   - name: recommendation
     description: Gợi ý việc làm phù hợp (AI-01), vai trò CANDIDATE
+  - name: admin
+    description: Quản trị AI (AI-05), vai trò ADMIN
+  - name: status
+    description: Trạng thái AI cho mọi vai trò (AI-05)
 paths:
   /me/job-recommendations:
     get:
@@ -67,10 +72,226 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /admin/ai-config:
+    get:
+      tags: [admin]
+      summary: Cấu hình AI đang dùng
+      description: Vai trò ADMIN. Một dòng duy nhất; lần đọc đầu tạo từ AI_PROVIDER/AI_MODEL. providers[].keyConfigured cho biết biến môi trường đã có API key (key không lưu DB, không trả về).
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Cấu hình hiện tại
+          content: { application/json: { schema: { $ref: '#/components/schemas/AiConfig' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [admin]
+      summary: Đổi cấu hình AI
+      description: Vai trò ADMIN. Có hiệu lực ngay ở lần gọi AI tiếp theo, không cần khởi động lại. model trống thì dùng model mặc định của provider. enabled=false thì mọi tính năng AI báo "AI đang tạm tắt".
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiConfigInput' }
+            example: { provider: MOCK, model: '', temperature: 0.7, maxTokens: 300, dailyLimitPerUser: 2, enabled: true }
+      responses:
+        '200':
+          description: Cấu hình sau khi lưu
+          content: { application/json: { schema: { $ref: '#/components/schemas/AiConfig' } } }
+        '400':
+          description: VALIDATION_ERROR - nhiệt độ 0–2 (2 chữ số thập phân), maxTokens 1–8192, dailyLimitPerUser 1–10000, provider OPENAI|GEMINI|CLAUDE|MOCK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/ai-config/test-prompt:
+    post:
+      tags: [admin]
+      summary: Thử một prompt với cấu hình đã lưu
+      description: Vai trò ADMIN. Đi qua AiService như mọi tính năng - che dữ liệu, tính lượt của quản trị, ghi ai_logs với feature=TEST.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties: { prompt: { type: string, maxLength: 4000 } }
+            example: { prompt: 'Tôi là An, a@b.com, 0912345678' }
+      responses:
+        '200':
+          description: Prompt đã che (đúng bản gửi mô hình) và câu trả lời
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [maskedPrompt, response]
+                properties: { maskedPrompt: { type: string }, response: { type: string } }
+              example: { maskedPrompt: 'Tôi là An, [EMAIL], [PHONE]', response: '[Mock] Đây là câu trả lời mẫu, đặt AI_PROVIDER và AI_API_KEY để dùng AI thật.' }
+        '400': { description: VALIDATION_ERROR - prompt trống hoặc quá 4000 ký tự, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429':
+          description: RATE_LIMITED - đã dùng hết lượt hôm nay (giờ Việt Nam)
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' }, example: { code: RATE_LIMITED, message: 'Bạn đã dùng hết 2 lượt AI hôm nay, vui lòng quay lại vào ngày mai.' } } }
+        '503':
+          description: AI_DISABLED - quản trị đã tắt AI; AI_UNAVAILABLE - mô hình lỗi hoặc quá thời gian
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' }, example: { code: AI_DISABLED, message: 'AI đang tạm tắt, vui lòng thử lại sau.' } } }
+  /admin/ai-logs:
+    get:
+      tags: [admin]
+      summary: Nhật ký gọi AI
+      description: Vai trò ADMIN. Mới nhất trước. Prompt và phản hồi đã che email, số điện thoại, CCCD. BLOCKED - không gọi mô hình (AI tắt hoặc vượt hạn mức), lý do ở errorMessage.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: feature, in: query, required: false, schema: { $ref: '#/components/schemas/AiFeature' } }
+        - { name: userId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/AiCallStatus' } }
+        - { name: from, in: query, required: false, description: Ngày bắt đầu (giờ Việt Nam), gồm cả ngày này, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, description: Ngày kết thúc (giờ Việt Nam), gồm cả ngày này, schema: { type: string, format: date } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: '{items, total, page, size}'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, size]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AiLog' } }
+                  total: { type: integer }
+                  page: { type: integer }
+                  size: { type: integer }
+        '400': { description: BAD_REQUEST - page/size sai, to trước from, giá trị enum sai, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/ai-usage/summary:
+    get:
+      tags: [admin]
+      summary: Thống kê lượt dùng AI
+      description: Vai trò ADMIN. Từ ai_logs. byDay có đủ mọi ngày trong khoảng (ngày không có lượt trả 0); byFeature chỉ có tính năng đã được gọi. Mặc định 14 ngày gần nhất, tối đa 92 ngày.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Thống kê
+          content: { application/json: { schema: { $ref: '#/components/schemas/AiUsageSummary' } } }
+        '400': { description: BAD_REQUEST - to trước from hoặc quá 92 ngày, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /ai/status:
+    get:
+      tags: [status]
+      summary: AI có đang bật không, tôi còn bao nhiêu lượt hôm nay
+      description: Mọi vai trò đã đăng nhập. FE dùng để báo "AI đang tạm tắt" ở các tính năng AI.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Trạng thái
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, dailyLimit, usedToday, remainingToday]
+                properties:
+                  enabled: { type: boolean }
+                  message: { type: string, nullable: true, description: 'Có khi enabled = false: "AI đang tạm tắt, vui lòng thử lại sau."' }
+                  dailyLimit: { type: integer }
+                  usedToday: { type: integer }
+                  remainingToday: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 components:
+  responses:
+    Unauthorized:
+      description: UNAUTHORIZED - thiếu hoặc sai token
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: FORBIDDEN - không phải ADMIN
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   schemas:
+    AiProvider: { type: string, enum: [OPENAI, GEMINI, CLAUDE, MOCK] }
+    AiFeature: { type: string, enum: [RECOMMEND, CV, PRACTICE, CHAT, TEST], description: TEST - quản trị thử prompt }
+    AiCallStatus: { type: string, enum: [OK, ERROR, BLOCKED] }
+    AiConfigInput:
+      type: object
+      required: [provider, temperature, maxTokens, dailyLimitPerUser, enabled]
+      properties:
+        provider: { $ref: '#/components/schemas/AiProvider' }
+        model: { type: string, maxLength: 100, description: Trống thì dùng model mặc định của provider }
+        temperature: { type: number, minimum: 0, maximum: 2 }
+        maxTokens: { type: integer, minimum: 1, maximum: 8192 }
+        dailyLimitPerUser: { type: integer, minimum: 1, maximum: 10000, description: Lượt gọi mô hình mỗi tài khoản mỗi ngày (giờ Việt Nam) }
+        enabled: { type: boolean }
+    AiConfig:
+      allOf:
+        - $ref: '#/components/schemas/AiConfigInput'
+        - type: object
+          required: [updatedAt, providers]
+          properties:
+            updatedBy: { type: string, format: uuid, nullable: true, description: null - tạo tự động từ biến môi trường }
+            updatedAt: { type: string, format: date-time }
+            providers:
+              type: array
+              items:
+                type: object
+                required: [provider, defaultModel, keyConfigured]
+                properties:
+                  provider: { $ref: '#/components/schemas/AiProvider' }
+                  defaultModel: { type: string }
+                  keyConfigured: { type: boolean }
+    AiLog:
+      type: object
+      required: [id, userId, feature, provider, model, promptMasked, status, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        userId: { type: string, format: uuid }
+        feature: { $ref: '#/components/schemas/AiFeature' }
+        provider: { type: string }
+        model: { type: string }
+        promptMasked: { type: string }
+        response: { type: string, nullable: true }
+        tokensIn: { type: integer, nullable: true }
+        tokensOut: { type: integer, nullable: true }
+        latencyMs: { type: integer, nullable: true }
+        status: { $ref: '#/components/schemas/AiCallStatus' }
+        errorMessage: { type: string, nullable: true, description: 'Lý do ERROR/BLOCKED, ví dụ "AI đang tắt", "Vượt hạn mức 2 lượt/ngày"' }
+        createdAt: { type: string, format: date-time }
+    AiUsageCounts:
+      type: object
+      required: [total, ok, error, blocked, tokensIn, tokensOut]
+      properties:
+        total: { type: integer }
+        ok: { type: integer }
+        error: { type: integer }
+        blocked: { type: integer }
+        tokensIn: { type: integer }
+        tokensOut: { type: integer }
+    AiUsageSummary:
+      type: object
+      required: [from, to, total, byDay, byFeature]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        total: { $ref: '#/components/schemas/AiUsageCounts' }
+        byDay:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/AiUsageCounts'
+              - { type: object, required: [date], properties: { date: { type: string, format: date } } }
+        byFeature:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/AiUsageCounts'
+              - { type: object, required: [feature], properties: { feature: { $ref: '#/components/schemas/AiFeature' } } }
     JobRecommendation:
       type: object
       required: [jobId, title, score, metSkills, missingSkills, explanation, aiGenerated]
