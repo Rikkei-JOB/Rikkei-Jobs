@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Rikkei Jobs - company-service
   version: 1.0.0
-  description: DN-01 hồ sơ doanh nghiệp và tài khoản HR; DN-05 danh sách, chi tiết công ty cho cán bộ và khoá/mở khoá HR (/staff/hr-accounts/**); DN-02 JD của HR (/jobs/**, /companies/me/jobs) và API nội bộ /internal/jobs/{jobId}/application-context cho UT-01; UI-01 trang việc làm công khai (/public/jobs, /public/companies) và hàng chờ duyệt JD của cán bộ (/staff/jobs/**); DN-07 thêm POST /staff/jobs/{id}/close, ghi lịch sử company_actions cho mọi thao tác JD của cán bộ, mã JOB_EXPIRED, khoá / mở khoá công ty và lịch sử thao tác (/staff/companies/{id}/lock|unlock|history). Theo docs/conventions.md - thành công trả thẳng DTO (không bọc), mọi lỗi là { code, message, errors? } với message tiếng Việt. Đường dẫn qua gateway; company-service tự phục vụ ở /staff/companies/**, /staff/hr-accounts/**, /staff/jobs/**, /companies/**, /jobs/**, /public/jobs/**, /public/companies/** (gateway bỏ tiền tố /api/v1). Riêng /internal/** không có route gateway, chỉ gọi thẳng cổng 8085. DN-04 thêm bộ lọc `position`, `skillIds` (và `qSkillIds` cho từ khoá) ở GET /public/jobs, trường `matchScore` và `sort=match` cho ứng viên, bảng `job_views` và tham số `track` ở GET /public/jobs/{id}.
+  description: DN-01 hồ sơ doanh nghiệp và tài khoản HR; DN-05 danh sách, chi tiết công ty cho cán bộ và khoá/mở khoá HR (/staff/hr-accounts/**); DN-02 JD của HR (/jobs/**, /companies/me/jobs) và API nội bộ /internal/jobs/{jobId}/application-context cho UT-01; UI-01 trang việc làm công khai (/public/jobs, /public/companies) và hàng chờ duyệt JD của cán bộ (/staff/jobs/**); DN-07 thêm POST /staff/jobs/{id}/close, ghi lịch sử company_actions cho mọi thao tác JD của cán bộ, mã JOB_EXPIRED, khoá / mở khoá công ty và lịch sử thao tác (/staff/companies/{id}/lock|unlock|history). Theo docs/conventions.md - thành công trả thẳng DTO (không bọc), mọi lỗi là { code, message, errors? } với message tiếng Việt. Đường dẫn qua gateway; company-service tự phục vụ ở /staff/companies/**, /staff/hr-accounts/**, /staff/jobs/**, /companies/**, /jobs/**, /public/jobs/**, /public/companies/** (gateway bỏ tiền tố /api/v1). Riêng /internal/** không có route gateway, chỉ gọi thẳng cổng 8085. DN-04 thêm bộ lọc `position`, `skillIds` (và `qSkillIds` cho từ khoá) ở GET /public/jobs, trường `matchScore` và `sort=match` cho ứng viên, bảng `job_views` và tham số `track` ở GET /public/jobs/{id}. DT-01 thêm API nội bộ /internal/jobs/{jobId}/skills cho learning-service.
 servers:
   - url: http://localhost:8080/api/v1
     description: Qua gateway (gateway bỏ /api/v1, company-service phục vụ /staff/companies/..., /staff/jobs/..., /companies/..., /jobs/... và /public/...)
@@ -1636,6 +1636,42 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /internal/jobs/{jobId}/skills:
+    get:
+      tags: [internal]
+      summary: Kỹ năng yêu cầu của JD cho phân tích khoảng thiếu (learning-service, DT-01)
+      description: |
+        KHÔNG qua gateway: gateway không có route /internal/**, chỉ gọi thẳng company-service (http://localhost:8085). Không dùng JWT; bảo vệ bằng
+        header X-Internal-Key so (hằng thời gian) với INTERNAL_SERVICE_KEY, khoá cấu hình rỗng thì từ chối tất cả. Chỉ JD APPROVED hoặc CLOSED
+        (kể cả quá hạn) trả 200; JD DRAFT, PENDING, REJECTED hoặc không có JD đều trả 404 để không lộ yêu cầu của JD chưa duyệt. Không ghi job_views.
+        Ánh xạ ở learning-service: required (boolean) thành mandatory, minScore thành required.
+      servers:
+        - url: http://localhost:8085
+          description: Gọi thẳng company-service (không qua gateway)
+      security: [{ internalKey: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Danh sách kỹ năng yêu cầu của JD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobSkills' }
+        '400':
+          description: BAD_REQUEST - jobId không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: INVALID_SERVICE_KEY - thiếu hoặc sai X-Internal-Key (JWT hợp lệ không thay được khoá)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD, hoặc JD chưa duyệt (DRAFT, PENDING, REJECTED)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 components:
   securitySchemes:
     bearerAuth:
@@ -2089,6 +2125,25 @@ components:
         deadline: { type: string, format: date-time, example: '2027-01-01T00:00:00+07:00', description: '00:00 ngày kế tiếp ngày hạn nộp, giờ Việt Nam; JD chưa có hạn nộp trả createdAt' }
         companyLocked: { type: boolean }
         hrEmails: { type: array, items: { type: string, format: email }, example: ['hr1@rikkeijobs.test'] }
+    JobSkills:
+      type: object
+      description: Kỹ năng yêu cầu của một JD APPROVED hoặc CLOSED, cho phân tích khoảng thiếu của learning-service (DT-01). Khớp record JobSkillsResponse.
+      properties:
+        jobId: { type: string, format: uuid }
+        title: { type: string, example: Fresher Java (mẫu DN-06) }
+        status: { type: string, example: APPROVED, description: 'APPROVED hoặc CLOSED' }
+        skills:
+          type: array
+          items:
+            type: object
+            properties:
+              skillId: { type: string, format: uuid, description: 'skills.id của profile-service' }
+              required: { type: boolean, description: 'true = bắt buộc, false = ưu tiên' }
+              minScore: { type: integer, minimum: 1, maximum: 100 }
+          example:
+            - { skillId: '00000000-0000-0000-0001-000000000001', required: true, minScore: 70 }
+            - { skillId: '00000000-0000-0000-0001-000000000003', required: true, minScore: 50 }
+            - { skillId: '00000000-0000-0000-0001-000000000004', required: false, minScore: 60 }
     Error:
       type: object
       properties:

@@ -73,7 +73,7 @@ Content-Type: application/json
 GET {{gw}}/jobs/{{jd6}}/match/{{c1}}
 Authorization: Bearer {{staffSso.response.body.accessToken}}
 
-### 2b. Vi du 2: JD7 x C3 -> 200 score 60, belowMinimum true (Git 0 < 30)
+### 2b. Vi du 2: JD7 x C3 -> 200 score 64, belowMinimum true (Git 0 < 30)
 # met rong. missing: Git, Java, SQL.
 GET {{gw}}/jobs/{{jd7}}/match/{{c3}}
 Authorization: Bearer {{staffSso.response.body.accessToken}}

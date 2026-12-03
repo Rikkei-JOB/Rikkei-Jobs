@@ -38,6 +38,8 @@ erDiagram
     skill_evidences ||--o{ data_reports : "evidence_id (ON DELETE SET NULL)"
     evaluation_templates ||--o{ evaluation_criteria : "template_id (ON DELETE CASCADE)"
     users ||..o{ sync_runs : "user_id"
+    target_positions ||--o{ position_skills : "position_id"
+    target_positions ||--o{ candidate_targets : "position_id (NULL nếu chọn JD)"
 
     companies {
         UUID id PK
@@ -113,6 +115,39 @@ erDiagram
         UUID job_id FK "jobs.id, ON DELETE CASCADE"
         UUID user_id "identity UUID, NULL = khách"
         TIMESTAMPTZ viewed_at
+    }
+
+    target_positions {
+        UUID id PK
+        VARCHAR code UK "UNIQUE"
+        VARCHAR name
+        VARCHAR description "tối đa 1000, nullable"
+    }
+
+    position_skills {
+        UUID position_id PK "FK target_positions.id"
+        UUID skill_id PK "skills.id của profile-service, không FK"
+        BOOLEAN mandatory "bắt buộc | ưu tiên"
+        INT min_score "1..100"
+    }
+
+    candidate_targets {
+        UUID user_id PK "identity users.id, không FK; mỗi ứng viên một dòng"
+        UUID position_id FK "target_positions.id, NULL nếu chọn JD"
+        UUID job_id "company jobs.id, không FK, NULL nếu chọn vị trí"
+        TIMESTAMPTZ chosen_at "CHECK đúng một trong position_id/job_id khác NULL"
+    }
+
+    gap_results {
+        UUID user_id PK "identity users.id, không FK"
+        VARCHAR target_type PK "POSITION | JOB"
+        UUID target_id PK "target_positions.id hoặc jobs.id, không FK"
+        UUID skill_id PK "skills.id của profile-service, không FK"
+        BOOLEAN mandatory
+        INT required "mức yêu cầu (min_score)"
+        NUMERIC current "5,2"
+        NUMERIC gap "5,2, CHECK gap >= 0"
+        TIMESTAMPTZ computed_at
     }
 
     uploaded_files {
@@ -386,8 +421,12 @@ erDiagram
 | recruitment-service | `recruitment` | `applications`, `application_status_history`, `application_notification_outbox`, `interview_rounds`, `interview_round_revisions`, `application_status_notification_outbox` | `V1__applications.sql` → `V3__status_notification_outbox.sql` | UT-01, UT-02 |
 | assessment-service | `assessment` | `evaluation_templates`, `evaluation_criteria`, `evaluations`, `evaluation_scores` | `V1__evaluations.sql` | DG-01 |
 | assessment-service | `assessment` | seed 2 mẫu phiếu (Java Backend – Thực tập, Phỏng vấn kỹ thuật chung) | `V2__seed_templates.sql` | DG-01 |
+| learning-service | `learning` | `target_positions`, `position_skills`, `candidate_targets`, `gap_results` | `V1__gap_analysis.sql` | DT-01 |
+| learning-service | `learning` | seed 4 vị trí mẫu và kỹ năng yêu cầu của từng vị trí | `V2__seed_positions.sql` | DT-01 |
 
 Bảng `job_views` thuộc schema `company` (DN-04 ghi mỗi lần mở `GET /public/jobs/{id}` với `track=true`, phục vụ thống kê UT-05; `user_id` không đặt khoá ngoại chéo schema và nhận `NULL` với khách).
+
+Bảng `gap_results` (schema `learning`) là ảnh chụp kết quả mỗi lần phân tích: xoá rồi chèn lại theo `(user_id, target_type, target_id)`, lưu cả kỹ năng đã đạt (`gap = 0`) để dựng lại readiness; DT-02 và DT-03 sẽ đọc bảng này. `candidate_targets` mỗi ứng viên một dòng, đổi mục tiêu là ghi đè; `user_id`, `job_id` và các cột `*_id` của `gap_results` chỉ lưu id, không có khoá ngoại chéo service.
 
 ### Quan hệ tuyển dụng UT-02
 
