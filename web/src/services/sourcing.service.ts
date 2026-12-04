@@ -21,6 +21,23 @@ export const sourcingService = {
       signal,
     })).data,
 
+  /** NT-08: xuất danh sách ứng viên theo đúng bộ lọc đang xem ra .xlsx (tối đa 1.000 dòng, không có email/SĐT). */
+  exportExcel: async (jobId: string, params: Omit<CandidateSearchParams, "page" | "size">) => {
+    const response = await api.get<Blob>(`${job(jobId)}/candidates/export`, {
+      params: {
+        minScore: params.minScore,
+        skillIds: params.skillIds?.length ? params.skillIds.join(",") : undefined,
+        q: params.q?.trim() || undefined,
+      },
+      responseType: "blob",
+    });
+    return {
+      blob: response.data,
+      rows: Number(response.headers["x-export-rows"] ?? 0),
+      truncated: response.headers["x-export-truncated"] === "true",
+    };
+  },
+
   shortlist: async (jobId: string, page: number, signal?: AbortSignal) =>
     (await api.get<CandidateSearchResult>(`${job(jobId)}/shortlist`, { params: { page, size: 20 }, signal })).data,
 

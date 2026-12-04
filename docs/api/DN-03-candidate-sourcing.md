@@ -77,6 +77,7 @@ Qua gateway `http://localhost:8080/api/v1`. Không cần đổi route gateway: `
 | --- | --- | --- |
 | `GET /companies/me/jobs/application-stats` | 200 `{items: [...]}` | 404 (HR chưa có công ty), 503 |
 | `GET /jobs/{id}/candidates?minScore=&skillIds=&page=&size=` | 200 danh sách thẻ ứng viên | 400, 404, 503 |
+| `GET /jobs/{id}/candidates/export?minScore=&skillIds=&q=` (NT-08) | 200 tệp `.xlsx`, header `X-Export-Rows`, `X-Export-Truncated` | 400, 404, 503 |
 | `GET /jobs/{id}/shortlist?page=&size=` | 200 cùng hình dạng thẻ | 404, 503 |
 | `POST /jobs/{id}/shortlist/{userId}` | 201 `{shortlisted: true}` | 404, 409 `SHORTLIST_DUPLICATE`, 403 `COMPANY_LOCKED` |
 | `DELETE /jobs/{id}/shortlist/{userId}` | 204 (idempotent) | 404, 403 |
@@ -85,6 +86,8 @@ Qua gateway `http://localhost:8080/api/v1`. Không cần đổi route gateway: `
 `GET /companies/me/jobs/application-stats` **không thay** `GET /companies/me/jobs/summary` của DN-02/DN-05. Endpoint cũ đếm **JD theo trạng thái JD** và đang được `/hr/jobs` dùng; endpoint mới đếm **đơn theo trạng thái đơn**. Đề bài gốc viết chung một path cho hai nghĩa khác nhau — đây là chỗ cố ý lệch khỏi đề bài.
 
 Thẻ ứng viên **không có** `email`, `phone`, `dob`, `address` (UT-03). `met` / `missing` giữ đúng hình dạng DN-06 để dùng lại `MatchScoreCard`.
+
+**Xuất Excel (NT-08).** Cùng bộ lọc và cùng thứ tự với màn tìm kiếm, gom tất cả các trang, tối đa 1.000 dòng (`X-Export-Truncated: true` khi bị cắt). Tệp `ung-vien-<jobId>.xlsx` có một sheet "Ung vien": dòng 1 ghi tên JD, dòng 2 là tiêu đề cột (STT, Họ tên, Giới thiệu, Chương trình, Lớp, Điểm khớp, Dưới mức tối thiểu, Kỹ năng đạt, Kỹ năng thiếu, Quan tâm, Đã mời, Đã ứng tuyển). **Không có** email, số điện thoại. Mọi ô ghi dạng chữ nên giá trị bắt đầu bằng `=`, `+`, `-`, `@` không thành công thức. Header `Cache-Control: private, no-store`. Nút "Xuất Excel" nằm ở thanh lọc của `/hr/jobs/{id}/candidates`.
 
 `counts` chỉ gồm 6 trạng thái; **`WITHDRAWN` không được đếm** — HR quan tâm người đang trong quy trình.
 

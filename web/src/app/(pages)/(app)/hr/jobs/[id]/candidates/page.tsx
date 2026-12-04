@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import * as React from "react";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Search, X } from "lucide-react";
 import { CandidateCardItem } from "@/app/components/sourcing/candidate-card";
 import { InviteDialog } from "@/app/components/sourcing/invite-dialog";
 import { SourcingContactDialog } from "@/app/components/contact/sourcing-contact-dialog";
@@ -44,6 +44,8 @@ export default function JobCandidatesPage() {
 
   const [inviting, setInviting] = React.useState<CandidateCard | null>(null);
   const [feedback, setFeedback] = React.useState<string | null>(null);
+  const [exporting, setExporting] = React.useState(false);
+  const [exportNote, setExportNote] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState("suggested");
   const token = useAuthStore(state => state.token);
   const companyId = useAuthStore(state => state.user?.companyId);
@@ -89,6 +91,30 @@ export default function JobCandidatesPage() {
       await toggleShortlist.mutateAsync({ candidateId: candidate.userId, shortlisted: candidate.shortlisted });
     } catch (cause) {
       setFeedback(getErrorMessage(cause));
+    }
+  }
+
+  /** NT-08: tải .xlsx theo đúng bộ lọc đang áp dụng; file không có email/số điện thoại. */
+  async function exportExcel() {
+    if (exporting) return;
+    setExporting(true);
+    setFeedback(null);
+    setExportNote(null);
+    try {
+      const file = await sourcingService.exportExcel(jobId, { minScore, skillIds, q: query });
+      const url = URL.createObjectURL(file.blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `ung-vien-${jobId}.xlsx`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setExportNote(file.truncated
+        ? `Đã xuất ${file.rows} ứng viên đầu tiên (tối đa 1.000). Thu hẹp bộ lọc để xuất phần còn lại.`
+        : `Đã xuất ${file.rows} ứng viên.`);
+    } catch (err) {
+      setFeedback(getErrorMessage(err, "Không xuất được file Excel. Vui lòng thử lại."));
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -160,7 +186,23 @@ export default function JobCandidatesPage() {
                   className="w-28"
                 />
               </label>
+              <div className="grid gap-1.5 sm:ml-auto">
+                <Button
+                  variant="outline"
+                  data-testid="export-excel"
+                  disabled={exporting || typing || !search.data?.total}
+                  onClick={() => void exportExcel()}
+                >
+                  <Download aria-hidden="true" />
+                  {exporting ? "Đang xuất…" : "Xuất Excel"}
+                </Button>
+              </div>
             </div>
+            {exportNote ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                {exportNote}
+              </p>
+            ) : null}
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="grid gap-0.5">

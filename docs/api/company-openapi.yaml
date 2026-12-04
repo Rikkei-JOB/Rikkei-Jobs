@@ -942,6 +942,55 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /jobs/{jobId}/candidates/export:
+    get:
+      tags: [job]
+      summary: HR xuat danh sach ung vien ra Excel (NT-08)
+      description: >-
+        Vai tro HR. Cung bo loc minScore, skillIds, q va cung thu tu voi GET /jobs/{jobId}/candidates;
+        toi da 1.000 dong dau, doc theo luot 100 nguoi. Cot: STT, ho ten, gioi thieu, chuong trinh, lop,
+        diem khop, duoi muc toi thieu, ky nang dat/thieu, quan tam, da moi, da ung tuyen.
+        KHONG BAO GIO co email hay so dien thoai. Moi o ghi dang chu nen gia tri bat dau bang "=" khong thanh cong thuc.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: minScore, in: query, schema: { type: integer, minimum: 0, maximum: 100 } }
+        - name: skillIds
+          in: query
+          description: Danh sach UUID ngan boi dau phay
+          schema: { type: string }
+        - { name: q, in: query, description: Tim theo ten, schema: { type: string } }
+      responses:
+        '200':
+          description: File .xlsx (Content-Disposition attachment; filename=ung-vien-{jobId}.xlsx)
+          headers:
+            Cache-Control: { schema: { type: string, example: 'private, no-store' } }
+            X-Export-Rows: { description: So dong ung vien trong file, schema: { type: integer, example: 23 } }
+            X-Export-Truncated: { description: true khi con ung vien sau dong 1.000, schema: { type: boolean } }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400':
+          description: BAD_REQUEST - minScore ngoai 0-100
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN - khong phai HR
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - JD khong ton tai hoac thuoc cong ty khac (cung mot loi)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - khong goi duoc profile-service hoac recruitment-service (BUG-11, BUG-12)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /jobs/{jobId}/invite/{candidateId}:
     post:
       tags: [job]

@@ -17,6 +17,16 @@ public interface CandidateSourcingService {
     CandidateSearchResponse search(UUID hrUserId, UUID jobId, Integer minScore, List<UUID> skillIds, String query,
         int page, int size, String authorization);
 
+    /**
+     * NT-08: xuất kết quả tìm kiếm (cùng bộ lọc) ra Excel, tối đa 1.000 dòng đầu theo điểm khớp.
+     * Dùng lại đúng các thẻ của {@link #search}, nên không có email hay số điện thoại.
+     */
+    CandidateExport exportCandidates(UUID hrUserId, UUID jobId, Integer minScore, List<UUID> skillIds, String query,
+        String authorization);
+
+    /** File Excel đã tạo: tên file gợi ý và nội dung. {@code truncated}: còn ứng viên sau dòng cuối. */
+    record CandidateExport(String fileName, byte[] content, int rows, boolean truncated) {}
+
     /** Cùng bộ thẻ đầy đủ như tìm kiếm, nhưng nguồn là danh sách quan tâm của JD. */
     CandidateSearchResponse shortlist(UUID hrUserId, UUID jobId, int page, int size, String authorization);
 
