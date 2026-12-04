@@ -1,0 +1,58 @@
+# NT-08 · Kiểm thử tải API tìm ứng viên
+
+`GET /api/v1/jobs/{id}/candidates` qua gateway: 20 người dùng ảo (VU) chạy liên tục trong 60 giây trên 1.000 hồ sơ seed NT-16. Mỗi lượt chọn ngẫu nhiên 1 trong 10 JD seed, trang 1–5, `minScore` (trống / 0 / 30 / 50 / 70) và từ khoá (trống / "Nguyễn" / "Java" / "Linh" / "an"). Script: [`scripts/nt08/load-search.js`](../../../scripts/nt08/load-search.js).
+
+## Kết quả (2026-12-04)
+
+| Chỉ số | **20 VU** (lượt chính) | 5 VU (so sánh) |
+|---|---|---|
+| Số request | 463 | 222 |
+| Thông lượng | 7 req/s | 3,6 req/s |
+| Trung vị | 1.874 ms | 937 ms |
+| p90 | 6.836 ms | 2.942 ms |
+| **p95** | **7.481 ms** | 3.873 ms |
+| p99 | 9.102 ms | 6.736 ms |
+| Lớn nhất | 10.868 ms | 7.743 ms |
+| **Số request lỗi** | **31 (6,7%)**, đều là 503 | 3 (1,4%) |
+| Có email/SĐT trong phản hồi | 0 / 463 | 0 / 222 |
+
+Số liệu gốc: [load-summary-20vu.json](load-summary-20vu.json), [load-summary-5vu.json](load-summary-5vu.json).
+
+**Mục tiêu** (p95 < 1 giây, 0 lỗi): **không đạt** trên máy đo này. Lý do ở dưới.
+
+## Phân tích
+
+1. **Mọi lỗi đều do hỏi quyền mời ở recruitment bị timeout.** Log company có 31 dòng `Không hỏi được quyền mời ở recruitment-service… Request timed out`, trùng với 31 lỗi k6.
+   - Lúc chịu tải, `POST /internal/invitations/invitability` của recruitment (20 người/lần) mất trung vị 2,8 giây, p95 5,1 giây, lớn nhất 6,8 giây. Timeout phía company là 5 giây.
+   - recruitment tra quyền mời **từng người một** (5 truy vấn mỗi ứng viên, khoảng 100 truy vấn cho một trang 20 người): [BUG-12](../../bugs.md#bug-12).
+   - Chỉ một lần hỏi lỗi là company trả 503 cho cả trang tìm kiếm, dù danh sách ứng viên đã có: [BUG-11](../../bugs.md#bug-11).
+2. **Phần của company không phải nút thắt.** Đo tuần tự trên cùng máy, ở NT-16, được trung bình 400 ms, p95 647 ms ([bench-sau.md](../NT-16/bench-sau.md)). Ở NT-08, phần lớn thời gian của một request nằm ở lượt hỏi recruitment.
+3. **Máy đo bị thiếu tài nguyên.** Kết quả tuyệt đối vì thế xấu hơn môi trường thật nhiều:
+   - Docker Desktop chỉ được 3,5 GB RAM, nên phải tắt assessment, learning, ai, internship mới chạy đủ identity, profile, company, recruitment, gateway.
+   - Máy chủ còn 0,4 / 7,3 GB RAM trống trong lúc đo, vì IDE, trình duyệt… cũng đang chạy.
+   - Riêng health check của các service đã có lúc mất 1–7 giây.
+4. **Không lộ liên hệ khi chịu tải.** Check của k6 quét khoá JSON và các trường chữ của mọi thẻ: 0 vi phạm.
+
+## Việc cần làm
+
+- Sửa BUG-12 (gom truy vấn theo danh sách người) và BUG-11 (lỗi hỏi quyền mời thì vẫn trả danh sách, chỉ tắt nút "Mời"), rồi đo lại.
+- Đo lại trên máy có Docker từ 6 GB RAM trở lên, chạy đủ stack, không có ứng dụng nặng khác. Ghi kết quả thêm thành một cột trong bảng trên.
+
+## Môi trường đo
+
+- Máy: AMD Ryzen 5 5500U (12 luồng), 7,3 GB RAM, Windows 11. Docker Desktop: 12 CPU, 3,5 GB RAM.
+- Stack: `docker compose` (profile `dev`). Service đang chạy: postgres, redis, rabbitmq, mailhog, mock, identity, profile, company, recruitment, api-gateway. Image build từ nhánh `feature/NT-08-kiem-thu-xuyen-suot-bao-mat`.
+- Dữ liệu: `scripts/nt16/seed.sql` (1.000 ứng viên công khai, 50 JD của công ty A).
+- k6: image `grafana/k6:latest`, gọi gateway qua `host.docker.internal:8080`.
+
+## Chạy lại
+
+```sh
+docker compose up -d --wait
+docker exec -i rikkei-postgres psql -U postgres -d rikkei_jobs -v ON_ERROR_STOP=1 < scripts/nt16/seed.sql
+docker run --rm -i --add-host=host.docker.internal:host-gateway -v "$PWD/scripts/nt08:/nt08" \
+  -e API=http://host.docker.internal:8080/api/v1 grafana/k6 run /nt08/load-search.js
+# 5 VU: thêm -e VUS=5; thời gian: -e DURATION=120s
+```
+
+Lệnh ghi `scripts/nt08/load-summary.json` (đã có trong `.gitignore`, không commit). Muốn giữ số liệu thì chép vào thư mục này.

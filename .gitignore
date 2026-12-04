@@ -85,3 +85,6 @@ docs/api/big.png
 
 # resource Rikkei Jobs
 resource
+
+# NT-08: kết quả k6 chạy tại máy (chép số cần giữ vào docs/api/NT-08/)
+scripts/nt08/load-summary.json
