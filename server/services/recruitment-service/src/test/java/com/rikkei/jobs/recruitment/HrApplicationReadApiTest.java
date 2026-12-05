@@ -25,6 +25,18 @@ class HrApplicationReadApiTest extends ApplicationIntegrationSupport {
     @MockBean JobMatchClient matches;
     @Autowired ApplicationTransitionService transitions;
 
+    @Test void hrCandidateSearchUsesCurrentNameAndKeepsJobScope() throws Exception {
+        apply();
+        when(identities.getBatch(anyList())).thenReturn(Map.of(user, new CandidateIdentity(user, "Nguyễn Đăng An", "a@example.test")));
+        String hr = token(UUID.randomUUID(), Role.HR, company);
+        mvc.perform(get("/recruitment/hr/applications").param("jobId", job.toString()).param("q", " NGUYEN DANG ")
+            .header("Authorization", hr)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(get("/recruitment/hr/applications").param("jobId", job.toString()).param("q", "khong khop")
+            .header("Authorization", hr)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/recruitment/hr/applications").param("jobId", UUID.randomUUID().toString()).param("q", "An")
+            .header("Authorization", hr)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+    }
+
     @Test void detailAggregatesCurrentCandidateMatchRoundsAndHistory() throws Exception {
         UUID id = apply();
         transitions.transition(id, ApplicationStatus.SCREENING, UUID.randomUUID(), "Xem CV");

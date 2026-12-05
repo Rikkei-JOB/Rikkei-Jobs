@@ -49,7 +49,10 @@ public class SmtpApplicationStatusMailSender implements ApplicationStatusMailSen
             helper.setFrom(from);
             helper.setTo(email);
             var offer = history.getToStatus() == ApplicationStatus.OFFER
-                ? offers.findByApplicationId(application.getId()) : java.util.Optional.<com.rikkei.jobs.recruitment.entity.Offer>empty();
+                ? offers.findBySentHistoryId(history.getId()).or(() -> offers.findByApplicationId(application.getId())
+                    .filter(o -> o.getVersion() == 1 && o.getSentHistoryId() == null))
+                : java.util.Optional.<com.rikkei.jobs.recruitment.entity.Offer>empty();
+            if (offer.isPresent() && offer.get().getStatus() == com.rikkei.jobs.recruitment.entity.OfferStatus.REVOKED) return;
             if (offer.isPresent()) {
                 var terms = offer.get();
                 String salary = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(terms.getSalary());

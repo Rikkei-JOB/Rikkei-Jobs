@@ -65,11 +65,11 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
       {/* UT-04: bảng tuyển dụng; DN-03/NT-16: tìm ứng viên công khai theo điểm khớp với kỹ năng của JD. */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-4">
         <p className="text-sm text-muted-foreground">
-          Theo dõi hồ sơ ứng tuyển trên bảng, hoặc tìm thêm ứng viên đã công khai hồ sơ theo điểm khớp với JD này.
+          Xem hồ sơ ứng tuyển hoặc tìm thêm ứng viên đã công khai hồ sơ theo điểm khớp với JD này.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" render={<Link href={`/hr/jobs/${id}/board`} />} nativeButton={false}>
-            Mở bảng tuyển dụng
+          <Button size="sm" variant="outline" render={<Link href={`/hr/recruitment/jobs/${encodeURIComponent(id)}`} />} nativeButton={false}>
+            Xem hồ sơ ứng tuyển
           </Button>
           <Button size="sm" render={<Link href={`/hr/jobs/${id}/candidates`} />} nativeButton={false}>
             <Search aria-hidden="true" />

@@ -96,6 +96,7 @@ async function fixture(page: Page, role = "HR", scenario = "normal") {
                   name: "Kỹ thuật",
                   interviewerEmail: "mentor@example.test",
                   result: "PASS",
+                  schedule: { id: "ended", roundId: "round", slotId: "slot", startAt: "2026-11-20T00:00:00Z", endAt: "2026-11-20T01:00:00Z", status: "DONE", meetUrl: null },
                   score: 90,
                   slots: [],
                 },

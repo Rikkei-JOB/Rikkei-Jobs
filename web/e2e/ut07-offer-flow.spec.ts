@@ -38,7 +38,7 @@ test("HR gửi offer lương gross theo tháng từ đơn có vòng cuối PASS"
       candidate: { userId, fullName: "Ứng viên A", email: "a@example.test" },
       cvId: "cv-1", cvSnapshotUrl: "cv", coverLetter: null, match: null,
       rounds: [{ id: "r1", applicationId, roundNo: 1, name: "Vòng cuối", interviewerEmail: "hr@example.test",
-        scheduledAt: null, result: "PASS", score: 90, note: null, createdAt: "2026-11-18T00:00:00Z" }],
+        scheduledAt: "2026-11-17T00:00:00Z", schedule: { id: "schedule", roundId: "r1", slotId: "slot", startAt: "2026-11-17T00:00:00Z", endAt: "2026-11-17T01:00:00Z", status: "DONE", meetUrl: null }, result: "PASS", score: 90, note: null, createdAt: "2026-11-18T00:00:00Z" }],
       roundRevisions: [], history: [], allowedTransitions: current === "INTERVIEW" ? ["REJECTED"] : [],
       offer: current === "OFFER" ? offer("SENT") : null,
     } });
@@ -57,6 +57,7 @@ test("HR gửi offer lương gross theo tháng từ đơn có vòng cuối PASS"
 });
 
 test("HR tải lại vẫn thấy xác nhận đi làm và không xác nhận lần nữa", async ({ page }) => {
+  await page.clock.install({ time: new Date("2030-02-01T01:00:00Z") });
   await signIn(page, "HR");
   let confirmedAt: string | null = null;
   await page.route("**/api/v1/**", route => {

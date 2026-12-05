@@ -97,7 +97,7 @@ test("nút Phân tích so với JD này dẫn tới trang phân tích, khách kh
   const guest = await page.context().browser()!.newContext();
   const guestPage = await guest.newPage();
   await boardFixtures(guestPage, { signedIn: false });
-  await guestPage.goto(`http://localhost:3101/jobs/${reactJob.id}`);
+  await guestPage.goto(new URL(`/jobs/${reactJob.id}`, page.url()).href);
   await expect(guestPage.getByRole("heading", { level: 1, name: reactJob.title })).toBeVisible();
   await expect(guestPage.getByRole("region", { name: "Mức phù hợp" })).toBeVisible();
   await expect(guestPage.getByText("Phân tích so với JD này")).toHaveCount(0);

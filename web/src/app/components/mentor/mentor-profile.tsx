@@ -8,13 +8,12 @@ import { useMentorRounds } from "@/hooks/use-mentor-rounds";
 export function MentorProfilePage() {
   const rounds = useMentorRounds();
   const stats = useMemo(() => {
-    if (!rounds.data) return { total: null, evaluated: null, average: null };
+    if (!rounds.data) return { total: null, evaluated: null, passed: null };
     const items = rounds.data.items;
-    const scored = items.filter(item => item.round.score != null);
     return {
       total: items.length,
       evaluated: items.filter(item => item.round.result !== "PENDING").length,
-      average: scored.length ? Math.round(scored.reduce((sum, item) => sum + Number(item.round.score), 0) / scored.length) : null,
+      passed: items.filter(item => item.round.result === "PASS").length,
     };
   }, [rounds.data]);
 
@@ -26,7 +25,7 @@ export function MentorProfilePage() {
     stats: [
       { label: "Vòng được mời", value: stats.total },
       { label: "Đã đánh giá", value: stats.evaluated },
-      { label: "Điểm trung bình", value: stats.average },
+      { label: "Vòng đạt", value: stats.passed },
     ],
   }} />;
 }

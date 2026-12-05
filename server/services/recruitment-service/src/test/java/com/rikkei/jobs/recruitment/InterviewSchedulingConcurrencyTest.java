@@ -45,10 +45,13 @@ class InterviewSchedulingConcurrencyTest extends InterviewIntegrationSupport {
     }
     @Test void pickRacingRescheduleCannotLeaveOldBookingActive() throws Exception {
         UUID old=open(roundId,7200);
-        var result=race(()->select(roundId,old,user),()->mvc.perform(post("/recruitment/rounds/{r}/reschedule",roundId).header("Authorization",hr()).contentType("application/json").content(slots(14400,18000))).andReturn().getResponse().getStatus());
-        assertTrue(result.get(0)==200 || result.get(0)==409);assertEquals(200,result.get(1));
-        assertEquals(0,jdbc.queryForObject("select count(*) from recruitment.interview_schedules where status='SCHEDULED'",Integer.class));
-        assertEquals(2,jdbc.queryForObject("select count(*) from recruitment.interview_slots where status='OPEN'",Integer.class));
-        assertEquals("CANCELLED",jdbc.queryForObject("select status from recruitment.interview_slots where id=?",String.class,old));
+        String body=managedBody(14400,18000);
+        var result=race(()->select(roundId,old,user),()->mvc.perform(put("/recruitment/rounds/{r}/slots",roundId).header("Authorization",hr()).contentType("application/json").content(body)).andReturn().getResponse().getStatus());
+        assertEquals(Set.of(200,409),new HashSet<>(result));
+        if(result.get(1)==200){
+            assertEquals(0,jdbc.queryForObject("select count(*) from recruitment.interview_schedules where status='SCHEDULED'",Integer.class));
+            assertEquals(2,jdbc.queryForObject("select count(*) from recruitment.interview_slots where status='OPEN'",Integer.class));
+            assertEquals("CANCELLED",jdbc.queryForObject("select status from recruitment.interview_slots where id=?",String.class,old));
+        }else assertEquals(old,jdbc.queryForObject("select slot_id from recruitment.interview_schedules where status='SCHEDULED'",UUID.class));
     }
 }

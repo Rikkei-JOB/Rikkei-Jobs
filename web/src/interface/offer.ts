@@ -1,6 +1,10 @@
-export type OfferStatus = "SENT" | "ACCEPTED" | "DECLINED" | "EXPIRED";
+export type OfferStatus = "SENT" | "ACCEPTED" | "DECLINED" | "EXPIRED" | "REVOKED";
 
 export interface Offer {
+  version?: number;
+  revokedAt?: string | null;
+  revokedBy?: string | null;
+  revokeReason?: string | null;
   id: string;
   applicationId: string;
   position: string;
@@ -45,4 +49,5 @@ export const offerStatusLabel: Record<OfferStatus, string> = {
   ACCEPTED: "Đã nhận",
   DECLINED: "Đã từ chối",
   EXPIRED: "Đã hết hạn",
+  REVOKED: "Đã thu hồi",
 };

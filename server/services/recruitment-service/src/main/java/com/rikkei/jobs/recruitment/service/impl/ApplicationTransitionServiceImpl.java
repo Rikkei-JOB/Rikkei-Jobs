@@ -21,6 +21,7 @@ public class ApplicationTransitionServiceImpl implements ApplicationTransitionSe
     private final ApplicationStatusPolicy policy;
     private final OfferEligibilityPolicy offerEligibility;
     private final Clock clock;
+    private final OfferRepository offers;
 
     @Override @Transactional
     public Application transition(UUID id, ApplicationStatus target, UUID actorId, String note) {
@@ -42,6 +43,9 @@ public class ApplicationTransitionServiceImpl implements ApplicationTransitionSe
     }
     private Application change(Application a, ApplicationStatus target, UUID actorId, String note) {
         policy.requireTransition(a.getStatus(), target);
+        if (a.getStatus() == ApplicationStatus.OFFER && target == ApplicationStatus.INTERVIEW
+            && offers.findByApplicationId(a.getId()).filter(o -> o.getStatus() == OfferStatus.REVOKED).isEmpty())
+            throw new ConflictException("Chỉ trở lại Phỏng vấn sau khi thu hồi offer hiện hành.");
         if (target == ApplicationStatus.OFFER) {
             offerEligibility.requireEligible(rounds.findByApplicationIdOrderByRoundNoAsc(a.getId()));
         }

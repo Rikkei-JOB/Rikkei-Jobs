@@ -65,6 +65,7 @@ export interface JobApplicationStatsItem {
   counts: Record<string, number>;
   invitedCount: number;
   appliedFromInviteCount: number;
+  totalApplications: number;
 }
 
 export interface JobApplicationStats {

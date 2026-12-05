@@ -36,6 +36,9 @@ public interface JobService {
     /** page từ 1, size 1–100; {@code status} null = mọi trạng thái; mới cập nhật trước. */
     PageResponse<JobSummary> listMine(UUID hrUserId, JobStatus status, int page, int size);
 
+    /** q tìm tên JD không phân biệt dấu/hoa thường, tối đa 200 ký tự; lọc trước phân trang. */
+    PageResponse<JobSummary> listMine(UUID hrUserId, JobStatus status, int page, int size, String q);
+
     /** Số JD theo từng trạng thái (đủ 5 khoá) và số JD APPROVED hết hạn trong 7 ngày; công ty LOCKED vẫn xem được. */
     JobStatusSummary summaryMine(UUID hrUserId);
 }

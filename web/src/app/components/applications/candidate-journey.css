@@ -66,13 +66,6 @@
 .journey-metadata dd { font-size: 16px; font-weight: 600; color: var(--heading); }
 .journey-salary { color: var(--brand); font-size: 20px; line-height: 28px; font-weight: 700; }
 .journey-note { white-space: pre-wrap; line-height: 1.8; }
-.journey-steps { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 12px; margin-top: 24px; }
-.journey-step { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; color: var(--text-muted); position: relative; }
-.journey-step > span { z-index: 1; width: 36px; height: 36px; display: grid; place-items: center; background: #f1f5f9; border: 1px solid var(--surface-border); border-radius: 50%; font-weight: 600; }
-.journey-step:not(:last-child)::after { content: ''; position: absolute; height: 2px; background: var(--surface-border); top: 17px; left: calc(50% + 24px); width: calc(100% - 36px); }
-.journey-step[data-reached=true] > span { color: var(--brand); background: var(--brand-soft); border-color: #fda4af; }
-.journey-step[aria-current=step] > span { color: white; background: var(--brand); border-color: var(--brand); }
-.journey-step[data-reached=true] { color: var(--heading); font-weight: 500; }
 .journey-tabs [data-slot=tabs-list] { display: flex; flex-wrap: wrap; padding: 4px; gap: 4px; background: white; border: 1px solid var(--surface-border); border-radius: 12px; margin-bottom: 12px; }
 .journey-tabs [data-slot=tabs-trigger] { min-height: 44px; height: auto; flex: 1; padding: 10px 16px; font-size: 14px; gap: 8px; white-space: nowrap; }
 .journey-tabs [data-slot=tabs-trigger]:is([data-active],[aria-selected=true]) { background: var(--brand-soft); color: var(--brand); box-shadow: none; }
@@ -99,10 +92,6 @@
   .journey-card-top { flex-wrap: wrap; gap: 12px; }
   .journey select, .journey textarea { font-size: 16px; }
   .journey-toolbar > div { width: 100%; } .journey-toolbar select { width: 100%; }
-  .journey-steps { grid-template-columns: 1fr; gap: 16px; }
-  .journey-step { flex-direction: row; text-align: left; }
-  .journey-step > span { flex-shrink: 0; }
-  .journey-step:not(:last-child)::after { width: 2px; height: 16px; top: 36px; left: 17px; }
   .journey-slot-grid, .journey-metadata { grid-template-columns: 1fr; }
   .journey-tabs [data-slot=tabs-trigger] { padding: 10px 8px; font-size: 12px; }
   .journey-schedule { gap: 12px; align-items: flex-start; }

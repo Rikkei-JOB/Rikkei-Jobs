@@ -20,7 +20,7 @@ async function fixture(page: Page) {
       const page = Number(url.searchParams.get("page") ?? 1);
       return json({ items: page === 1 ? [{ id: "job-first", title: "Frontend Developer", status: "APPROVED", level: "JUNIOR", deadline: "2026-12-30", updatedAt: "2026-11-25T00:00:00Z" }] : [{ id: jobId, title: "Java Developer", status: "APPROVED", level: "JUNIOR", deadline: "2026-12-30", updatedAt: "2026-11-25T00:00:00Z" }], total: 2, page, size: 1 });
     }
-    if (path.endsWith(`/jobs/${jobId}`)) return json({ id: jobId, title: "Java Developer" });
+    if (path.endsWith(`/jobs/${jobId}`)) return json({ id: jobId, title: "Java Developer", companyId: "company-1" });
     if (path.endsWith("/hr/applications")) return json({ items: [{ id: appId, candidateName: "Trần Thị Mai Anh", jobTitle: "Java Developer", companyName: "Rikkei Technology", status, createdAt: "2026-11-25T02:00:00Z" }], total: 1, page: 1, size: 20 });
     if (path.endsWith(`/applications/${appId}`)) return json({ id: appId, jobId, jobTitle: "Java Developer", companyId: "company-1", companyName: "Rikkei Technology", status, createdAt: "2026-11-25T02:00:00Z", candidate: { userId: "candidate-1", fullName: "Trần Thị Mai Anh", email: "mai.anh@example.test", phone: "0901234567" }, coverLetter: "Em mong muốn phát triển kỹ năng Java và đóng góp cho đội ngũ sản phẩm.", match: null, matchStatus: "UNAVAILABLE", rounds: [], roundRevisions: [], history: [{ id: "h1", toStatus: "SUBMITTED", createdAt: "2026-11-25T02:00:00Z" }], allowedTransitions: ["INTERVIEW", "REJECTED"] });
     if (path.endsWith("/companies/me")) return json({ id: "company-1", name: "Rikkei Technology", taxCode: "0101234567", logoUrl: null, status: "ACTIVE", industry: "Công nghệ thông tin", city: "Hà Nội", website: "https://example.test", size: "201-1000", description: "Phát triển sản phẩm công nghệ và kết nối nhân tài.", address: "Hà Nội", createdAt: "2026-11-25T02:00:00Z", updatedAt: "2026-11-25T02:00:00Z" });
@@ -38,7 +38,7 @@ test("HR desktop top bar and account menu preserve role destinations", async ({ 
   const notifications: string[] = [];
   page.on("request", request => { if (request.url().includes("/me/notifications")) notifications.push(request.url()); });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/hr/recruitment");
+  await page.goto(`/hr/recruitment/jobs/${jobId}`);
   const nav = page.getByRole("navigation", { name: "Menu HR", exact: true });
   await expect(nav.getByRole("link", { name: "Hồ sơ ứng tuyển" })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("link", { name: "Tin tuyển dụng" })).toBeVisible();
@@ -50,11 +50,11 @@ test("HR desktop top bar and account menu preserve role destinations", async ({ 
   expect(notifications).toEqual([]);
 });
 
-test("HR position filter loads later JD pages and preserves the list on return", async ({ page }) => {
+test("HR application filter preserves the JD list on return", async ({ page }) => {
   await fixture(page);
-  await page.goto("/hr/recruitment");
-  await chooseOption(page.getByLabel("Vị trí tuyển dụng", { exact: true }), jobId);
-  await expect(page).toHaveURL(new RegExp(`jobId=${jobId}`));
+  await page.goto(`/hr/recruitment/jobs/${jobId}`);
+  await chooseOption(page.getByLabel("Trạng thái", { exact: true }), "SCREENING");
+  await expect(page).toHaveURL(new RegExp(`/jobs/${jobId}.*status=SCREENING`));
   await page.getByRole("link", { name: /Xem hồ sơ.*Trần Thị Mai Anh/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Trần Thị Mai Anh" })).toBeVisible();
   await page.getByLabel("Ghi chú chuyển bước").fill("Mời trao đổi kỹ thuật");
@@ -63,15 +63,15 @@ test("HR position filter loads later JD pages and preserves the list on return",
   await page.getByRole("tab", { name: /^Hồ sơ/ }).click();
   await expect(page.getByLabel("Ghi chú chuyển bước")).toHaveValue("Mời trao đổi kỹ thuật");
   await page.getByRole("link", { name: /Danh sách đơn ứng tuyển/ }).click();
-  await expectOption(page.getByLabel("Vị trí tuyển dụng", { exact: true }), jobId);
+  await expectOption(page.getByLabel("Trạng thái", { exact: true }), "SCREENING");
   await page.getByRole("button", { name: "Xoá bộ lọc" }).click();
-  await expectOption(page.getByLabel("Vị trí tuyển dụng", { exact: true }), "");
+  await expectOption(page.getByLabel("Trạng thái", { exact: true }), "");
 });
 
 test("HR mobile navigation dismisses on route change and fits 360px", async ({ page }) => {
   await fixture(page);
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/hr/recruitment");
+  await page.goto(`/hr/recruitment/jobs/${jobId}`);
   await page.getByRole("button", { name: "Mở menu HR" }).click();
   await page.getByRole("navigation", { name: "Menu HR di động" }).getByRole("link", { name: "Tin tuyển dụng" }).click();
   await expect(page).toHaveURL(/\/hr\/jobs/);
@@ -81,7 +81,7 @@ test("HR mobile navigation dismisses on route change and fits 360px", async ({ p
 
 test("HR returning from a workflow mutation refreshes the list immediately", async ({ page }) => {
   await fixture(page);
-  await page.goto("/hr/recruitment");
+  await page.goto(`/hr/recruitment/jobs/${jobId}`);
   await page.getByRole("link", { name: /Xem hồ sơ.*Trần Thị Mai Anh/ }).click();
   await page.getByRole("button", { name: "Chuyển sang Phỏng vấn", exact: true }).click();
   await expect(page.getByText("Phỏng vấn", { exact: true }).first()).toBeVisible();
@@ -95,15 +95,14 @@ test("HR ignores an external list return destination", async ({ page }) => {
   await expect(page.getByRole("link", { name: /Danh sách đơn ứng tuyển/ })).toHaveAttribute("href", "/hr/recruitment");
 });
 
-test("HR keeps a selected job absent from list pages and resolves its title", async ({ page }) => {
+test("HR opens a closed JD directly and resolves its title", async ({ page }) => {
   await fixture(page);
-  await page.route("**/api/v1/jobs/job-archived", route => route.fulfill({ headers: cors, json: { id: "job-archived", title: "Backend Engineer (đã đóng)" } }));
+  await page.route("**/api/v1/jobs/job-archived", route => route.fulfill({ headers: cors, json: { id: "job-archived", title: "Backend Engineer (đã đóng)", companyId: "company-1" } }));
   await page.goto("/hr/recruitment?jobId=job-archived&status=SCREENING");
-  const select = page.getByLabel("Vị trí tuyển dụng", { exact: true });
-  await expectOption(select, "job-archived");
-  await expect(select).toContainText("Backend Engineer (đã đóng)");
+  await expect(page.getByRole("heading", { name: "Backend Engineer (đã đóng)" })).toBeVisible();
+  await expectOption(page.getByLabel("Trạng thái", { exact: true }), "SCREENING");
   await page.reload();
-  await expectOption(select, "job-archived");
+  await expect(page.getByRole("heading", { name: "Backend Engineer (đã đóng)" })).toBeVisible();
 });
 
 test("HR filter failure offers retry without showing old rows as current", async ({ page }) => {
@@ -114,7 +113,7 @@ test("HR filter failure offers retry without showing old rows as current", async
     if (new URL(route.request().url()).searchParams.get("status") === "REJECTED" && failed) return route.fulfill({ status: 503, headers: cors, json: { message: "Không tải được hồ sơ" } });
     return route.fallback();
   });
-  await page.goto("/hr/recruitment");
+  await page.goto(`/hr/recruitment/jobs/${jobId}`);
   await expect(page.getByRole("link", { name: /Xem hồ sơ.*Trần Thị Mai Anh/ })).toBeVisible();
   await chooseOption(page.getByLabel("Trạng thái", { exact: true }), "REJECTED");
   await expect(page.getByRole("alert").filter({ hasText: "Không tải được hồ sơ" })).toBeVisible();

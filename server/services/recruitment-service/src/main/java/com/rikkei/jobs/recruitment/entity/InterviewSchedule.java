@@ -19,4 +19,6 @@ public class InterviewSchedule {
     @Column(name="reminder_1h_suppressed") private boolean reminder1hSuppressed;
     @Column(name="created_at") private Instant createdAt;
     @Column(name="cancelled_at") private Instant cancelledAt;
+    @Column(name="cancelled_by") private UUID cancelledBy;
+    @Column(name="cancel_reason",length=1000) private String cancelReason;
 }

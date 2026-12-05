@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class OfferEligibilityPolicy {
     public void requireEligible(List<InterviewRound> rounds) {
-        if (rounds.isEmpty() || rounds.stream().anyMatch(round -> round.getResult() == InterviewRoundResult.PENDING)
+        if (rounds.isEmpty() || rounds.stream().anyMatch(round -> round.getResult() == InterviewRoundResult.PENDING || round.getResult() == InterviewRoundResult.NO_SHOW)
             || rounds.stream().max(Comparator.comparingInt(InterviewRound::getRoundNo))
                 .orElseThrow().getResult() != InterviewRoundResult.PASS) {
             throw new ConflictException("Chưa đủ kết quả phỏng vấn để gửi offer.");

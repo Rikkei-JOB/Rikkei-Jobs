@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { chooseOption } from "./select-menu";
 test.use({ timezoneId: "America/New_York" });
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" };
 async function auth(page: Page, role: "HR" | "CANDIDATE") {
@@ -45,15 +46,15 @@ test("HR đề xuất 1–5 khung, validation và gửi giờ +07", async ({ pag
   await page.route("**/api/v1/**", route => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/rounds/round/slots")) { sent = route.request().postDataJSON(); return route.fulfill({ status: 201, headers: cors, json: { proposalId: "proposal", roundId: "round", slots: [slot] } }); }
+    if (path.endsWith("/rounds/round/slots")) { sent = route.request().postDataJSON().slots; return route.fulfill({ status: 200, headers: cors, json: { proposalId: "proposal", roundId: "round", slots: [slot] } }); }
     if (path.endsWith("/applications/app")) return route.fulfill({ headers: cors, json: { id: "app", jobId: "job", companyId: "company", companyName: "Rikkei", jobTitle: "Java", status: "INTERVIEW", candidate: { userId: "candidate", fullName: "Ứng viên", email: "a@test.local" }, cvId: "cv", cvSnapshotUrl: "cv", createdAt: "2026-11-19T00:00:00Z", updatedAt: "2026-11-19T00:00:00Z", rounds: [{ id: "round", roundNo: 1, name: "Kỹ thuật", interviewerEmail: "hr@test.local", result: "PENDING", slots: [], schedule: null }], roundRevisions: [], history: [], allowedTransitions: [], offer: null } });
     return path.endsWith("/auth/me") ? route.fallback() : route.fulfill({ headers: cors, json: {} });
   });
   await page.goto("/hr/recruitment/app?tab=interviews");
   await page.getByRole("button", { name: "Đề xuất lịch", exact: true }).click();
-  await page.getByLabel("Bắt đầu khung 1").fill("2030-01-01T09:00"); await page.getByLabel("Kết thúc khung 1").fill("2030-01-01T09:15");
-  await page.getByRole("button", { name: "Gửi đề xuất" }).click(); await expect(page.getByRole("alert").filter({ hasText: "30 phút" })).toBeVisible(); expect(sent).toHaveLength(0);
-  await page.getByLabel("Kết thúc khung 1").fill("2030-01-01T09:30"); await page.getByRole("button", { name: "Gửi đề xuất" }).click();
+  await page.getByLabel("Ngày phỏng vấn khung 1").fill("2020-01-01"); await page.getByLabel("Giờ bắt đầu khung 1").fill("09:00");
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click(); await expect(page.getByRole("alert").filter({ hasText: "tương lai" })).toBeVisible(); expect(sent).toHaveLength(0);
+  await page.getByLabel("Ngày phỏng vấn khung 1").fill("2030-01-01"); await chooseOption(page.getByLabel("Thời lượng khung 1"), "30"); await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect.poll(() => sent.length).toBe(1); expect(new Date(sent[0].startAt).toISOString()).toBe("2030-01-01T02:00:00.000Z");
   await page.screenshot({ path: "../docs/api/screenshots/ut06-hr-slots.png", fullPage: true });
 });

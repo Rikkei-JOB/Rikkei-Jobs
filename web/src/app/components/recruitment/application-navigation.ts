@@ -1,9 +1,12 @@
-/** Only return to the HR list. Rebuild allowed query parameters instead of trusting a URL. */
+/** Rebuild a local HR return URL from allowed paths and query fields. */
 export function hrListReturnUrl(value: string | null) {
-  if (!value || !/^\/hr\/recruitment(?:\?|$)/.test(value) || value.includes("#")) return "/hr/recruitment";
+  const fallback = "/hr/recruitment";
+  if (!value || !value.startsWith("/hr/recruitment") || value.includes("#") || value.includes("\\")) return fallback;
   const url = new URL(value, "https://internal.invalid");
-  if (url.origin !== "https://internal.invalid" || url.pathname !== "/hr/recruitment") return "/hr/recruitment";
+  const isJob = /^\/hr\/recruitment\/jobs\/[0-9a-f-]{36}$/i.test(url.pathname);
+  if (url.origin !== "https://internal.invalid" || (url.pathname !== fallback && !isJob)) return fallback;
   const query = new URLSearchParams();
-  for (const key of ["jobId", "status", "page"]) { const field = url.searchParams.get(key); if (field) query.set(key, field); }
-  return `/hr/recruitment${query.size ? `?${query}` : ""}`;
+  const allowed = isJob ? ["status", "page", "q", "jdStatus", "jdPage", "jdQ", "view", "minScore", "maxScore", "matchState"] : ["jobId", "status", "page", "q"];
+  for (const [key, field] of url.searchParams) if (allowed.includes(key) && field) query.set(key, field);
+  return `${url.pathname}${query.size ? `?${query}` : ""}`;
 }
