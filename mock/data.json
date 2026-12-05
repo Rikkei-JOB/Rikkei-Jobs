@@ -36,13 +36,13 @@
     "lms-sv-001": [
       {
         "batchId": "IOC-JB-2026-09", "batchName": "IOC Java Backend 09/2026",
-        "groupName": "Nhóm 2", "topicName": "Hệ thống đặt lịch phòng họp",
+        "groupName": "Nhóm 2", "topicCode": "JAVA_BACKEND", "topicName": "Hệ thống đặt lịch phòng họp",
         "mentorEmail": "mentor1@rikkeijobs.test",
         "startDate": "2026-09-07", "endDate": "2026-10-30", "finalScore": 8.5,
         "tasks": [
-          { "title": "API đặt phòng và kiểm trùng lịch", "acceptedScore": 9, "acceptedAt": "2026-09-25T17:00:00+07:00" },
-          { "title": "Phân quyền quản trị phòng", "acceptedScore": 8, "acceptedAt": "2026-10-09T17:00:00+07:00" },
-          { "title": "Báo cáo tần suất sử dụng phòng", "acceptedScore": 8.5, "acceptedAt": "2026-10-23T17:00:00+07:00" }
+          { "taskId": "ROOM-API", "title": "API đặt phòng và kiểm trùng lịch", "acceptedScore": 9, "acceptedAt": "2026-09-25T17:00:00+07:00" },
+          { "taskId": "ROOM-AUTH", "title": "Phân quyền quản trị phòng", "acceptedScore": 8, "acceptedAt": "2026-10-09T17:00:00+07:00" },
+          { "taskId": "ROOM-REPORT", "title": "Báo cáo tần suất sử dụng phòng", "acceptedScore": 8.5, "acceptedAt": "2026-10-23T17:00:00+07:00" }
         ]
       }
     ],

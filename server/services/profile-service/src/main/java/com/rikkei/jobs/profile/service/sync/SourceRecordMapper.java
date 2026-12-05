@@ -24,8 +24,8 @@ import org.springframework.stereotype.Component;
  *   <li>LMS: mỗi môn là một bản ghi; source_code = subjectCode, điểm {@code score} thang 10. attendanceRate,
  *       homeworkRate, rpoint không phải điểm môn nên chỉ nằm trong payload.</li>
  *   <li>EXAM: mỗi bài thi là một bản ghi; source_code = subjectCode, ngày = takenAt.</li>
- *   <li>PM: mỗi đợt thực tập là một bản ghi; source_code = batchId, điểm = finalScore, ngày = lần nghiệm thu task
- *       cuối (hoặc endDate). Đợt chưa có finalScore là chưa chốt nên bỏ qua.</li>
+ *   <li>PM: mỗi đợt đã chốt là một bản ghi; source_code = topicCode, điểm = finalScore, ngày = lần nghiệm thu task
+ *       cuối (hoặc endDate); thiếu ngày dùng lần đầu chốt trong SyncApplier. Kỳ chưa chốt vẫn được TT-01 lưu riêng.</li>
  * </ul>
  * Bản ghi thiếu mã, điểm ngoài thang 0–10 hoặc ngày sai định dạng bị bỏ qua và được đếm vào {@code skipped}.
  */
@@ -89,13 +89,14 @@ public class SourceRecordMapper {
         String batchId = code(item, "batchId");
         BigDecimal score = score(item.get("finalScore"));
         Instant finishedAt = lastAcceptedAt(item);
-        if (batchId == null || score == null || finishedAt == null) {
+        String topicCode = code(item, "topicCode");
+        if (batchId == null || score == null || topicCode == null) {
             return null;
         }
         String batchName = text(item, "batchName");
         String topic = text(item, "topicName");
         String title = (batchName == null ? batchId : batchName) + (topic == null ? "" : " – " + topic);
-        return new SourceRecord(MappingSource.PM, lmsUserId + ":" + batchId, batchId,
+        return new SourceRecord(MappingSource.PM, lmsUserId + ":" + batchId, topicCode,
                 title(title, batchId), score, SCALE_MAX, finishedAt, payload(item));
     }
 

@@ -1,5 +1,7 @@
 package com.rikkei.jobs.profile.service.sync;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.rikkei.jobs.profile.entity.MappingSource;
 import com.rikkei.jobs.profile.entity.ExternalSkillRecord;
 import com.rikkei.jobs.profile.entity.ManualOverride;
 import com.rikkei.jobs.profile.entity.OverrideField;
@@ -32,9 +34,11 @@ public class SyncApplier {
     private final ManualOverrideRepository overrides;
     private final SkillProfileStateRepository states;
     private final SkillProfileService skills;
+    private final InternshipSyncService internships;
 
     @Transactional
-    public SyncCounts apply(UUID userId, List<SourceRecord> records, int fetched, int skipped, Instant now) {
+    public SyncCounts apply(UUID userId, List<SourceRecord> records, List<JsonNode> pm,
+                            int fetched, int skipped, Instant now) {
         // Khoá hồ sơ trước khi đọc để hai lần đồng bộ cùng ứng viên (nút "Đồng bộ lại" và đồng bộ nền) chạy lần lượt.
         states.ensureExists(userId);
         states.lockByUserId(userId).orElseThrow();
@@ -62,6 +66,8 @@ public class SyncApplier {
                 unchanged++;
             }
         }
+        external.flush();
+        internships.apply(userId, pm, now);
         external.flush();
         skills.recomputeSkills(userId);
         return new SyncCounts(fetched, inserted, updated, unchanged, skipped);
@@ -94,7 +100,7 @@ public class SyncApplier {
         }
         if (!locked.contains(OverrideField.SCORE) && record.getScore().compareTo(source.score()) != 0) {
             record.setScore(source.score());
-            if (source.recordedAt() == null) {
+            if (source.recordedAt() == null && source.source() != MappingSource.PM) {
                 // Nguồn không có ngày (LMS): điểm đổi thì coi là kết quả mới ghi nhận lúc này.
                 record.setRecordedAt(now);
             }
