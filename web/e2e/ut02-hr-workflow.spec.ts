@@ -31,7 +31,9 @@ test("UT-02 HR chuyển bước và chỉ thêm vòng khi đã phỏng vấn", a
     }
     if (path.endsWith(`/applications/${id}/rounds`) && route.request().method() === "POST") {
       const body = route.request().postDataJSON(); round = { id: "round-1", applicationId: id, roundNo: 1, name: body.name,
-        interviewerEmail: body.interviewerEmail, scheduledAt: body.scheduledAt, result: "PENDING", score: null, note: null, createdAt: timestamp };
+        interviewerEmail: body.interviewerEmail, scheduledAt: timestamp,
+        schedule: { id: "ended", roundId: "round-1", slotId: "slot", startAt: "2026-11-16T00:00:00Z", endAt: timestamp, status: "SCHEDULED", meetUrl: null },
+        result: "PENDING", score: null, note: null, createdAt: timestamp };
       return route.fulfill({ status: 201, headers: cors, json: round });
     }
     if (path.endsWith("/rounds/round-1") && route.request().method() === "PUT") {

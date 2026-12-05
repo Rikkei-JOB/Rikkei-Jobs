@@ -6,11 +6,12 @@ import type { InterviewRound } from "../src/interface/hr-application";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS" };
 const pending: InterviewRound = { id: "round-a", applicationId: "app-rounds", roundNo: 1, name: "Phỏng vấn kỹ thuật", interviewerEmail: "mentor@example.test", result: "PENDING", score: null, note: null, scheduledAt: null, createdAt: "2026-12-01T00:00:00Z", slots: [], schedule: null };
+const endedSchedule = { id: "ended", roundId: pending.id, slotId: "ended-slot", startAt: "2026-12-01T00:00:00Z", endAt: "2026-12-01T01:00:00Z", status: "SCHEDULED" as const, meetUrl: null };
 async function fixtures(page: Page, role = "HR", failSave: boolean | "uncertain" = false, override: Partial<InterviewRound> = {}) {
   const user = { id: "viewer", role, fullName: "Người kiểm thử", email: "hr@example.test", companyId: role === "HR" ? "company" : null, mustChangePassword: false };
   await page.addInitScript(user => localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { token: "test-token", user }, version: 0 })), user);
   let saved: unknown;
-  let round = { ...pending, ...override };
+  let round = { ...pending, schedule: endedSchedule, ...override };
   await page.route("**/api/v1/**", async route => {
     const req = route.request(), path = new URL(req.url()).pathname;
     const json = (body: unknown, status = 200) => route.fulfill({ headers: cors, status, json: body });
@@ -32,7 +33,7 @@ async function fixtures(page: Page, role = "HR", failSave: boolean | "uncertain"
 test("rounds start compact and result is chosen explicitly in its own dialog", async ({ page }) => {
   const state = await fixtures(page);
   await page.goto("/hr/recruitment/app-rounds?tab=interviews");
-  await expect(page.getByText("Chờ đặt lịch", { exact: true })).toBeVisible();
+  await expect(page.getByText("Chờ đánh giá", { exact: true })).toBeVisible();
   await expect(page.getByText("Đã xếp lịch", { exact: true })).toBeVisible();
   await expect(page.getByText("Đạt · 85/100", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Đạt", { exact: true })).toBeVisible();
@@ -63,7 +64,7 @@ test("result failure keeps input and Escape restores focus", async ({ page }) =>
 });
 
 test("staff can read summaries and details without editing actions", async ({ page }) => {
-  await fixtures(page, "STAFF");
+  await fixtures(page, "STAFF", false, { schedule: null });
   await page.goto("/staff/applications/app-rounds");
   await expect(page.getByText("Chờ đặt lịch", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cập nhật kết quả", exact: true })).toHaveCount(0);
@@ -76,8 +77,8 @@ test("staff can read summaries and details without editing actions", async ({ pa
 
 const schedule = { id: "schedule-a", roundId: "round-a", slotId: "slot-a", startAt: "2030-01-05T02:00:00Z", endAt: "2030-01-05T03:00:00Z", meetUrl: null };
 for (const state of [
-  { label: "Chờ ứng viên chọn giờ", round: { slots: [{ id: "slot-a", roundId: "round-a", proposalId: "proposal-a", startAt: schedule.startAt, endAt: schedule.endAt, status: "OPEN" as const }] } },
-  { label: "Chờ đánh giá", round: { schedule: { ...schedule, status: "DONE" as const } } },
+  { label: "Chờ ứng viên chọn giờ", round: { schedule: null, slots: [{ id: "slot-a", roundId: "round-a", proposalId: "proposal-a", startAt: schedule.startAt, endAt: schedule.endAt, status: "OPEN" as const }] } },
+  { label: "Chờ đánh giá", round: { schedule: { ...endedSchedule, status: "DONE" as const } } },
   { label: "Lịch đã huỷ", round: { scheduledAt: schedule.startAt, schedule: { ...schedule, status: "CANCELLED" as const } } },
 ]) {
   test(`summary distinguishes ${state.label}`, async ({ page }) => {
@@ -89,7 +90,7 @@ for (const state of [
 
 for (const action of ["result", "schedule"]) {
   test(`${action} submission prevents duplicate saves and dismissal while pending`, async ({ page }) => {
-    await fixtures(page);
+    await fixtures(page, "HR", false, { schedule: action === "schedule" ? null : endedSchedule });
     let release!: () => void, posts = 0;
     const hold = new Promise<void>(resolve => { release = resolve; });
     await page.route(action === "result" ? "**/rounds/round-a" : "**/rounds/round-a/slots", async route => {
@@ -100,10 +101,10 @@ for (const action of ["result", "schedule"]) {
     await page.getByRole("button", { name: action === "result" ? "Cập nhật kết quả" : "Đề xuất lịch", exact: true }).first().click();
     if (action === "result") await chooseOption(page.getByLabel("Kết quả vòng 1"), "PASS");
     else {
-      await page.getByLabel("Bắt đầu khung 1").fill("2030-01-01T09:00");
-      await page.getByLabel("Kết thúc khung 1").fill("2030-01-01T10:00");
+      await page.getByLabel("Ngày phỏng vấn khung 1").fill("2030-01-01");
+      await page.getByLabel("Giờ bắt đầu khung 1").fill("09:00");
     }
-    await page.getByRole("button", { name: action === "result" ? "Lưu kết quả" : "Gửi đề xuất", exact: true }).click();
+    await page.getByRole("button", { name: action === "result" ? "Lưu kết quả" : "Lưu thay đổi", exact: true }).click();
     await expect.poll(() => posts).toBe(1);
     await expect(page.getByRole("dialog").getByRole("button", { name: "Đóng", exact: true })).toBeDisabled();
     await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toBeVisible();
@@ -113,13 +114,13 @@ for (const action of ["result", "schedule"]) {
 
 for (const viewport of [{ name: "desktop", width: 1440, height: 1000 }, { name: "tablet", width: 834, height: 1112 }, { name: "mobile", width: 390, height: 844 }]) {
   test(`scheduling is separate and contained on ${viewport.name}`, async ({ page }) => {
-    await fixtures(page); await page.setViewportSize(viewport);
+    await fixtures(page, "HR", false, { schedule: null }); await page.setViewportSize(viewport);
     await page.goto("/hr/recruitment/app-rounds?tab=interviews");
     await expect(page.getByRole("button", { name: "Đề xuất lịch", exact: true })).toBeVisible();
     await page.screenshot({ path: `../.playwright-mcp/interview-rounds-${viewport.name}.png`, fullPage: true });
     await page.getByRole("button", { name: "Đề xuất lịch", exact: true }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByLabel("Bắt đầu khung 1")).toBeVisible();
+    await expect(dialog.getByLabel("Ngày phỏng vấn khung 1")).toBeVisible();
     await expect(dialog.getByLabel("Điểm vòng 1")).toHaveCount(0);
     const box = await dialog.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.width).toBeLessThanOrEqual(viewport.width);
@@ -128,7 +129,8 @@ for (const viewport of [{ name: "desktop", width: 1440, height: 1000 }, { name: 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Đề xuất lịch", exact: true })).toBeFocused();
     await page.getByRole("button", { name: "Cập nhật kết quả", exact: true }).first().click();
-    await expect(dialog.getByLabel("Kết quả vòng 1")).toContainText("Chọn kết quả");
+    await expect(dialog.getByLabel("Kết quả vòng 1")).toContainText("Chờ kết quả");
+    await expect(dialog.getByLabel("Kết quả vòng 1")).toBeDisabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: `../.playwright-mcp/interview-result-${viewport.name}.png` });
   });
@@ -140,13 +142,14 @@ test("uncertain save reconciles result and note while preserving legacy score", 
   await page.getByRole("button", { name: "Sửa kết quả", exact: true }).first().click();
   await chooseOption(page.getByLabel("Kết quả vòng 1"), "FAIL");
   await page.getByLabel("Ghi chú vòng 1").fill("Cần cải thiện");
+  await page.getByLabel("Lý do chỉnh sửa vòng 1").fill("Hiệu chỉnh đánh giá");
   await page.getByRole("button", { name: "Lưu kết quả", exact: true }).click();
   await expect(page.getByText(/Chưa rõ kết quả/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu kết quả", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Kiểm tra lại kết quả", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Không đạt", { exact: true })).toBeVisible();
-  expect(state.saved()).toEqual({ result: "FAIL", note: "Cần cải thiện" });
+  expect(state.saved()).toEqual({ result: "FAIL", note: "Cần cải thiện", reason: "Hiệu chỉnh đánh giá" });
 });
 
 for (const [label, width, height] of [["desktop", 1440, 1000], ["tablet", 768, 1024], ["mobile", 360, 780]] as const) {

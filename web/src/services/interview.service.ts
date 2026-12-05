@@ -11,6 +11,7 @@ async function allPages<T>(load: (page: number) => Promise<InterviewPage<T>>) {
   }
 }
 export const interviewService = {
+  async manage(roundId: string, payload: import("@/interface/interview").ManageInterviewSlots) { return (await api.put<InterviewProposal>(`${root}/rounds/${encodeURIComponent(roundId)}/slots`, payload)).data; },
   async propose(roundId: string, slots: SlotInput[]) { return (await api.post<InterviewProposal>(`${root}/rounds/${encodeURIComponent(roundId)}/slots`, slots)).data; },
   async reschedule(roundId: string, slots: SlotInput[]) { return (await api.post<InterviewProposal>(`${root}/rounds/${encodeURIComponent(roundId)}/reschedule`, slots)).data; },
   async pick(roundId: string, slotId: string) { return (await api.post<InterviewSchedule>(`${root}/me/interviews/${encodeURIComponent(roundId)}/pick`, { slotId })).data; },

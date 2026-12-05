@@ -8,6 +8,7 @@ import { TaskBanner } from "@/app/components/ui/task-banner";
 import { useMentorRounds } from "@/hooks/use-mentor-rounds";
 import type { MentorRoundItem } from "@/interface/hr-application";
 import { getErrorMessage } from "@/services/api";
+import { useJourneyNow } from "@/app/components/applications/use-journey-now";
 import { DateBlock, RoundEvaluation, RoundInfo, StageBadge } from "./mentor-parts";
 import { byScheduleAsc, canEdit, stageOf } from "./mentor-utils";
 import "./mentor.css";
@@ -20,8 +21,8 @@ const TABS = [
 ] as const;
 type TabKey = typeof TABS[number]["key"];
 
-function inTab(item: MentorRoundItem, tab: TabKey) {
-  const stage = stageOf(item);
+function inTab(item: MentorRoundItem, tab: TabKey, now: number) {
+  const stage = stageOf(item, now);
   if (tab === "review") return stage === "review";
   if (tab === "upcoming") return stage === "upcoming" || stage === "unscheduled";
   if (tab === "done") return item.round.result !== "PENDING";
@@ -38,16 +39,17 @@ function MentorReviewsContent() {
   const pathname = usePathname();
   const { data, error, isPending, refetch } = useMentorRounds();
   const items = useMemo(() => data?.items ?? [], [data]);
+  const now = useJourneyNow(items.flatMap(item => item.round.schedule ? [item.round.schedule.endAt] : []));
   const focusId = params.get("round");
   const focused = items.find(item => item.round.id === focusId);
   const requested = params.get("tab");
   // Mở từ liên kết một vòng cụ thể: chọn tab "Tất cả" để chắc chắn thấy vòng đó.
   const tab: TabKey = TABS.some(t => t.key === requested) ? requested as TabKey : focused ? "all" : "review";
-  const counts = useMemo(() => Object.fromEntries(TABS.map(t => [t.key, items.filter(item => inTab(item, t.key)).length])) as Record<TabKey, number>, [items]);
+  const counts = useMemo(() => Object.fromEntries(TABS.map(t => [t.key, items.filter(item => inTab(item, t.key, now)).length])) as Record<TabKey, number>, [items, now]);
   const visible = useMemo(() => {
-    const list = items.filter(item => inTab(item, tab));
+    const list = items.filter(item => inTab(item, tab, now));
     return tab === "done" ? list.sort((a, b) => byScheduleAsc(b, a)) : list.sort(byScheduleAsc);
-  }, [items, tab]);
+  }, [items, tab, now]);
 
   useEffect(() => {
     if (!focused) return;

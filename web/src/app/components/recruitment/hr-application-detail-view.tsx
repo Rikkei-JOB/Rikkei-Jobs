@@ -8,6 +8,7 @@ import { CandidateContactPanel } from "@/app/components/contact/candidate-contac
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/app/components/ui/tabs";
 import { Button } from "@/app/components/ui/button";
 import { ApplicationStatusBadge } from "@/app/components/applications/application-status-badge";
+import { ApplicationProgress } from "@/app/components/applications/application-progress";
 import { formatApplicationDate } from "@/config/application-status";
 import type { HrApplicationDetail } from "@/interface/hr-application";
 import { hrListReturnUrl } from "./application-navigation";
@@ -35,6 +36,7 @@ export function HrApplicationDetailView({ application, errors, matchCard, transi
       <CandidateContactPanel userId={application.candidate.userId} jobId={application.jobId} />
       <p className="mt-3 text-xs text-muted-foreground">{application.companyName} · Nộp ngày {formatApplicationDate(application.createdAt)}</p>
     </div><ApplicationStatusBadge status={application.status} /></header>
+    <ApplicationProgress title="Tiến trình tuyển dụng" className="hr-surface" status={application.status} history={application.history} />
     <div className="hr-detail-grid">
       <div className="hr-detail-content"><Tabs value={tab} onValueChange={changeTab} className="hr-detail-tabs">
         <TabsList aria-label="Nội dung hồ sơ"><TabsTrigger value="profile">Hồ sơ</TabsTrigger><TabsTrigger value="interviews">Phỏng vấn{application.rounds.length > 0 ? ` (${application.rounds.length})` : ""}</TabsTrigger><TabsTrigger value="offer">Offer{application.offer ? " (1)" : ""}</TabsTrigger><TabsTrigger value="history">Lịch sử{application.history.length > 0 ? ` (${application.history.length})` : ""}</TabsTrigger></TabsList>

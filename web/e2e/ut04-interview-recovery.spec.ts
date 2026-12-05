@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 async function fixture(page: Page, action: "round" | "result" | "slots", commit: boolean) {
   let writes = 0, lostResponse = false, detailUnavailable = true;
-  const round = { id: "r", applicationId: "a", roundNo: 1, name: "Kỹ thuật", interviewerEmail: "mentor@example.test", result: "PENDING", score: null, note: null, slots: [] as unknown[], schedule: null, createdAt: "2026-11-20T00:00:00Z", scheduledAt: null };
+  const round = { id: "r", applicationId: "a", roundNo: 1, name: "Kỹ thuật", interviewerEmail: "mentor@example.test", result: "PENDING", score: null, note: null, slots: [] as unknown[], slotMutationId: null as string | null, schedule: action === "result" ? { id: "schedule", roundId: "r", slotId: "slot", startAt: "2026-11-20T00:00:00Z", endAt: "2026-11-20T01:00:00Z", status: "DONE", meetUrl: null } : null, createdAt: "2026-11-20T00:00:00Z", scheduledAt: null };
   const rounds = action === "round" ? [] : [round];
   await page.addInitScript(() => localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { token: "test", user: { id: "hr", role: "HR", fullName: "HR", companyId: "company", mustChangePassword: false } }, version: 0 })));
   await page.route("**/api/v1/**", async route => {
@@ -17,7 +17,7 @@ async function fixture(page: Page, action: "round" | "result" | "slots", commit:
         const payload = req.postDataJSON();
         if (action === "round") rounds.push({ ...round, id: "new-round", ...payload });
         else if (action === "result") Object.assign(round, payload);
-        else round.slots = payload.map((slot: { startAt: string; endAt: string }, index: number) => ({ ...slot, id: `s${index}`, status: "OPEN", startAt: new Date(slot.startAt).toISOString(), endAt: new Date(slot.endAt).toISOString() }));
+        else { round.slots = payload.slots.map((slot: { startAt: string; endAt: string }, index: number) => ({ ...slot, id: `s${index}`, status: "OPEN", startAt: new Date(slot.startAt).toISOString(), endAt: new Date(slot.endAt).toISOString() })); round.slotMutationId = payload.mutationId; }
       }
       return route.abort("failed");
     }
@@ -50,9 +50,9 @@ for (const action of ["round", "result", "slots"] as const) for (const commit of
       submit = page.getByRole("button", { name: "Lưu kết quả", exact: true });
     } else {
       await page.getByRole("button", { name: "Đề xuất lịch", exact: true }).click();
-      await page.getByLabel("Bắt đầu khung 1").fill("2027-01-10T09:00");
-      await page.getByLabel("Kết thúc khung 1").fill("2027-01-10T10:00");
-      submit = page.getByRole("button", { name: "Gửi đề xuất", exact: true });
+      await page.getByLabel("Ngày phỏng vấn khung 1").fill("2027-01-10");
+      await page.getByLabel("Giờ bắt đầu khung 1").fill("09:00");
+      submit = page.getByRole("button", { name: "Lưu thay đổi", exact: true });
     }
     await submit.click();
     const reconcile = page.getByRole("button", { name: "Kiểm tra lại kết quả", exact: true });
@@ -69,7 +69,7 @@ for (const action of ["round", "result", "slots"] as const) for (const commit of
     await expect(page.getByRole("button", { name: "Đóng hồ sơ", exact: true, includeHidden: true })).toBeEnabled();
     if (!commit) {
       await expect(submit).toBeEnabled();
-      await expect(page.getByLabel(action === "round" ? "Tên vòng" : action === "result" ? "Ghi chú vòng 1" : "Bắt đầu khung 1", { exact: true })).toHaveValue(action === "round" ? "Vòng mới" : action === "result" ? "Bản nháp kết quả" : "2027-01-10T09:00");
+      await expect(page.getByLabel(action === "round" ? "Tên vòng" : action === "result" ? "Ghi chú vòng 1" : "Giờ bắt đầu khung 1", { exact: true })).toHaveValue(action === "round" ? "Vòng mới" : action === "result" ? "Bản nháp kết quả" : "09:00");
     } else if (action === "round") await expect(page.getByRole("heading", { name: /Vòng 1 · Vòng mới/ })).toBeVisible();
     else await expect(page.getByRole("button", { name: "Đóng", exact: true })).toHaveCount(0);
     expect(state.writes()).toBe(1);

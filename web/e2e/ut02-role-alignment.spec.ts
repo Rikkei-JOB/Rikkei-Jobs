@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 const id = "20000000-0000-0000-0000-000000000020";
 const roundId = "30000000-0000-0000-0000-000000000020";
 const now = "2026-11-17T00:00:00Z";
+const endedSchedule = { id: "ended", roundId, slotId: "slot", startAt: "2026-11-16T23:00:00Z", endAt: now, status: "DONE", meetUrl: null };
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Allow-Methods": "GET,PUT,OPTIONS" };
 
 async function signIn(page: Page, role: "ADMIN" | "MENTOR") {
@@ -40,7 +41,7 @@ test("MENTOR chỉ chấm vòng được mời", async ({ page }) => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/auth/me")) return route.fulfill({ headers: cors, json: { id: "mentor-user", role: "MENTOR" } });
-    if (path.endsWith("/mentor/rounds") && route.request().method() === "GET") return route.fulfill({ headers: cors, json: { items: [{ jobTitle: "Java Developer", companyName: "Công ty A", applicationStatus: "INTERVIEW", round: { id: roundId, applicationId: id, roundNo: 1, name: "Kỹ thuật", interviewerEmail: "mentor@example.test", scheduledAt: now, result, score: result === "PASS" ? 85 : null, note: null, createdAt: now } }], total: 1, page: 1, size: 20 } });
+    if (path.endsWith("/mentor/rounds") && route.request().method() === "GET") return route.fulfill({ headers: cors, json: { items: [{ jobTitle: "Java Developer", companyName: "Công ty A", applicationStatus: "INTERVIEW", round: { id: roundId, applicationId: id, roundNo: 1, name: "Kỹ thuật", interviewerEmail: "mentor@example.test", scheduledAt: now, schedule: endedSchedule, result, score: result === "PASS" ? 85 : null, note: null, createdAt: now } }], total: 1, page: 1, size: 20 } });
     if (path.endsWith(`/mentor/rounds/${roundId}`) && route.request().method() === "PUT") {
       saved = route.request().postDataJSON();
       result = String(saved!.result);
