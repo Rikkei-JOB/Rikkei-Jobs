@@ -16,11 +16,14 @@ import { jobService } from "@/services/job.service";
 import { hrListReturnUrl } from "./application-navigation";
 import { TaskBanner } from "@/app/components/ui/task-banner";
 import { SelectMenu } from "@/app/components/ui/select-menu";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/app/components/ui/tabs";
+import { RecruitmentBoardView } from "@/app/components/recruitment-board/recruitment-board";
 
 export function HrApplicationList({ jobId }: { jobId: string }) {
   const allowed = useAuthGuard({ roles: ["HR"] });
   const viewerId = useAuthStore(state => state.user?.id), token = useAuthStore(state => state.token);
   const search = useSearchParams();
+  const view = search.get("view") === "board" ? "board" : "list";
   const router = useRouter();
   const companyId = useAuthStore(state => state.user?.companyId);
   const job = useQuery({ queryKey: ["hr-application-job", viewerId, token, jobId], queryFn: async ({ signal }) => {
@@ -35,7 +38,7 @@ export function HrApplicationList({ jobId }: { jobId: string }) {
   const rawPage = Number(search.get("page") ?? 1);
   const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   // Workflow actions can change status and filter membership while this list is unmounted.
-  const query = useQuery({ queryKey: ["hr-applications", viewerId, token, jobId, status, page, q], queryFn: ({ signal }) => hrApplicationService.listHr({ jobId: jobId || undefined, status, page, size: 20, q: q || undefined }, signal), enabled: allowed && job.isSuccess, staleTime: 0, refetchOnMount: "always" });
+  const query = useQuery({ queryKey: ["hr-applications", viewerId, token, jobId, status, page, q], queryFn: ({ signal }) => hrApplicationService.listHr({ jobId: jobId || undefined, status, page, size: 20, q: q || undefined }, signal), enabled: allowed && job.isSuccess && view === "list", staleTime: 0, refetchOnMount: "always" });
   function navigate(changes: Record<string, string>) {
     const next = new URLSearchParams(search.toString());
     for (const [key, value] of Object.entries(changes)) { if (value) next.set(key, value); else next.delete(key); }
@@ -43,6 +46,7 @@ export function HrApplicationList({ jobId }: { jobId: string }) {
   }
   if (!allowed) return null;
   const filtered = Boolean(status || q);
+  const boardFiltered = view === "board" && Boolean(search.get("minScore") || search.get("maxScore") || (search.get("matchState") && search.get("matchState") !== "ALL"));
   const listUrl = `${baseUrl}${search.size ? `?${search}` : ""}`;
   const href = (id: string) => `/hr/recruitment/${id}?${new URLSearchParams({ returnTo: listUrl })}`;
   const data = query.isError || query.isFetching ? undefined : query.data;
@@ -55,13 +59,20 @@ export function HrApplicationList({ jobId }: { jobId: string }) {
   if (job.isError) return <div className="hr-page"><Link href={jdUrl}>Danh sách JD</Link><div className="hr-surface" role="alert">{getErrorMessage(job.error)}<Button variant="outline" onClick={() => job.refetch()}>Thử lại</Button></div></div>;
   return <div className="hr-page">
     <Link href={jdUrl} className="inline-flex min-h-11 items-center text-sm text-primary">Danh sách JD</Link>
-    <TaskBanner title={job.data.title} eyebrow="Quản lý tuyển dụng" description="Danh sách hồ sơ ứng tuyển vào JD này. Sàng lọc và theo dõi tiến trình của từng ứng viên." illustration="applications" compact />
+    <TaskBanner title={job.data.title} eyebrow="Hồ sơ ứng tuyển" description="Sàng lọc và theo dõi tiến trình của từng ứng viên bằng danh sách hoặc bảng tuyển dụng." illustration="applications" compact />
+    <Tabs value={view} onValueChange={value => navigate({ view: value === "board" ? "board" : "", applicationId: "", boardTab: "" })}>
+    <TabsList aria-label="Cách hiển thị hồ sơ" className="max-w-md">
+      <TabsTrigger value="list" className="min-h-11">Danh sách</TabsTrigger>
+      <TabsTrigger value="board" className="min-h-11">Bảng tuyển dụng</TabsTrigger>
+    </TabsList>
     <section className="hr-surface hr-filter-bar" aria-label="Bộ lọc hồ sơ">
       <RecruitmentListSearch value={q} label="Tìm kiếm ứng viên" placeholder="Nhập tên ứng viên…" onSearch={value => navigate({ q: value, page: "" })} />
       <div className="min-w-0 flex-1"><label htmlFor="hr-status-filter">Trạng thái</label><SelectMenu id="hr-status-filter" value={status ?? ""} onValueChange={value => navigate({ status: value, page: "" })}
         options={[{ value: "", label: "Tất cả trạng thái" }, ...Object.entries(APPLICATION_STATUS).map(([value, info]) => ({ value, label: info.label }))]} /></div>
-      {filtered && <Button variant="outline" onClick={() => navigate({ status: "", q: "", page: "" })}>Xoá bộ lọc</Button>}
+      {(filtered || boardFiltered) && <Button variant="outline" onClick={() => navigate({ status: "", q: "", page: "", ...(view === "board" ? { minScore: "", maxScore: "", matchState: "" } : {}) })}>Xoá bộ lọc</Button>}
     </section>
+    <TabsContent value="board"><RecruitmentBoardView jobId={jobId} role="HR" embedded /></TabsContent>
+    <TabsContent value="list" className="space-y-4">
     {(query.isPending || query.isFetching) && <div role="status" aria-label="Đang tải hồ sơ" className="hr-surface space-y-4"><p>Đang tải hồ sơ…</p>{[1, 2, 3].map(row => <div key={row} className="h-12 rounded-lg bg-muted motion-safe:animate-pulse" />)}</div>}
     {query.isError && <div role="alert" className="hr-surface"><p>{getErrorMessage(query.error)}</p><Button variant="outline" className="mt-3" onClick={() => query.refetch()}>Thử lại</Button></div>}
     {data && <>
@@ -74,5 +85,7 @@ export function HrApplicationList({ jobId }: { jobId: string }) {
       </>}
       <nav className="hr-results" aria-label="Phân trang hồ sơ"><span>Trang {page} / {Math.max(1, Math.ceil(data.total / data.size))}</span><div className="flex gap-2"><Button variant="outline" disabled={query.isFetching || page <= 1} onClick={() => navigate({ page: String(page - 1) })}>Trước</Button><Button variant="outline" disabled={query.isFetching || page * data.size >= data.total} onClick={() => navigate({ page: String(page + 1) })}>Sau</Button></div></nav>
     </>}
+    </TabsContent>
+    </Tabs>
   </div>;
 }

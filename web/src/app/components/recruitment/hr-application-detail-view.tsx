@@ -21,6 +21,11 @@ export function HrApplicationDetailView({ application, errors, matchCard, transi
   const search = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const listUrl = hrListReturnUrl(search.get("returnTo"));
+  const boardBase = `/hr/recruitment/jobs/${encodeURIComponent(application.jobId)}`;
+  const boardQuery = new URLSearchParams(listUrl.split("?")[0] === boardBase ? listUrl.split("?")[1] : "");
+  boardQuery.set("view", "board");
+  boardQuery.set("applicationId", application.id);
   const tab = tabs.includes(search.get("tab") ?? "") ? search.get("tab")! : "profile";
   function changeTab(value: unknown) {
     const next = new URLSearchParams(search.toString());
@@ -28,8 +33,8 @@ export function HrApplicationDetailView({ application, errors, matchCard, transi
     router.replace(`${pathname}${next.size ? `?${next}` : ""}`, { scroll: false });
   }
   return <div className="hr-page">
-    <Link href={hrListReturnUrl(search.get("returnTo"))} className="inline-flex min-h-11 w-fit items-center gap-2 text-sm text-muted-foreground hover:text-primary"><ArrowLeft size={16} aria-hidden="true" />Danh sách đơn ứng tuyển</Link>
-    <Link href={`/hr/jobs/${application.jobId}/board?applicationId=${application.id}`} className="inline-flex min-h-11 items-center text-sm text-primary hover:underline">Mở trong bảng tuyển dụng</Link>
+    <Link href={listUrl} className="inline-flex min-h-11 w-fit items-center gap-2 text-sm text-muted-foreground hover:text-primary"><ArrowLeft size={16} aria-hidden="true" />Danh sách đơn ứng tuyển</Link>
+    <Link href={`${boardBase}?${boardQuery}`} className="inline-flex min-h-11 items-center text-sm text-primary hover:underline">Mở trong bảng tuyển dụng</Link>
     {errors}
     <header className="hr-surface hr-page-heading"><div className="min-w-0 break-words"><p className="hr-eyebrow">HỒ SƠ ỨNG TUYỂN</p><h1>{application.candidate.fullName}</h1>
       <p className="mt-2 flex items-start gap-2 font-medium"><BriefcaseBusiness size={18} className="mt-0.5 shrink-0" aria-hidden="true" />{application.jobTitle}</p>
