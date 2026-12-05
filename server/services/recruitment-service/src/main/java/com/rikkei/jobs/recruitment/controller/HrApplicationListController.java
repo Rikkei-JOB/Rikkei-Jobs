@@ -18,7 +18,8 @@ public class HrApplicationListController {
     @GetMapping
     public PageResponse<HrApplicationSummaryResponse> list(@AuthenticationPrincipal AuthPrincipal actor,
         @RequestParam(required = false) UUID jobId, @RequestParam(required = false) ApplicationStatus status,
+        @RequestParam(required = false) String q,
         @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
-        return service.listHr(actor, jobId, status, page, size);
+        return service.listHr(actor, jobId, status, page, size, q);
     }
 }

@@ -22,7 +22,7 @@ public class ApplicationStatusPolicy {
             case SUBMITTED -> to == SCREENING;
             case SCREENING -> to == INTERVIEW;
             case INTERVIEW -> to == OFFER;
-            case OFFER -> to == HIRED;
+            case OFFER -> to == HIRED || to == INTERVIEW;
             default -> false;
         };
         boolean reject = to == REJECTED && (canWithdraw(from) || from == OFFER);

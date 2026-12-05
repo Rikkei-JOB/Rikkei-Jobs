@@ -63,6 +63,21 @@ class JobApiTest extends CompanyApiTestSupport {
         when(skillCatalog.skillIds(any())).thenReturn(Set.of(JAVA, SQL, DOCKER));
     }
 
+    @Test void ownJobSearchIgnoresVietnameseAccentsAndFiltersBeforePaging() throws Exception {
+        Job match = saveJob(a.getId(), JobStatus.CLOSED);
+        match.setTitle("Lập trình viên Java"); jobs.saveAndFlush(match);
+        saveJob(a.getId(), JobStatus.DRAFT);
+        Job foreign = saveJob(b.getId(), JobStatus.CLOSED);
+        foreign.setTitle("Lập trình viên Java"); jobs.saveAndFlush(foreign);
+        mvc.perform(get("/companies/me/jobs").param("q", "  LAP TRINH  ").param("size", "1")
+            .header("Authorization", "Bearer " + token(HR1, Role.HR)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(match.getId().toString()));
+        mvc.perform(get("/companies/me/jobs").param("q", "lap trinh").param("status", "DRAFT")
+            .header("Authorization", "Bearer " + token(HR1, Role.HR)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+    }
+
     // ---- tiện ích ----
 
     private static LocalDate today() {

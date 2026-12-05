@@ -75,6 +75,20 @@ class InternalApplicationStatsApiTest extends ApplicationIntegrationSupport {
 
         stats(job.toString()).andExpect(status().isOk())
             .andExpect(jsonPath("$.items[0].counts.SUBMITTED").value(1))
+            .andExpect(jsonPath("$.items[0].counts.WITHDRAWN").doesNotExist())
+            .andExpect(jsonPath("$.items[0].totalApplications").value(2));
+    }
+
+    @Test
+    void totalCountsReapplicationsRatherThanDistinctCandidates() throws Exception {
+        saveApplication(job, ApplicationStatus.SUBMITTED);
+        saveApplication(job, ApplicationStatus.WITHDRAWN);
+        saveApplication(job, ApplicationStatus.REJECTED);
+        jdbc.update("update recruitment.applications set user_id=? where job_id=?", UUID.randomUUID(), job);
+        stats(job.toString()).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].totalApplications").value(3))
+            .andExpect(jsonPath("$.items[0].counts.SUBMITTED").value(1))
+            .andExpect(jsonPath("$.items[0].counts.REJECTED").value(1))
             .andExpect(jsonPath("$.items[0].counts.WITHDRAWN").doesNotExist());
     }
 
@@ -86,6 +100,7 @@ class InternalApplicationStatsApiTest extends ApplicationIntegrationSupport {
             .andExpect(jsonPath("$.items.length()").value(1))
             .andExpect(jsonPath("$.items[0].jobId").value(empty.toString()))
             .andExpect(jsonPath("$.items[0].counts.SUBMITTED").value(0))
+            .andExpect(jsonPath("$.items[0].totalApplications").value(0))
             .andExpect(jsonPath("$.items[0].invitedCount").value(0))
             .andExpect(jsonPath("$.items[0].appliedFromInviteCount").value(0));
     }

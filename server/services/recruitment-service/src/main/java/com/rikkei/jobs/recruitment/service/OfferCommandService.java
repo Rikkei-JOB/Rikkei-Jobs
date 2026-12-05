@@ -32,6 +32,9 @@ public class OfferCommandService {
     private final OfferEligibilityPolicy eligibility;
     private final ApplicationTransitionService transitions;
     private final Clock clock;
+    private final InterviewQueryService interviewQueries;
+    private final com.rikkei.jobs.recruitment.repository.ApplicationStatusHistoryRepository histories;
+    private static final java.time.ZoneId VIETNAM = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
 
     @Transactional
     public OfferResponse send(AuthPrincipal actor, UUID applicationId, CreateOfferRequest request) {
@@ -40,16 +43,30 @@ public class OfferCommandService {
             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển."));
         if (!application.getCompanyId().equals(actor.getCompanyId()))
             throw new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển.");
-        if (application.getStatus() != ApplicationStatus.INTERVIEW || offers.findByApplicationId(applicationId).isPresent())
+        var previous = offers.findByApplicationId(applicationId).orElse(null);
+        if (application.getStatus() != ApplicationStatus.INTERVIEW || (previous != null && previous.getStatus() != OfferStatus.REVOKED))
             throw new ConflictException("Đơn không ở trạng thái cho phép gửi offer.");
-        eligibility.requireEligible(rounds.findByApplicationIdOrderByRoundNoAsc(applicationId));
+        var interviewRounds = rounds.findByApplicationIdOrderByRoundNoAsc(applicationId);
+        eligibility.requireEligible(interviewRounds);
+        var schedules = interviewQueries.scheduleMap(interviewRounds.stream().map(com.rikkei.jobs.recruitment.entity.InterviewRound::getId).toList());
+        for (var round : interviewRounds) {
+            var schedule = schedules.get(round.getId());
+            if (schedule == null || !("SCHEDULED".equals(schedule.status()) || "DONE".equals(schedule.status())) || clock.instant().isBefore(schedule.endAt()))
+                throw new ConflictException("Mọi vòng phải có lịch xác nhận đã kết thúc và không bị huỷ trước khi gửi offer.");
+        }
         if (request == null || request.position() == null || request.position().isBlank()
             || request.workLocation() == null || request.workLocation().isBlank()
-            || request.salary() == null || request.salary().signum() <= 0 || request.startDate() == null
+            || request.salary() == null || request.salary().signum() <= 0 || request.salary().stripTrailingZeros().scale() > 0
+            || request.salary().precision() > 18 || request.startDate() == null
             || request.responseDeadline() == null || !request.responseDeadline().toInstant().isAfter(clock.instant()))
             throw new BadRequestException("Thông tin offer không hợp lệ.");
+        if (request.startDate().isBefore(clock.instant().atZone(VIETNAM).toLocalDate()))
+            throw new BadRequestException("Ngày bắt đầu không được ở quá khứ theo giờ Việt Nam.");
+        if (!request.responseDeadline().toInstant().isBefore(request.startDate().atStartOfDay(VIETNAM).toInstant()))
+            throw new BadRequestException("Hạn trả lời phải trước ngày bắt đầu làm việc theo giờ Việt Nam.");
         var offer = new Offer();
         offer.setId(UUID.randomUUID()); offer.setApplicationId(applicationId);
+        offer.setVersion(previous == null ? 1 : previous.getVersion() + 1);
         offer.setPosition(request.position().strip()); offer.setSalary(request.salary().longValueExact());
         offer.setStartDate(request.startDate()); offer.setWorkLocation(request.workLocation().strip());
         offer.setNote(request.note() == null ? null : request.note().strip());
@@ -57,6 +74,26 @@ public class OfferCommandService {
         offer.setStatus(OfferStatus.SENT); offer.setCreatedAt(clock.instant());
         offers.saveAndFlush(offer);
         transitions.transition(applicationId, ApplicationStatus.OFFER, actor.getUserId(), null);
+        offer.setSentHistoryId(histories.findByApplicationIdOrderByCreatedAtAscIdAsc(applicationId).getLast().getId());
+        offers.saveAndFlush(offer);
+        return OfferResponse.from(offer);
+    }
+
+    @Transactional
+    public OfferResponse revoke(AuthPrincipal actor, UUID applicationId, com.rikkei.jobs.recruitment.dto.request.RevokeOfferRequest request) {
+        if (actor == null || actor.getRole() != Role.HR) throw new ForbiddenException("Chỉ HR được thu hồi offer.");
+        var application = applications.findForUpdate(applicationId).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển."));
+        if (!application.getCompanyId().equals(actor.getCompanyId())) throw new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển.");
+        if (request == null || request.offerId() == null || request.reason() == null || request.reason().isBlank() || request.reason().strip().length() > 1000)
+            throw new BadRequestException("Nhập offer và lý do thu hồi từ 1 đến 1.000 ký tự.");
+        var offer = offers.findByApplicationIdForUpdate(applicationId).orElseThrow(() -> new ConflictException("Chưa có offer để thu hồi."));
+        if (!offer.getId().equals(request.offerId()) || application.getStatus() != ApplicationStatus.OFFER)
+            throw new ConflictException("Offer không còn là bản đang chờ phản hồi.");
+        requireOpen(offer);
+        offer.setStatus(OfferStatus.REVOKED); offer.setRevokedAt(clock.instant());
+        offer.setRevokedBy(actor.getUserId()); offer.setRevokeReason(request.reason().strip());
+        offers.saveAndFlush(offer);
+        transitions.transition(applicationId, ApplicationStatus.INTERVIEW, actor.getUserId(), request.reason().strip());
         return OfferResponse.from(offer);
     }
 
@@ -106,6 +143,8 @@ public class OfferCommandService {
         var record = employmentRecords.findByApplicationId(applicationId)
             .orElseThrow(() -> new ConflictException("Chưa có bản ghi việc làm."));
         if (record.getConfirmedAt() == null) {
+            if (clock.instant().atZone(VIETNAM).toLocalDate().isBefore(offer.getStartDate()))
+                throw new ConflictException("Chỉ có thể xác nhận đi làm từ ngày bắt đầu theo giờ Việt Nam.");
             record.setConfirmedAt(clock.instant());
             employmentRecords.saveAndFlush(record);
         }
@@ -125,7 +164,7 @@ public class OfferCommandService {
             throw new ResourceNotFoundException("Không tìm thấy offer.");
         var offer = offers.findByApplicationIdForUpdate(application.getId())
             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy offer."));
-        if (!offer.getId().equals(offerId)) throw new ResourceNotFoundException("Không tìm thấy offer.");
+        if (!offer.getId().equals(offerId)) throw new ConflictException("Offer này đã được thay thế; vui lòng xem bản mới nhất.");
         return new Locked(application, offer);
     }
 

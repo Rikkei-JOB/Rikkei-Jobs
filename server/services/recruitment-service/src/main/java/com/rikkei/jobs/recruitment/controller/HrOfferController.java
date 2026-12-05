@@ -30,4 +30,10 @@ public class HrOfferController {
         @PathVariable UUID id) {
         return offers.confirmOnboard(actor, id);
     }
+
+    @PostMapping("/{id}/offer/revoke")
+    public OfferResponse revoke(@AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID id,
+        @Valid @RequestBody com.rikkei.jobs.recruitment.dto.request.RevokeOfferRequest request) {
+        return offers.revoke(actor, id, request);
+    }
 }

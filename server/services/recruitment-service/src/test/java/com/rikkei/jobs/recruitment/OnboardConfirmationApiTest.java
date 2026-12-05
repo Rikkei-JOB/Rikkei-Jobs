@@ -31,14 +31,15 @@ class OnboardConfirmationApiTest extends ApplicationIntegrationSupport {
         mvc.perform(post("/recruitment/applications/{id}/offer/confirm-onboard", offer.applicationId())
             .header("Authorization", hr(company))).andExpect(status().isConflict());
         offers.accept(new AuthPrincipal(user, Role.CANDIDATE, null), offer.id());
+        org.mockito.Mockito.when(clock.instant()).thenReturn(java.time.Instant.parse("2030-02-01T00:00:00Z"));
         mvc.perform(post("/recruitment/applications/{id}/offer/confirm-onboard", offer.applicationId())
             .header("Authorization", hr(UUID.randomUUID()))).andExpect(status().isNotFound());
         mvc.perform(post("/recruitment/applications/{id}/offer/confirm-onboard", offer.applicationId())
             .header("Authorization", hr(company))).andExpect(status().isOk())
-            .andExpect(jsonPath("$.confirmedAt").value("2030-01-01T00:00:00Z"));
+            .andExpect(jsonPath("$.confirmedAt").value("2030-02-01T00:00:00Z"));
         mvc.perform(post("/recruitment/applications/{id}/offer/confirm-onboard", offer.applicationId())
             .header("Authorization", hr(company))).andExpect(status().isOk())
-            .andExpect(jsonPath("$.confirmedAt").value("2030-01-01T00:00:00Z"));
+            .andExpect(jsonPath("$.confirmedAt").value("2030-02-01T00:00:00Z"));
         assertEquals(1, count("employment_records"));
         assertEquals(4, count("application_status_notification_outbox"));
     }
@@ -49,7 +50,8 @@ class OnboardConfirmationApiTest extends ApplicationIntegrationSupport {
         transitions.transition(id, ApplicationStatus.SCREENING, hrId, null);
         transitions.transition(id, ApplicationStatus.INTERVIEW, hrId, null);
         var round = rounds.create(actor, id, new CreateRoundRequest("Cuối", "hr@example.test", null));
-        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null, null));
+        confirmEndedInterview(round.id());
+        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         return offers.send(actor, id, new CreateOfferRequest("Java Developer", new BigDecimal("12000000"),
             LocalDate.parse("2030-02-01"), "Hà Nội", OffsetDateTime.parse("2030-01-03T00:00:00Z"), null));
     }

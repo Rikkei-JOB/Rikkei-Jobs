@@ -1,5 +1,15 @@
 # UT-06 — Đặt lịch và nhắc phỏng vấn
 
+## Quản lý khung giờ theo ngày (05/12/2026)
+
+HR dùng ngày, giờ bắt đầu và thời lượng; giờ kết thúc tự tính theo Việt Nam. Giao diện nhóm theo ngày, hỗ trợ thêm cùng ngày, nhân bản sang ngày khác, sửa tại dòng, xoá/hoàn tác và huỷ toàn bộ bản nháp. Chỉ Lưu thay đổi mới gọi API một lần; xoá hết cần xác nhận. Khung không đổi giữ nguyên ID và timestamp đầy đủ (kể cả giây/phần lẻ giây), khung sửa tạo mã mới và lưu bản cũ CANCELLED với replacedBy. Không xoá vật lý.
+
+PUT `/rounds/{roundId}/slots` nhận `mutationId`, `expectedMutationId`, `expectedScheduleId`, `slots: [{id?, startAt, endAt}]`, `reason` và `confirmEmpty`. So sánh token `round.slotMutationId` trong cùng khóa đơn/vòng với thao tác chọn lịch của ứng viên. Khác token/lịch hoặc slot đã chọn/hết hạn không được ghi đè (409). Lưu lại mutationId đã thành công không tạo thêm slot/thông báo. Khi mất phản hồi, frontend đọc lại chi tiết để đối chiếu token trước khi cho gửi lại; nếu lịch đã đổi bởi tác nhân khác thì giữ bản nháp và yêu cầu tải lại.
+
+Đổi lịch SCHEDULED phải khớp mã lịch hiện hành, có lý do và đề xuất mới không rỗng; không đổi lịch đã bắt đầu. Lịch cũ chỉ huỷ khi đề xuất mới lưu thành công. API POST `/reschedule` cũ không được dùng để bỏ qua điều kiện này và trả 409 cho lịch xác nhận. POST tạo đề xuất cũ vẫn được hỗ trợ và cập nhật token.
+
+Migration V14 thêm token cùng metadata người tạo/huỷ, thời gian, lý do, liên kết khung thay thế. Giao diện chỉ đọc vẫn cho xem lịch sử sau khi chấm kết quả hoặc khi hồ sơ rời bước Phỏng vấn. Thay đổi đề xuất gửi thông báo `PROPOSAL_UPDATED` qua outbox kể cả khi thu hồi hết khung, không gửi lời mời chọn giờ cũ. Xem hợp đồng [OpenAPI](ut06-openapi.yaml).
+
 ## Chạy và cấu hình
 
 UT-06 mở rộng UT-02 trong recruitment-service, dùng PostgreSQL/Flyway V6/V7, mock Rikkei Meet và SMTP chung của repo. Yêu cầu JDK21, Maven3.9+, Node24 và dependency `mock/`, `web/`.

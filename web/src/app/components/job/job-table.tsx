@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Columns3 } from "lucide-react"
+import { Users } from "lucide-react"
 import { buttonVariants } from "@/app/components/ui/button"
 import type { JobSummary } from "@/interface/job"
 import type { JobApplicationStatsItem } from "@/interface/sourcing"
@@ -101,13 +101,13 @@ export function JobTable({ items, companyLocked = false, onFeedback, stats }: Jo
                 <td className="px-3 py-2">
                   <div className="flex items-center gap-2">
                     <Link
-                      href={`/hr/jobs/${job.id}/board`}
+                      href={`/hr/recruitment/jobs/${encodeURIComponent(job.id)}`}
                       onClick={(e) => e.stopPropagation()}
-                      aria-label={`Bảng tuyển dụng: ${job.title}`}
+                      aria-label={`Xem hồ sơ ứng tuyển: ${job.title}`}
                       className={buttonVariants({ variant: "outline", size: "sm" })}
                     >
-                      <Columns3 aria-hidden="true" className="size-4" />
-                      Bảng tuyển dụng
+                      <Users aria-hidden="true" className="size-4" />
+                      Xem hồ sơ ứng tuyển
                     </Link>
                     <JobRowMenu job={job} companyLocked={companyLocked} onFeedback={onFeedback} />
                   </div>

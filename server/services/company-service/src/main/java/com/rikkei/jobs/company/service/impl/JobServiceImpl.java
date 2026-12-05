@@ -145,15 +145,34 @@ public class JobServiceImpl implements JobService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<JobSummary> listMine(UUID hrUserId, JobStatus status, int page, int size) {
+        return listMine(hrUserId, status, page, size, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<JobSummary> listMine(UUID hrUserId, JobStatus status, int page, int size, String q) {
+        if (q != null && q.length() > 200) throw new BadRequestException("Từ khóa tối đa 200 ký tự.");
+        String query = normalizeSearch(q);
         if (page < 1 || size < 1 || size > 100) {
             throw new BadRequestException("Phân trang không hợp lệ.");
         }
         Company company = companyService.findMine(hrUserId);
         PageRequest pageable = PageRequest.of(page - 1, size,
                 Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
-        Page<Job> result = status == null
-                ? jobRepository.findByCompanyId(company.getId(), pageable)
+        Page<Job> result;
+        if (query.isEmpty()) {
+            result = status == null ? jobRepository.findByCompanyId(company.getId(), pageable)
                 : jobRepository.findByCompanyIdAndStatus(company.getId(), status, pageable);
+        } else {
+            // Names are normalized in Java so PostgreSQL and H2 use the same accent-insensitive rules.
+            var matches = jobRepository.findByCompanyId(company.getId(),
+                org.springframework.data.domain.Pageable.unpaged(pageable.getSort())).getContent().stream()
+                .filter(job -> status == null || job.getStatus() == status)
+                .filter(job -> normalizeSearch(job.getTitle()).contains(query)).toList();
+            int from = (int) Math.min(pageable.getOffset(), matches.size());
+            result = new org.springframework.data.domain.PageImpl<>(
+                matches.subList(from, Math.min(from + size, matches.size())), pageable, matches.size());
+        }
         List<UUID> ids = result.getContent().stream().map(Job::getId).toList();
         Map<UUID, Integer> requiredCounts = new HashMap<>();
         if (!ids.isEmpty()) {
@@ -320,5 +339,9 @@ public class JobServiceImpl implements JobService {
         return skills.stream()
                 .map(s -> new JobSkill(jobId, s.getSkillId(), s.getRequired(), s.getMinScore()))
                 .toList();
+    }
+    private static String normalizeSearch(String value) {
+        return value == null ? "" : java.text.Normalizer.normalize(value.trim().toLowerCase(java.util.Locale.ROOT)
+            .replace('đ', 'd'), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").replaceAll("\\s+", " ");
     }
 }

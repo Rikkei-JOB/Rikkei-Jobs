@@ -13,7 +13,7 @@ import java.util.UUID;
 public interface ApplicationStatsClient {
 
     /** {@code counts} đủ 6 khoá trạng thái; đơn đã rút (WITHDRAWN) không được đếm. */
-    record JobStats(Map<String, Long> counts, long invitedCount, long appliedFromInviteCount) {}
+    record JobStats(Map<String, Long> counts, long invitedCount, long appliedFromInviteCount, long totalApplications) {}
 
     Map<UUID, JobStats> statsFor(List<UUID> jobIds, String authorization);
 }
