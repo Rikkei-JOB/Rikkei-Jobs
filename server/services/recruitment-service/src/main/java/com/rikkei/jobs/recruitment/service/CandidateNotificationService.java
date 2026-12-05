@@ -52,12 +52,13 @@ public class CandidateNotificationService {
         };
         String href = "/candidate/applications/" + application.getId();
         if (target == ApplicationStatus.OFFER) {
-            var offers = jdbc.queryForList("select id from recruitment.offers where application_id=?", UUID.class, application.getId());
+            var offers = jdbc.queryForList("select id from recruitment.offers where application_id=? order by version desc limit 1", UUID.class, application.getId());
             if (!offers.isEmpty()) href = "/candidate/offers/" + offers.get(0);
         }
+        boolean revoked = target == ApplicationStatus.INTERVIEW && jdbc.queryForObject("select count(*) from recruitment.offers where application_id=? and status='REVOKED'", Integer.class, application.getId()) > 0;
         publish(application.getUserId(), application.getId(), "status:" + historyId,
             target == ApplicationStatus.OFFER ? "OFFER" : "APPLICATION_STATUS",
-            target == ApplicationStatus.OFFER ? "Bạn có offer mới" : "Cập nhật trạng thái ứng tuyển",
+            target == ApplicationStatus.OFFER ? "Bạn có offer mới" : revoked ? "Offer đã được thu hồi" : "Cập nhật trạng thái ứng tuyển",
             application.getJobTitle() + " tại " + application.getCompanyName() + ": " + label + ".", href, now);
     }
 

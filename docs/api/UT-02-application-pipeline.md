@@ -1,5 +1,11 @@
 # UT-02 — HR xử lý đơn và STAFF theo dõi
 
+## Validation bổ sung 04/12/2026
+
+Khi sửa kết quả/ghi chú của vòng đã đánh giá hoặc đặt lại `PENDING`, payload phải có `reason` riêng (1–1.000 ký tự sau trim). Revision giữ nguyên actor/thời gian, kết quả và ghi chú trước/sau, đồng thời lưu lý do. `NO_SHOW` là Không tham dự; phải có nhận xét và lịch xác nhận hợp lệ đã kết thúc, không tự suy ra tham dự từ thời gian. Vòng `NO_SHOW` chặn gửi offer; đặt lại `PENDING` kèm lý do để đặt lịch đánh giá lại. Việc đặt lại không mở lại/xoá lịch đã diễn ra. Các luật áp dụng chung HR và mentor; dữ liệu cũ không có lịch hợp lệ vẫn có thể đặt lại PENDING để xử lý.
+
+Gửi offer kiểm tra lại lịch của mọi vòng, không chỉ tin kết quả cũ. Chi tiết HR/STAFF trả `offer` hiện hành và `offerHistory` theo version giảm dần. Xem các luật ngày tháng, thu hồi/phát hành lại tại [UT-07](UT-07-offer-employment.md). Migration V13 giữ dữ liệu cũ, thêm lý do audit, NO_SHOW và các phiên bản offer; Flyway áp dụng khi cập nhật backend. Không sửa migration cũ.
+
 ## Điểm DN-06 chỉ để tham khảo
 
 Chi tiết đơn của HR/STAFF dùng `MatchScoreCard` chung của DN-06, có dòng **“Điểm phù hợp chỉ mang tính tham khảo”**. Điểm0 hoặc cảnh báo thiếu kỹ năng bắt buộc không chặn ứng tuyển, chuyển bước, đặt lịch hay gửi offer; các policy UT-01/02/06/07 giữ nguyên.
@@ -93,6 +99,10 @@ Trước khi merge, một thành viên nhóm review PR `[UT-02]` rồi mentor du
 
 
 ## Hồ sơ theo JD và đánh giá từng vòng (03/12/2026)
+
+### Điều kiện thời gian đánh giá (04/12/2026)
+
+Hai PUT cập nhật vòng HR và mentor chỉ nhận PASS/FAIL khi lịch xác nhận hiện hành có trạng thái SCHEDULED hoặc DONE và thời gian máy chủ >= endAt. Trước mốc này trả 409, không ghi kết quả/revision và không đổi lịch thành DONE. Chưa có lịch, chỉ có scheduledAt cũ hoặc lịch bị huỷ cũng trả 409. Tại đúng endAt được phép. PENDING và ghi chú vẫn được lưu theo quyền hiện hành khi đơn ở INTERVIEW. GET /recruitment/mentor/rounds bổ sung round.schedule cùng cấu trúc đã dùng cho chi tiết HR, gồm startAt, endAt, status; không suy ra endAt từ giờ bắt đầu. UI khóa kết quả và tự cập nhật điều kiện khi đến endAt; backend là nguồn quyết định cuối cùng.
 
 `/hr/recruitment` liệt kê JD của công ty, gồm JD đóng và chưa có hồ sơ. Mỗi JD mở `/hr/recruitment/jobs/[jobId]` để xem đơn theo trạng thái, phân trang 20 dòng và quay lại từ chi tiết đúng bộ lọc. Đường dẫn cũ có `?jobId=` chuyển sang trang mới, giữ status/page.
 

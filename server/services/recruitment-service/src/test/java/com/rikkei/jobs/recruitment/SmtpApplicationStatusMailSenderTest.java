@@ -21,6 +21,25 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class SmtpApplicationStatusMailSenderTest {
+    @Test void queuedOfferEmailKeepsItsOwnVersionAndIsSuppressedAfterRevocation() throws Exception {
+        var sender = mock(JavaMailSender.class);
+        when(sender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+        var offers = mock(OfferRepository.class);
+        var application = new Application(); application.setId(UUID.randomUUID()); application.setJobTitle("Java");
+        var history = new ApplicationStatusHistory(); history.setId(UUID.randomUUID()); history.setToStatus(ApplicationStatus.OFFER);
+        var original = new Offer(); original.setId(UUID.randomUUID()); original.setVersion(1); original.setSentHistoryId(history.getId());
+        original.setPosition("Điều khoản bản gốc"); original.setSalary(12000000L); original.setStartDate(LocalDate.parse("2030-02-01"));
+        original.setWorkLocation("Hà Nội"); original.setResponseDeadline(Instant.parse("2030-01-03T00:00:00Z")); original.setStatus(OfferStatus.SENT);
+        when(offers.findBySentHistoryId(history.getId())).thenReturn(Optional.of(original));
+        var mail = new SmtpApplicationStatusMailSender(sender, offers, "no-reply@example.test", "http://localhost:3000");
+        mail.send(UUID.randomUUID(), "candidate@example.test", history, application);
+        var sent = ArgumentCaptor.forClass(MimeMessage.class); verify(sender).send(sent.capture());
+        assertThat(sent.getValue().getContent().toString()).contains(original.getId().toString(), "Điều khoản bản gốc");
+        verify(offers, never()).findByApplicationId(any());
+        original.setStatus(OfferStatus.REVOKED);
+        mail.send(UUID.randomUUID(), "candidate@example.test", history, application);
+        verify(sender, times(1)).send(any(MimeMessage.class));
+    }
     @Test void candidateMailHasCurrentStatusAndStableIdWithoutInternalNote() throws Exception {
         var sender = mock(JavaMailSender.class);
         when(sender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));

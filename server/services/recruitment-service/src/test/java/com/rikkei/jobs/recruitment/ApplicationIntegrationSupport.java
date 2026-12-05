@@ -104,4 +104,14 @@ abstract class ApplicationIntegrationSupport {
         return UUID.fromString(json.readTree(response).get("id").asText());
     }
     int count(String table) { return jdbc.queryForObject("select count(*) from recruitment." + table, Integer.class); }
+    void confirmEndedInterview(UUID roundId) {
+        UUID slotId = UUID.randomUUID();
+        jdbc.update("insert into recruitment.interview_slots(id,round_id,proposal_id,start_at,end_at,status,created_at) values (?,?,?,?,?,'PICKED',?)",
+            slotId, roundId, UUID.randomUUID(), java.sql.Timestamp.from(NOW.minusSeconds(1800)), java.sql.Timestamp.from(NOW), java.sql.Timestamp.from(NOW.minusSeconds(3600)));
+        jdbc.update("""
+            insert into recruitment.interview_schedules(id,round_id,slot_id,meet_url,status,candidate_id,candidate_email,interviewer_email,created_at)
+            select ?,r.id,?,'https://meet.test/ended','SCHEDULED',a.user_id,'candidate@example.test',r.interviewer_email,?
+            from recruitment.interview_rounds r join recruitment.applications a on a.id=r.application_id where r.id=?
+            """, UUID.randomUUID(), slotId, java.sql.Timestamp.from(NOW.minusSeconds(3600)), roundId);
+    }
 }

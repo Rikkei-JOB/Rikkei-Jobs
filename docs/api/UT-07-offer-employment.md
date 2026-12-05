@@ -1,5 +1,16 @@
 # UT-07 — Offer và ghi nhận việc làm
 
+## Validation và phiên bản offer (04/12/2026)
+
+- Gửi offer: đơn INTERVIEW, có vòng, không còn PENDING/NO_SHOW, vòng cuối PASS; mọi vòng có lịch xác nhận SCHEDULED/DONE và giờ máy chủ >= endAt. Lịch thiếu, bị huỷ hoặc chưa kết thúc đều chặn, kể cả kết quả cũ.
+- Ngày bắt đầu không ở quá khứ theo Asia/Ho_Chi_Minh. Hạn phản hồi phải > hiện tại và < 00:00 ngày bắt đầu theo giờ Việt Nam. UI nhập datetime-local được chuyển theo UTC+7, độc lập múi giờ máy người dùng.
+- Xác nhận đi làm chỉ từ ngày bắt đầu, khi offer ACCEPTED và đơn HIRED. Xác nhận lại giữ nguyên confirmedAt và employment record.
+- POST `/applications/{id}/offer/revoke` nhận `{offerId, reason}`; chỉ HR cùng công ty, offer hiện hành SENT còn hạn, đơn OFFER. Lý do bắt buộc và hiển thị cho ứng viên. Thu hồi giữ nội dung cũ, lưu revokedAt/revokedBy/revokeReason, trả đơn về INTERVIEW và ghi lịch sử/thông báo trong cùng transaction.
+- Sau thu hồi, POST gửi offer tạo UUID mới và version tăng; không sửa điều khoản bản cũ. Offer đã nhận, từ chối hoặc hết hạn không được thu hồi trong luồng này. Mỗi đơn chỉ một bản chưa thu hồi, ràng buộc cả ở DB. Liên kết bản cũ vẫn đọc được với đúng chủ sở hữu nhưng phản hồi và thao tác thu hồi cũ bị chặn.
+- `offer` trong chi tiết là bản mới nhất; `offerHistory` giữ mọi bản. Email liên kết đúng offer đã sinh sự kiện; thư offer đang chờ gửi bị bỏ qua nếu bản đó đã thu hồi. Các thao tác send/revoke/accept/decline/expiry dùng cùng khóa đơn.
+
+Kiểm thử mới: `RecruitmentValidationApiTest`, `SmtpApplicationStatusMailSenderTest` và `web/e2e/recruitment-validation.spec.ts`. Backend dùng Testcontainers/MockMvc với upstream giả lập; browser dùng HTTP fixtures. Khi cập nhật backend, Flyway tự chạy migration V13.
+
 ## Chạy thử
 
 Yêu cầu JDK 21, Maven 3.9+, Node.js, Docker. Từ thư mục gốc:

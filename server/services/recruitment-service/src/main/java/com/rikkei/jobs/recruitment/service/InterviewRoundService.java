@@ -28,6 +28,7 @@ public class InterviewRoundService {
     private final Clock clock;
     private final MentorIdentityClient mentors;
     private final InterviewLifecycleService interviewLifecycle;
+    private final InterviewQueryService interviewQueries;
 
     @Transactional
     public InterviewRoundResponse create(AuthPrincipal actor, UUID applicationId, CreateRoundRequest request) {
@@ -62,11 +63,14 @@ public class InterviewRoundService {
         String email = mentors.email(actor.getUserId());
         var result = rounds.findByInterviewerEmailIgnoreCase(email,
             PageRequest.of(page - 1, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
+        var schedules = interviewQueries.scheduleMap(result.getContent().stream().map(InterviewRound::getId).toList());
         var items = result.getContent().stream().map(round -> {
             var application = applications.findById(round.getApplicationId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển."));
             return new MentorRoundResponse(application.getJobTitle(), application.getCompanyName(),
-                application.getStatus(), toResponse(round));
+                application.getStatus(), new InterviewRoundResponse(round.getId(), round.getApplicationId(), round.getRoundNo(),
+                    round.getName(), round.getInterviewerEmail(), round.getScheduledAt(), round.getResult(), round.getScore(),
+                    round.getNote(), round.getCreatedAt(), List.of(), schedules.get(round.getId()),round.getSlotMutationId()));
         }).toList();
         return PageResponse.of(result, items);
     }
@@ -101,14 +105,28 @@ public class InterviewRoundService {
         BigDecimal score = round.getScore();
         String note = request.note() == null ? null : request.note().strip();
         if (note != null && note.length() > 2000) throw new BadRequestException("Ghi chú vòng phỏng vấn quá dài.");
-        if (round.getResult() != request.result()
-            || !Objects.equals(round.getNote(), note)) {
+        String reason = request.reason() == null ? null : request.reason().strip();
+        if (reason != null && reason.length() > 1000) throw new BadRequestException("Lý do chỉnh sửa tối đa 1.000 ký tự.");
+        boolean changed = round.getResult() != request.result() || !Objects.equals(round.getNote(), note);
+        if (changed && round.getResult() != InterviewRoundResult.PENDING && (reason == null || reason.isBlank()))
+            throw new BadRequestException("Nhập lý do khi sửa đánh giá hoặc đặt lại Chờ kết quả.");
+        if (request.result() == InterviewRoundResult.NO_SHOW && (note == null || note.isBlank()))
+            throw new BadRequestException("Nhập nhận xét khi ghi nhận ứng viên không tham dự.");
+        if (request.result() != InterviewRoundResult.PENDING) {
+            var schedule = interviewQueries.scheduleMap(List.of(roundId)).get(roundId);
+            if (schedule == null || !("SCHEDULED".equals(schedule.status()) || "DONE".equals(schedule.status())))
+                throw new ConflictException("Cần có lịch phỏng vấn đã xác nhận và không bị huỷ để cập nhật kết quả.");
+            if (clock.instant().isBefore(schedule.endAt()))
+                throw new ConflictException("Chỉ có thể cập nhật kết quả sau giờ kết thúc phỏng vấn.");
+        }
+        if (changed) {
             var revision = new InterviewRoundRevision();
             revision.setId(UUID.randomUUID()); revision.setRoundId(roundId); revision.setApplicationId(applicationId);
             revision.setActorId(actor.getUserId()); revision.setCreatedAt(clock.instant());
             revision.setOldResult(round.getResult()); revision.setNewResult(request.result());
             revision.setOldScore(round.getScore()); revision.setNewScore(score);
             revision.setOldNote(round.getNote()); revision.setNewNote(note);
+            revision.setReason(reason);
             revisions.save(revision);
             round.setResult(request.result()); round.setNote(note);
         }
@@ -134,6 +152,6 @@ public class InterviewRoundService {
     private InterviewRoundResponse toResponse(InterviewRound round) {
         return new InterviewRoundResponse(round.getId(), round.getApplicationId(), round.getRoundNo(),
             round.getName(), round.getInterviewerEmail(), round.getScheduledAt(), round.getResult(),
-            round.getScore(), round.getNote(), round.getCreatedAt());
+            round.getScore(), round.getNote(), round.getCreatedAt(),List.of(),null,round.getSlotMutationId());
     }
 }

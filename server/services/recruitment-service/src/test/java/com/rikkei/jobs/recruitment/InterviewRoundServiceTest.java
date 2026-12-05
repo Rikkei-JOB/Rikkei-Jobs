@@ -28,8 +28,9 @@ class InterviewRoundServiceTest {
     private final InterviewRoundRepository rounds = mock(InterviewRoundRepository.class);
     private final InterviewRoundRevisionRepository revisions = mock(InterviewRoundRevisionRepository.class);
     private final Clock clock = Clock.fixed(Instant.parse("2030-01-01T00:00:00Z"), ZoneOffset.UTC);
+    private final com.rikkei.jobs.recruitment.service.InterviewQueryService interviewQueries = mock(com.rikkei.jobs.recruitment.service.InterviewQueryService.class);
     private final InterviewRoundService service = new InterviewRoundService(applications, rounds, revisions, clock,
-        mock(MentorIdentityClient.class), mock(com.rikkei.jobs.recruitment.service.InterviewLifecycleService.class));
+        mock(MentorIdentityClient.class), mock(com.rikkei.jobs.recruitment.service.InterviewLifecycleService.class), interviewQueries);
     private final UUID companyId = UUID.randomUUID(), applicationId = UUID.randomUUID(), actorId = UUID.randomUUID();
     private final AuthPrincipal hr = new AuthPrincipal(actorId, Role.HR, companyId);
     private Application application;
@@ -72,7 +73,7 @@ class InterviewRoundServiceTest {
         service.update(hr, applicationId, roundId,
             new UpdateRoundRequest(InterviewRoundResult.PASS, "Đạt"));
         service.update(hr, applicationId, roundId,
-            new UpdateRoundRequest(InterviewRoundResult.FAIL, "Sửa kết quả"));
+            new UpdateRoundRequest(InterviewRoundResult.FAIL, "Sửa kết quả", "Hiệu chỉnh đánh giá"));
         var saved = ArgumentCaptor.forClass(InterviewRoundRevision.class);
         verify(revisions, times(2)).save(saved.capture());
         assertThat(saved.getAllValues().get(0).getOldResult()).isEqualTo(InterviewRoundResult.PENDING);
@@ -104,7 +105,7 @@ class InterviewRoundServiceTest {
         round.setScore(new BigDecimal("90"));
         when(rounds.findByIdAndApplicationId(roundId, applicationId)).thenReturn(Optional.of(round));
         var changed = service.update(hr, applicationId, roundId,
-            new UpdateRoundRequest(InterviewRoundResult.PENDING, null));
+            new UpdateRoundRequest(InterviewRoundResult.PENDING, null, "Cần đánh giá lại"));
         assertThat(changed.score()).isEqualByComparingTo("90");
         assertThat(application.getStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
     }
@@ -116,7 +117,7 @@ class InterviewRoundServiceTest {
         round.setScore(new BigDecimal("85"));
         when(rounds.findByIdAndApplicationId(roundId, applicationId)).thenReturn(Optional.of(round));
         var changed = service.update(hr, applicationId, roundId,
-            new UpdateRoundRequest(InterviewRoundResult.FAIL, "Cần cải thiện"));
+            new UpdateRoundRequest(InterviewRoundResult.FAIL, "Cần cải thiện", "Hiệu chỉnh đánh giá"));
         assertThat(changed.score()).isEqualByComparingTo("85");
         assertThat(changed.result()).isEqualTo(InterviewRoundResult.FAIL);
         assertThat(application.getStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
@@ -127,6 +128,9 @@ class InterviewRoundServiceTest {
     }
 
     private InterviewRound existing(UUID id) {
+        when(interviewQueries.scheduleMap(java.util.List.of(id))).thenReturn(java.util.Map.of(id,
+            new com.rikkei.jobs.recruitment.dto.response.InterviewScheduleResponse(UUID.randomUUID(), id, UUID.randomUUID(),
+                clock.instant().minusSeconds(1800), clock.instant(), null, "SCHEDULED")));
         var round = new InterviewRound();
         round.setId(id);
         round.setApplicationId(applicationId);

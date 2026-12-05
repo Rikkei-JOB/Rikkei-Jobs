@@ -66,6 +66,7 @@ class ApplicationTransitionConcurrencyTest extends ApplicationIntegrationSupport
         transitions.transition(id, ApplicationStatus.INTERVIEW, UUID.randomUUID(), null);
         var hr = new AuthPrincipal(UUID.randomUUID(), Role.HR, company);
         var round = rounds.create(hr, id, new CreateRoundRequest("Kỹ thuật", "a@example.test", null));
+        confirmEndedInterview(round.id());
         rounds.update(hr, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         var results = race(() -> {
             try { transitions.transition(id, ApplicationStatus.OFFER, UUID.randomUUID(), null); return 200; }
@@ -85,13 +86,14 @@ class ApplicationTransitionConcurrencyTest extends ApplicationIntegrationSupport
         transitions.transition(id, ApplicationStatus.INTERVIEW, UUID.randomUUID(), null);
         var hr = new AuthPrincipal(UUID.randomUUID(), Role.HR, company);
         var round = rounds.create(hr, id, new CreateRoundRequest("Kỹ thuật", "a@example.test", null));
+        confirmEndedInterview(round.id());
         rounds.update(hr, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         var results = race(() -> {
             try { transitions.transition(id, ApplicationStatus.OFFER, hr.getUserId(), null); return 200; }
             catch (ConflictException ex) { return 409; }
         }, () -> {
             try {
-                rounds.update(hr, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.FAIL, null));
+                rounds.update(hr, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.FAIL, null, "Hiệu chỉnh đánh giá"));
                 return 200;
             } catch (ConflictException ex) { return 409; }
         });

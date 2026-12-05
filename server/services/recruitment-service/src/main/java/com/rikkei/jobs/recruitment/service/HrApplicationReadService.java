@@ -55,10 +55,10 @@ public class HrApplicationReadService {
         var scheduleData = recruitingReader ? interviewQueries.scheduleMap(roundIds) : java.util.Map.<UUID,InterviewScheduleResponse>of();
         var roundData = roundEntities.stream()
             .map(r -> new InterviewRoundResponse(r.getId(), r.getApplicationId(), r.getRoundNo(), r.getName(),
-                r.getInterviewerEmail(), r.getScheduledAt(), r.getResult(), r.getScore(), r.getNote(), r.getCreatedAt(), slotData.getOrDefault(r.getId(), java.util.List.of()), scheduleData.get(r.getId()))).toList();
+                r.getInterviewerEmail(), r.getScheduledAt(), r.getResult(), r.getScore(), r.getNote(), r.getCreatedAt(), slotData.getOrDefault(r.getId(), java.util.List.of()), scheduleData.get(r.getId()),r.getSlotMutationId())).toList();
         var revisionData = revisions.findByApplicationIdOrderByCreatedAtAscIdAsc(id).stream()
             .map(r -> new InterviewRoundRevisionResponse(r.getId(), r.getRoundId(), r.getActorId(), r.getOldResult(),
-                r.getNewResult(), r.getOldScore(), r.getNewScore(), r.getOldNote(), r.getNewNote(), r.getCreatedAt())).toList();
+                r.getNewResult(), r.getOldScore(), r.getNewScore(), r.getOldNote(), r.getNewNote(), r.getCreatedAt(), r.getReason())).toList();
         var historyData = histories.findByApplicationIdOrderByCreatedAtAscIdAsc(id).stream()
             .map(h -> new ApplicationHistoryResponse(h.getId(), h.getFromStatus(), h.getToStatus(),
                 h.getActorId(), h.getNote(), h.getCreatedAt())).toList();
@@ -69,7 +69,8 @@ public class HrApplicationReadService {
             historyData, actor.getRole() == Role.HR ? policy.allowedFrom(application.getStatus()) : java.util.Set.of(),
             recruitingReader ? offers.findByApplicationId(id).map(OfferResponse::from).orElse(null) : null,
             recruitingReader ? employmentRecords.findByApplicationId(id)
-                .map(EmploymentRecord::getConfirmedAt).orElse(null) : null, match.matchStatus());
+                .map(EmploymentRecord::getConfirmedAt).orElse(null) : null, match.matchStatus(),
+            recruitingReader ? offers.findByApplicationIdOrderByVersionDesc(id).stream().map(OfferResponse::from).toList() : java.util.List.of());
     }
 
     @Transactional(readOnly = true)
