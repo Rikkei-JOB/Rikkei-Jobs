@@ -47,9 +47,8 @@ class ProfileDemoDataSeederTest {
         long sourceCount = external.count();
         long evidenceCount = evidences.count();
         seeder.run(null);
-        // HS-03: đúng một dự án IOC mẫu, chạy lại seed không nhân bản.
-        assertThat(portfolio.findAllByUserIdOrderBySortOrderAscIdAsc(realCandidate)).singleElement()
-                .satisfies(p -> assertThat(p.isIoc()).isTrue());
+        // TT-01 owns IOC projects; starting demo data must not invent an internship project.
+        assertThat(portfolio.findAllByUserIdOrderBySortOrderAscIdAsc(realCandidate)).isEmpty();
         assertThat(external.count()).isEqualTo(sourceCount);
         assertThat(evidences.count()).isEqualTo(evidenceCount);
         assertThat(states.findAll()).hasSize(3).allSatisfy(state -> {

@@ -36,6 +36,7 @@ const arrayPaths = [
   "/profiles/me/certificates",
   "/profiles/me/languages",
   "/profiles/me/portfolio",
+  "/profiles/me/internships",
   "/profiles/me/skills",
   "/profiles/me/review-history",
   "/skills",

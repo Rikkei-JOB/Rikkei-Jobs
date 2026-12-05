@@ -1,0 +1,15 @@
+$kind: http-request
+order: 6000
+method: GET
+url: "{{baseUrl}}/profiles/me/portfolio"
+
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("IOC portfolio is not duplicated", () => {
+        pm.response.to.have.status(200);
+        const ioc=pm.response.json().filter(p => p.source==="IOC");
+        pm.expect(ioc.length).to.eql(1);
+        pm.expect(ioc[0].id).to.eql(pm.collectionVariables.get("projectId"));
+      });

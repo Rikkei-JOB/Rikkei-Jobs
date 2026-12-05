@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity @Table(name = "portfolio_projects")
+@org.hibernate.annotations.DynamicUpdate
 @Getter @Setter @NoArgsConstructor
 public class PortfolioProject {
     public static final String IOC = "IOC";
@@ -27,6 +28,7 @@ public class PortfolioProject {
     @Column(name = "end_date") private LocalDate endDate;
     @Column(nullable = false) private boolean visible;
     @Column(name = "sort_order", nullable = false) private int sortOrder;
+    @Column(name = "ioc_role_customized", nullable = false) private boolean iocRoleCustomized;
 
     public boolean isIoc() { return IOC.equals(source); }
 }

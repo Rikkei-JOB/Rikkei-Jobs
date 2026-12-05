@@ -100,8 +100,8 @@ class ExternalSyncApiTest {
                 "takenAt", "2026-10-20T08:00:00+07:00"))));
         DATA.put("/pm/students/" + LMS1 + "/internships", new ArrayList<>(List.of(Map.of(
                 "batchId", "IOC-JB-2026-09", "batchName", "IOC Java Backend 09/2026",
-                "topicName", "Hệ thống đặt lịch phòng họp", "endDate", "2026-10-30", "finalScore", 8.5,
-                "tasks", List.of(Map.of("title", "API đặt phòng", "acceptedScore", 9,
+                "topicCode", "JAVA_BACKEND", "topicName", "Hệ thống đặt lịch phòng họp", "endDate", "2026-10-30", "finalScore", 8.5,
+                "tasks", List.of(Map.of("taskId", "API-1", "title", "API đặt phòng", "acceptedScore", 9,
                         "acceptedAt", "2026-10-23T17:00:00+07:00"))))));
 
         jdbc.execute("CREATE TABLE IF NOT EXISTS public.users (id UUID PRIMARY KEY, email VARCHAR(255) NOT NULL, "
@@ -113,7 +113,7 @@ class ExternalSyncApiTest {
         user(NO_LMS, "candidate9@rikkeijobs.test", "Lê Văn Chưa Liên Kết", "CANDIDATE", null);
         user(HR, "hr1@rikkeijobs.test", "HR Một", "HR", null);
 
-        for (String table : List.of("manual_overrides", "sync_runs", "skill_evidences", "skill_scores",
+        for (String table : List.of("portfolio_media", "portfolio_projects", "internship_tasks", "internships", "manual_overrides", "sync_runs", "skill_evidences", "skill_scores",
                 "external_records", "skill_profile_states")) {
             jdbc.update("DELETE FROM profile." + table);
         }
@@ -135,7 +135,7 @@ class ExternalSyncApiTest {
                 "EXAM|lms-sv-001:EX-JAVA-2026-10", "PM|lms-sv-001:IOC-JB-2026-09");
         // Kỹ năng HS-01 được tính lại từ bản ghi vừa đồng bộ (JAVA01 LMS 85, thi Java 80).
         assertThat(javaScore()).isNotNull();
-        assertThat(skill("REST_API")).as("đợt thực tập ánh xạ sang REST API").isNotNull();
+        assertThat(skill("SPRING_BOOT")).as("đề tài thực tập ánh xạ sang Spring Boot").isNotNull();
     }
 
     @Test
