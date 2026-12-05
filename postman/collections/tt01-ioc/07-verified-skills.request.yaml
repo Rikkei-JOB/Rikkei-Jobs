@@ -1,0 +1,15 @@
+$kind: http-request
+order: 7000
+method: GET
+url: "{{baseUrl}}/profiles/me/skills"
+
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("PM evidence is scaled once to 85", () => {
+        pm.response.to.have.status(200);
+        const evidence=pm.response.json().flatMap(s => s.evidences).filter(e => e.source==="INTERNSHIP");
+        pm.expect(evidence.length).to.eql(3);
+        evidence.forEach(e => { pm.expect(e.score).to.eql(85); pm.expect(e.verified).to.eql(true); });
+      });

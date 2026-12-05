@@ -1,5 +1,7 @@
 # Rikkei Jobs Platform
 
+TT-01 bổ sung khối Thực tập IOC, đồng bộ kỳ/task PM sang Portfolio và bằng chứng kỹ năng tại `/candidate/profile`. Kỳ chưa chốt điểm vẫn hiển thị. Xem [API, quy tắc đồng bộ và kiểm chứng TT-01](docs/api/TT-01-internships.md).
+
 UT-03 bổ sung bảo vệ email/phone ứng viên tại backend, HR xin/xem liên hệ có nhật ký, STAFF duyệt/tra cứu và lịch sử công ty cho ứng viên. Xem [API, dữ liệu demo và kiểm chứng UT-03](docs/api/UT-03-contact-privacy.md).
 
 HS-03 bổ sung Portfolio dự án (dự án thực tập IOC đã xác thực và dự án cá nhân, ảnh, sắp thứ tự) tại `/candidate/profile`. Xem [cách chạy, dữ liệu mẫu và OpenAPI](docs/api/HS-03-portfolio.md).

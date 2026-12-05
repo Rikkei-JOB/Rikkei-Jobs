@@ -1,0 +1,17 @@
+$kind: http-request
+order: 4000
+method: POST
+url: "{{baseUrl}}/staff/sync/{{candidateId}}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{staffToken}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Second sync succeeds without new external records", () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().status).to.eql("SUCCESS");
+        pm.expect(pm.response.json().counts.inserted).to.eql(0);
+      });
