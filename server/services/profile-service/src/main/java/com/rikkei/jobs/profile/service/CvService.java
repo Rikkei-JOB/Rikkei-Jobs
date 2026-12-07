@@ -33,6 +33,7 @@ public class CvService {
 
     private final CvRepository cvs;
     private final CvSectionRepository sections;
+    private final CvTextRepository texts;
     private final CandidateProfileRepository profiles;
     private final SkillProfileService skills;
     private final EducationRepository educations;
@@ -44,11 +45,11 @@ public class CvService {
     private final Clock clock;
     private final String webBaseUrl;
 
-    public CvService(CvRepository cvs, CvSectionRepository sections, CandidateProfileRepository profiles,
+    public CvService(CvRepository cvs, CvSectionRepository sections, CvTextRepository texts, CandidateProfileRepository profiles,
         SkillProfileService skills, EducationRepository educations, CertificateRepository certificates, LanguageRepository languages,
         PortfolioProjectRepository projects, SkillProfileStateRepository states, ObjectMapper json,
         @Qualifier("skillProfileClock") Clock clock, @Value("${app.profile.web-base-url}") String webBaseUrl) {
-        this.cvs = cvs; this.sections = sections; this.profiles = profiles; this.skills = skills;
+        this.cvs = cvs; this.sections = sections; this.texts = texts; this.profiles = profiles; this.skills = skills;
         this.educations = educations; this.certificates = certificates; this.languages = languages; this.projects = projects;
         this.states = states; this.json = json; this.clock = clock;
         this.webBaseUrl = webBaseUrl.endsWith("/") ? webBaseUrl.substring(0, webBaseUrl.length() - 1) : webBaseUrl;
@@ -117,6 +118,24 @@ public class CvService {
         return detail(cvs.save(cv));
     }
 
+    /** AI-02: đoạn văn chỉ áp dụng cho CV này; hồ sơ và CV khác giữ nguyên. */
+    @Transactional
+    public CvDetail setText(UUID owner, UUID id, TextRequest request) {
+        var cv = cv(owner, id);
+        if (request.projectId() != null && projects.findByIdAndUserId(request.projectId(), owner).isEmpty()) {
+            throw new ResourceNotFoundException("Không tìm thấy dự án");
+        }
+        UUID target = request.projectId() == null ? cv.getId() : request.projectId();
+        var now = clock.instant();
+        if (request.content() == null || request.content().isBlank()) {
+            texts.findById(new CvText.Key(cv.getId(), target)).ifPresent(texts::delete);
+        } else {
+            texts.save(new CvText(cv.getId(), target, request.content().strip(), now));
+        }
+        cv.setUpdatedAt(now);
+        return detail(cvs.save(cv));
+    }
+
     public Rendered render(UUID owner, UUID id) { return render(owner, id, null); }
 
     /** draft != null: dựng theo bản nháp chưa lưu (xem trước trực tiếp), không ghi gì xuống DB. */
@@ -135,7 +154,7 @@ public class CvService {
             }
         }
         var visible = buildSections(cv, profile, rows).stream().filter(SectionView::included)
-            .map(s -> new SectionView(s.section(), s.label(), true, s.allItems(), s.text(),
+            .map(s -> new SectionView(s.section(), s.label(), true, s.allItems(), s.text(), s.profileText(),
                 s.items().stream().filter(ItemView::selected).toList()))
             .filter(s -> s.section() == CvSection.Type.SUMMARY ? s.text() != null && !s.text().isBlank() : !s.items().isEmpty())
             .toList();
@@ -181,11 +200,13 @@ public class CvService {
         UUID owner = cv.getUserId();
         List<ItemView> skillItems = skills.getSkills(owner).stream()
             .filter(s -> s.verifiedScore() != null || s.selfScore() != null).map(CvService::skillItem).toList();
+        Map<UUID, String> custom = texts.findAllByCvId(cv.getId()).stream()
+            .collect(Collectors.toMap(CvText::getTargetId, CvText::getContent));
         var allProjects = projects.findAllByUserIdOrderBySortOrderAscIdAsc(owner);
         Map<CvSection.Type, List<ItemView>> items = new EnumMap<>(CvSection.Type.class);
         items.put(CvSection.Type.SKILLS, skillItems);
-        items.put(CvSection.Type.INTERNSHIP, allProjects.stream().filter(PortfolioProject::isIoc).map(p -> projectItem(p, true)).toList());
-        items.put(CvSection.Type.PROJECTS, allProjects.stream().filter(p -> !p.isIoc()).map(p -> projectItem(p, false)).toList());
+        items.put(CvSection.Type.INTERNSHIP, allProjects.stream().filter(PortfolioProject::isIoc).map(p -> projectItem(p, true, custom.get(p.getId()))).toList());
+        items.put(CvSection.Type.PROJECTS, allProjects.stream().filter(p -> !p.isIoc()).map(p -> projectItem(p, false, custom.get(p.getId()))).toList());
         items.put(CvSection.Type.EDUCATION, educations.findAllByUserIdOrderByFromDateDescIdAsc(owner).stream().map(CvService::educationItem).toList());
         items.put(CvSection.Type.CERTIFICATES, certificates.findAllByUserIdOrderByIssuedAtDescIdAsc(owner).stream().map(CvService::certificateItem).toList());
         items.put(CvSection.Type.LANGUAGES, languages.findAllByUserIdOrderByLevelDescNameAsc(owner).stream().map(CvService::languageItem).toList());
@@ -195,10 +216,11 @@ public class CvService {
         return rows.stream().map(s -> {
             Set<UUID> chosen = s.getItemIds() == null ? null : new HashSet<>(read(s.getItemIds()));
             var marked = items.get(s.getSection()).stream()
-                .map(i -> new ItemView(i.id(), i.title(), i.subtitle(), i.period(), i.detail(), i.verified(),
+                .map(i -> new ItemView(i.id(), i.title(), i.subtitle(), i.period(), i.detail(), i.profileDetail(), i.verified(),
                     chosen == null || chosen.contains(i.id()))).toList();
+            boolean isSummary = s.getSection() == CvSection.Type.SUMMARY;
             return new SectionView(s.getSection(), label(s.getSection()), s.isIncluded(), chosen == null,
-                s.getSection() == CvSection.Type.SUMMARY ? summary : null, marked);
+                isSummary ? custom.getOrDefault(cv.getId(), summary) : null, isSummary ? summary : null, marked);
         }).toList();
     }
 
@@ -207,32 +229,36 @@ public class CvService {
         String detail = verified
             ? "Đã xác thực · " + points(s.verifiedScore()) + " điểm" + (s.level() == null ? "" : " · " + levelLabel(s.level()))
             : "Tự khai · " + points(s.selfScore()) + " điểm";
-        return new ItemView(s.skill().id(), s.skill().name(), s.skill().group(), null, detail, verified, true);
+        return new ItemView(s.skill().id(), s.skill().name(), s.skill().group(), null, detail, detail, verified, true);
     }
 
-    private static ItemView projectItem(PortfolioProject p, boolean verified) {
+    private static ItemView projectItem(PortfolioProject p, boolean verified, String customText) {
+        return new ItemView(p.getId(), p.getName(), p.getRole(), period(p.getStartDate(), p.getEndDate()),
+            projectDetail(p, customText == null ? p.getDescription() : customText), projectDetail(p, p.getDescription()), verified, true);
+    }
+
+    private static String projectDetail(PortfolioProject p, String description) {
         var parts = new ArrayList<String>();
         if (!tags(p).isEmpty()) parts.add("Công nghệ: " + String.join(", ", tags(p)));
-        if (p.getDescription() != null && !p.getDescription().isBlank()) parts.add(p.getDescription().strip());
-        return new ItemView(p.getId(), p.getName(), p.getRole(), period(p.getStartDate(), p.getEndDate()),
-            parts.isEmpty() ? null : String.join("\n", parts), verified, true);
+        if (description != null && !description.isBlank()) parts.add(description.strip());
+        return parts.isEmpty() ? null : String.join("\n", parts);
     }
 
     private static ItemView educationItem(Education e) {
         var parts = new ArrayList<String>();
         if (e.getGpa() != null) parts.add("GPA: " + score(e.getGpa()));
         if (e.getNote() != null && !e.getNote().isBlank()) parts.add(e.getNote().strip());
-        return new ItemView(e.getId(), e.getSchool(), e.getMajor(), period(e.getFromDate(), e.getToDate()),
-            parts.isEmpty() ? null : String.join("\n", parts), null, true);
+        String detail = parts.isEmpty() ? null : String.join("\n", parts);
+        return new ItemView(e.getId(), e.getSchool(), e.getMajor(), period(e.getFromDate(), e.getToDate()), detail, detail, null, true);
     }
 
     private static ItemView languageItem(Language l) {
-        return new ItemView(l.getId(), l.getName(), "CEFR " + l.getLevel(), null, l.getNote(), null, true);
+        return new ItemView(l.getId(), l.getName(), "CEFR " + l.getLevel(), null, l.getNote(), l.getNote(), null, true);
     }
 
     private static ItemView certificateItem(Certificate c) {
         String period = "Cấp " + c.getIssuedAt().format(MONTH) + (c.getExpiresAt() == null ? "" : " · Hết hạn " + c.getExpiresAt().format(MONTH));
-        return new ItemView(c.getId(), c.getName(), c.getIssuer(), period, null, null, true);
+        return new ItemView(c.getId(), c.getName(), c.getIssuer(), period, null, null, null, true);
     }
 
     static String label(CvSection.Type type) {

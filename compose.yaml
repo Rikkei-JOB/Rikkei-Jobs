@@ -248,6 +248,9 @@ services:
       AI_GEMINI_API_KEY: ${AI_GEMINI_API_KEY:-}
       AI_CLAUDE_API_KEY: ${AI_CLAUDE_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
+      AI_MOCK_CV_EXTRA: ${AI_MOCK_CV_EXTRA:-}
+      # AI-02 đọc/ghi CV; giá trị localhost trong .env không tới được trong container.
+      PROFILE_SERVICE_URL: http://profile-service:8082
     depends_on:
       postgres:
         condition: service_healthy

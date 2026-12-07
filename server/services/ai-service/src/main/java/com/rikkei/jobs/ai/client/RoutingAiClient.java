@@ -13,11 +13,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public class RoutingAiClient implements AiClient {
 
     private final AiProperties props;
-    private final MockAiClient mock = new MockAiClient();
+    private final MockAiClient mock;
     private final Map<AiProvider, HttpAiClient> http = new ConcurrentHashMap<>();
 
     public RoutingAiClient(AiProperties props) {
         this.props = props;
+        this.mock = new MockAiClient(props.getMockCvExtra());
     }
 
     @Override
