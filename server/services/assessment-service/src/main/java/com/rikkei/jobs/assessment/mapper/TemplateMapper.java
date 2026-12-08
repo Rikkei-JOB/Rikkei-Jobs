@@ -28,6 +28,7 @@ public class TemplateMapper {
                 .id(template.getId())
                 .name(template.getName())
                 .position(template.getPosition())
+                .targetPositionCode(template.getTargetPositionCode())
                 .context(template.getContext())
                 .active(template.isActive())
                 .criteria(criterionResponses)

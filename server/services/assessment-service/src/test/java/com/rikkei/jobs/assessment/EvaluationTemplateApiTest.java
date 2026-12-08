@@ -63,6 +63,18 @@ class EvaluationTemplateApiTest {
     }
 
     @Test
+    void listTemplates_exposesTargetPositionCode() throws Exception {
+        mvc.perform(get("/evaluation-templates").header("Authorization", bearer(Role.MENTOR)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("a1000000-0000-0000-0000-000000000001"))
+                .andExpect(jsonPath("$[0].targetPositionCode").value("JAVA_BACKEND_FRESHER"))
+                .andExpect(jsonPath("$[1].id").value("a1000000-0000-0000-0000-000000000002"))
+                .andExpect(jsonPath("$[1].targetPositionCode").value(nullValue()))
+                .andExpect(jsonPath("$[2].id").value("a1000000-0000-0000-0000-000000000003"))
+                .andExpect(jsonPath("$[2].targetPositionCode").value("FRONTEND_REACT_FRESHER"));
+    }
+
+    @Test
     void listTemplates_adminRole_returnsActiveTemplates() throws Exception {
         mvc.perform(get("/evaluation-templates").header("Authorization", bearer(Role.ADMIN)))
                 .andExpect(status().isOk())
