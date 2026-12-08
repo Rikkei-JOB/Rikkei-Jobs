@@ -3,6 +3,17 @@ package com.rikkei.jobs.assessment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.rikkei.jobs.assessment.entity.EvaluationContext;
+import com.rikkei.jobs.assessment.entity.EvaluationTemplate;
+import com.rikkei.jobs.assessment.entity.SelfAssessment;
+import com.rikkei.jobs.assessment.entity.SelfAssessmentLock;
+import com.rikkei.jobs.assessment.entity.SelfAssessmentScore;
+import com.rikkei.jobs.assessment.entity.SelfAssessmentScoreId;
+import com.rikkei.jobs.assessment.repository.EvaluationTemplateRepository;
+import com.rikkei.jobs.assessment.repository.SelfAssessmentLockRepository;
+import com.rikkei.jobs.assessment.repository.SelfAssessmentRepository;
+import com.rikkei.jobs.assessment.repository.SelfAssessmentScoreRepository;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -36,6 +48,19 @@ class SelfAssessmentSchemaTest {
     private static final UUID SKILL_B = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
     @Autowired JdbcTemplate jdbc;
+    @Autowired SelfAssessmentRepository assessments;
+    @Autowired SelfAssessmentScoreRepository scores;
+    @Autowired SelfAssessmentLockRepository locks;
+    @Autowired EvaluationTemplateRepository templates;
+    @Autowired TestEntityManager em;
+
+    private SelfAssessment newAssessment(UUID userId, Instant at) {
+        SelfAssessment a = new SelfAssessment();
+        a.setUserId(userId);
+        a.setTemplateId(TEMPLATE_ID);
+        a.setSubmittedAt(at);
+        return assessments.saveAndFlush(a);
+    }
 
     private UUID insertAssessment(UUID userId) {
         UUID id = UUID.randomUUID();
@@ -138,5 +163,62 @@ class SelfAssessmentSchemaTest {
             "SELECT target_position_code FROM assessment.evaluation_templates");
         assertThat(rows).isNotEmpty();
         assertThat(rows).allSatisfy(row -> assertThat(row.get("target_position_code")).isNull());
+    }
+
+    @Test
+    void entitiesMapToSchema() {
+        UUID userId = UUID.randomUUID();
+        Instant now = Instant.now();
+        SelfAssessment older = newAssessment(userId, now.minusSeconds(3600));
+        SelfAssessment newer = newAssessment(userId, now);
+        scores.save(new SelfAssessmentScore(new SelfAssessmentScoreId(newer.getId(), SKILL_A), 40, "ghi chú"));
+        scores.save(new SelfAssessmentScore(new SelfAssessmentScoreId(newer.getId(), SKILL_B), 90, null));
+        em.flush();
+        em.clear();
+
+        List<SelfAssessmentScore> read = scores.findByIdAssessmentId(newer.getId());
+        assertThat(read).hasSize(2);
+        assertThat(read).extracting(x -> x.getId().getSkillId()).containsExactlyInAnyOrder(SKILL_A, SKILL_B);
+        assertThat(read).filteredOn(x -> x.getId().getSkillId().equals(SKILL_A))
+            .singleElement().satisfies(x -> {
+                assertThat(x.getScore()).isEqualTo(40);
+                assertThat(x.getNote()).isEqualTo("ghi chú");
+            });
+        assertThat(scores.findByIdAssessmentId(older.getId())).isEmpty();
+        assertThat(assessments.findFirstByUserIdOrderBySubmittedAtDesc(userId))
+            .get().extracting(SelfAssessment::getId).isEqualTo(newer.getId());
+    }
+
+    @Test
+    void existsByTemplateIdIsTrueOnlyForUsedTemplate() {
+        UUID otherTemplate = UUID.fromString("a1000000-0000-0000-0000-000000000002");
+        assertThat(assessments.existsByTemplateId(TEMPLATE_ID)).isFalse();
+        newAssessment(UUID.randomUUID(), Instant.now());
+        assertThat(assessments.existsByTemplateId(TEMPLATE_ID)).isTrue();
+        assertThat(assessments.existsByTemplateId(otherTemplate)).isFalse();
+    }
+
+    @Test
+    void lockRepositoryFindsRowForUpdate() {
+        UUID userId = UUID.randomUUID();
+        assertThat(locks.findForUpdateByUserId(userId)).isEmpty();
+        locks.saveAndFlush(new SelfAssessmentLock(userId));
+        assertThat(locks.findForUpdateByUserId(userId)).isPresent();
+    }
+
+    @Test
+    void templateTargetPositionCodePersists() {
+        EvaluationTemplate t = new EvaluationTemplate(null, "Mẫu có mã", "Backend", EvaluationContext.INTERNSHIP, true);
+        t.setTargetPositionCode("JAVA_BACKEND");
+        UUID id = templates.saveAndFlush(t).getId();
+        em.clear();
+        assertThat(templates.findById(id)).get()
+            .extracting(EvaluationTemplate::getTargetPositionCode).isEqualTo("JAVA_BACKEND");
+    }
+
+    @Test
+    void fiveArgTemplateConstructorStillWorks() {
+        EvaluationTemplate t = new EvaluationTemplate(UUID.randomUUID(), "x", "y", EvaluationContext.INTERVIEW, true);
+        assertThat(t.getTargetPositionCode()).isNull();
     }
 }
