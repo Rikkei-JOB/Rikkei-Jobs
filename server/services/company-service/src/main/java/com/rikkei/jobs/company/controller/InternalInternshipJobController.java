@@ -24,18 +24,27 @@ public class InternalInternshipJobController {
     public record ContextPage(List<Context> items, long total, int page, int size) {}
 
     @GetMapping("/{jobId}/internship-context")
-    public Context one(@PathVariable UUID jobId) {
+    public Context one(@PathVariable("jobId") UUID jobId) {
         return contexts(List.of(jobs.findById(jobId)
             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy JD")))) .getFirst();
     }
 
     @GetMapping("/internship-demands")
-    public ContextPage demands(@RequestParam(defaultValue = "1") int page,
-                               @RequestParam(defaultValue = "20") int size) {
+    public ContextPage demands(@RequestParam(name="page",defaultValue = "1") int page,
+                               @RequestParam(name="size",defaultValue = "20") int size,
+                               @RequestParam(name="q",required = false) String q) {
         if (page < 1 || size < 1 || size > 100) throw new BadRequestException("Phân trang không hợp lệ");
-        var result = jobs.findAll((root, query, cb) -> cb.and(
-            cb.equal(root.get("type"), JobType.INTERNSHIP),
-            cb.equal(root.get("status"), JobStatus.APPROVED)),
+        String term=q==null?"":q.strip();
+        if(term.length()>200) throw new BadRequestException("Từ khóa tối đa 200 ký tự");
+        var result = jobs.findAll((root, query, cb) -> {
+            var eligible=cb.and(cb.equal(root.get("type"),JobType.INTERNSHIP),cb.equal(root.get("status"),JobStatus.APPROVED));
+            if(term.isEmpty()) return eligible;
+            String pattern="%"+term.toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";
+            var companyIds=query.subquery(UUID.class);
+            var company=companyIds.from(Company.class);
+            companyIds.select(company.get("id")).where(cb.like(cb.lower(company.get("name")),pattern,'!'));
+            return cb.and(eligible,cb.or(cb.like(cb.lower(root.get("title")),pattern,'!'),root.get("companyId").in(companyIds)));
+        },
             PageRequest.of(page - 1, size, Sort.by("title", "id")));
         return new ContextPage(contexts(result.getContent()), result.getTotalElements(), page, size);
     }

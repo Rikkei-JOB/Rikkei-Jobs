@@ -20,9 +20,10 @@ public class HttpInternshipJobClient implements InternshipJobClient {
             return result;
         } catch(RestClientException e) {throw RecruitmentHttpSupport.failure(e,false);}
     }
-    public ContextPage demands(int page,int size) {
+    public ContextPage demands(int page,int size) {return demands(page,size,null);}
+    public ContextPage demands(int page,int size,String q) {
         try {
-            var result=client.get().uri("/internal/jobs/internship-demands?page={page}&size={size}",page,size)
+            var result=client.get().uri(builder->builder.path("/internal/jobs/internship-demands").queryParam("page",page).queryParam("size",size).queryParam("q","{q}").build(q==null?"":q))
                 .retrieve().body(ContextPage.class);
             if(result==null || result.items()==null) throw invalid();
             return result;

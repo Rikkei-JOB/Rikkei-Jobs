@@ -19,6 +19,7 @@ public class InternshipPlacementQueryService {
     private final IdentityCandidateClient identities;
     private final InternshipProgressClient progress;
     private final JdbcTemplate jdbc;
+    private final InternshipPmClient pm;
     public record Demand(InternshipJobClient.Context job,long waitingCandidateCount) {}
     public record Candidate(UUID applicationId,UUID userId,String fullName) {}
     public record Intern(InternshipPlacement placement,String fullName,String jobTitle,String batchName,
@@ -27,8 +28,12 @@ public class InternshipPlacementQueryService {
     public static void validatePage(int page,int size) {
         if(page<1 || size<1 || size>100) throw new BadRequestException("Phân trang không hợp lệ");
     }
-    public PageResponse<Map<String,Object>> demands(int page,int size) {
-        validatePage(page,size);var source=jobs.demands(page,size);
+    public PageResponse<Map<String,Object>> demands(int page,int size) {return demands(page,size,null);}
+    public PageResponse<Map<String,Object>> demands(int page,int size,String q) {
+        validatePage(page,size);
+        String term=q==null?"":q.strip();
+        if(term.length()>200)throw new BadRequestException("Từ khóa tối đa 200 ký tự");
+        var source=term.isEmpty()?jobs.demands(page,size):jobs.demands(page,size,term);
         List<Map<String,Object>> items=source.items().stream().map(j->{
             Map<String,Object> row=new LinkedHashMap<>();row.put("jobId",j.jobId());row.put("companyId",j.companyId());
             row.put("companyName",j.companyName());row.put("title",j.title());row.put("preferredBatch",j.preferredBatch());
@@ -50,7 +55,7 @@ public class InternshipPlacementQueryService {
         return new PageResponse<>(rows.stream().map(c->new Candidate(c.applicationId(),c.userId(),names.get(c.userId()).fullName())).toList(),total,page,size);
     }
     @Transactional(readOnly=true)
-    public PageResponse<InternshipPlacement> history(String status,UUID jobId,UUID userId,int page,int size) {
+    public PageResponse<com.rikkei.jobs.recruitment.dto.InternshipPlacementHistoryItem> history(String status,UUID jobId,UUID userId,int page,int size) {
         validatePage(page,size);
         if(status!=null && !List.of("PLACED","CANCELLED").contains(status)) throw new BadRequestException("Trạng thái không hợp lệ");
         var result=placements.findAll((r,q,cb)->{
@@ -60,7 +65,20 @@ public class InternshipPlacementQueryService {
             if(userId!=null)p.add(cb.equal(r.get("userId"),userId));
             return cb.and(p.toArray(jakarta.persistence.criteria.Predicate[]::new));
         },PageRequest.of(page-1,size,Sort.by(Sort.Direction.DESC,"placedAt","id")));
-        return PageResponse.of(result,result.getContent());
+        var content=result.getContent();
+        if(content.isEmpty())return PageResponse.of(result,List.of());
+        var names=identities.getBatch(content.stream().map(InternshipPlacement::getUserId).distinct().toList());
+        var contexts=jobs.lookup(content.stream().map(InternshipPlacement::getJobId).distinct().toList()).stream()
+            .collect(java.util.stream.Collectors.toMap(InternshipJobClient.Context::jobId,c->c));
+        Map<String,String> batches=new HashMap<>();
+        try {pm.batches().forEach(b->batches.put(b.batchId(),b.batchName()));}
+        catch(RecruitmentDependencyException unavailable){ /* History remains readable without batch labels. */ }
+        var items=content.stream().map(p->{
+            var identity=names.get(p.getUserId());var context=contexts.get(p.getJobId());
+            if(identity==null || context==null)throw new RecruitmentDependencyException(503,"EXTERNAL_UNAVAILABLE","Không tải được thông tin lịch sử phân công");
+            return new com.rikkei.jobs.recruitment.dto.InternshipPlacementHistoryItem(p,identity.fullName(),context.title(),context.companyName(),batches.getOrDefault(p.getBatchId(),p.getBatchId()));
+        }).toList();
+        return PageResponse.of(result,items);
     }
     @Transactional(readOnly=true)
     public PageResponse<Map<String,Object>> companyInterns(UUID companyId,int page,int size) {

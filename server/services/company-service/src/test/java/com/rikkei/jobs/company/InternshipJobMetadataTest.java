@@ -21,6 +21,21 @@ class InternshipJobMetadataTest extends CompanyApiTestSupport {
             .andExpect(jsonPath("$.items[0].jobId").value(approved.getId().toString()));
     }
 
+    @Test void searchesAcrossAllJobsAndCompanyNamesBeforePagination() throws Exception {
+        var company=saveCompany("1000000001",CompanyStatus.ACTIVE);company.setName("Acme 100%_Tech");companies.saveAndFlush(company);
+        for(String title:new String[]{"AAA", "Zulu Backend"}) {
+            var job=saveJob(company.getId(),com.rikkei.jobs.company.entity.JobStatus.APPROVED);
+            job.setTitle(title);job.setType(com.rikkei.jobs.company.entity.JobType.INTERNSHIP);jobs.saveAndFlush(job);
+        }
+        mvc.perform(get("/internal/jobs/internship-demands").param("q"," BACKEND ").param("size","1").header("X-Internal-Key","dev-internal-key"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].title").value("Zulu Backend"));
+        mvc.perform(get("/internal/jobs/internship-demands").param("q","100%_tech").header("X-Internal-Key","dev-internal-key"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2));
+        mvc.perform(get("/internal/jobs/internship-demands").param("q","%missing").header("X-Internal-Key","dev-internal-key"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/internal/jobs/internship-demands").param("q","x".repeat(201)).header("X-Internal-Key","dev-internal-key"))
+            .andExpect(status().isBadRequest());
+    }
     @Test void savesAndReturnsInternshipMetadata() throws Exception {
         var company = saveCompany("1000000001", CompanyStatus.ACTIVE);
         linkHr(HR1, company.getId());

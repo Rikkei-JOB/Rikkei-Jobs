@@ -54,6 +54,36 @@ class InternshipPlacementApiTest extends ApplicationIntegrationSupport {
         mvc.perform(get("/companies/me/interns").header("Authorization",token(UUID.randomUUID(),Role.HR,company)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
     }
+    @Test void historyReturnsNamesAndFallsBackWhenBatchCatalogUnavailable() throws Exception {
+        UUID application=apply();jdbc.update("update recruitment.applications set status='HIRED' where id=?",application);
+        var context=new InternshipJobClient.Context(job,company,"Công ty A","Java IOC","INTERNSHIP","APPROVED",null,12);
+        when(internshipJobs.get(job)).thenReturn(context);
+        when(internshipJobs.lookup(List.of(job))).thenReturn(List.of(context));
+        when(lms.lmsUserId(user)).thenReturn("lms-sv-002");
+        when(candidateNames.getBatch(List.of(user))).thenReturn(Map.of(user,new CandidateIdentity(user,"Trần Thị Bình","binh@test.local")));
+        when(pm.batches()).thenReturn(List.of(new InternshipPmClient.BatchOption("IOC-12","IOC tháng 12")));
+        var placement=placementService.place(UUID.randomUUID(),job,user,"IOC-12");
+        String staff=token(UUID.randomUUID(),Role.STAFF,null);
+        mvc.perform(get("/staff/internship-placements").param("status","PLACED").header("Authorization",staff))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(placement.getId().toString()))
+            .andExpect(jsonPath("$.items[0].fullName").value("Trần Thị Bình"))
+            .andExpect(jsonPath("$.items[0].jobTitle").value("Java IOC"))
+            .andExpect(jsonPath("$.items[0].companyName").value("Công ty A"))
+            .andExpect(jsonPath("$.items[0].batchName").value("IOC tháng 12"));
+        when(pm.batches()).thenThrow(new com.rikkei.jobs.recruitment.config.RecruitmentDependencyException(503,"EXTERNAL_UNAVAILABLE","down"));
+        mvc.perform(get("/staff/internship-placements").header("Authorization",staff))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].batchName").value("IOC-12"));
+        when(candidateNames.getBatch(List.of(user))).thenThrow(new com.rikkei.jobs.recruitment.config.RecruitmentDependencyException(503,"EXTERNAL_UNAVAILABLE","down"));
+        mvc.perform(get("/staff/internship-placements").header("Authorization",staff)).andExpect(status().isServiceUnavailable());
+    }
+    @Test void forwardsSearchToCompanyServiceAndValidatesLength() throws Exception {
+        when(internshipJobs.demands(1,20,"Java & Spring")).thenReturn(new InternshipJobClient.ContextPage(List.of(),0,1,20));
+        String staff=token(UUID.randomUUID(),Role.STAFF,null);
+        mvc.perform(get("/staff/internship-demands").param("q"," Java & Spring ").header("Authorization",staff))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        verify(internshipJobs).demands(1,20,"Java & Spring");
+        mvc.perform(get("/staff/internship-demands").param("q","x".repeat(201)).header("Authorization",staff)).andExpect(status().isBadRequest());
+    }
     @Test void companyInternsAreScopedAndDemandsCountWaitingHires() throws Exception {
         UUID id=apply();jdbc.update("update recruitment.applications set status='HIRED' where id=?",id);
         var context=new InternshipJobClient.Context(job,company,"A","IOC","INTERNSHIP","APPROVED",null,12);

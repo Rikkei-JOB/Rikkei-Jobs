@@ -12,7 +12,7 @@ public class CompanyInternController {
     private final InternshipPlacementQueryService queries;
     @GetMapping("/companies/me/interns")
     public PageResponse<Map<String,Object>> mine(@AuthenticationPrincipal AuthPrincipal actor,
-        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
+        @RequestParam(name="page",defaultValue="1") int page,@RequestParam(name="size",defaultValue="20") int size) {
         return queries.companyInterns(actor.getCompanyId(),page,size);
     }
 }

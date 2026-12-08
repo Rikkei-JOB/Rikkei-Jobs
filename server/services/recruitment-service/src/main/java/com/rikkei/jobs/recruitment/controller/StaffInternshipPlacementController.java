@@ -21,7 +21,7 @@ public class StaffInternshipPlacementController {
         return service.place(actor.getUserId(),input.jobId(),input.userId(),input.batchId());
     }
     @PostMapping("/{id}/cancel")
-    public InternshipPlacement cancel(@AuthenticationPrincipal AuthPrincipal actor,@PathVariable UUID id) {
+    public InternshipPlacement cancel(@AuthenticationPrincipal AuthPrincipal actor,@PathVariable("id") UUID id) {
         return service.cancel(actor.getUserId(),id);
     }
 }

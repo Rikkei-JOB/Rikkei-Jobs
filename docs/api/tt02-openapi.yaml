@@ -14,6 +14,13 @@ paths:
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/Size'
+      - name: q
+        in: query
+        description: Case-insensitive literal substring of job/company name, filtered
+          before pagination
+        schema:
+          type: string
+          maxLength: 200
       responses:
         '200':
           description: Paginated demands
@@ -166,7 +173,7 @@ paths:
                     items:
                       type: array
                       items:
-                        $ref: '#/components/schemas/Placement'
+                        $ref: '#/components/schemas/PlacementHistoryItem'
         '403':
           $ref: '#/components/responses/Forbidden'
         '400':
@@ -502,3 +509,21 @@ components:
         userId: *id001
         fullName:
           type: string
+    PlacementHistoryItem:
+      allOf:
+      - $ref: '#/components/schemas/Placement'
+      - type: object
+        required:
+        - fullName
+        - jobTitle
+        - companyName
+        - batchName
+        properties:
+          fullName:
+            type: string
+          jobTitle:
+            type: string
+          companyName:
+            type: string
+          batchName:
+            type: string
