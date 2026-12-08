@@ -316,3 +316,15 @@ Tên lớp test là các lớp trong `server/services/company-service/src/test` 
 | 5 | ![Tin chờ duyệt chỉ xem](screenshots/DN-02/pending-readonly.png) | Tin "Chờ duyệt": "JD đang chờ duyệt, không sửa được.", mọi ô bị khoá, không có thanh nút |
 
 Hộp xác nhận "Lưu và gửi duyệt lại" (ca 6) không chụp lại; đã kiểm ở lần chạy ngày 18/11/2026 phía trên và có test tự động ở mục 8.
+
+### Chi nhánh công ty (M5)
+
+Chạy qua gateway 8080 ngày 2026-12-08 (Postgres/Redis/RabbitMQ/MailHog Docker Compose; mock; identity và company-service profile `dev`; gateway). DB dev là volume cũ: đã xoá 16 JD seed (id tiền tố `0003`) cùng `job_skills` của chúng rồi khởi động lại company-service để seed lại 16 JD mang chi nhánh; 52 JD runtime khác (của NT-16) giữ nguyên, đều `branch_id = NULL`. Đạt:
+
+- **Seeder (Postgres thật):** `company.company_branch` có đúng 3 chi nhánh của Công ty A — Trụ sở Hà Nội (Hà Nội, `ACTIVE`), Chi nhánh Đà Nẵng (Đà Nẵng, `ACTIVE`), Chi nhánh Hồ Chí Minh (tạm đóng) (Hồ Chí Minh, `INACTIVE`). JD1/2/3/6/7/12 → Hà Nội, JD13 → Đà Nẵng, JD4 (`DRAFT`) → Hồ Chí Minh (chi nhánh `INACTIVE`), JD5 và JD10 `branch_id` null; `city`/`address` mỗi JD gắn chi nhánh bằng đúng của chi nhánh.
+- **Bước 1 (danh sách):** hr1 `GET /api/v1/companies/me/branches` → 3 chi nhánh, hai `ACTIVE` đứng trước (Chi nhánh Đà Nẵng, Trụ sở Hà Nội), `INACTIVE` cuối.
+- **STAFF:** staff1 (SSO bằng vé dev `lms-st-001`) `GET /api/v1/staff/jobs/{JD13}` → `job.branchName` = "Chi nhánh Đà Nẵng", `job.city` = "Đà Nẵng".
+- **Gửi duyệt thiếu chi nhánh (Review Focus 5 / Bước 4):** hr1 (Công ty A có chi nhánh `ACTIVE`) tạo JD nháp, bổ sung thông tin chung nhưng không gắn chi nhánh → `POST /api/v1/jobs/{id}/submit` → `400 VALIDATION_ERROR`, `errors.branchId` = "Vui lòng chọn chi nhánh".
+- **Snapshot không lan (Review Focus 5):** đổi `city` của chi nhánh Đà Nẵng qua `PUT /api/v1/companies/me/branches/{id}` → `GET /api/v1/public/jobs/{JD13}` vẫn trả `city` "Đà Nẵng" và địa chỉ cũ; JD đã chụp địa điểm không đổi theo chi nhánh.
+
+Chưa chạy trong lượt này (do trạng thái DB dev cũ và phạm vi): đường nhập tay của **Công ty B** (DB dev cũ đang để Công ty B `LOCKED` nên hr2 đăng nhập trả `ACCOUNT_DISABLED`); luồng duyệt đầy đủ → `/public/jobs` cần profile-service chạy (khi tắt, `PUT /jobs/{id}/skills` trả `503`). Các luật này đã có test tự động ở mục 8 và Playwright (`dn02-job-branch`, `dn05-hr-branches`). Lưu ý: lượt thử đã đổi tên/thành phố chi nhánh Đà Nẵng trên DB dev; seed lại trên DB sạch sẽ khôi phục.
