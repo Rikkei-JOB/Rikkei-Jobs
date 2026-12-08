@@ -150,6 +150,16 @@ Chỉ có khi chạy profile `dev` (`DEV_DATA_ENABLED=true`; mặc định tắt
 | `hr2@rikkeijobs.test` | `…0001-000000000002`, Công ty B, mật khẩu `Test@123` |
 | `staff1@rikkeijobs.test` | `…0001-000000000005`, STAFF, đăng nhập qua SSO với `lmsUserId` `lms-st-001` |
 
+Ba chi nhánh của Công ty A (id `00000000-0000-0000-0005-00000000000{1..3}`):
+
+| id | Tên | Thành phố | Địa chỉ | Trạng thái |
+| --- | --- | --- | --- | --- |
+| `00000000-0000-0000-0005-000000000001` | Trụ sở Hà Nội | Hà Nội | Số 1 Duy Tân, Cầu Giấy, Hà Nội | `ACTIVE` |
+| `00000000-0000-0000-0005-000000000002` | Chi nhánh Đà Nẵng | Đà Nẵng | Số 10 Bạch Đằng, Hải Châu, Đà Nẵng | `ACTIVE` |
+| `00000000-0000-0000-0005-000000000003` | Chi nhánh Hồ Chí Minh (tạm đóng) | Hồ Chí Minh | Số 25 Nguyễn Huệ, Quận 1, Hồ Chí Minh | `INACTIVE` |
+
+Công ty B và Công ty C không có chi nhánh, dùng để thử đường nhập tay thành phố và địa chỉ. JD mẫu nào gắn chi nhánh nào xem [DN-02 mục 7](DN-02-jobs.md#7-dữ-liệu-mẫu). Với DB dev cũ (seeder không sửa JD hay chi nhánh đã có), làm theo ghi chú "DB dev cũ" ở mục đó.
+
 ## 7. Ca kiểm thử và tiêu chí nghiệm thu
 
 | # | Tiêu chí | Cách thử | Kết quả mong đợi | Test tự động |

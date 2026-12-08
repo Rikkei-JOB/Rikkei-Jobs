@@ -283,6 +283,8 @@ Chỉ có khi chạy company-service với profile `dev` (`DEV_DATA_ENABLED=true
 | `…0008` | B | Thực tập sinh Marketing | `APPROVED` | INTERNSHIP; bắt buộc `COMMUNICATION` 40; còn hiện khi khoá Công ty A |
 | `…0009` | B | Nhân viên vận hành sàn TMĐT | `PENDING` | bắt buộc `COMMUNICATION` 40; hàng chờ có JD của hai công ty |
 
+JD mẫu của Công ty A đã gắn chi nhánh theo [DN-01 mục 6](DN-01-company-hr.md#6-dữ-liệu-mẫu); duyệt JD không kiểm tra lại chi nhánh (kể cả JD nháp gắn chi nhánh đã ngừng hoạt động). Chi tiết JD nào gắn chi nhánh nào ở [DN-02 mục 7](DN-02-jobs.md#7-dữ-liệu-mẫu).
+
 Sau khi seed: trang việc làm `/jobs` có **9** JD (`…0003`, `…0006`, `…0007`, `…0008`, `…0012` đến `…0016`), hàng chờ "Chờ duyệt" có **2** JD (`…0002`, `…0009`), `GET /staff/jobs?companyId=<A>` (mọi trạng thái, bỏ nháp) có **9** JD và `jdCount` của Công ty A ở `GET /staff/companies` là **9**; JD `…0010` (hết hạn) và `…0011` (công ty C bị khoá) không hiện ở `/jobs`. Tài khoản: `staff1` (SSO `lms-st-001`), `hr1@rikkeijobs.test` và `hr-new@rikkeijobs.test` (Công ty A, id `…0000a1`), `hr2@rikkeijobs.test` (Công ty B, id `…0000b2`), mật khẩu `Test@123`; `candidate1` SSO `lms-sv-001`.
 
 ## 8. Ca kiểm thử

@@ -241,15 +241,19 @@ Test backend không cần Postgres: `mvn -f server/pom.xml -B clean test` (compa
 
 ## 7. Dữ liệu mẫu
 
-Chỉ có khi chạy company-service với profile `dev` (`DEV_DATA_ENABLED=true`), chạy lại không tạo trùng. 5 JD của **Công ty A**, `created_by` = hr1, id `00000000-0000-0000-0003-00000000000{1..5}`. Các JD đều Hà Nội, Hybrid, 2 người, lương 10–20 triệu, địa chỉ "Số 1 Duy Tân, Cầu Giấy, Hà Nội"; hạn nộp tính theo `Clock` (hôm nay + 45 ngày) để seed không hết hạn. Seeder không gọi profile-service, dùng thẳng UUID kỹ năng cố định của `V2__skill_catalog.sql` (`JAVA` = `00000000-0000-0000-0001-000000000001`...). JD10–JD16 và công ty C (bị khoá) do DN-04 thêm, xem [DN-04 mục 6](DN-04-job-board.md#6-dữ-liệu-mẫu).
+Chỉ có khi chạy company-service với profile `dev` (`DEV_DATA_ENABLED=true`), chạy lại không tạo trùng. 5 JD của **Công ty A**, `created_by` = hr1, id `00000000-0000-0000-0003-00000000000{1..5}`. Các JD đều Hybrid, 2 người, lương 10–20 triệu, ở Hà Nội với địa chỉ "Số 1 Duy Tân, Cầu Giấy, Hà Nội", riêng JD4 gắn chi nhánh Hồ Chí Minh nên ở Hồ Chí Minh với địa chỉ "Số 25 Nguyễn Huệ, Quận 1, Hồ Chí Minh"; hạn nộp tính theo `Clock` (hôm nay + 45 ngày) để seed không hết hạn. Seeder không gọi profile-service, dùng thẳng UUID kỹ năng cố định của `V2__skill_catalog.sql` (`JAVA` = `00000000-0000-0000-0001-000000000001`...). JD10–JD16 và công ty C (bị khoá) do DN-04 thêm, xem [DN-04 mục 6](DN-04-job-board.md#6-dữ-liệu-mẫu).
 
-| id (đuôi) | Tiêu đề | Cấp độ | Loại | Trạng thái | Kỹ năng / ghi chú |
-| --- | --- | --- | --- | --- | --- |
-| `…0001` | Junior Backend Developer (Java/Spring Boot) | JUNIOR | FULLTIME | `REJECTED` | lý do "Mức lương chưa rõ đơn vị, phần quyền lợi còn sơ sài."; bắt buộc `JAVA` 70, `OOP` 70, `SPRING_BOOT` 40, `SQL` 40, `REST_API` 40, `GIT` 70; ưu tiên `DOCKER` 40, `COMMUNICATION` 40, `AGILE` 20 |
-| `…0002` | Fresher ReactJS | FRESHER | FULLTIME | `PENDING` | bắt buộc `REACTJS`, `JAVASCRIPT`, `HTML_CSS` 40 |
-| `…0003` | Thực tập sinh Tester | INTERN | INTERNSHIP | `APPROVED` | bắt buộc `TESTING` 40; dùng để ứng tuyển thử (UT-01) |
-| `…0004` | Middle Java Developer | MIDDLE | FULLTIME | `DRAFT` | chưa có hạn nộp, chưa có kỹ năng |
-| `…0005` | Senior DevOps | SENIOR | FULLTIME | `CLOSED` | hạn nộp đã qua (hôm nay − 10 ngày) |
+| id (đuôi) | Tiêu đề | Cấp độ | Loại | Trạng thái | Chi nhánh | Kỹ năng / ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| `…0001` | Junior Backend Developer (Java/Spring Boot) | JUNIOR | FULLTIME | `REJECTED` | Trụ sở Hà Nội | lý do "Mức lương chưa rõ đơn vị, phần quyền lợi còn sơ sài."; bắt buộc `JAVA` 70, `OOP` 70, `SPRING_BOOT` 40, `SQL` 40, `REST_API` 40, `GIT` 70; ưu tiên `DOCKER` 40, `COMMUNICATION` 40, `AGILE` 20 |
+| `…0002` | Fresher ReactJS | FRESHER | FULLTIME | `PENDING` | Trụ sở Hà Nội | bắt buộc `REACTJS`, `JAVASCRIPT`, `HTML_CSS` 40 |
+| `…0003` | Thực tập sinh Tester | INTERN | INTERNSHIP | `APPROVED` | Trụ sở Hà Nội | bắt buộc `TESTING` 40; dùng để ứng tuyển thử (UT-01) |
+| `…0004` | Middle Java Developer | MIDDLE | FULLTIME | `DRAFT` | Chi nhánh Hồ Chí Minh (tạm đóng) | JD nháp gắn chi nhánh đã ngừng hoạt động (`INACTIVE`); chưa có hạn nộp, chưa có kỹ năng |
+| `…0005` | Senior DevOps | SENIOR | FULLTIME | `CLOSED` | không có chi nhánh | hạn nộp đã qua (hôm nay − 10 ngày) |
+
+Chi nhánh của các JD khác (Công ty A): JD6, JD7 và JD12 → Trụ sở Hà Nội; JD13 → Chi nhánh Đà Nẵng; JD10 không có chi nhánh. JD gắn chi nhánh mang đúng thành phố và địa chỉ của chi nhánh (snapshot không lệch). Danh sách ba chi nhánh (id, tên, thành phố, địa chỉ, trạng thái) ở [DN-01 mục 6](DN-01-company-hr.md#6-dữ-liệu-mẫu).
+
+**DB dev cũ:** seeder không sửa JD hay chi nhánh đã có. Muốn JD mẫu mang chi nhánh thì xoá `company.job_skills`, `company.jobs` (và `company.company_branch` nếu cần seed lại ba chi nhánh), rồi khởi động lại company-service profile `dev`.
 
 Tài khoản (seed của identity/company DN-01): `hr1@rikkeijobs.test` (Công ty A) và `hr2@rikkeijobs.test` (Công ty B), mật khẩu `Test@123`; `candidate1` đăng nhập SSO với `lmsUserId` `lms-sv-001`. `GET /staff/companies` cho Công ty A trả `jdCount = 9` (10 JD seed của Công ty A trừ 1 JD nháp; JD10, JD12, JD13 do DN-04 thêm).
 
