@@ -31,7 +31,7 @@ Ngoài phạm vi: duyệt / trả lại JD và màn "Duyệt JD" (UI-01 + DN-07)
 
 ## 2. Cơ sở dữ liệu
 
-Schema `company`, migration `V3__jobs.sql` (V1, V2 của DN-01/DN-05 giữ nguyên). SQL chạy được trên cả PostgreSQL và H2 `MODE=PostgreSQL`, không ghi tên schema. Sơ đồ ở [erd.md](../database/erd.md).
+Schema `company`, migration `V3__jobs.sql` (V1, V2 của DN-01/DN-05 giữ nguyên) và `V12__job_branch.sql` (thêm cột `jobs.branch_id` nullable, FK `fk_jobs_branch` tới `company_branch(id)` và chỉ mục `idx_jobs_branch`; không backfill, JD cũ để `NULL`). SQL chạy được trên cả PostgreSQL và H2 `MODE=PostgreSQL`, không ghi tên schema. Sơ đồ ở [erd.md](../database/erd.md).
 
 ### `jobs`
 
@@ -44,7 +44,8 @@ Schema `company`, migration `V3__jobs.sql` (V1, V2 của DN-01/DN-05 giữ nguy�
 | `level` | VARCHAR(10) | CHECK `INTERN`, `FRESHER`, `JUNIOR`, `MIDDLE`, `SENIOR` |
 | `type` | VARCHAR(12) | CHECK `FULLTIME`, `PARTTIME`, `INTERNSHIP` |
 | `quantity` | INTEGER | CHECK `>= 1` |
-| `city` / `address` | VARCHAR(100) / VARCHAR(255) | |
+| `city` / `address` | VARCHAR(100) / VARCHAR(255) | bản chụp từ chi nhánh khi JD gắn chi nhánh, hoặc HR nhập tay khi không gắn |
+| `branch_id` | UUID, FK → `company_branch.id` | tuỳ chọn (`V12__job_branch.sql`), index `idx_jobs_branch`; `NULL` cho JD cũ hoặc chưa gắn chi nhánh |
 | `work_mode` | VARCHAR(10) | CHECK `ONSITE`, `REMOTE`, `HYBRID` |
 | `salary_min`, `salary_max` | BIGINT | VND, `>= 0`, CHECK `salary_min <= salary_max` khi có cả hai; để trống = thoả thuận |
 | `description`, `requirements`, `benefits` | TEXT | `requirements` là "Yêu cầu khác" |
@@ -78,7 +79,7 @@ Qua gateway `http://localhost:8080/api/v1` (gateway có thêm `/api/v1/jobs/**` 
 | --- | --- | --- | --- |
 | `GET /companies/me/jobs?status=&page=1&size=20` | `HR` | 200 `PageResponse<JobSummary>` (`id, title, level, status, deadline, updatedAt, requiredSkillCount, rejectReason`), mới cập nhật trước | 400 `BAD_REQUEST` (page/size/status sai), 404 (HR chưa có công ty) |
 | `GET /companies/me/jobs/summary` | `HR` | 200 `{total, byStatus: {DRAFT, PENDING, APPROVED, REJECTED, CLOSED}, expiringSoon}` | 404 (HR chưa có công ty) |
-| `POST /jobs` | `HR` | 201 `JobResponse`, `DRAFT` | 400 `VALIDATION_ERROR`, 403 `COMPANY_LOCKED`, 503 `EXTERNAL_UNAVAILABLE` |
+| `POST /jobs` | `HR` | 201 `JobResponse`, `DRAFT` | 400 `VALIDATION_ERROR`, 403 `COMPANY_LOCKED`, 404 `NOT_FOUND`, 503 `EXTERNAL_UNAVAILABLE` |
 | `GET /jobs/{id}` | `HR` | 200 `JobResponse` | 404 `NOT_FOUND` |
 | `PUT /jobs/{id}` | `HR` | 200 `JobResponse` | 400, 403 `COMPANY_LOCKED`, 404, 409 `JOB_NOT_EDITABLE` / `CONFLICT`, 503 |
 | `PUT /jobs/{id}/skills` (body là mảng) | `HR` | 200 `JobResponse` | như `PUT /jobs/{id}` |
@@ -97,13 +98,20 @@ Quyền:
 
 Hai trường mới của `JobSummary` (làm lại giao diện DN-05): `requiredSkillCount` là số kỹ năng bắt buộc của JD; `rejectReason` chỉ khác `null` khi `REJECTED`. `GET /companies/me/jobs/summary` đếm JD của công ty theo trạng thái (đủ 5 khoá, trạng thái không có JD là 0); `expiringSoon` là số JD `APPROVED` có hạn nộp từ hôm nay đến hôm nay + 7 ngày (tính theo giờ Việt Nam). HR của công ty `LOCKED` nhận 401 như mọi endpoint khác (DN-07).
 
-Body `JobRequest`: `title` (bắt buộc), `position`, `level`, `type`, `quantity`, `city`, `address`, `workMode`, `salaryMin`, `salaryMax`, `description`, `requirements`, `benefits`, `deadline` (`yyyy-MM-dd`), `skills` tuỳ chọn `[{skillId, required, minScore}]`.
+Body `JobRequest`: `title` (bắt buộc), `position`, `level`, `type`, `quantity`, `city`, `address`, `branchId` (UUID, tuỳ chọn), `workMode`, `salaryMin`, `salaryMax`, `description`, `requirements`, `benefits`, `deadline` (`yyyy-MM-dd`), `skills` tuỳ chọn `[{skillId, required, minScore}]`.
 
 - `PUT /jobs/{id}` thay **toàn bộ** thông tin chung: field không gửi hoặc `null` bị xoá (trừ `title`). Chuỗi rỗng hoặc chỉ có khoảng trắng ở trường tuỳ chọn lưu thành `null`.
 - `skills` có mặt (kể cả `[]`) → thay toàn bộ kỹ năng **trong cùng transaction** với thông tin chung; vắng mặt → giữ nguyên. Frontend luôn lưu bằng **một** lời gọi `POST /jobs` hoặc `PUT /jobs/{id}` kèm `skills`, để JD `APPROVED` không bị hai lần đổi trạng thái và không lưu dở dang khi profile-service lỗi.
 - Có `skills` thì company-service gọi `GET ${PROFILE_SERVICE_URL}/skills`, chuyển tiếp header `Authorization` của HR (RestClient, timeout kết nối/đọc 5 giây, không thử lại, không cache). profile-service tắt, timeout hoặc lỗi → 503 `EXTERNAL_UNAVAILABLE` "Không kiểm tra được danh mục kỹ năng, vui lòng thử lại.", trước khi ghi nên JD không đổi.
 
-`JobResponse`: `id, companyId, title, position, level, type, quantity, city, address, workMode, salaryMin, salaryMax, description, requirements, benefits, deadline, status, rejectReason, reviewedAt, createdAt, updatedAt, skills`. `rejectReason` chỉ khác `null` khi `REJECTED`. `skills` sắp bắt buộc trước rồi `minScore` giảm dần; backend không trả tên kỹ năng, frontend ghép với danh mục `GET /skills`.
+Quy tắc gắn chi nhánh (`branchId`):
+
+1. **Lưu (`POST /jobs`, `PUT /jobs/{id}`):** `branchId` rỗng (`null` hoặc không gửi) giữ hành vi cũ (`city`/`address` nhận từ body, `branch_id = NULL`; `PUT /jobs/{id}` thiếu `branchId` là gỡ chi nhánh). Khi `branchId` có giá trị, chi nhánh phải thuộc công ty của HR (không tồn tại hoặc thuộc công ty khác trả cùng một lỗi 404 `NOT_FOUND` `"Không tìm thấy chi nhánh"`) và `city`/`address` của JD bị ghi đè bằng giá trị của chi nhánh (`city`/`address` gửi trong body bị bỏ qua).
+2. **Chi nhánh ngừng hoạt động khi lưu:** chi nhánh `INACTIVE` bị từ chối khi lưu (400 `VALIDATION_ERROR`, `errors.branchId`: `"Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"`), **trừ khi** đó đúng là chi nhánh JD đang gắn (`branchId` không đổi khi sửa) để HR không bị kẹt lưu nháp.
+3. **Gửi duyệt và sửa JD `APPROVED`:** `POST /jobs/{id}/submit` và sửa JD `APPROVED` (gồm cả `PUT /jobs/{id}` và `PUT /jobs/{id}/skills`) bắt buộc `branchId` khi công ty có ít nhất một chi nhánh `ACTIVE` (`errors.branchId`: `"Vui lòng chọn chi nhánh"`), và chi nhánh đã gắn phải còn `ACTIVE` (`errors.branchId`: `"Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"`). Nếu công ty chưa có chi nhánh `ACTIVE` nào (không có chi nhánh hoặc chỉ có chi nhánh `INACTIVE`) thì không bắt buộc `branchId`. Lưu nháp (`POST`/`PUT` trên `DRAFT`, `PUT` trên `REJECTED`) không bắt buộc chi nhánh.
+4. **Bản chụp địa điểm:** sửa chi nhánh (DN-01) **không** lan sang `city`/`address` của các JD đã chụp.
+
+`JobResponse`: `id, companyId, title, position, level, type, quantity, city, address, branchId, branchName, workMode, salaryMin, salaryMax, description, requirements, benefits, deadline, status, rejectReason, reviewedAt, createdAt, updatedAt, skills`. `branchId` và `branchName` là `null` khi JD không gắn chi nhánh. `rejectReason` chỉ khác `null` khi `REJECTED`. `skills` sắp bắt buộc trước rồi `minScore` giảm dần; backend không trả tên kỹ năng, frontend ghép với danh mục `GET /skills`.
 
 ### Kiểm tra dữ liệu
 
@@ -111,18 +119,20 @@ Lỗi quy tắc nghiệp vụ → 400 `VALIDATION_ERROR`, message "Dữ liệu k
 
 | Mức | Khi nào | Điều kiện |
 | --- | --- | --- |
-| Mọi lần lưu | `POST /jobs`, `PUT /jobs/{id}` | `title` không rỗng, ≤ 255; `quantity >= 1`; `salaryMin`, `salaryMax >= 0`; `salaryMin <= salaryMax` khi có cả hai (`errors.salaryMax`); `deadline >= hôm nay` theo `Asia/Ho_Chi_Minh` (`errors.deadline`, áp dụng cả khi lưu nháp); độ dài chuỗi theo cột |
+| Mọi lần lưu | `POST /jobs`, `PUT /jobs/{id}` | `title` không rỗng, ≤ 255; `quantity >= 1`; `salaryMin`, `salaryMax >= 0`; `salaryMin <= salaryMax` khi có cả hai (`errors.salaryMax`); `deadline >= hôm nay` theo `Asia/Ho_Chi_Minh` (`errors.deadline`, áp dụng cả khi lưu nháp); độ dài chuỗi theo cột; nếu có `branchId`: chi nhánh thuộc công ty (không thấy/công ty khác → 404 `NOT_FOUND` `"Không tìm thấy chi nhánh"`), không `INACTIVE` trừ khi giữ nguyên chi nhánh JD đang gắn (`errors.branchId` `"Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"`) |
 | Kỹ năng | `skills` trong `POST`/`PUT`, hoặc `PUT /jobs/{id}/skills` | tối đa 20, không trùng `skillId`, `minScore` nguyên 1–100, `required` không null, mọi `skillId` có trong danh mục (`errors.skills` hoặc `errors["skills[i].minScore"]`); mảng rỗng hợp lệ |
-| Gửi duyệt | `submit`, và mọi lần sửa JD `APPROVED` | đủ `title`, `position`, `level`, `type`, `quantity`, `city`, `workMode`, `deadline`, `description`; `deadline >= hôm nay`; lương đúng quy tắc trên; ≥ 1 kỹ năng `required = true` (`errors.skills` "Cần ít nhất một kỹ năng bắt buộc"). `errors` liệt kê **mọi** điều kiện sai cùng lúc |
+| Gửi duyệt | `submit`, và mọi lần sửa JD `APPROVED` (gồm `PUT /jobs/{id}/skills`) | đủ `title`, `position`, `level`, `type`, `quantity`, `city`, `workMode`, `deadline`, `description`; `deadline >= hôm nay`; lương đúng quy tắc trên; ≥ 1 kỹ năng `required = true` (`errors.skills` "Cần ít nhất một kỹ năng bắt buộc"); nếu công ty có chi nhánh `ACTIVE` thì bắt buộc `branchId` (`errors.branchId` `"Vui lòng chọn chi nhánh"`) và chi nhánh đã gắn phải còn `ACTIVE` (`errors.branchId` `"Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"`). `errors` liệt kê **mọi** điều kiện sai cùng lúc |
 
 "Hôm nay" lấy từ bean `Clock` theo giờ Việt Nam: lúc 23:30 UTC ngày 17/11 (06:30 ngày 18/11 giờ VN) thì hạn nộp 17/11 đã là quá khứ.
 
-### Mã lỗi mới (`CompanyErrorCode`)
+### Mã lỗi mới (`CompanyErrorCode`) và lỗi chi nhánh
 
 | Mã | HTTP | Khi nào |
 | --- | --- | --- |
 | `JOB_NOT_EDITABLE` | 409 | sửa (`PUT /jobs/{id}`, `PUT /jobs/{id}/skills`) JD đang `PENDING` hoặc `CLOSED` — "JD đang chờ duyệt hoặc đã đóng, không sửa được" |
 | `INVALID_JOB_STATUS` | 409 | `submit` khi JD không ở `DRAFT`/`REJECTED` (kể cả bấm gửi duyệt lần hai), `close` khi JD không ở `APPROVED` |
+| `NOT_FOUND` | 404 | `"Không tìm thấy chi nhánh"` — `branchId` không tồn tại hoặc thuộc công ty khác khi tạo/sửa JD |
+| `VALIDATION_ERROR` | 400 | `errors.branchId`: `"Vui lòng chọn chi nhánh"` (gửi duyệt / sửa JD `APPROVED` khi công ty có chi nhánh `ACTIVE` nhưng JD chưa chọn chi nhánh); `"Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"` (gắn chi nhánh `INACTIVE` khác chi nhánh hiện tại khi lưu, hoặc gửi duyệt / sửa JD `APPROVED` khi chi nhánh đã gắn không còn `ACTIVE`) |
 
 Xung đột `@Version` (hai lần lưu cùng lúc) → 409 `CONFLICT`. Lưu chỉ kỹ năng cũng tăng `version` của JD.
 
@@ -256,6 +266,8 @@ Từ DN-07 có thêm 2 JD của **Công ty B** (`…0008` "Thực tập sinh Mar
 | 11 | `jdCount` | `DN-05.http` 2a | đếm mọi trạng thái trừ `DRAFT` | `StaffCompanyListApiTest.jdCountCountsNonDraftJobs`, `JobPersistenceTest.countExcludingDraft` |
 | 12 | Seeder | khởi động profile `dev` hai lần | đủ 5 JD/5 trạng thái, không trùng | `DevDataSeederTest` |
 | 13 | Gateway | mọi request `{{gw}}/jobs/...` | `/api/v1/jobs/**` tới company-service | `CompanyRouteIntegrationTest` |
+| 14 | Lưu JD gắn chi nhánh & bản chụp địa điểm | `DN-02.http` 9a–9d | `POST`/`PUT` với `branchId` ghi đè `city`/`address` từ chi nhánh và trả `branchId`/`branchName`; bỏ `branchId` giữ hành vi cũ / gỡ chi nhánh khi PUT; chi nhánh công ty khác hoặc id lạ → 404 `NOT_FOUND` `"Không tìm thấy chi nhánh"`; chi nhánh `INACTIVE` bị từ chối 400 `errors.branchId` trừ khi giữ nguyên chi nhánh hiện tại; `branchId` sai UUID → 400 `BAD_REQUEST`; sửa chi nhánh không đổi JD đã chụp | `JobBranchSaveApiTest`, `JobBranchPersistenceTest` |
+| 15 | Gửi duyệt & sửa JD `APPROVED` với chi nhánh | `DN-02.http` 9e–9g | công ty có chi nhánh `ACTIVE`: gửi duyệt hoặc sửa JD `APPROVED` (gồm `PUT /jobs/{id}/skills`) thiếu chi nhánh → 400 `errors.branchId` `"Vui lòng chọn chi nhánh"` (JD `APPROVED` giữ nguyên); chi nhánh ngừng hoạt động → 400 `errors.branchId` `"Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"`; công ty không có chi nhánh `ACTIVE` vẫn gửi được; lưu nháp (`DRAFT`, `PUT` trên `REJECTED`) không bắt buộc; cán bộ duyệt không kiểm tra lại chi nhánh, `StaffJobDetail.job` có `branchId`/`branchName` | `JobBranchSubmitApiTest` |
 
 Tên lớp test là các lớp trong `server/services/company-service/src/test` và `server/api-gateway/src/test`.
 
