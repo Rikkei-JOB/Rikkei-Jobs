@@ -1,6 +1,6 @@
 # TT-02 Staff Workspace Redesign Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** STAFF chọn nhu cầu từ danh sách và ghép ứng viên trong khung bên cạnh, xem lịch sử bằng tên người/JD.
 
@@ -32,9 +32,9 @@
 
 **Interfaces:** thêm q optional, trim, tối đa 200 ký tự cho GET staff/internal internship-demands; public client `demands(int page,int size,String q)` tới internal. Không q giữ kết quả cũ. ILIKE/LOWER contains tên JD hoặc tên doanh nghiệp; %, _ là ký tự literal; count/filter trước page. Giữ overload `demands(page,size)` nếu callers hiện tại cần để không đổi nghĩa.
 
-- [ ] Viết test JD khớp ngoài trang đầu, tên doanh nghiệp, case-insensitive, q rỗng, ký tự wildcard, q quá dài; quan sát RED.
-- [ ] Implement predicate JPA cùng subquery Company name; encode q bằng URI builder. Cập nhật DTO/client/contract và forwarding test.
-- [ ] Chạy targeted rồi toàn company/recruitment phù hợp; PASS. Commit feat(TT-02): search internship demands before pagination.
+- [x] Viết test JD khớp ngoài trang đầu, tên doanh nghiệp, case-insensitive, q rỗng, ký tự wildcard, q quá dài; quan sát RED.
+- [x] Implement predicate JPA cùng subquery Company name; encode q bằng URI builder. Cập nhật DTO/client/contract và forwarding test.
+- [x] Chạy targeted rồi toàn company/recruitment phù hợp; PASS. Commit feat(TT-02): search internship demands before pagination.
 
 ## Task 2: History có tên
 
@@ -42,9 +42,9 @@
 
 **Interfaces:** GET staff/internship-placements giữ mọi field Placement phẳng, thêm fullName/jobTitle/companyName/batchName. Enrich trang hiện tại bằng identity.getBatch, jobs.lookup, PM catalog batch lookup. batchName fallback batchId nếu catalog thiếu/không khả dụng; danh tính lỗi trả lỗi, không giả tên rỗng. Caching không cần thiết.
 
-- [ ] Test history tên chính xác, filter status, batch lookup duplicate IDs, missing batch fallback và identity unavailable; RED.
-- [ ] Implement projection và mapping theo userId/jobId/batchId, không cross-schema. Giữ history order/pagination và role.
-- [ ] Chạy toàn recruitment suite; PASS. Commit feat(TT-02): enrich staff placement history.
+- [x] Test history tên chính xác, filter status, batch lookup duplicate IDs, missing batch fallback và identity unavailable; RED.
+- [x] Implement projection và mapping theo userId/jobId/batchId, không cross-schema. Giữ history order/pagination và role.
+- [x] Chạy toàn recruitment suite; PASS. Commit feat(TT-02): enrich staff placement history.
 
 ## Task 3: Workspace STAFF hai cột
 
@@ -52,19 +52,19 @@
 
 **Interfaces:** demand params thêm q; history item mở rộng placement thêm tên. Root giữ tab, query/search/page/selection và mutations; child nhận dữ liệu/query-state và callbacks typed. Trạng thái dùng tên nghiệp vụ, không expose server enums HIRED/PLACED trong copy người dùng khi có nhãn tiếng Việt.
 
-- [ ] Sửa Playwright chọn JD bằng radio; test search gọi server q/resetpage, summary, ghép liên tiếp giữ JD/đợt, active-only history tải sau chọn tab, lọc status và dialog hủy; RED.
-- [ ] Implement header gọn + Tabs, layout 60/40 lg, panel sticky desktop. Query keys có q/tab/status; history enabled khi mở tab, candidate enabled khi JD còn trong snapshot. Không auto chọn đợt mong muốn. Khi ghép pending khóa toàn bộ context; thành công message chứa tên người/đợt và invalidates đúng data, xóa người đã ghép.
-- [ ] Dùng Dialog hiện có cho hủy; hiển thị người/JD/đợt, mô tả giữ task/mentor/điểm, loading và lỗi đúng người. Chỉ phân trang khi cần, page>1 rỗng vẫn quay về được.
-- [ ] Chạy E2E TT02, typecheck và ESLint file đổi; PASS. Commit feat(TT-02): redesign staff placement workspace.
+- [x] Sửa Playwright chọn JD bằng radio; test search gọi server q/resetpage, summary, ghép liên tiếp giữ JD/đợt, active-only history tải sau chọn tab, lọc status và dialog hủy; RED.
+- [x] Implement header gọn + Tabs, layout 60/40 lg, panel sticky desktop. Query keys có q/tab/status; history enabled khi mở tab, candidate enabled khi JD còn trong snapshot. Không auto chọn đợt mong muốn. Khi ghép pending khóa toàn bộ context; thành công message chứa tên người/đợt và invalidates đúng data, xóa người đã ghép.
+- [x] Dùng Dialog hiện có cho hủy; hiển thị người/JD/đợt, mô tả giữ task/mentor/điểm, loading và lỗi đúng người. Chỉ phân trang khi cần, page>1 rỗng vẫn quay về được.
+- [x] Chạy E2E TT02, typecheck và ESLint file đổi; PASS. Commit feat(TT-02): redesign staff placement workspace.
 
 ## Task 4: Kiểm chứng và PR
 
 **Files:** docs/api/TT-02-internship-placements.md, docs/screenshots/TT-02/*, hai OpenAPI TT02 và spec hiện tại.
 
-- [ ] Chạy toàn company/recruitment + dependency tests, mock tests, TT01/TT02 e2e, typecheck/lint/build. Giữ bằng chứng skip có sẵn đúng thực tế. Kiểm tra YAML/ref.
-- [ ] Chụp và xem 360/768/1440, trạng thái empty/loading/error và tên dài. Kiểm tra layout keyboard và hủy focus. Không thay ảnh HR không liên quan.
-- [ ] Fresh whole-change review theo skill requesting-code-review; sửa Important/Critical bằng regression RED→GREEN, ghi rulings và minor deferrals.
-- [ ] Commit docs/ảnh, push, cập nhật PR #67 với screenshot links mới và kết quả kiểm tra. Không yêu cầu merge.
+- [x] Chạy toàn company/recruitment + dependency tests, mock tests, TT01/TT02 e2e, typecheck/lint/build. Giữ bằng chứng skip có sẵn đúng thực tế. Kiểm tra YAML/ref.
+- [x] Chụp và xem 360/768/1440, trạng thái empty/loading/error và tên dài. Kiểm tra layout keyboard và hủy focus. Không thay ảnh HR không liên quan.
+- [x] Fresh whole-change review theo skill requesting-code-review; sửa Important/Critical bằng regression RED→GREEN, ghi rulings và minor deferrals.
+- [x] Commit docs/ảnh, push, cập nhật PR #67 với screenshot links mới và kết quả kiểm tra. Không yêu cầu merge.
 
 ## Self-review
 

@@ -54,7 +54,7 @@ public class InternshipPlacementQueryService {
         var names=identities.getBatch(rows.stream().map(Candidate::userId).distinct().toList());
         return new PageResponse<>(rows.stream().map(c->new Candidate(c.applicationId(),c.userId(),names.get(c.userId()).fullName())).toList(),total,page,size);
     }
-    @Transactional(readOnly=true)
+    // Repository paging completes its transaction before the HTTP enrichment calls.
     public PageResponse<com.rikkei.jobs.recruitment.dto.InternshipPlacementHistoryItem> history(String status,UUID jobId,UUID userId,int page,int size) {
         validatePage(page,size);
         if(status!=null && !List.of("PLACED","CANCELLED").contains(status)) throw new BadRequestException("Trạng thái không hợp lệ");

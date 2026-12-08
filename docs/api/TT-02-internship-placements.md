@@ -95,3 +95,7 @@ Remove-Item Env:TT02_CAPTURE_SCREENSHOTS
 
 ![Lịch sử STAFF](../screenshots/TT-02/staff-history-1440.png)
 ![Xác nhận hủy](../screenshots/TT-02/staff-cancel-360.png)
+
+Sau review workspace: lựa chọn còn khớp được giữ khi tìm kiếm, ứng viên bị loại được xóa khỏi lựa chọn, lỗi 409 tải lại điều kiện ghép còn lỗi PM tạm thời giữ lựa chọn để thử lại. Các lần tìm kiếm/chuyển tab/lọc được đưa vào lịch sử trình duyệt để Back/Forward khôi phục đúng màn. Lịch sử tablet dưới 1024px dùng thẻ, không ép bảng nhiều cột.
+
+Kiểm chứng cuối đợt cải tiến: company 423/423, recruitment 335/335 trên PostgreSQL, E2E TT-01/TT-02 28/28, TypeScript/lint/build thành công. Test history xác nhận enrichment không nằm trong transaction giữ kết nối DB; test đọc lịch sử trên DB thật và proxy Spring đều đã chạy.

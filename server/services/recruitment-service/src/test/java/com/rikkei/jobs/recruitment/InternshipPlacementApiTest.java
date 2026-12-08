@@ -60,7 +60,10 @@ class InternshipPlacementApiTest extends ApplicationIntegrationSupport {
         when(internshipJobs.get(job)).thenReturn(context);
         when(internshipJobs.lookup(List.of(job))).thenReturn(List.of(context));
         when(lms.lmsUserId(user)).thenReturn("lms-sv-002");
-        when(candidateNames.getBatch(List.of(user))).thenReturn(Map.of(user,new CandidateIdentity(user,"Trần Thị Bình","binh@test.local")));
+        when(candidateNames.getBatch(List.of(user))).thenAnswer(call->{
+            org.assertj.core.api.Assertions.assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return Map.of(user,new CandidateIdentity(user,"Trần Thị Bình","binh@test.local"));
+        });
         when(pm.batches()).thenReturn(List.of(new InternshipPmClient.BatchOption("IOC-12","IOC tháng 12")));
         var placement=placementService.place(UUID.randomUUID(),job,user,"IOC-12");
         String staff=token(UUID.randomUUID(),Role.STAFF,null);

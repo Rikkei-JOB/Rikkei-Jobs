@@ -4,7 +4,7 @@ async function setup(page:Page, role:'STAFF'|'HR') {
   const user={id:'staff-tt02',role,companyId:role==='HR'?'company-a':null,fullName:'Hoàng Thu Hà',email:'staff@rikkeijobs.test',mustChangePassword:false};
   await page.addInitScript(user=>localStorage.setItem('rikkei-jobs-auth',JSON.stringify({state:{token:'test-token',user},version:0})),user);
   let placed=false;
-  const settings={hideJob:false,hideBatch:false,total:1,historyCalls:0,cancelled:false,lastQ:"",lastPage:"",moreCandidates:false,extraJobs:false,failCancel:false,slowPlacement:false,demandsDown:false,batchesDown:false,longNames:false,slowDemand:false,releaseDemand:null as null|(()=>void),releasePlacement:null as null|(()=>void)};
+  const settings={hideJob:false,hideBatch:false,total:1,historyCalls:0,cancelled:false,lastQ:"",lastPage:"",moreCandidates:false,hideCandidate:false,conflictOnPlace:false,pmUnavailableOnPlace:false,extraJobs:false,failCancel:false,slowPlacement:false,demandsDown:false,batchesDown:false,longNames:false,slowDemand:false,releaseDemand:null as null|(()=>void),releasePlacement:null as null|(()=>void)};
   await page.route('**/api/v1/**',async route=>{
     const path=new URL(route.request().url()).pathname;
     const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Authorization,Content-Type','Access-Control-Allow-Methods':'GET,POST,OPTIONS'};
@@ -12,9 +12,11 @@ async function setup(page:Page, role:'STAFF'|'HR') {
     let json:unknown=[];
     if(path.endsWith('/auth/me'))json=user;
     else if(path.endsWith('/internship-demands')){if(settings.demandsDown)return route.fulfill({status:503,headers,json:{code:'EXTERNAL_UNAVAILABLE',message:'Không tải được nhu cầu'}});if(settings.slowDemand)await new Promise<void>(resolve=>{settings.releaseDemand=resolve;});settings.lastQ=new URL(route.request().url()).searchParams.get('q')||'';settings.lastPage=new URL(route.request().url()).searchParams.get('page')||'';json={items:settings.hideJob?[]:[{jobId:'job-1',title:settings.longNames?'Thực tập Java '+ 'Phát triển phần mềm '.repeat(12):'Thực tập Java',companyName:settings.longNames?'Công ty A '+ 'Công nghệ và giải pháp '.repeat(8):'Công ty A',preferredBatch:'IOC-12',durationWeeks:12,waitingCandidateCount:placed?0:2},...(settings.extraJobs?[{jobId:'job-2',title:'Thực tập Frontend',companyName:'Rikkei Digital',durationWeeks:10,preferredBatch:'IOC-FE-2027-01',waitingCandidateCount:4},{jobId:'job-3',title:'Thực tập Kiểm thử phần mềm',companyName:'Công ty B',durationWeeks:8,waitingCandidateCount:0}]:[])],total:settings.total,page:1,size:20};}
-    else if(path.endsWith('/candidates'))json={items:[...(!placed?[{userId:'user-2',applicationId:'app-2',fullName:'Trần Thị Bình'}]:[]),...(settings.moreCandidates?[{userId:'user-3',applicationId:'app-3',fullName:'Lê Minh Châu'}]:[])],total:settings.moreCandidates?(placed?1:2):(placed?0:1),page:1,size:20};
+    else if(path.endsWith('/candidates'))json={items:[...(!placed&&!settings.hideCandidate?[{userId:'user-2',applicationId:'app-2',fullName:'Trần Thị Bình'}]:[]),...(settings.moreCandidates?[{userId:'user-3',applicationId:'app-3',fullName:'Lê Minh Châu'}]:[])],total:settings.moreCandidates?((placed||settings.hideCandidate)?1:2):((placed||settings.hideCandidate)?0:1),page:1,size:20};
     else if(path.endsWith('/internship-batches')){if(settings.batchesDown)return route.fulfill({status:503,headers,json:{code:'EXTERNAL_UNAVAILABLE',message:'Không tải được đợt IOC'}});json=settings.hideBatch?[]:[{batchId:'IOC-12',batchName:'IOC tháng 12'}];}
     else if(path.endsWith('/internship-placements')&&route.request().method()==='POST') {
+      if(settings.conflictOnPlace){placed=true;return route.fulfill({status:409,headers,json:{code:'CONFLICT',message:'Ứng viên đã được ghép bởi cán bộ khác'}});}
+      if(settings.pmUnavailableOnPlace)return route.fulfill({status:503,headers,json:{code:'EXTERNAL_UNAVAILABLE',message:'PM tạm thời không khả dụng'}});
       if(settings.slowPlacement)await new Promise<void>(resolve=>{settings.releasePlacement=resolve;});
       expect(route.request().postDataJSON()).toEqual({jobId:'job-1',userId:'user-2',batchId:'IOC-12'});placed=true;json={id:'p1',status:'PLACED'};
      } else if(path.endsWith('/cancel')) {if(settings.failCancel)return route.fulfill({status:503,headers,json:{code:'EXTERNAL_UNAVAILABLE',message:'Không thể hủy lúc này'}});settings.cancelled=true;json={id:'p-history',status:'CANCELLED'};}
@@ -153,4 +155,44 @@ test('STAFF shows demand loading without querying history',async({page})=>{
   try {await expect(page.getByLabel('Đang tải nhu cầu')).toBeVisible();await expect.poll(()=>!!settings.releaseDemand).toBe(true);expect(settings.historyCalls).toBe(0);await screenshots(page,'staff-loading');}
   finally {settings.slowDemand=false;settings.releaseDemand?.();}
   await expect(page.getByRole('radio',{name:/Thực tập Java/})).toBeVisible();
+});
+
+test('search preserves a selection still present in results',async({page})=>{
+  await setup(page,'STAFF');await page.goto('/staff/internship-placements');await page.getByRole('radio',{name:/Thực tập Java/}).check();
+  await page.getByLabel('Ứng viên đã nhận việc').selectOption('user-2');await page.getByLabel('Đợt IOC').selectOption('IOC-12');
+  await page.getByRole('button',{name:'Tìm kiếm',exact:true}).click();
+  await expect(page.getByLabel('Ứng viên đã nhận việc')).toHaveValue('user-2');
+  await page.getByLabel('Tìm nhu cầu').fill('Java');await page.getByRole('button',{name:'Tìm kiếm',exact:true}).click();
+  await expect(page.getByLabel('Ứng viên đã nhận việc')).toHaveValue('user-2');await expect(page.getByLabel('Đợt IOC')).toHaveValue('IOC-12');
+});
+test('evicted candidate remains unselected when they reappear',async({page})=>{
+  const settings=await setup(page,'STAFF');await page.goto('/staff/internship-placements');await page.getByRole('radio',{name:/Thực tập Java/}).check();
+  await page.getByLabel('Ứng viên đã nhận việc').selectOption('user-2');await page.getByLabel('Đợt IOC').selectOption('IOC-12');
+  settings.hideCandidate=true;await page.getByRole('button',{name:'Tải lại',exact:true}).click();
+  await expect(page.getByText('Không có ứng viên đã nhận việc chờ ghép.')).toBeVisible();
+  settings.hideCandidate=false;await page.getByRole('button',{name:'Tải lại',exact:true}).click();
+  await expect(page.getByLabel('Ứng viên đã nhận việc')).toHaveValue('');
+  await expect(page.getByRole('button',{name:'Ghép vào đợt IOC'})).toBeDisabled();
+});
+test('placement conflict refreshes eligibility while PM failure preserves choices',async({page})=>{
+  const settings=await setup(page,'STAFF');await page.goto('/staff/internship-placements');await page.getByRole('radio',{name:/Thực tập Java/}).check();
+  await page.getByLabel('Ứng viên đã nhận việc').selectOption('user-2');await page.getByLabel('Đợt IOC').selectOption('IOC-12');
+  settings.pmUnavailableOnPlace=true;await page.getByRole('button',{name:'Ghép vào đợt IOC'}).click();
+  await expect(page.getByRole('alert').filter({hasText:'PM tạm thời'})).toBeVisible();
+  await expect(page.getByLabel('Ứng viên đã nhận việc')).toHaveValue('user-2');await expect(page.getByLabel('Đợt IOC')).toHaveValue('IOC-12');
+  settings.pmUnavailableOnPlace=false;settings.conflictOnPlace=true;await page.getByRole('button',{name:'Ghép vào đợt IOC'}).click();
+  await expect(page.getByText('Không có ứng viên đã nhận việc chờ ghép.')).toBeVisible();
+  await expect(page.getByRole('alert').filter({hasText:'Ứng viên đã được ghép'})).toBeVisible();
+});
+test('Back and Forward restore committed workspace views',async({page})=>{
+  await setup(page,'STAFF');await page.goto('/staff/internship-placements');await page.getByLabel('Tìm nhu cầu').fill('Java');
+  await page.getByRole('button',{name:'Tìm kiếm',exact:true}).click();await expect(page).toHaveURL(/q=Java/);
+  await page.getByRole('tab',{name:'Lịch sử phân công'}).click();await expect(page).toHaveURL(/tab=history/);
+  await page.goBack();await expect(page.getByRole('tab',{name:'Ghép ứng viên'})).toHaveAttribute('aria-selected','true');await expect(page.getByLabel('Tìm nhu cầu')).toHaveValue('Java');
+  await page.goForward();await expect(page.getByRole('tab',{name:'Lịch sử phân công'})).toHaveAttribute('aria-selected','true');
+});
+test('tablet history uses readable cards',async({page})=>{
+  await setup(page,'STAFF');await page.setViewportSize({width:768,height:1000});await page.goto('/staff/internship-placements');
+  await page.getByRole('tab',{name:'Lịch sử phân công'}).click();await expect(page.getByRole('article').filter({hasText:'Nguyễn Văn An'})).toBeVisible();
+  await expect(page.getByRole('table',{name:'Phân công thực tập sinh'})).not.toBeVisible();
 });
