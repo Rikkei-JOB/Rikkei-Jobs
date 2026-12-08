@@ -1,0 +1,27 @@
+package com.rikkei.jobs.company.repository;
+
+import com.rikkei.jobs.company.entity.BranchStatus;
+import com.rikkei.jobs.company.entity.CompanyBranch;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+/** Truy vấn chi nhánh công ty; mọi truy vấn luôn lọc theo company_id để không lộ chi nhánh của công ty khác. */
+public interface CompanyBranchRepository extends JpaRepository<CompanyBranch, UUID> {
+
+    /** Danh sách chi nhánh của một công ty: đang hoạt động (ACTIVE) xếp trước, rồi theo tên viết thường tăng dần. */
+    List<CompanyBranch> findByCompanyIdOrderByStatusAscNameLowerAsc(UUID companyId);
+
+    /** Danh sách chi nhánh của một công ty theo trạng thái, sắp xếp theo tên viết thường tăng dần. */
+    List<CompanyBranch> findByCompanyIdAndStatusOrderByNameLowerAsc(UUID companyId, BranchStatus status);
+
+    /** Lấy một chi nhánh theo id nhưng chỉ khi thuộc đúng công ty (nếu không thì rỗng → 404). */
+    Optional<CompanyBranch> findByIdAndCompanyId(UUID id, UUID companyId);
+
+    /** Có chi nhánh nào cùng tên viết thường trong công ty chưa (kiểm tra trùng khi tạo). */
+    boolean existsByCompanyIdAndNameLower(UUID companyId, String nameLower);
+
+    /** Như trên nhưng bỏ qua chính chi nhánh đang sửa (kiểm tra trùng khi cập nhật). */
+    boolean existsByCompanyIdAndNameLowerAndIdNot(UUID companyId, String nameLower, UUID id);
+}

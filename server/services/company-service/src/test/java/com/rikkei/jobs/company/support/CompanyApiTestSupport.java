@@ -7,6 +7,7 @@ import com.rikkei.jobs.company.entity.CompanyHr;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.entity.JobStatus;
+import com.rikkei.jobs.company.repository.CompanyBranchRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.repository.JobViewRepository;
@@ -59,6 +60,7 @@ public abstract class CompanyApiTestSupport {
     @Autowired protected MockMvc mvc;
     @Autowired protected JwtUtils jwt;
     @Autowired protected CompanyRepository companies;
+    @Autowired protected CompanyBranchRepository companyBranches;
     @Autowired protected CompanyHrRepository companyHrs;
     @Autowired protected JobRepository jobs;
     @Autowired protected JobSkillRepository jobSkills;
@@ -110,6 +112,7 @@ public abstract class CompanyApiTestSupport {
         jobSkills.deleteAll();
         jobViews.deleteAll();
         jobs.deleteAll();
+        companyBranches.deleteAll();
         companyHrs.deleteAll();
         companies.deleteAll();
     }
