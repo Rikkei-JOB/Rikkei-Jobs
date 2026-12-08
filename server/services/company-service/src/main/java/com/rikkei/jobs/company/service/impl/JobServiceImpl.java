@@ -122,7 +122,7 @@ public class JobServiceImpl implements JobService {
             throw new CompanyException(CompanyErrorCode.INVALID_JOB_STATUS);
         }
         List<JobSkill> skills = jobSkillRepository.findByJobId(job.getId());
-        Map<String, String> errors = JobRules.submitErrors(job, skills, JobRules.today(clock));
+        Map<String, String> errors = submitErrorsWithBranch(job, skills);
         if (!errors.isEmpty()) {
             throw new JobValidationException(errors);
         }
@@ -339,6 +339,27 @@ public class JobServiceImpl implements JobService {
     }
 
     /**
+     * Gộp kiểm tra gửi duyệt chuẩn với ràng buộc chi nhánh: công ty có chi nhánh đang hoạt động thì JD phải gắn
+     * một chi nhánh đang hoạt động.
+     */
+    private Map<String, String> submitErrorsWithBranch(Job job, List<JobSkill> skills) {
+        Map<String, String> errors = new LinkedHashMap<>(JobRules.submitErrors(job, skills, JobRules.today(clock)));
+        if (job.getBranchId() == null) {
+            if (branchRepository.existsByCompanyIdAndStatus(job.getCompanyId(), BranchStatus.ACTIVE)) {
+                errors.put("branchId", "Vui lòng chọn chi nhánh");
+            }
+        } else {
+            boolean activeBranch = branchRepository.findByIdAndCompanyId(job.getBranchId(), job.getCompanyId())
+                    .map(branch -> branch.getStatus() == BranchStatus.ACTIVE)
+                    .orElse(false);
+            if (!activeBranch) {
+                errors.put("branchId", "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác");
+            }
+        }
+        return errors;
+    }
+
+    /**
      * Phần chung của PUT /jobs/{id} và PUT /jobs/{id}/skills sau khi đã áp thông tin mới lên entity.
      * {@code newSkills} null = giữ kỹ năng cũ. JD APPROVED phải qua kiểm tra gửi duyệt trên dữ liệu sau khi sửa
      * (lỗi → ném, transaction rollback, JD vẫn APPROVED) rồi chuyển PENDING, giữ reviewed_by/at cũ.
@@ -351,7 +372,7 @@ public class JobServiceImpl implements JobService {
                 : toEntities(job.getId(), newSkills);
 
         if (job.getStatus() == JobStatus.APPROVED) {
-            Map<String, String> errors = JobRules.submitErrors(job, skills, JobRules.today(clock));
+            Map<String, String> errors = submitErrorsWithBranch(job, skills);
             if (!errors.isEmpty()) {
                 throw new JobValidationException(errors);
             }
