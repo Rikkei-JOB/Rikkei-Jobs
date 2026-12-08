@@ -39,6 +39,10 @@ public class Job {
 
     @Enumerated(EnumType.STRING)
     private JobType type;
+    @Column(name = "preferred_batch", length = 100)
+    private String preferredBatch;
+    @Column(name = "duration_weeks")
+    private Integer durationWeeks;
 
     private Integer quantity;
 

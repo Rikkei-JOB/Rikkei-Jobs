@@ -35,5 +35,5 @@ public record JobResponse(
         Instant reviewedAt,
         Instant createdAt,
         Instant updatedAt,
-        List<JobSkillResponse> skills) {
+        List<JobSkillResponse> skills, String preferredBatch, Integer durationWeeks) {
 }

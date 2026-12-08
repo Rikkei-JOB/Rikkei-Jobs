@@ -26,6 +26,10 @@ public class JobRequest {
     private JobLevel level;
 
     private JobType type;
+    @Size(max = 100)
+    private String preferredBatch;
+    @Min(1)
+    private Integer durationWeeks;
 
     @Min(value = 1, message = "Số lượng tuyển tối thiểu là 1")
     private Integer quantity;

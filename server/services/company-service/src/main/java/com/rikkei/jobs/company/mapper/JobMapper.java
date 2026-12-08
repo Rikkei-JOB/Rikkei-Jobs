@@ -29,7 +29,7 @@ public class JobMapper {
                 job.getSalaryMin(), job.getSalaryMax(), job.getDescription(), job.getRequirements(),
                 job.getBenefits(), job.getDeadline(), job.getStatus(),
                 job.getStatus() == JobStatus.REJECTED ? job.getRejectReason() : null,
-                job.getReviewedAt(), job.getCreatedAt(), job.getUpdatedAt(), sorted);
+                job.getReviewedAt(), job.getCreatedAt(), job.getUpdatedAt(), sorted, job.getPreferredBatch(), job.getDurationWeeks());
     }
 
     public JobSummary toSummary(Job job, int requiredSkillCount) {
