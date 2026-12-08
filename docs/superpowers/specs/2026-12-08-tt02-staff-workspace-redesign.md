@@ -1,6 +1,6 @@
 # TT-02 — Thiết kế lại màn Ghép thực tập
 
-Trạng thái: chờ duyệt thiết kế chi tiết. Người dùng đã chọn hướng danh sách nhu cầu + khung ghép.
+Trạng thái: người dùng đã duyệt thiết kế chi tiết ngày 2026-12-08. Người dùng đã chọn hướng danh sách nhu cầu + khung ghép.
 
 ## Mục tiêu và phương án
 
