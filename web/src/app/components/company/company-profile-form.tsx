@@ -24,7 +24,7 @@ interface CompanyProfileFormProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-export type CompanyTab = "intro" | "contact" | "jobs";
+export type CompanyTab = "intro" | "contact" | "branches" | "jobs";
 
 const CONTROL_CLASS =
   "w-full min-w-0 rounded-md border border-input bg-input/20 px-2 py-1 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive md:text-xs/relaxed dark:bg-input/30";
@@ -108,7 +108,7 @@ export function CompanyProfileForm({ company, disabled, tab, onTabChange, onDirt
     <form
       onSubmit={handleSubmit(onSubmit, (invalid) => showTabOf(Object.keys(invalid)))}
       noValidate
-      className={tab === "jobs" ? "hidden" : "space-y-4"}
+      className={tab === "intro" || tab === "contact" ? "space-y-4" : "hidden"}
     >
       <section className={tab === "intro" ? cardClass : "hidden"}>
         <div><h2 className="text-xl font-semibold">Thông tin cơ bản</h2><p className="mt-2 text-sm text-muted-foreground">Tên, lĩnh vực hoạt động và quy mô doanh nghiệp.</p></div>

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { Alert } from "@/app/components/ui/alert"
 import { TaskBanner } from "@/app/components/ui/task-banner"
 import { Button } from "@/app/components/ui/button"
+import { BranchList } from "@/app/components/company/branch-list"
 import { CompanyHeader } from "@/app/components/company/company-header"
 import { CompanyOpenJobs } from "@/app/components/company/company-open-jobs"
 import { ConfirmDialog } from "@/app/components/job/confirm-dialog"
@@ -15,7 +16,7 @@ import { useMyCompany } from "@/hooks/use-my-company"
 import { useOpenJobs } from "@/hooks/use-my-jobs"
 import { getErrorMessage } from "@/services/api"
 
-/** Hồ sơ công ty của HR: đầu trang + 3 tab; hai tab đầu dùng chung một form với thanh lưu dính đáy. */
+/** Hồ sơ công ty của HR: đầu trang + 4 tab; hai tab đầu dùng chung một form với thanh lưu dính đáy. */
 export default function HrCompanyPage() {
   const allowed = useAuthGuard({ roles: ["HR"] })
   const { data: company, error, isPending, refetch } = useMyCompany(allowed)
@@ -31,6 +32,7 @@ export default function HrCompanyPage() {
   const tabs: { id: CompanyTab; label: string }[] = [
     { id: "intro", label: "Giới thiệu" },
     { id: "contact", label: "Thông tin liên hệ" },
+    { id: "branches", label: "Chi nhánh" },
     { id: "jobs", label: jobsPending || jobsError ? "Việc làm đang tuyển" : `Việc làm đang tuyển (${openJobs.length})` },
   ]
 
@@ -94,6 +96,7 @@ export default function HrCompanyPage() {
           />
           {locked ? <Alert>Công ty đang bị khoá, bạn chỉ xem được hồ sơ.</Alert> : null}
           <CompanyProfileForm company={company} disabled={locked} tab={tab} onTabChange={setTab} onDirtyChange={setDirty} />
+          {tab === "branches" ? <BranchList locked={locked} /> : null}
           {tab === "jobs" ? (
             jobsError ? (
               <Alert variant="destructive" className="flex items-center justify-between gap-2">
