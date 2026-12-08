@@ -1,6 +1,6 @@
 # TT-02 — Ghép thực tập sinh với doanh nghiệp và đợt IOC
 
-Trạng thái: bản thiết kế chờ duyệt. Nhánh `feature/TT-02-internship-placements`, PR vào `test`.
+Trạng thái: người dùng đã duyệt toàn bộ thiết kế ngày 2026-12-08, gồm các đề xuất kỹ thuật dưới đây. Nhánh `feature/TT-02-internship-placements`, PR vào `test`.
 
 ## Mục tiêu
 
@@ -72,6 +72,6 @@ Kiểm tra đủ các tiêu chí gốc: chưa HIRED 409 và không gọi PM; gh�
 
 Seed dev/test có hai công ty, ứng viên HIRED và chưa HIRED, đợt có/chưa thành viên, placement bị hủy và task có/không điểm. Không sửa fixture hiện tại làm hỏng TT-01. OpenAPI cập nhật endpoint công khai và hợp đồng nội bộ mới; PR draft vào test gồm cách chạy, migration/config, dữ liệu mẫu, bằng chứng kiểm tra và ảnh desktop/tablet/mobile.
 
-## Những lựa chọn cần xác nhận khi duyệt
+## Những lựa chọn đã được duyệt cùng thiết kế
 
-Người dùng đã chốt hủy và điểm tạm; các đề xuất còn lại cần duyệt trong thiết kế: một placement hoạt động mỗi ứng viên, recruitment-service sở hữu placement, danh mục đợt từ mock GET /pm/batches và các endpoint hỗ trợ STAFF. Chưa viết code sản phẩm trước khi tài liệu được duyệt.
+Người dùng đã chốt hủy và điểm tạm, sau đó duyệt thiết kế gồm: một placement hoạt động mỗi ứng viên, recruitment-service sở hữu placement, danh mục đợt từ mock GET /pm/batches và các endpoint hỗ trợ STAFF. Bước tiếp theo là kế hoạch triển khai; chưa viết code sản phẩm.
