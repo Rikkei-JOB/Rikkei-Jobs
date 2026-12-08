@@ -52,6 +52,12 @@ public class CvController {
         return service.replaceSections(p.getUserId(), id, r);
     }
 
+    /** AI-02: đặt hoặc bỏ đoạn văn riêng của CV. ai-service gọi khi ứng viên chấp nhận bản nháp. */
+    @PutMapping("/cvs/{id}/texts") @PreAuthorize(Roles.CANDIDATE)
+    public CvDetail texts(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id, @Valid @RequestBody TextRequest r) {
+        return service.setText(p.getUserId(), id, r);
+    }
+
     /** Chỉ chủ CV. inline=true để khung xem trước nhúng PDF, mặc định tải về. */
     @GetMapping(value = "/cvs/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE) @PreAuthorize(Roles.CANDIDATE)
     public ResponseEntity<byte[]> pdf(@AuthenticationPrincipal AuthPrincipal p, @PathVariable UUID id,

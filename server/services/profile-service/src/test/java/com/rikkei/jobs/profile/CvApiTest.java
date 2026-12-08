@@ -127,6 +127,41 @@ class CvApiTest {
             .andExpect(status().isBadRequest());
     }
 
+    @Test void customTextChangesOnlyThatCvAndCanBeReverted() throws Exception {
+        UUID project = UUID.randomUUID();
+        jdbc.update("insert into profile.portfolio_projects(id,user_id,source,name,description,tech_stack,visible,sort_order) "
+            + "values (?,?,'PERSONAL','Shop','Mô tả gốc','Java,SQL',true,0)", project, owner);
+        String id = create("CV A", null).get("id").asText();
+        String otherCv = create("CV B", null).get("id").asText();
+
+        setText(id, null, "Giới thiệu do AI viết");
+        JsonNode cv = setText(id, project, "Mô tả do AI viết");
+        assertThat(section(cv, "SUMMARY").get("text").asText()).isEqualTo("Giới thiệu do AI viết");
+        assertThat(section(cv, "SUMMARY").get("profileText").asText()).isEqualTo("Thích <b>Java</b> & Spring");
+        JsonNode item = section(cv, "PROJECTS").get("items").get(0);
+        assertThat(item.get("detail").asText()).isEqualTo("Công nghệ: Java, SQL\nMô tả do AI viết");
+        assertThat(item.get("profileDetail").asText()).isEqualTo("Công nghệ: Java, SQL\nMô tả gốc");
+
+        byte[] pdf = mvc.perform(get("/profile/cvs/" + id + "/pdf").header("Authorization", bearer).accept(MediaType.APPLICATION_PDF))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var doc = PDDocument.load(pdf)) {
+            assertThat(new PDFTextStripper().getText(doc)).contains("Giới thiệu do AI viết", "Mô tả do AI viết").doesNotContain("Mô tả gốc");
+        }
+        JsonNode b = json.readTree(mvc.perform(get("/profile/cvs/" + otherCv).header("Authorization", bearer))
+            .andReturn().getResponse().getContentAsString(UTF_8));
+        assertThat(section(b, "SUMMARY").get("text").asText()).isEqualTo("Thích <b>Java</b> & Spring");
+        assertThat(section(b, "PROJECTS").get("items").get(0).get("detail").asText()).contains("Mô tả gốc");
+
+        assertThat(section(setText(id, null, ""), "SUMMARY").get("text").asText()).isEqualTo("Thích <b>Java</b> & Spring");
+
+        String other = "Bearer " + jwt.generateJwtToken(UUID.randomUUID(), Role.CANDIDATE, null);
+        mvc.perform(put("/profile/cvs/" + id + "/texts").header("Authorization", other).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"content\":\"x\"}")).andExpect(status().isNotFound());
+        mvc.perform(put("/profile/cvs/" + id + "/texts").header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
+            .content(json.writeValueAsString(Map.of("projectId", UUID.randomUUID(), "content", "x")))).andExpect(status().isNotFound());
+        mvc.perform(delete("/profile/cvs/" + id).header("Authorization", bearer)).andExpect(status().isNoContent());
+    }
+
     @Test void otherCandidateCannotReadEditOrExportTheCv() throws Exception {
         String id = create("CV Backend", null).get("id").asText();
         String other = "Bearer " + jwt.generateJwtToken(UUID.randomUUID(), Role.CANDIDATE, null);
@@ -159,6 +194,14 @@ class CvApiTest {
         return json.readTree(mvc.perform(post("/profile/cvs").header("Authorization", bearer)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(UTF_8));
+    }
+
+    private JsonNode setText(String cvId, UUID projectId, String content) throws Exception {
+        var body = new java.util.HashMap<String, Object>();
+        body.put("projectId", projectId); body.put("content", content);
+        return json.readTree(mvc.perform(put("/profile/cvs/" + cvId + "/texts").header("Authorization", bearer)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(UTF_8));
     }
 
     private static JsonNode section(JsonNode cv, String type) {
