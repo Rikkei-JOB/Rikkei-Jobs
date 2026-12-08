@@ -4,7 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
 import com.rikkei.jobs.common.config.security.principle.Role;
+import com.rikkei.jobs.profile.dto.SelfSkillRequest;
+import com.rikkei.jobs.profile.service.SkillProfileService;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -31,6 +34,7 @@ class SelfSkillsApiTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtUtils jwt;
     @Autowired ObjectMapper json;
+    @Autowired SkillProfileService skills;
     UUID owner, java, communication;
     String bearer;
     @BeforeEach void setup() {
@@ -164,5 +168,25 @@ class SelfSkillsApiTest {
         jdbc.update("insert into profile.skill_evidences(id,user_id,skill_id,source,source_ref,title,score,weight,recorded_at,verified) "
             + "values (?,?,?,'EXAM','test-exam','Exam',82,1,CURRENT_TIMESTAMP,true)", UUID.randomUUID(), user, java);
         jdbc.update("insert into profile.skill_scores(user_id,skill_id,verified_score,level,updated_at) values (?,?,82,'GOOD',CURRENT_TIMESTAMP)", user, java);
+    }
+    @Test void putAfterMergeRemovesMergedSkillAbsentFromPutBody() throws Exception {
+        skills.mergeSelfSkills(owner, List.of(
+            new SelfSkillRequest(java, new BigDecimal("70")),
+            new SelfSkillRequest(communication, new BigDecimal("55"))
+        ));
+        JsonNode updated = save("[" + entry(java, "70") + "]", "");
+        assertThat(updated.size()).isEqualTo(1);
+        assertThat(count("select count(*) from profile.skill_evidences where user_id=? and skill_id=? and source='SELF'", owner, communication)).isZero();
+        assertThat(count("select count(*) from profile.skill_scores where user_id=? and skill_id=? and self_score is not null", owner, communication)).isZero();
+        assertThat(count("select count(*) from profile.skill_evidences where user_id=? and source='SELF'", owner)).isEqualTo(1);
+    }
+    @Test void mergeAfterPutKeepsPutSkillsAndVerifiedScore() throws Exception {
+        seedVerified(owner);
+        save("[" + entry(java, "70") + "]", "");
+        skills.mergeSelfSkills(owner, List.of(new SelfSkillRequest(communication, new BigDecimal("55"))));
+        assertThat(number("select self_score from profile.skill_scores where user_id=? and skill_id=?", owner, java)).isEqualByComparingTo("70");
+        assertThat(number("select verified_score from profile.skill_scores where user_id=? and skill_id=?", owner, java)).isEqualByComparingTo("82");
+        assertThat(number("select self_score from profile.skill_scores where user_id=? and skill_id=?", owner, communication)).isEqualByComparingTo("55");
+        assertThat(count("select count(*) from profile.skill_evidences where user_id=? and source='SELF'", owner)).isEqualTo(2);
     }
 }
