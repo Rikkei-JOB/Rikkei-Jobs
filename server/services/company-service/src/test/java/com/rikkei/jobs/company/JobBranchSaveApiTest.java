@@ -204,6 +204,29 @@ class JobBranchSaveApiTest extends CompanyApiTestSupport {
     }
 
     @Test
+    void savingWithSameBranchKeepsSnapshot() throws Exception {
+        UUID jobId = createDraftWithBranch(a1);
+
+        // Chi nhánh đổi địa điểm sau khi JD đã chụp.
+        a1.setCity("Hồ Chí Minh");
+        a1.setAddress("Số 99 Lê Lợi, Quận 1");
+        companyBranches.save(a1);
+
+        // Lưu JD mà giữ nguyên chi nhánh: địa điểm đã chụp không đổi theo chi nhánh.
+        putJob(hr1(), jobId, body(
+                        "title", "Giữ nguyên chi nhánh, chỉ sửa tiêu đề",
+                        "branchId", a1.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.branchId").value(a1.getId().toString()))
+                .andExpect(jsonPath("$.city").value("Hà Nội"))
+                .andExpect(jsonPath("$.address").value("Số 1 Duy Tân, Cầu Giấy"));
+
+        Job saved = jobs.findById(jobId).orElseThrow();
+        assertThat(saved.getCity()).isEqualTo("Hà Nội");
+        assertThat(saved.getAddress()).isEqualTo("Số 1 Duy Tân, Cầu Giấy");
+    }
+
+    @Test
     void getShowsBranchName() throws Exception {
         UUID jobId = createDraftWithBranch(a1);
 

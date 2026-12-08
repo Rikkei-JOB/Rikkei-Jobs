@@ -80,7 +80,7 @@ public class JobServiceImpl implements JobService {
         job.setCreatedBy(hrUserId);
         job.setStatus(JobStatus.DRAFT);
         applyGeneral(job, req);
-        applyBranch(job, branch);
+        applyBranch(job, branch, null, null, null);
         Job saved = jobRepository.saveAndFlush(job);
 
         List<JobSkill> skills = req.getSkills() == null
@@ -96,8 +96,11 @@ public class JobServiceImpl implements JobService {
         Job job = editableJob(company, jobId);
         validateSave(req, authorization);
         CompanyBranch branch = resolveBranch(company, req.getBranchId(), job.getBranchId());
+        UUID previousBranchId = job.getBranchId();
+        String previousCity = job.getCity();
+        String previousAddress = job.getAddress();
         applyGeneral(job, req);
-        applyBranch(job, branch);
+        applyBranch(job, branch, previousBranchId, previousCity, previousAddress);
         return finishEdit(job, req.getSkills());
     }
 
@@ -327,15 +330,24 @@ public class JobServiceImpl implements JobService {
         return branch;
     }
 
-    /** Gắn hoặc gỡ chi nhánh; khi gắn chi nhánh thì ghi đè city/address của JD bằng của chi nhánh. */
-    private static void applyBranch(Job job, CompanyBranch branch) {
+    /**
+     * Gắn hoặc gỡ chi nhánh. Chỉ chụp lại city/address của JD khi chi nhánh thực sự đổi so với chi nhánh JD đang
+     * gắn; giữ nguyên chi nhánh thì giữ nguyên địa điểm đã chụp (không đổi theo thay đổi sau này của chi nhánh).
+     */
+    private static void applyBranch(Job job, CompanyBranch branch, UUID previousBranchId,
+            String previousCity, String previousAddress) {
         if (branch == null) {
             job.setBranchId(null);
             return;
         }
         job.setBranchId(branch.getId());
-        job.setCity(branch.getCity());
-        job.setAddress(branch.getAddress());
+        if (branch.getId().equals(previousBranchId)) {
+            job.setCity(previousCity);
+            job.setAddress(previousAddress);
+        } else {
+            job.setCity(branch.getCity());
+            job.setAddress(branch.getAddress());
+        }
     }
 
     /**
