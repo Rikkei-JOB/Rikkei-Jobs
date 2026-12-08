@@ -11,7 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rikkei.jobs.assessment.entity.Evaluation;
+import com.rikkei.jobs.assessment.entity.EvaluationContext;
+import com.rikkei.jobs.assessment.entity.EvaluationTemplate;
 import com.rikkei.jobs.assessment.repository.EvaluationRepository;
+import com.rikkei.jobs.assessment.repository.EvaluationTemplateRepository;
 import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
 import com.rikkei.jobs.common.config.security.principle.Role;
 import java.util.UUID;
@@ -44,6 +47,7 @@ class EvaluationCreateApiTest {
     @Autowired JwtUtils jwt;
     @Autowired ObjectMapper objectMapper;
     @Autowired EvaluationRepository evaluationRepository;
+    @Autowired EvaluationTemplateRepository templateRepository;
 
     @AfterEach
     void cleanUp() {
@@ -283,6 +287,52 @@ class EvaluationCreateApiTest {
                         .content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+    }
+
+    @Test
+    void createEvaluation_selfEvaluation_returns400() throws Exception {
+        UUID mentorId = UUID.randomUUID();
+        String body = """
+                {
+                  "templateId": "%s",
+                  "userId": "%s",
+                  "context": "INTERNSHIP"
+                }
+                """.formatted(TEMPLATE_INTERNSHIP, mentorId);
+
+        mvc.perform(post("/evaluations")
+                        .header("Authorization", bearer(mentorId, Role.MENTOR))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Không thể tự đánh giá chính mình"));
+    }
+
+    @Test
+    void createEvaluation_inactiveTemplate_returns400() throws Exception {
+        UUID inactiveId = UUID.randomUUID();
+        templateRepository.saveAndFlush(
+                new EvaluationTemplate(inactiveId, "Mẫu đã ngừng dùng", null, EvaluationContext.INTERNSHIP, false));
+        try {
+            String body = """
+                    {
+                      "templateId": "%s",
+                      "userId": "%s",
+                      "context": "INTERNSHIP"
+                    }
+                    """.formatted(inactiveId, UUID.randomUUID());
+
+            mvc.perform(post("/evaluations")
+                            .header("Authorization", bearer(Role.MENTOR))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+                    .andExpect(jsonPath("$.message").value("Mẫu phiếu đã ngừng sử dụng, không thể tạo phiếu mới"));
+        } finally {
+            templateRepository.deleteById(inactiveId);
+        }
     }
 
     @Test

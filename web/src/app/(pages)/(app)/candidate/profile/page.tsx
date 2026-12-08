@@ -5,6 +5,7 @@ import { Certificates } from "@/app/components/profile/certificates"
 import { Languages } from "@/app/components/profile/languages"
 import { EmploymentRecords } from "@/app/components/profile/employment-records"
 import { Portfolio } from "@/app/components/profile/portfolio"
+import { MyMentorEvaluations } from "@/app/components/evaluations/my-mentor-evaluations"
 import { IocInternships } from "@/app/components/profile/ioc-internships"
 import { TaskBanner } from "@/app/components/ui/task-banner"
 
@@ -24,6 +25,7 @@ export default function CandidateProfilePage() {
       <IocInternships />
       <Portfolio />
       <CandidateSkills />
+      <MyMentorEvaluations />
     </div>
   )
 }
