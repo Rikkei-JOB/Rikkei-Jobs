@@ -70,6 +70,10 @@ class InternshipPlacementApiTest extends ApplicationIntegrationSupport {
             .andExpect(jsonPath("$.items[0].jobTitle").value("Java IOC"))
             .andExpect(jsonPath("$.items[0].companyName").value("Công ty A"))
             .andExpect(jsonPath("$.items[0].batchName").value("IOC tháng 12"));
+        placementService.cancel(UUID.randomUUID(),placement.getId());
+        placementService.place(UUID.randomUUID(),job,user,"IOC-12");
+        mvc.perform(get("/staff/internship-placements").header("Authorization",staff))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2)).andExpect(jsonPath("$.items[1].fullName").value("Trần Thị Bình"));
         when(pm.batches()).thenThrow(new com.rikkei.jobs.recruitment.config.RecruitmentDependencyException(503,"EXTERNAL_UNAVAILABLE","down"));
         mvc.perform(get("/staff/internship-placements").header("Authorization",staff))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].batchName").value("IOC-12"));

@@ -74,6 +74,24 @@ Stack Docker thật đã kiểm tra thêm: sync candidate1 HTTP 200, HR nhận �
 
 Review đã bổ sung regression: lựa chọn JD/đợt bị loại khi refresh; quay lại từ trang rỗng; đổi loại JD không bị trường ẩn chặn lưu; từ chối durationWeeks=1.5 trên POST/PUT; PM phải trả đúng 201 hoặc 409 ALREADY_MEMBER. Test phục hồi dùng HTTP PM có trạng thái và transaction PostgreSQL thật, gồm mất response sau khi nhận thành viên và trigger PostgreSQL từ chối INSERT sau khi PM thành công. Seed tái xác nhận thành viên PM cho placement cũ; verify dùng pause/unpause để không làm mất thành viên mock trong bộ nhớ.
 
-Hai điểm nhỏ chưa xử lý: test Playwright thông thường vẫn ghi lại ảnh tài liệu; seed mới chỉ tạo placement đang hoạt động, bản CANCELLED mẫu xuất hiện sau khi chạy verify.
+Điểm nhỏ còn lại: seed mới chỉ tạo placement đang hoạt động, bản CANCELLED mẫu xuất hiện sau khi chạy verify. Việc ghi ảnh từ test đã chuyển sang opt-in ở lần cải tiến giao diện.
 
 Kiểm tra cuối sau sửa review: company 422/422; profile 244 ca, 243 pass và 1 skip có sẵn (SkillProfileReadConsistencyTest thiếu HS01_TEST_DB_URL); recruitment 331/331; mock 24/24; TT-01 + TT-02 Playwright 15/15; TypeScript, lint file đổi và production build thành công. OpenAPI công khai 6 path / 7 operation, nội bộ 4 path; YAML và tham chiếu cục bộ đã được kiểm tra (không phải kiểm định OpenAPI đầy đủ).
+
+
+## Cải tiến workspace STAFF
+
+Màn `/staff/internship-placements` dùng danh sách nhu cầu và khung ghép theo bố cục 60/40 từ 1024px; tablet/mobile xếp dọc. Header gọn, nhu cầu là thẻ radio có số người chờ, metadata và trạng thái đang chọn. Tìm kiếm theo tên JD/doanh nghiệp trên toàn bộ tập dữ liệu server trước phân trang; q/page được giữ trên URL. `%` và `_` là ký tự literal, q trim và tối đa 200 ký tự.
+
+Tab “Lịch sử phân công” chỉ gọi API khi mở, có bộ lọc trạng thái và hiển thị tên người/JD/doanh nghiệp/đợt. API history thêm fullName/jobTitle/companyName/batchName, giữ các field placement cũ. Nguồn tên đợt không khả dụng thì dùng batchId; lỗi danh tính được báo rõ. Dialog hủy xác nhận đúng người và giữ nguyên IOC, hỗ trợ thử lại và trả focus sau khi đóng. Ghép thành công giữ nhu cầu/đợt để tiếp tục ghép ứng viên khác.
+
+Ảnh STAFF được cập nhật trong `docs/screenshots/TT-02`, gồm `staff-*`, `staff-history-*`, `staff-cancel-*`, `staff-empty-*`, `staff-error-*`, `staff-long-*`, `staff-loading-*` tại 360/768/1440px. Ảnh HR giữ nguyên. Test thường không ghi ảnh tài liệu; muốn chụp lại chạy:
+
+```powershell
+$env:TT02_CAPTURE_SCREENSHOTS='1'
+npm run test:e2e --prefix web -- tt02-internship-placements.spec.ts --workers=2
+Remove-Item Env:TT02_CAPTURE_SCREENSHOTS
+```
+
+![Lịch sử STAFF](../screenshots/TT-02/staff-history-1440.png)
+![Xác nhận hủy](../screenshots/TT-02/staff-cancel-360.png)

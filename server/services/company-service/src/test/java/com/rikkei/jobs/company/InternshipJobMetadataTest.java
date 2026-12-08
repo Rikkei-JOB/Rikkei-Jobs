@@ -27,6 +27,8 @@ class InternshipJobMetadataTest extends CompanyApiTestSupport {
             var job=saveJob(company.getId(),com.rikkei.jobs.company.entity.JobStatus.APPROVED);
             job.setTitle(title);job.setType(com.rikkei.jobs.company.entity.JobType.INTERNSHIP);jobs.saveAndFlush(job);
         }
+        var other=saveCompany("1000000002",CompanyStatus.ACTIVE);other.setName("Acme 100AAATech");companies.saveAndFlush(other);
+        var unrelated=saveJob(other.getId(),com.rikkei.jobs.company.entity.JobStatus.APPROVED);unrelated.setTitle("Unrelated");unrelated.setType(com.rikkei.jobs.company.entity.JobType.INTERNSHIP);jobs.saveAndFlush(unrelated);
         mvc.perform(get("/internal/jobs/internship-demands").param("q"," BACKEND ").param("size","1").header("X-Internal-Key","dev-internal-key"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].title").value("Zulu Backend"));
         mvc.perform(get("/internal/jobs/internship-demands").param("q","100%_tech").header("X-Internal-Key","dev-internal-key"))

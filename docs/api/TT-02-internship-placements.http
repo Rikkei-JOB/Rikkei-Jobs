@@ -6,7 +6,7 @@
 @placementId = REPLACE_WITH_CREATED_PLACEMENT_ID
 
 ### STAFF demands
-GET {{api}}/staff/internship-demands?page=1&size=20
+GET {{api}}/staff/internship-demands?page=1&size=20&q=Java
 Authorization: Bearer {{staffToken}}
 
 ### Eligible candidates
