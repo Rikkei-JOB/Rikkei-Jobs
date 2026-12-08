@@ -99,7 +99,7 @@ Quên mật khẩu với tài khoản bị khoá vẫn trả 200 nhưng **không
 
 Khi token của HR đã bị khoá, request kế tiếp trả 401 và axios đưa về `/login`. Các endpoint đăng nhập công khai không gắn bearer cũ, để token của tài khoản bị khoá không làm hỏng việc đăng nhập bằng tài khoản khác.
 
-### Tab "Chi nhánh" của `/hr/company` (M3, DN-05)
+### Tab "Chi nhánh" của `/hr/company` (DN-05)
 
 Tab thứ ba, nằm **giữa** "Thông tin liên hệ" và "Việc làm đang tuyển". Chỉ gọi `GET /companies/me/branches` khi HR **mở** tab (nội dung tab render có điều kiện, nên mở `/hr/company` chưa mở tab thì không có request chi nhánh); form hồ sơ và thanh "Lưu thay đổi" ẩn khi ở tab này.
 
@@ -122,7 +122,7 @@ Tab thứ ba, nằm **giữa** "Thông tin liên hệ" và "Việc làm đang tu
 
 **Lỗi:** 409 hiện ngay dưới ô "Tên chi nhánh" ("Tên chi nhánh đã tồn tại"); 400 `VALIDATION_ERROR` hiện đúng ô theo `errors.<trường>`. Kiểm tra ở client trước khi gửi: bắt buộc cả ba trường, tối đa 255 (tên) / 100 (thành phố) / 255 (địa chỉ) ký tự, cắt khoảng trắng đầu/cuối; tên toàn khoảng trắng bị chặn, không gửi request.
 
-**Ảnh hưởng tới JD** (chi tiết và quy tắc ở [DN-02-jobs.md](DN-02-jobs.md), đã làm ở M2): chi nhánh ngừng hoạt động không chọn được cho JD mới; JD đã gắn chi nhánh đó giữ địa điểm đã lưu, nhưng khi HR sửa JD đã duyệt hoặc gửi duyệt thì phải chọn chi nhánh khác. Nếu công ty không còn chi nhánh nào đang hoạt động thì JD không bắt buộc chọn chi nhánh.
+**Ảnh hưởng tới JD** (chi tiết và quy tắc ở [DN-02-jobs.md](DN-02-jobs.md)): chi nhánh ngừng hoạt động không chọn được cho JD mới; JD đã gắn chi nhánh đó giữ địa điểm đã lưu, nhưng khi HR sửa JD đã duyệt hoặc gửi duyệt thì phải chọn chi nhánh khác. Nếu công ty không còn chi nhánh nào đang hoạt động thì JD không bắt buộc chọn chi nhánh.
 
 **Công ty bị khoá:** ẩn các nút ghi (thêm/sửa/ngừng/mở lại), chỉ xem danh sách, kèm câu "Công ty đang bị khoá, bạn chỉ xem được danh sách chi nhánh."
 
@@ -162,9 +162,9 @@ Lưu ý (giống DN-01):
 | 4 | Khoá không lý do bị chặn | `DN-05.http` 3b, hộp thoại khoá để trống | 400 `VALIDATION_ERROR`; giao diện không gửi | `StaffHrAccountLockApiTest` |
 | 5 | HR sửa, lưu, xem trước đúng | `/hr/company` sửa tên, đổi logo, lưu, "Xem như ứng viên" | thẻ tóm tắt và trang xem trước khớp bản đã lưu | — (kiểm tay, xem mục 7) |
 | 6 | Tìm công ty theo tên hoặc MST | `DN-05.http` 2b-2c (tên `Công ty`, MST `0101234567`), ô tìm ở `/staff/companies` | trả đúng công ty; tìm theo tên **phân biệt dấu** (`cong ty` không khớp `Công ty`); `q=%` không khớp mọi dòng | `StaffCompanyListApiTest` |
-| 7 | Tab "Chi nhánh" của HR (M3): chỉ gọi API khi mở tab, thêm/sửa cắt khoảng trắng, lỗi 400/409 vào đúng ô, ngừng/mở lại, ẩn thanh "Lưu thay đổi" | `/hr/company` → tab "Chi nhánh" (API mock) | 8 ca e2e đều đạt | `web/e2e/dn05-hr-branches.spec.ts` |
+| 7 | Tab "Chi nhánh" của HR: chỉ gọi API khi mở tab, thêm/sửa cắt khoảng trắng, lỗi 400/409 vào đúng ô, ngừng/mở lại, ẩn thanh "Lưu thay đổi" | `/hr/company` → tab "Chi nhánh" (API mock) | 8 ca e2e đều đạt | `web/e2e/dn05-hr-branches.spec.ts` |
 
-Các lớp test nằm ở `server/services/company-service/src/test` và `server/services/identity-service/src/test` (thêm `HttpIdentityClientLockTest`, `CompanyRouteIntegrationTest` ở gateway). E2e của tab "Chi nhánh" (M3) ở `web/e2e/dn05-hr-branches.spec.ts` (8 ca, mock toàn bộ API, không cần backend): chạy `cd web && npx playwright test e2e/dn05-hr-branches.spec.ts`.
+Các lớp test nằm ở `server/services/company-service/src/test` và `server/services/identity-service/src/test` (thêm `HttpIdentityClientLockTest`, `CompanyRouteIntegrationTest` ở gateway). E2e của tab "Chi nhánh" ở `web/e2e/dn05-hr-branches.spec.ts` (8 ca, mock toàn bộ API, không cần backend): chạy `cd web && npx playwright test e2e/dn05-hr-branches.spec.ts`.
 
 ## 7. Trạng thái xác minh
 
