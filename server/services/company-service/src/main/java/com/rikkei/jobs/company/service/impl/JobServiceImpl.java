@@ -14,12 +14,15 @@ import com.rikkei.jobs.company.dto.request.JobSkillRequest;
 import com.rikkei.jobs.company.dto.response.JobResponse;
 import com.rikkei.jobs.company.dto.response.JobStatusSummary;
 import com.rikkei.jobs.company.dto.response.JobSummary;
+import com.rikkei.jobs.company.entity.BranchStatus;
 import com.rikkei.jobs.company.entity.Company;
+import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.entity.JobSkill;
 import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.mapper.JobMapper;
+import com.rikkei.jobs.company.repository.CompanyBranchRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.repository.MatchScoreRepository;
@@ -57,6 +60,7 @@ public class JobServiceImpl implements JobService {
     private static final String SKILLS = "skills";
 
     private final CompanyService companyService;
+    private final CompanyBranchRepository branchRepository;
     private final JobRepository jobRepository;
     private final JobSkillRepository jobSkillRepository;
     private final MatchScoreRepository matchScoreRepository;
@@ -69,12 +73,14 @@ public class JobServiceImpl implements JobService {
     public JobResponse create(UUID hrUserId, JobRequest req, String authorization) {
         Company company = writableCompany(hrUserId);
         validateSave(req, authorization);
+        CompanyBranch branch = resolveBranch(company, req.getBranchId(), null);
 
         Job job = new Job();
         job.setCompanyId(company.getId());
         job.setCreatedBy(hrUserId);
         job.setStatus(JobStatus.DRAFT);
         applyGeneral(job, req);
+        applyBranch(job, branch, null, null, null);
         Job saved = jobRepository.saveAndFlush(job);
 
         List<JobSkill> skills = req.getSkills() == null
@@ -89,7 +95,12 @@ public class JobServiceImpl implements JobService {
         Company company = writableCompany(hrUserId);
         Job job = editableJob(company, jobId);
         validateSave(req, authorization);
+        CompanyBranch branch = resolveBranch(company, req.getBranchId(), job.getBranchId());
+        UUID previousBranchId = job.getBranchId();
+        String previousCity = job.getCity();
+        String previousAddress = job.getAddress();
         applyGeneral(job, req);
+        applyBranch(job, branch, previousBranchId, previousCity, previousAddress);
         return finishEdit(job, req.getSkills());
     }
 
@@ -114,7 +125,7 @@ public class JobServiceImpl implements JobService {
             throw new CompanyException(CompanyErrorCode.INVALID_JOB_STATUS);
         }
         List<JobSkill> skills = jobSkillRepository.findByJobId(job.getId());
-        Map<String, String> errors = JobRules.submitErrors(job, skills, JobRules.today(clock));
+        Map<String, String> errors = submitErrorsWithBranch(job, skills);
         if (!errors.isEmpty()) {
             throw new JobValidationException(errors);
         }
@@ -303,6 +314,64 @@ public class JobServiceImpl implements JobService {
     }
 
     /**
+     * Kiểm tra chi nhánh thuộc công ty; từ chối chi nhánh INACTIVE trừ khi giữ nguyên chi nhánh JD đang gắn
+     * để HR không bị kẹt lưu nháp.
+     */
+    private CompanyBranch resolveBranch(Company company, UUID branchId, UUID currentBranchId) {
+        if (branchId == null) {
+            return null;
+        }
+        CompanyBranch branch = branchRepository.findByIdAndCompanyId(branchId, company.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chi nhánh"));
+        if (branch.getStatus() == BranchStatus.INACTIVE && !branchId.equals(currentBranchId)) {
+            throw new JobValidationException(
+                    Map.of("branchId", "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"));
+        }
+        return branch;
+    }
+
+    /**
+     * Gắn hoặc gỡ chi nhánh. Chỉ chụp lại city/address của JD khi chi nhánh thực sự đổi so với chi nhánh JD đang
+     * gắn; giữ nguyên chi nhánh thì giữ nguyên địa điểm đã chụp (không đổi theo thay đổi sau này của chi nhánh).
+     */
+    private static void applyBranch(Job job, CompanyBranch branch, UUID previousBranchId,
+            String previousCity, String previousAddress) {
+        if (branch == null) {
+            job.setBranchId(null);
+            return;
+        }
+        job.setBranchId(branch.getId());
+        if (branch.getId().equals(previousBranchId)) {
+            job.setCity(previousCity);
+            job.setAddress(previousAddress);
+        } else {
+            job.setCity(branch.getCity());
+            job.setAddress(branch.getAddress());
+        }
+    }
+
+    /**
+     * Gộp kiểm tra gửi duyệt chuẩn với ràng buộc chi nhánh: công ty có chi nhánh đang hoạt động thì JD phải gắn
+     * một chi nhánh đang hoạt động.
+     */
+    private Map<String, String> submitErrorsWithBranch(Job job, List<JobSkill> skills) {
+        Map<String, String> errors = new LinkedHashMap<>(JobRules.submitErrors(job, skills, JobRules.today(clock)));
+        if (job.getBranchId() == null) {
+            if (branchRepository.existsByCompanyIdAndStatus(job.getCompanyId(), BranchStatus.ACTIVE)) {
+                errors.put("branchId", "Vui lòng chọn chi nhánh");
+            }
+        } else {
+            boolean activeBranch = branchRepository.findByIdAndCompanyId(job.getBranchId(), job.getCompanyId())
+                    .map(branch -> branch.getStatus() == BranchStatus.ACTIVE)
+                    .orElse(false);
+            if (!activeBranch) {
+                errors.put("branchId", "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác");
+            }
+        }
+        return errors;
+    }
+
+    /**
      * Phần chung của PUT /jobs/{id} và PUT /jobs/{id}/skills sau khi đã áp thông tin mới lên entity.
      * {@code newSkills} null = giữ kỹ năng cũ. JD APPROVED phải qua kiểm tra gửi duyệt trên dữ liệu sau khi sửa
      * (lỗi → ném, transaction rollback, JD vẫn APPROVED) rồi chuyển PENDING, giữ reviewed_by/at cũ.
@@ -315,7 +384,7 @@ public class JobServiceImpl implements JobService {
                 : toEntities(job.getId(), newSkills);
 
         if (job.getStatus() == JobStatus.APPROVED) {
-            Map<String, String> errors = JobRules.submitErrors(job, skills, JobRules.today(clock));
+            Map<String, String> errors = submitErrorsWithBranch(job, skills);
             if (!errors.isEmpty()) {
                 throw new JobValidationException(errors);
             }

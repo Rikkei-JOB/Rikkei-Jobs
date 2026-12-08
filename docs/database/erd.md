@@ -10,11 +10,13 @@ erDiagram
     companies ||..o{ users : "company_id (HR)"
     users ||--o{ password_reset_tokens : "user_id"
     companies ||--o{ company_hr : "company_id"
+    companies ||--o{ company_branch : "company_id"
     evaluation_templates ||--o{ evaluation_criteria : "template_id"
     evaluation_templates ||--o{ evaluations : "template_id"
     evaluations ||--o{ evaluation_scores : "evaluation_id"
     evaluation_criteria ||--o{ evaluation_scores : "criterion_id"
     companies ||--o{ jobs : "company_id"
+    company_branch |o--o{ jobs : "branch_id (tuỳ chọn)"
     jobs ||--o{ job_skills : "job_id (ON DELETE CASCADE)"
     jobs ||--o{ job_views : "job_id (ON DELETE CASCADE)"
     users ||..o{ job_views : "user_id (không FK, NULL = khách)"
@@ -66,6 +68,18 @@ erDiagram
         TIMESTAMPTZ updated_at
     }
 
+    company_branch {
+        UUID id PK
+        UUID company_id FK
+        VARCHAR name "NOT NULL, tối đa 255"
+        VARCHAR name_lower "UK cùng company_id, chữ thường"
+        VARCHAR city "NOT NULL, tối đa 100"
+        VARCHAR address "NOT NULL, tối đa 255"
+        VARCHAR status "ACTIVE | INACTIVE"
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
     jobs {
         UUID id PK
         UUID company_id FK
@@ -76,6 +90,7 @@ erDiagram
         INT quantity ">= 1"
         VARCHAR city
         VARCHAR address
+        UUID branch_id FK "company_branch.id, NULL cho JD cũ hoặc chưa gắn chi nhánh, DN-02"
         VARCHAR work_mode "ONSITE | REMOTE | HYBRID"
         BIGINT salary_min "VND, >= 0, <= salary_max"
         BIGINT salary_max "VND, >= 0"
@@ -414,6 +429,8 @@ erDiagram
 | company-service | `company` | `company_actions` (lịch sử thao tác của cán bộ, chỉ thêm); chỉ mục `idx_jobs_status_deadline (status, deadline)`; backfill `jobs.reviewed_at` | `V6__job_review.sql` | DN-07 |
 | company-service | `company` | chỉ mục `idx_jobs_city (city)` và `idx_job_skills_skill_id (skill_id)` | `V8__job_board_indexes.sql` | DN-04 |
 | company-service | `company` | `job_views` (lượt xem chi tiết JD) và chỉ mục `idx_job_views_job_viewed (job_id, viewed_at)` | `V9__job_views.sql` | DN-04 |
+| company-service | `company` | `company_branch` (chi nhánh công ty, `UNIQUE (company_id, name_lower)`) và chỉ mục `ix_company_branch_company (company_id, status)` | `V11__company_branches.sql` | DN-01 |
+| company-service | `company` | thêm `jobs.branch_id` (nullable, không backfill), khoá ngoại `fk_jobs_branch` tới `company_branch(id)` và chỉ mục `idx_jobs_branch (branch_id)` | `V12__job_branch.sql` | DN-02 |
 | identity-service | `public` | thêm `company_locked_at` vào `users` (khoá theo công ty, tách khỏi `locked_at` khoá riêng) | `V3__company_lock.sql` | DN-07 |
 | profile-service | `profile` | `skills`, `skill_mappings`, `skill_evidences`, `skill_scores`, `external_records`, `skill_profile_states` | `V1__skill_profile.sql` → `V3__external_records_and_profile_state.sql` | HS-01 |
 | profile-service | `profile` | `manual_overrides`, `sync_runs`; thêm `source_key`, `payload`, `synced_at` vào `external_records` | `V8__nt05_external_sync.sql` | NT-05 |

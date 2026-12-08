@@ -132,6 +132,7 @@ Một JD hiện với ứng viên khi và chỉ khi `status = APPROVED` **và** 
 - `GET /staff/jobs`: `status` tuỳ chọn (bỏ trống = mọi trạng thái trừ `DRAFT`, dùng cho tab "JD của công ty"), `q` tìm theo tiêu đề / vị trí / tên công ty, `companyId` tuỳ chọn. `status=PENDING` sắp `updated_at` **tăng dần** (gửi sớm nhất trước — JD đang `PENDING` không sửa được nên `updated_at` là lúc gửi); các trường hợp khác giảm dần. `StaffJobItem`: `id, title, level, status, deadline, submittedAt` (= `updatedAt`), `reviewedAt, requiredSkillCount, rejectReason` (chỉ khác null khi `REJECTED`), `companyId, companyName, companyStatus`.
 - `GET /staff/jobs/summary` trả `{total, byStatus}` đủ 4 khoá (không tính `DRAFT`); màn Duyệt JD lấy số trên tab từ đây.
 - `StaffJobDetail`: `{job: JobResponse, reviewedBy: UUID | null, company {id, name, status, industry, size, city, logoUrl}}`. Mọi trạng thái trừ `DRAFT`, mọi công ty; `company.status = LOCKED` là nguồn của nhãn "Công ty đang bị khoá" trên giao diện. `reviewedBy` chỉ là userId — tên cán bộ xem ở tab Lịch sử thao tác (`GET /staff/companies/{id}/history`).
+- **Chi nhánh (DN-02):** `StaffJobDetail.job` có thêm `branchId`, `branchName` (chỉ thêm trường); `StaffJobItem` không đổi; duyệt và trả lại JD không kiểm tra lại chi nhánh.
 - Mỗi thao tác chạy trong một transaction: kiểm tra trạng thái, đổi JD, ghi `reviewed_by = cán bộ`, `reviewed_at = bây giờ`, và **một** dòng `company_actions` (phần DN-07 thêm vào `StaffJobService` của UI-01). Lỗi trạng thái ném trước khi ghi nên không có dòng lịch sử. `saveAndFlush` để xung đột `@Version` (hai cán bộ cùng xử lý) lộ ra ngay → 409 `CONFLICT`.
 
 | Thao tác | Từ | Sang | Lý do | Lịch sử | Lỗi riêng |
@@ -281,6 +282,8 @@ Chỉ có khi chạy company-service với profile `dev` (`DEV_DATA_ENABLED=true
 | `…0006`, `…0007` | A | Backend Developer Java / Fresher Java (mẫu DN-06) | `APPROVED` | hiện ở trang việc làm |
 | `…0008` | B | Thực tập sinh Marketing | `APPROVED` | INTERNSHIP; bắt buộc `COMMUNICATION` 40; còn hiện khi khoá Công ty A |
 | `…0009` | B | Nhân viên vận hành sàn TMĐT | `PENDING` | bắt buộc `COMMUNICATION` 40; hàng chờ có JD của hai công ty |
+
+JD mẫu của Công ty A đã gắn chi nhánh theo [DN-01 mục 6](DN-01-company-hr.md#6-dữ-liệu-mẫu); duyệt JD không kiểm tra lại chi nhánh (kể cả JD nháp gắn chi nhánh đã ngừng hoạt động). Chi tiết JD nào gắn chi nhánh nào ở [DN-02 mục 7](DN-02-jobs.md#7-dữ-liệu-mẫu).
 
 Sau khi seed: trang việc làm `/jobs` có **9** JD (`…0003`, `…0006`, `…0007`, `…0008`, `…0012` đến `…0016`), hàng chờ "Chờ duyệt" có **2** JD (`…0002`, `…0009`), `GET /staff/jobs?companyId=<A>` (mọi trạng thái, bỏ nháp) có **9** JD và `jdCount` của Công ty A ở `GET /staff/companies` là **9**; JD `…0010` (hết hạn) và `…0011` (công ty C bị khoá) không hiện ở `/jobs`. Tài khoản: `staff1` (SSO `lms-st-001`), `hr1@rikkeijobs.test` và `hr-new@rikkeijobs.test` (Công ty A, id `…0000a1`), `hr2@rikkeijobs.test` (Công ty B, id `…0000b2`), mật khẩu `Test@123`; `candidate1` SSO `lms-sv-001`.
 

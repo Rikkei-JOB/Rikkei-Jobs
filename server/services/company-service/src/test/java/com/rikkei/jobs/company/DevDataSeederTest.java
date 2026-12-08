@@ -3,7 +3,9 @@ package com.rikkei.jobs.company;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rikkei.jobs.company.config.DevDataSeeder;
+import com.rikkei.jobs.company.entity.BranchStatus;
 import com.rikkei.jobs.company.entity.Company;
+import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.entity.JobLevel;
@@ -48,6 +50,62 @@ class DevDataSeederTest extends CompanyApiTestSupport {
 
         seeder.run(null);
         assertSeeded();
+    }
+
+    @Test
+    void seederDoesNotOverwriteExistingJobs() {
+        seeder.run(null);
+        Job jd1 = jobs.findById(jobId(1)).orElseThrow();
+        jd1.setBranchId(null);
+        jobs.save(jd1);
+
+        seeder.run(null);
+
+        assertThat(jobs.findById(jobId(1)).orElseThrow().getBranchId()).isNull();
+    }
+
+    private static UUID branchId(int n) {
+        return UUID.fromString(String.format("00000000-0000-0000-0005-%012d", n));
+    }
+
+    private void assertBranch(int n, String name, String city, String address, BranchStatus status) {
+        CompanyBranch b = companyBranches.findById(branchId(n)).orElseThrow();
+        assertThat(b.getCompanyId()).isEqualTo(A);
+        assertThat(b.getName()).isEqualTo(name);
+        assertThat(b.getNameLower()).isNotBlank();
+        assertThat(b.getCity()).isEqualTo(city);
+        assertThat(b.getAddress()).isEqualTo(address);
+        assertThat(b.getStatus()).isEqualTo(status);
+    }
+
+    private void assertSeededBranches() {
+        assertThat(companyBranches.count()).isEqualTo(3);
+        assertThat(companyBranches.findAll()).allMatch(b -> A.equals(b.getCompanyId()));
+        assertBranch(1, "Trụ sở Hà Nội", "Hà Nội", "Số 1 Duy Tân, Cầu Giấy, Hà Nội", BranchStatus.ACTIVE);
+        assertBranch(2, "Chi nhánh Đà Nẵng", "Đà Nẵng", "Số 10 Bạch Đằng, Hải Châu, Đà Nẵng", BranchStatus.ACTIVE);
+        assertBranch(3, "Chi nhánh Hồ Chí Minh (tạm đóng)", "Hồ Chí Minh",
+                "Số 25 Nguyễn Huệ, Quận 1, Hồ Chí Minh", BranchStatus.INACTIVE);
+
+        for (Job j : jobs.findAll()) {
+            if (j.getBranchId() == null) {
+                continue;
+            }
+            CompanyBranch b = companyBranches.findById(j.getBranchId()).orElseThrow();
+            assertThat(j.getCompanyId()).isEqualTo(b.getCompanyId());
+            assertThat(j.getCity()).isEqualTo(b.getCity());
+            assertThat(j.getAddress()).isEqualTo(b.getAddress());
+        }
+        for (int n : new int[] {1, 2, 3, 6, 7, 12}) {
+            assertThat(jobs.findById(jobId(n)).orElseThrow().getBranchId()).isEqualTo(branchId(1));
+        }
+        assertThat(jobs.findById(jobId(13)).orElseThrow().getBranchId()).isEqualTo(branchId(2));
+        Job draft = jobs.findById(jobId(4)).orElseThrow();
+        assertThat(draft.getStatus()).isEqualTo(JobStatus.DRAFT);
+        assertThat(draft.getBranchId()).isEqualTo(branchId(3));
+        assertThat(jobs.findById(jobId(5)).orElseThrow().getBranchId()).isNull();
+        assertThat(jobs.findById(jobId(10)).orElseThrow().getBranchId()).isNull();
+        assertThat(jobs.findAll()).filteredOn(j -> !A.equals(j.getCompanyId()))
+                .isNotEmpty().allMatch(j -> j.getBranchId() == null);
     }
 
     private void assertSeededJobs() {
@@ -174,6 +232,7 @@ class DevDataSeederTest extends CompanyApiTestSupport {
 
     private void assertSeeded() {
         assertSeededJobs();
+        assertSeededBranches();
         assertThat(companies.count()).isEqualTo(3);
         assertThat(companyHrs.count()).isEqualTo(3);
 

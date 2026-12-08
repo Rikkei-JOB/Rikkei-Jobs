@@ -42,6 +42,21 @@ Schema Postgres riêng `company` (`COMPANY_DB_SCHEMA`), do Flyway tạo ở migr
 | `company_id` | UUID, NOT NULL, FK → `companies.id` | có index `idx_company_hr_company_id` |
 | `created_at`, `updated_at` | TIMESTAMPTZ | |
 
+### `company_branch`
+
+Tạo ở migration `V11__company_branches.sql`. Lưu các chi nhánh (địa điểm làm việc) của công ty; HR quản lý chung cho cả công ty, không phân quyền theo chi nhánh.
+
+| Cột | Kiểu | Ghi chú |
+| --- | --- | --- |
+| `id` | UUID, PK | |
+| `company_id` | UUID, NOT NULL, FK → `companies.id` | chỉ mục `ix_company_branch_company (company_id, status)` |
+| `name` | VARCHAR(255), NOT NULL | tên chi nhánh (đã cắt khoảng trắng hai đầu) |
+| `name_lower` | VARCHAR(255), NOT NULL | tên chuẩn hoá (`strip()` + chữ thường), ràng buộc `UNIQUE (company_id, name_lower)` (`uq_company_branch_name`) để bảo đảm tên duy nhất không phân biệt hoa thường trong cùng công ty |
+| `city` | VARCHAR(100), NOT NULL | cùng giới hạn với `jobs.city` |
+| `address` | VARCHAR(255), NOT NULL | cùng giới hạn với `jobs.address` |
+| `status` | VARCHAR(16), NOT NULL, mặc định `ACTIVE` | CHECK `ACTIVE`, `INACTIVE` |
+| `created_at`, `updated_at` | TIMESTAMPTZ, NOT NULL | |
+
 ## 3. API
 
 Qua gateway `http://localhost:8080/api/v1` (gateway bỏ `/api/v1`, service map ở `/staff/companies/**` và `/companies/**`). Thành công trả thẳng DTO, lỗi là `{code, message, errors?}`. Đặc tả đầy đủ và mã lỗi từng endpoint: [company-openapi.yaml](company-openapi.yaml).
@@ -54,6 +69,10 @@ Qua gateway `http://localhost:8080/api/v1` (gateway bỏ `/api/v1`, service map 
 | `PUT /companies/me` | `HR` | 200 `CompanyResponse` | 400 `VALIDATION_ERROR`, 401 `ACCOUNT_DISABLED` (công ty bị khoá, DN-07) |
 | `POST /companies/me/logo` (multipart, phần `file`) | `HR` | 200 `CompanyResponse` | 400 `FILE_TOO_LARGE` / `INVALID_FILE_TYPE`, 401 `ACCOUNT_DISABLED` (công ty bị khoá, DN-07) |
 | `GET /companies/logos/{fileName}` | công khai | 200 ảnh | 404 `NOT_FOUND` |
+| `GET /companies/me/branches` (query tuỳ chọn `status`) | `HR` | 200 `BranchResponse[]` (mặc định cả hai trạng thái, `ACTIVE` xếp trước) | 400 `BAD_REQUEST` (`status` sai giá trị), 401 `ACCOUNT_DISABLED` (công ty bị khoá, DN-07), 404 `NOT_FOUND` (HR chưa gán công ty) |
+| `POST /companies/me/branches` | `HR` | 201 `BranchResponse` | 400 `VALIDATION_ERROR`, 401 `ACCOUNT_DISABLED` (công ty bị khoá, DN-07), 404 `NOT_FOUND` (HR chưa gán công ty), 409 `CONFLICT` (trùng tên trong công ty) |
+| `PUT /companies/me/branches/{id}` | `HR` | 200 `BranchResponse` | 400 `VALIDATION_ERROR`, 401 `ACCOUNT_DISABLED` (công ty bị khoá, DN-07), 404 `NOT_FOUND` (không tồn tại hoặc thuộc công ty khác), 409 `CONFLICT` (trùng tên trong công ty) |
+| `PATCH /companies/me/branches/{id}/status` | `HR` | 200 `BranchResponse` (`ACTIVE` / `INACTIVE`) | 400 `VALIDATION_ERROR` / `BAD_REQUEST`, 401 `ACCOUNT_DISABLED` (công ty bị khoá, DN-07), 404 `NOT_FOUND` (không tồn tại hoặc thuộc công ty khác) |
 
 Mọi endpoint có token còn thêm: 401 `UNAUTHORIZED`, 403 `FORBIDDEN` (sai vai trò), 403 `MUST_CHANGE_PASSWORD`. Đường dẫn không tồn tại → 404 `NOT_FOUND`, sai phương thức → 405 `METHOD_NOT_ALLOWED`, sai `Content-Type` → 415 `UNSUPPORTED_MEDIA_TYPE`.
 
@@ -65,6 +84,7 @@ Quy tắc dữ liệu:
 - Quy mô: `1-50`, `51-200`, `201-1000`, `1000+`. Chuỗi rỗng hoặc `null` ở các trường tuỳ chọn được lưu thành `null`.
 - `PUT /companies/me` chỉ nhận `name` (bắt buộc), `industry`, `size`, `address`, `city`, `website`, `description`. Không có `id`, `taxCode`, `status`, `logoUrl`; trường lạ trong body bị bỏ qua.
 - Logo: JPG (`FF D8 FF`) hoặc PNG (`89 50 4E 47 0D 0A 1A 0A`) kiểm theo **nội dung tệp**, tối đa 2 MB (`2 * 1024 * 1024` byte). Giới hạn multipart của Spring là 3 MB; vượt quá cũng trả 400 `FILE_TOO_LARGE`. Tệp lưu ở `COMPANY_UPLOAD_DIR` với tên `<uuid>.<jpg|png>` do server sinh; logo cũ bị xoá sau khi logo mới đã lưu.
+- Chi nhánh (`/companies/me/branches/**`): công ty lấy từ `userId` trong JWT qua bảng `company_hr` (không đọc claim `companyId` hay `companyId`/`status` trong body khi tạo; chi nhánh mới luôn `ACTIVE`). `name` (bắt buộc, tối đa 255 ký tự, duy nhất trong cùng công ty không phân biệt hoa thường), `city` (bắt buộc, tối đa 100 ký tự), `address` (bắt buộc, tối đa 255 ký tự); đổi trạng thái chỉ nhận `ACTIVE` hoặc `INACTIVE`. Chi nhánh thuộc công ty khác và `id` không tồn tại cùng trả 404 `NOT_FOUND`. Khi công ty bị khoá, HR nhận 401 `ACCOUNT_DISABLED` ở tầng HTTP (`HrLockedFilter`; nhánh 403 `COMPANY_LOCKED` trong service chỉ làm lớp phòng thủ thứ hai). Sửa chi nhánh không lan sang `city`/`address` của các JD đã chụp; việc gắn chi nhánh vào JD và các quy tắc kèm theo xem [DN-02 mục 3](DN-02-jobs.md#3-api).
 
 ### API nội bộ của identity-service (không qua gateway)
 
@@ -130,6 +150,16 @@ Chỉ có khi chạy profile `dev` (`DEV_DATA_ENABLED=true`; mặc định tắt
 | `hr2@rikkeijobs.test` | `…0001-000000000002`, Công ty B, mật khẩu `Test@123` |
 | `staff1@rikkeijobs.test` | `…0001-000000000005`, STAFF, đăng nhập qua SSO với `lmsUserId` `lms-st-001` |
 
+Ba chi nhánh của Công ty A (id `00000000-0000-0000-0005-00000000000{1..3}`):
+
+| id | Tên | Thành phố | Địa chỉ | Trạng thái |
+| --- | --- | --- | --- | --- |
+| `00000000-0000-0000-0005-000000000001` | Trụ sở Hà Nội | Hà Nội | Số 1 Duy Tân, Cầu Giấy, Hà Nội | `ACTIVE` |
+| `00000000-0000-0000-0005-000000000002` | Chi nhánh Đà Nẵng | Đà Nẵng | Số 10 Bạch Đằng, Hải Châu, Đà Nẵng | `ACTIVE` |
+| `00000000-0000-0000-0005-000000000003` | Chi nhánh Hồ Chí Minh (tạm đóng) | Hồ Chí Minh | Số 25 Nguyễn Huệ, Quận 1, Hồ Chí Minh | `INACTIVE` |
+
+Công ty B và Công ty C không có chi nhánh, dùng để thử đường nhập tay thành phố và địa chỉ. JD mẫu nào gắn chi nhánh nào xem [DN-02 mục 7](DN-02-jobs.md#7-dữ-liệu-mẫu). Với DB dev cũ (seeder không sửa JD hay chi nhánh đã có), làm theo ghi chú "DB dev cũ" ở mục đó.
+
 ## 7. Ca kiểm thử và tiêu chí nghiệm thu
 
 | # | Tiêu chí | Cách thử | Kết quả mong đợi | Test tự động |
@@ -140,6 +170,8 @@ Chỉ có khi chạy profile `dev` (`DEV_DATA_ENABLED=true`; mặc định tắt
 | 4 | Logo ≤ 2 MB, JPG/PNG | `DN-01.http` mục 4 và giao diện | tệp 2 MB + 1 byte → 400 `FILE_TOO_LARGE`; giao diện chặn tệp 3 MB, không gửi request | `CompanyLogoApiTest` |
 | 5 | Mã số thuế 10 hoặc 13 chữ số | `DN-01.http` 2d | `12345` → 400, `errors.taxCode` | `StaffCompanyApiTest` |
 | 6 | Tài liệu API đầy đủ | mở [company-openapi.yaml](company-openapi.yaml) bằng Swagger Editor/Postman | mở được, có đủ mã lỗi từng endpoint | — |
+| 7 | Không tạo được chi nhánh trùng tên trong cùng công ty (không phân biệt hoa thường) | `DN-01.http` 6a, 6e | 409 `CONFLICT` | `BranchApiTest` |
+| 8 | HR không sửa hoặc đổi trạng thái chi nhánh của công ty khác | `DN-01.http` 6f | 404 `NOT_FOUND`, chi nhánh của công ty khác giữ nguyên | `BranchApiTest` |
 
 Tên lớp test ở cột cuối là các lớp trong `server/services/company-service/src/test` và `server/services/identity-service/src/test`; chạy toàn bộ bằng `mvn -f server/pom.xml -B clean test`.
 

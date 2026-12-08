@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Branch } from "@/interface/branch";
 import type { Job, JobLevel, JobPayload, JobType, WorkMode } from "@/interface/job";
 
 export const JOB_LEVELS = ["INTERN", "FRESHER", "JUNIOR", "MIDDLE", "SENIOR"] as const satisfies readonly JobLevel[];
@@ -11,8 +12,10 @@ export const DEFAULT_MIN_SCORE = 40;
 /** Lớn hơn mức này thì số JSON mất chính xác ở trình duyệt (backend lưu BIGINT). */
 const MAX_INTEGER = Number.MAX_SAFE_INTEGER;
 
-// Cùng câu chữ với JobRules ở backend.
+// Cùng câu chữ với JobRules và JobServiceImpl ở backend.
 const MSG_REQUIRED = "Không được để trống";
+const MSG_BRANCH_REQUIRED = "Vui lòng chọn chi nhánh";
+const MSG_BRANCH_INACTIVE = "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác";
 const MSG_DEADLINE = "Hạn nộp không được ở quá khứ";
 const MSG_SALARY = "Lương tối đa phải lớn hơn hoặc bằng lương tối thiểu";
 
@@ -65,6 +68,7 @@ export const jobFormSchema = z
     workMode: z.union([z.literal(""), z.enum(WORK_MODES)]),
     city: optionalText(100, "Thành phố"),
     address: optionalText(255, "Địa chỉ"),
+    branchId: z.string(),
     quantity: optionalInteger(1, "Số lượng tuyển tối thiểu là 1", MAX_JAVA_INT),
     deadline: z
       .string()
@@ -97,6 +101,7 @@ export const EMPTY_JOB_FORM: JobFormValues = {
   workMode: "",
   city: "",
   address: "",
+  branchId: "",
   quantity: "",
   deadline: "",
   description: "",
@@ -110,10 +115,15 @@ function salaryInverted(min: string, max: string): boolean {
 }
 
 /**
- * Lỗi khi gửi duyệt, cùng danh sách trường và thứ tự với JobRules.submitErrors ở backend.
+ * Lỗi khi gửi duyệt, cùng danh sách trường và thứ tự với JobRules.submitErrors (và ràng buộc chi nhánh của
+ * JobServiceImpl.submitErrorsWithBranch khi đã có danh sách chi nhánh) ở backend.
  * `today` dạng yyyy-MM-dd theo giờ Việt Nam (xem {@link todayInVietnam}).
  */
-export function submitIssues(values: JobFormValues, today: string): Partial<Record<JobFormField, string>> {
+export function submitIssues(
+  values: JobFormValues,
+  today: string,
+  branches?: readonly Branch[],
+): Partial<Record<JobFormField, string>> {
   const issues: Partial<Record<JobFormField, string>> = {};
   const requireText = (field: JobFormField, value: string) => {
     if (value.trim() === "") issues[field] = MSG_REQUIRED;
@@ -136,6 +146,18 @@ export function submitIssues(values: JobFormValues, today: string): Partial<Reco
   if (!values.skills.some((s) => s.required)) {
     issues.skills = "Cần ít nhất một kỹ năng bắt buộc";
   }
+  if (branches !== undefined) {
+    if (values.branchId === "") {
+      if (branches.some((b) => b.status === "ACTIVE")) {
+        issues.branchId = MSG_BRANCH_REQUIRED;
+      }
+    } else {
+      const selected = branches.find((b) => b.id === values.branchId);
+      if (selected && selected.status !== "ACTIVE") {
+        issues.branchId = MSG_BRANCH_INACTIVE;
+      }
+    }
+  }
   return issues;
 }
 
@@ -155,6 +177,7 @@ export function toJobPayload(values: JobFormValues): JobPayload {
     quantity: numberOrNull(values.quantity),
     city: textOrNull(values.city),
     address: textOrNull(values.address),
+    branchId: values.branchId === "" ? null : values.branchId,
     workMode: values.workMode === "" ? null : values.workMode,
     salaryMin: numberOrNull(values.salaryMin),
     salaryMax: numberOrNull(values.salaryMax),
@@ -179,6 +202,7 @@ export function fromJob(job: Job): JobFormValues {
     workMode: job.workMode ?? "",
     city: str(job.city),
     address: str(job.address),
+    branchId: job.branchId ?? "",
     quantity: str(job.quantity),
     deadline: job.deadline ?? "",
     description: str(job.description),

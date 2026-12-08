@@ -1,6 +1,8 @@
 package com.rikkei.jobs.company.config;
 
+import com.rikkei.jobs.company.entity.BranchStatus;
 import com.rikkei.jobs.company.entity.Company;
+import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.CompanyHr;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
@@ -9,6 +11,7 @@ import com.rikkei.jobs.company.entity.JobSkill;
 import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.entity.JobType;
 import com.rikkei.jobs.company.entity.WorkMode;
+import com.rikkei.jobs.company.repository.CompanyBranchRepository;
 import com.rikkei.jobs.company.repository.CompanyHrRepository;
 import com.rikkei.jobs.company.repository.CompanyRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
@@ -28,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Dữ liệu mẫu: Công ty A, Công ty B (ACTIVE), Công ty C (LOCKED, không có HR, minh hoạ JD không được hiện ở
- * /public/jobs), liên kết HR theo tài khoản mẫu của identity-service và 16 JD (JD1–JD9 cũ, thêm JD10–JD16 cho DN-04,
+ * /public/jobs), liên kết HR theo tài khoản mẫu của identity-service, ba chi nhánh của Công ty A và 16 JD (JD1–JD9 cũ, thêm JD10–JD16 cho DN-04,
  * trong đó JD10 hết hạn cũng không được hiện ở /public/jobs).
  * Chạy lại không tạo bản ghi trùng. Chỉ bật ở dev/test (app.dev-data.enabled=true).
  */
@@ -47,6 +50,18 @@ public class DevDataSeeder implements ApplicationRunner {
     static final UUID HR_NEW_ID = UUID.fromString("00000000-0000-0000-0001-000000000003");
     static final UUID STAFF1_ID = UUID.fromString("00000000-0000-0000-0001-000000000005");
 
+    static final UUID BRANCH_HANOI_ID = branchId(1);
+    static final UUID BRANCH_DANANG_ID = branchId(2);
+    static final UUID BRANCH_HCM_CLOSED_ID = branchId(3);
+
+    // Thành phố và địa chỉ của chi nhánh; JD gắn chi nhánh phải dùng đúng các giá trị này (snapshot không được lệch).
+    private static final String HANOI_CITY = "Hà Nội";
+    private static final String HANOI_ADDRESS = "Số 1 Duy Tân, Cầu Giấy, Hà Nội";
+    private static final String DANANG_CITY = "Đà Nẵng";
+    private static final String DANANG_ADDRESS = "Số 10 Bạch Đằng, Hải Châu, Đà Nẵng";
+    private static final String HCM_CITY = "Hồ Chí Minh";
+    private static final String HCM_ADDRESS = "Số 25 Nguyễn Huệ, Quận 1, Hồ Chí Minh";
+
     // UUID kỹ năng cố định của profile-service (V2__skill_catalog.sql, mã đã đổi tên ở V4); seeder không gọi profile-service.
     private static final UUID JAVA = skill(1);
     private static final UUID SPRING_BOOT = skill(2);
@@ -64,6 +79,7 @@ public class DevDataSeeder implements ApplicationRunner {
 
     private final CompanyRepository companyRepository;
     private final CompanyHrRepository companyHrRepository;
+    private final CompanyBranchRepository companyBranchRepository;
     private final JobRepository jobRepository;
     private final JobSkillRepository jobSkillRepository;
     private final Clock clock;
@@ -79,6 +95,7 @@ public class DevDataSeeder implements ApplicationRunner {
         link(HR1_ID, COMPANY_A_ID);
         link(HR_NEW_ID, COMPANY_A_ID);
         link(HR2_ID, COMPANY_B_ID);
+        seedBranches();
         seedJobs();
     }
 
@@ -107,6 +124,40 @@ public class DevDataSeeder implements ApplicationRunner {
         companyHrRepository.save(new CompanyHr(userId, companyId));
     }
 
+    private void seedBranches() {
+        branch(BRANCH_HANOI_ID, "Trụ sở Hà Nội", HANOI_CITY, HANOI_ADDRESS, BranchStatus.ACTIVE);
+        branch(BRANCH_DANANG_ID, "Chi nhánh Đà Nẵng", DANANG_CITY, DANANG_ADDRESS, BranchStatus.ACTIVE);
+        branch(BRANCH_HCM_CLOSED_ID, "Chi nhánh Hồ Chí Minh (tạm đóng)", HCM_CITY, HCM_ADDRESS,
+                BranchStatus.INACTIVE);
+    }
+
+    private void branch(UUID id, String name, String city, String address, BranchStatus status) {
+        if (companyBranchRepository.existsById(id)) {
+            return;
+        }
+        CompanyBranch branch = new CompanyBranch();
+        branch.setId(id);
+        branch.setCompanyId(COMPANY_A_ID);
+        branch.setName(name);
+        branch.setCity(city);
+        branch.setAddress(address);
+        branch.setStatus(status);
+        companyBranchRepository.save(branch);
+        log.info("Đã tạo chi nhánh mẫu {}", name);
+    }
+
+    private static UUID branchId(int n) {
+        return UUID.fromString(String.format("00000000-0000-0000-0005-%012d", n));
+    }
+
+    /** Gắn JD vào chi nhánh và đặt luôn thành phố, địa chỉ của chi nhánh để snapshot không thể lệch. */
+    private Job onBranch(Job job, UUID branchId, String city, String address) {
+        job.setBranchId(branchId);
+        job.setCity(city);
+        job.setAddress(address);
+        return job;
+    }
+
     private static UUID skill(int n) {
         return UUID.fromString(String.format("00000000-0000-0000-0001-%012d", n));
     }
@@ -126,6 +177,7 @@ public class DevDataSeeder implements ApplicationRunner {
         Job junior = job(1, "Junior Backend Developer (Java/Spring Boot)", JobLevel.JUNIOR, JobType.FULLTIME,
                 JobStatus.REJECTED, today.plusDays(45));
         junior.setRejectReason("Mức lương chưa rõ đơn vị, phần quyền lợi còn sơ sài.");
+        onBranch(junior, BRANCH_HANOI_ID, HANOI_CITY, HANOI_ADDRESS);
         saveJob(junior, List.of(
                 new JobSkill(null, JAVA, true, 70), new JobSkill(null, OOP, true, 70),
                 new JobSkill(null, SPRING_BOOT, true, 40), new JobSkill(null, SQL, true, 40),
@@ -133,29 +185,30 @@ public class DevDataSeeder implements ApplicationRunner {
                 new JobSkill(null, DOCKER, false, 40), new JobSkill(null, COMMUNICATION, false, 40),
                 new JobSkill(null, AGILE, false, 20)));
 
-        saveJob(job(2, "Fresher ReactJS", JobLevel.FRESHER, JobType.FULLTIME, JobStatus.PENDING,
-                today.plusDays(45)), List.of(
+        saveJob(onBranch(job(2, "Fresher ReactJS", JobLevel.FRESHER, JobType.FULLTIME, JobStatus.PENDING,
+                today.plusDays(45)), BRANCH_HANOI_ID, HANOI_CITY, HANOI_ADDRESS), List.of(
                 new JobSkill(null, REACTJS, true, 40), new JobSkill(null, JAVASCRIPT, true, 40),
                 new JobSkill(null, HTML_CSS, true, 40)));
 
-        saveJob(job(3, "Thực tập sinh Tester", JobLevel.INTERN, JobType.INTERNSHIP, JobStatus.APPROVED,
-                today.plusDays(45)), List.of(new JobSkill(null, TESTING, true, 40)));
+        saveJob(onBranch(job(3, "Thực tập sinh Tester", JobLevel.INTERN, JobType.INTERNSHIP, JobStatus.APPROVED,
+                today.plusDays(45)), BRANCH_HANOI_ID, HANOI_CITY, HANOI_ADDRESS),
+                List.of(new JobSkill(null, TESTING, true, 40)));
 
-        saveJob(job(4, "Middle Java Developer", JobLevel.MIDDLE, JobType.FULLTIME, JobStatus.DRAFT, null),
-                List.of());
+        saveJob(onBranch(job(4, "Middle Java Developer", JobLevel.MIDDLE, JobType.FULLTIME, JobStatus.DRAFT, null),
+                BRANCH_HCM_CLOSED_ID, HCM_CITY, HCM_ADDRESS), List.of());
 
         saveJob(job(5, "Senior DevOps", JobLevel.SENIOR, JobType.FULLTIME, JobStatus.CLOSED,
                 today.minusDays(10)), List.of());
 
         // JD6/JD7: hai JD APPROVED để tái hiện ba ví dụ tính tay điểm phù hợp của DN-06.
-        saveJob(job(6, "Backend Developer Java (mẫu DN-06)", JobLevel.JUNIOR, JobType.FULLTIME, JobStatus.APPROVED,
-                today.plusDays(45)), List.of(
+        saveJob(onBranch(job(6, "Backend Developer Java (mẫu DN-06)", JobLevel.JUNIOR, JobType.FULLTIME,
+                JobStatus.APPROVED, today.plusDays(45)), BRANCH_HANOI_ID, HANOI_CITY, HANOI_ADDRESS), List.of(
                 new JobSkill(null, JAVA, true, 80), new JobSkill(null, SPRING_BOOT, true, 70),
                 new JobSkill(null, SQL, true, 90), new JobSkill(null, DOCKER, false, 50),
                 new JobSkill(null, COMMUNICATION, false, 60), new JobSkill(null, GIT, false, 60)));
 
-        saveJob(job(7, "Fresher Java (mẫu DN-06)", JobLevel.FRESHER, JobType.FULLTIME, JobStatus.APPROVED,
-                today.plusDays(45)), List.of(
+        saveJob(onBranch(job(7, "Fresher Java (mẫu DN-06)", JobLevel.FRESHER, JobType.FULLTIME, JobStatus.APPROVED,
+                today.plusDays(45)), BRANCH_HANOI_ID, HANOI_CITY, HANOI_ADDRESS), List.of(
                 new JobSkill(null, JAVA, true, 60), new JobSkill(null, SQL, true, 60),
                 new JobSkill(null, GIT, true, 60)));
 
@@ -178,16 +231,16 @@ public class DevDataSeeder implements ApplicationRunner {
                 JobType.FULLTIME, JobStatus.APPROVED, today.plusDays(45)), List.of(
                 new JobSkill(null, JAVA, true, 60), new JobSkill(null, SPRING_BOOT, true, 50)));
 
-        saveJob(located(job(12, "Java Spring Boot Developer (mẫu DN-04)", JobLevel.MIDDLE, JobType.FULLTIME,
-                        JobStatus.APPROVED, today.plusDays(45)), "Hà Nội", "Số 1 Duy Tân, Cầu Giấy, Hà Nội",
-                WorkMode.HYBRID, 22_000_000L, 35_000_000L), List.of(
+        saveJob(onBranch(located(job(12, "Java Spring Boot Developer (mẫu DN-04)", JobLevel.MIDDLE, JobType.FULLTIME,
+                        JobStatus.APPROVED, today.plusDays(45)), HANOI_CITY, HANOI_ADDRESS,
+                WorkMode.HYBRID, 22_000_000L, 35_000_000L), BRANCH_HANOI_ID, HANOI_CITY, HANOI_ADDRESS), List.of(
                 new JobSkill(null, JAVA, true, 70), new JobSkill(null, SPRING_BOOT, true, 60),
                 new JobSkill(null, SQL, true, 60), new JobSkill(null, GIT, false, 50),
                 new JobSkill(null, DOCKER, false, 40)));
 
-        saveJob(located(job(13, "Fullstack Java và React (mẫu DN-04)", JobLevel.JUNIOR, JobType.FULLTIME,
-                        JobStatus.APPROVED, today.plusDays(45)), "Đà Nẵng", "Số 10 Bạch Đằng, Hải Châu, Đà Nẵng",
-                WorkMode.REMOTE, 15_000_000L, 25_000_000L), List.of(
+        saveJob(onBranch(located(job(13, "Fullstack Java và React (mẫu DN-04)", JobLevel.JUNIOR, JobType.FULLTIME,
+                        JobStatus.APPROVED, today.plusDays(45)), DANANG_CITY, DANANG_ADDRESS,
+                WorkMode.REMOTE, 15_000_000L, 25_000_000L), BRANCH_DANANG_ID, DANANG_CITY, DANANG_ADDRESS), List.of(
                 new JobSkill(null, JAVA, true, 60), new JobSkill(null, REACTJS, true, 60),
                 new JobSkill(null, JAVASCRIPT, false, 50), new JobSkill(null, GIT, false, 50)));
 

@@ -21,6 +21,8 @@ export interface Job {
   quantity: number | null;
   city: string | null;
   address: string | null;
+  branchId: string | null;
+  branchName: string | null;
   workMode: WorkMode | null;
   salaryMin: number | null;
   salaryMax: number | null;
@@ -57,6 +59,7 @@ export interface JobPayload {
   quantity: number | null;
   city: string | null;
   address: string | null;
+  branchId: string | null;
   workMode: WorkMode | null;
   salaryMin: number | null;
   salaryMax: number | null;
