@@ -8,6 +8,10 @@ import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
 public interface ApplicationRepository extends JpaRepository<Application, UUID> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Application a where a.userId=:userId order by a.id")
+    List<Application> findAllForUserUpdate(@Param("userId") UUID userId);
+
     boolean existsByCompanyIdAndUserId(UUID companyId, UUID userId);
     Page<Application> findByUserId(UUID userId, Pageable page);
     Page<Application> findByUserIdAndStatus(UUID userId, ApplicationStatus status, Pageable page);

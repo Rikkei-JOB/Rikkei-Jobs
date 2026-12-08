@@ -27,6 +27,21 @@ public class JobRequest {
     private JobLevel level;
 
     private JobType type;
+    @Size(max = 100)
+    private String preferredBatch;
+    @Min(1)
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictDurationWeeks.class)
+    private Integer durationWeeks;
+
+    public static class StrictDurationWeeks extends com.fasterxml.jackson.databind.JsonDeserializer<Integer> {
+        @Override
+        public Integer deserialize(com.fasterxml.jackson.core.JsonParser parser,
+                com.fasterxml.jackson.databind.DeserializationContext context) throws java.io.IOException {
+            if (!parser.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_NUMBER_INT))
+                return context.reportInputMismatch(Integer.class, "durationWeeks phải là số nguyên");
+            return parser.getIntValue();
+        }
+    }
 
     @Min(value = 1, message = "Số lượng tuyển tối thiểu là 1")
     private Integer quantity;

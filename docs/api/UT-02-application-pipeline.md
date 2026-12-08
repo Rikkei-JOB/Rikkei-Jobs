@@ -62,15 +62,15 @@ FROM recruitment.application_status_notification_outbox WHERE status = 'FAILED';
 
 Playwright fixtures `web/e2e/ut02-hr-workflow.spec.ts` và `web/e2e/ut02-staff-applications.spec.ts` cấp dữ liệu HTTP mô phỏng để demo UI độc lập DN-04/DN-06/HS-04. HR công ty A có đơn `20000000-0000-0000-0000-000000000002` của “Ứng viên A”, JD Java Developer, đi từ SUBMITTED qua SCREENING đến INTERVIEW, tạo vòng “Kỹ thuật” rồi đánh giá PASS. STAFF thấy đơn `20000000-0000-0000-0000-000000000003` của “Ứng viên B” ở INTERVIEW và lọc theo trạng thái. Fixture không ghi DB. Để demo API live, cần ứng viên, JD và CV do các service sở hữu tạo trước; không tự chèn bản ghi cross-service giả.
 
-![HR chi tiết và vòng phỏng vấn](screenshots/ut02-hr-detail.png)
+![HR chi tiết và vòng phỏng vấn](../screenshots/UT-02/ut02-hr-detail.png)
 
-![STAFF danh sách đã lọc](screenshots/ut02-staff-list.png)
+![STAFF danh sách đã lọc](../screenshots/UT-02/ut02-staff-list.png)
 
-![STAFF chi tiết chỉ đọc](screenshots/ut02-staff-detail.png)
+![STAFF chi tiết chỉ đọc](../screenshots/UT-02/ut02-staff-detail.png)
 
-![ADMIN chi tiết chỉ đọc và số điện thoại](screenshots/ut02-admin-detail.png)
+![ADMIN chi tiết chỉ đọc và số điện thoại](../screenshots/UT-02/ut02-admin-detail.png)
 
-![MENTOR chấm vòng được mời](screenshots/ut02-mentor-reviews.png)
+![MENTOR chấm vòng được mời](../screenshots/UT-02/ut02-mentor-reviews.png)
 
 ## Kiểm chứng
 

@@ -31,6 +31,7 @@ Tài liệu này giữ phạm vi **11 API hệ thống ngoài**. Mock nội bộ
 | 8 | `GET /exam/students/{lmsUserId}/results` | – | `200 [{examCode, subjectCode, score, takenAt}]` | – | NT-05, HS-01 |
 | 9 | `GET /pm/students/{lmsUserId}/internships` | – | `200 [{batchId, batchName, groupName, topicCode, topicName, mentorEmail, startDate, endDate, finalScore, tasks: [{taskId, title, acceptedScore, acceptedAt}]}]` | – | NT-05, TT-01 |
 | 10 | `POST /pm/batches/{batchId}/members` | `{lmsUserId}` | `201 {batchId, lmsUserId, addedAt}` | `404` đợt hoặc user không có; `409 ALREADY_MEMBER` | TT-02 |
+| TT-02 | `GET /pm/batches` | — | `200 [{batchId, batchName}]` | `401` thiếu/sai X-Service-Key | TT-02 |
 | 11 | `POST /meet/rooms` | `{title, startAt, endAt}` | `201 {roomId, roomUrl, title, startAt, endAt}` | `400` thiếu trường | UT-06 |
 
 Bổ sung của nhóm (không trái hợp đồng):

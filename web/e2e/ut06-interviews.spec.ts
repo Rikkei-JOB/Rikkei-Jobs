@@ -23,11 +23,11 @@ test("Ứng viên chọn giờ và vào phòng, gửi một yêu cầu", async (
   await page.getByRole("tab", { name: /Sắp diễn ra/ }).click();
   await expect(page.getByRole("link", { name: "Vào phòng phỏng vấn" })).toHaveAttribute("href", "https://meet.test/room");
   await expect(page.getByText(/09:00/)).toBeVisible(); expect(posts).toBe(1);
-  await page.screenshot({ path: "../docs/api/screenshots/ut06-candidate.png", fullPage: true });
+  await page.screenshot({ path: "../docs/screenshots/UT-06/ut06-candidate.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("link", { name: "Vào phòng phỏng vấn" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: "../docs/api/screenshots/ut06-candidate-mobile.png", fullPage: true });
+  await page.screenshot({ path: "../docs/screenshots/UT-06/ut06-candidate-mobile.png", fullPage: true });
 });
 test("Khung bị huỷ trả 409 thì tải lại lời mời và báo lỗi", async ({ page }) => {
   await auth(page, "CANDIDATE"); let conflict = false;
@@ -56,7 +56,7 @@ test("HR đề xuất 1–5 khung, validation và gửi giờ +07", async ({ pag
   await page.getByRole("button", { name: "Lưu thay đổi" }).click(); await expect(page.getByRole("alert").filter({ hasText: "tương lai" })).toBeVisible(); expect(sent).toHaveLength(0);
   await page.getByLabel("Ngày phỏng vấn khung 1").fill("2030-01-01"); await chooseOption(page.getByLabel("Thời lượng khung 1"), "30"); await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect.poll(() => sent.length).toBe(1); expect(new Date(sent[0].startAt).toISOString()).toBe("2030-01-01T02:00:00.000Z");
-  await page.screenshot({ path: "../docs/api/screenshots/ut06-hr-slots.png", fullPage: true });
+  await page.screenshot({ path: "../docs/screenshots/UT-06/ut06-hr-slots.png", fullPage: true });
 });
 test("HR calendar ignores delayed old week and fetches all pages", async ({ page }) => {
   await auth(page, "HR");
@@ -91,5 +91,5 @@ test("HR calendar ignores delayed old week and fetches all pages", async ({ page
   await expect(page.getByText("Old week 0", { exact: true })).toHaveCount(0);
   await expect(page.getByText("New week 0", { exact: true })).toBeVisible();
   await expect(page.getByText("Last candidate", { exact: true })).toBeVisible();
-  await page.screenshot({ path: "../docs/api/screenshots/ut06-hr-calendar.png", fullPage: false });
+  await page.screenshot({ path: "../docs/screenshots/UT-06/ut06-hr-calendar.png", fullPage: false });
 });

@@ -241,6 +241,13 @@ public class JobServiceImpl implements JobService {
 
     /** Kiểm tra mức "mọi lần lưu", rồi danh mục kỹ năng nếu request có skills. */
     private void validateSave(JobRequest req, String authorization) {
+        if (req.getType() != com.rikkei.jobs.company.entity.JobType.INTERNSHIP
+                && (req.getPreferredBatch() != null || req.getDurationWeeks() != null)) {
+            throw new JobValidationException(Map.of("type", "Thông tin thực tập chỉ áp dụng cho JD INTERNSHIP"));
+        }
+        if (req.getPreferredBatch() != null && req.getPreferredBatch().isBlank()) {
+            throw new JobValidationException(Map.of("preferredBatch", "Mã đợt không được để trống"));
+        }
         Map<String, String> errors = new LinkedHashMap<>(JobRules.saveErrors(req, JobRules.today(clock)));
         if (req.getSkills() != null && !errors.containsKey(SKILLS)) {
             String error = skillsError(req.getSkills());
@@ -301,6 +308,8 @@ public class JobServiceImpl implements JobService {
         job.setPosition(blankToNull(req.getPosition()));
         job.setLevel(req.getLevel());
         job.setType(req.getType());
+        job.setPreferredBatch(blankToNull(req.getPreferredBatch()));
+        job.setDurationWeeks(req.getDurationWeeks());
         job.setQuantity(req.getQuantity());
         job.setCity(blankToNull(req.getCity()));
         job.setAddress(blankToNull(req.getAddress()));

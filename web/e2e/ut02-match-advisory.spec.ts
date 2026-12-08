@@ -36,7 +36,7 @@ test("score zero and belowMinimum are advisory; missing metadata remains compati
   await page.getByRole("tab",{name:/^Offer/}).click();
   await expect(page.getByRole("button",{name:"Gửi offer",exact:true})).toBeEnabled();
   await expect(page.getByRole("button",{name:"Chuyển sang Không đạt"})).toBeEnabled();expect(state.calls).toBe(0);
-  await page.screenshot({path:"../docs/api/screenshots/ut02-match-available.png",fullPage:true});
+  await page.screenshot({path:"../docs/screenshots/UT-02/ut02-match-available.png",fullPage:true});
 });
 test("empty skill lists are available; ADMIN never shows matching or retry",async({page})=>{
   const state=await fixture(page,"STAFF",{score:0,belowMinimum:false,met:[],missing:[]},"AVAILABLE");
@@ -59,7 +59,7 @@ test("retry updates only match and preserves unsaved fields; double click sends 
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>{window.getSelection()?.removeAllRanges();window.scrollTo(0,0);});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-  await page.screenshot({path:"../docs/api/screenshots/ut02-match-mobile.png",fullPage:true});
+  await page.screenshot({path:"../docs/screenshots/UT-02/ut02-match-mobile.png",fullPage:true});
 });
 test("retry failure clears old score and preserves permission error",async({page})=>{
   const state=await fixture(page,"HR",score(78),"AVAILABLE");
@@ -68,7 +68,7 @@ test("retry failure clears old score and preserves permission error",async({page
   await expect(page.getByText("Bạn không có quyền xem điểm.")).toBeVisible();await expect(page.getByRole("img",{name:/Điểm phù hợp/})).toHaveCount(0);
   await page.getByRole("tab",{name:/^Offer/}).click();
   await expect(page.getByRole("button",{name:"Gửi offer",exact:true})).toBeEnabled();
-  await page.screenshot({path:"../docs/api/screenshots/ut02-match-unavailable.png",fullPage:true});
+  await page.screenshot({path:"../docs/screenshots/UT-02/ut02-match-unavailable.png",fullPage:true});
   state.initial=score(86);state.initialStatus="AVAILABLE";
   await page.getByRole("tab",{name:/^Phỏng vấn/}).click();
   await page.getByRole("button",{name:"Sửa kết quả",exact:true}).click();await page.getByRole("button",{name:"Lưu kết quả",exact:true}).click();

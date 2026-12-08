@@ -63,6 +63,8 @@ export const jobFormSchema = z
     position: optionalText(255, "Vị trí"),
     level: z.union([z.literal(""), z.enum(JOB_LEVELS)]),
     type: z.union([z.literal(""), z.enum(JOB_TYPES)]),
+    preferredBatch: z.string(),
+    durationWeeks: z.string(),
     salaryMin: optionalInteger(0, "Lương tối thiểu không được âm"),
     salaryMax: optionalInteger(0, "Lương tối đa không được âm"),
     workMode: z.union([z.literal(""), z.enum(WORK_MODES)]),
@@ -83,6 +85,16 @@ export const jobFormSchema = z
       .refine((skills) => new Set(skills.map((s) => s.skillId)).size === skills.length, "Kỹ năng bị trùng"),
   })
   .superRefine((values, ctx) => {
+    if (values.type === "INTERNSHIP") {
+      const fields = {
+        preferredBatch: optionalText(100, "Đợt mong muốn"),
+        durationWeeks: optionalInteger(1, "Thời lượng phải là số tuần nguyên dương", MAX_JAVA_INT),
+      };
+      for (const name of ["preferredBatch", "durationWeeks"] as const) {
+        const parsed = fields[name].safeParse(values[name]);
+        if (!parsed.success) for (const issue of parsed.error.issues) ctx.addIssue({ ...issue, path: [name] });
+      }
+    }
     if (salaryInverted(values.salaryMin, values.salaryMax)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["salaryMax"], message: MSG_SALARY });
     }
@@ -96,6 +108,8 @@ export const EMPTY_JOB_FORM: JobFormValues = {
   position: "",
   level: "",
   type: "",
+  preferredBatch: "",
+  durationWeeks: "",
   salaryMin: "",
   salaryMax: "",
   workMode: "",
@@ -174,6 +188,8 @@ export function toJobPayload(values: JobFormValues): JobPayload {
     position: textOrNull(values.position),
     level: values.level === "" ? null : values.level,
     type: values.type === "" ? null : values.type,
+    preferredBatch: values.type === "INTERNSHIP" ? textOrNull(values.preferredBatch) : null,
+    durationWeeks: values.type === "INTERNSHIP" ? numberOrNull(values.durationWeeks) : null,
     quantity: numberOrNull(values.quantity),
     city: textOrNull(values.city),
     address: textOrNull(values.address),
@@ -197,6 +213,8 @@ export function fromJob(job: Job): JobFormValues {
     position: str(job.position),
     level: job.level ?? "",
     type: job.type ?? "",
+    preferredBatch: job.preferredBatch ?? "",
+    durationWeeks: job.durationWeeks == null ? "" : String(job.durationWeeks),
     salaryMin: str(job.salaryMin),
     salaryMax: str(job.salaryMax),
     workMode: job.workMode ?? "",

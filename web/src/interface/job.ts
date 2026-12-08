@@ -18,6 +18,8 @@ export interface Job {
   position: string | null;
   level: JobLevel | null;
   type: JobType | null;
+  preferredBatch?: string | null;
+  durationWeeks?: number | null;
   quantity: number | null;
   city: string | null;
   address: string | null;
@@ -56,6 +58,8 @@ export interface JobPayload {
   position: string | null;
   level: JobLevel | null;
   type: JobType | null;
+  preferredBatch?: string | null;
+  durationWeeks?: number | null;
   quantity: number | null;
   city: string | null;
   address: string | null;

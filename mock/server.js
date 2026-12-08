@@ -148,6 +148,11 @@ app.get('/pm/students/:lmsUserId/internships', (req, res) => {
   res.json(listOf('internships', req.params.lmsUserId));
 });
 
+// TT-02: danh mục đợt cho STAFF, dùng cùng service-key guard.
+app.get('/pm/batches', (req, res) => {
+  res.json((db.batches || []).map(({ batchId, batchName }) => ({ batchId, batchName })));
+});
+
 // 10. Thêm thành viên vào đợt thực tập
 app.post('/pm/batches/:batchId/members', (req, res) => {
   const { batchId } = req.params;

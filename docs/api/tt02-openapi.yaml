@@ -1,0 +1,529 @@
+openapi: 3.0.3
+info:
+  title: TT-02 Internship placements
+  version: 1.0.0
+servers:
+- url: /api/v1
+security:
+- bearerAuth: []
+paths:
+  /staff/internship-demands:
+    get:
+      summary: STAFF - Approved internship jobs and waiting HIRED count
+      operationId: listInternshipDemands
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      - name: q
+        in: query
+        description: Case-insensitive literal substring of job/company name, filtered
+          before pagination
+        schema:
+          type: string
+          maxLength: 200
+      responses:
+        '200':
+          description: Paginated demands
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandPage'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /staff/internship-demands/{jobId}/candidates:
+    get:
+      summary: STAFF - Eligible HIRED candidates without an active placement
+      operationId: listPlacementCandidates
+      parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Page'
+                - type: object
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Candidate'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /staff/internship-batches:
+    get:
+      summary: STAFF - IOC batch catalog from PM
+      operationId: listInternshipBatches
+      responses:
+        '200':
+          description: Batch catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - batchId
+                  - batchName
+                  properties:
+                    batchId:
+                      type: string
+                    batchName:
+                      type: string
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden role or scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /staff/internship-placements:
+    get:
+      summary: STAFF - Placement history
+      operationId: listInternshipPlacements
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - PLACED
+          - CANCELLED
+      - name: jobId
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Page'
+                - type: object
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/PlacementHistoryItem'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: STAFF - Place HIRED candidate after ensuring PM membership
+      operationId: createInternshipPlacement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - jobId
+              - userId
+              - batchId
+              properties:
+                jobId:
+                  type: string
+                  format: uuid
+                userId:
+                  type: string
+                  format: uuid
+                batchId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+      responses:
+        '201':
+          description: Placement committed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Placement'
+        '400':
+          description: Invalid input or PM user/batch missing
+        '404':
+          description: Job or user does not exist
+        '409':
+          description: No matching HIRED application
+          invalid job state or existing active placement: null
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden role or scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /staff/internship-placements/{id}/cancel:
+    post:
+      summary: STAFF - Cancel company assignment, retain PM membership
+      operationId: cancelInternshipPlacement
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Cancelled placement; repeated cancellation preserves original
+            audit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Placement'
+        '404':
+          description: Placement not found
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /companies/me/interns:
+    get:
+      summary: HR - Active placements of authenticated HR company only
+      operationId: listMyCompanyInterns
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Paginated company interns with progress
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Page'
+                - type: object
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Intern'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Size:
+      name: size
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  responses:
+    Forbidden:
+      description: Authenticated caller lacks required role or resource scope
+    Unavailable:
+      description: EXTERNAL_UNAVAILABLE - upstream unavailable; placement not committed
+        on failed POST
+  schemas:
+    Page:
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - size
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        size:
+          type: integer
+    DemandPage:
+      allOf:
+      - $ref: '#/components/schemas/Page'
+      - type: object
+        properties:
+          items:
+            type: array
+            items:
+              type: object
+              properties:
+                jobId:
+                  type: string
+                  format: uuid
+                companyId:
+                  type: string
+                  format: uuid
+                companyName:
+                  type: string
+                title:
+                  type: string
+                preferredBatch:
+                  type: string
+                  nullable: true
+                durationWeeks:
+                  type: integer
+                  minimum: 1
+                  nullable: true
+                waitingCandidateCount:
+                  type: integer
+                  minimum: 0
+    Placement:
+      type: object
+      required:
+      - id
+      - jobId
+      - userId
+      - applicationId
+      - batchId
+      - status
+      - placedBy
+      - placedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        jobId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        applicationId:
+          type: string
+          format: uuid
+        batchId:
+          type: string
+          maxLength: 100
+        status:
+          type: string
+          enum:
+          - PLACED
+          - CANCELLED
+        placedBy:
+          type: string
+          format: uuid
+        placedAt:
+          type: string
+          format: date-time
+        cancelledBy:
+          type: string
+          format: uuid
+          nullable: true
+        cancelledAt:
+          type: string
+          format: date-time
+          nullable: true
+    Intern:
+      allOf:
+      - $ref: '#/components/schemas/Placement'
+      - type: object
+        properties:
+          fullName:
+            type: string
+          batchName:
+            type: string
+            nullable: true
+          mentorEmail:
+            type: string
+            nullable: true
+          acceptedTaskCount:
+            type: integer
+            nullable: true
+            minimum: 0
+          provisionalScore:
+            type: number
+            nullable: true
+            minimum: 0
+            maximum: 10
+            description: Mean scored accepted tasks rounded HALF_UP to two decimals;
+              not finalScore
+          syncedAt:
+            type: string
+            format: date-time
+            nullable: true
+          progressStatus:
+            type: string
+            enum:
+            - AVAILABLE
+            - NOT_SYNCED
+            - UNAVAILABLE
+    Error:
+      type: object
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    Candidate:
+      type: object
+      required:
+      - applicationId
+      - userId
+      - fullName
+      properties:
+        applicationId: &id001
+          type: string
+          format: uuid
+        userId: *id001
+        fullName:
+          type: string
+    PlacementHistoryItem:
+      allOf:
+      - $ref: '#/components/schemas/Placement'
+      - type: object
+        required:
+        - fullName
+        - jobTitle
+        - companyName
+        - batchName
+        properties:
+          fullName:
+            type: string
+          jobTitle:
+            type: string
+          companyName:
+            type: string
+          batchName:
+            type: string

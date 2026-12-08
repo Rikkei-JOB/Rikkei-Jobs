@@ -160,3 +160,8 @@ Mỗi service đọc `JWT_SECRET` (khoá HS256, ≥ 32 byte), cổng `<TÊN>_SER
 ## 9. Chưa làm
 
 - Ngoài identity-service (NT-01, DN-05), company-service (DN-01, DN-05, DN-02) và profile-service (HS-01), các service khác chưa có entity, migration nào. `ddl-auto: validate` sẽ báo lỗi ngay khi có entity mà chưa có migration.
+
+
+## TT-02 — điều phối thực tập
+
+recruitment-service sở hữu placement và route `/staff/internship-demands`, `/staff/internship-batches`, `/staff/internship-placements` cùng `/companies/me/interns`. Route interns cụ thể nằm trước route company `/companies/**`. company-service cung cấp metadata JD; profile-service cung cấp snapshot tiến độ theo cặp user/batch. [Hợp đồng nội bộ](../api/tt02-internal-openapi.yaml) dùng X-Internal-Key, không được gateway định tuyến.

@@ -64,8 +64,8 @@ test("UT-02 HR chuyển bước và chỉ thêm vòng khi đã phỏng vấn", a
   await expect(page.getByLabel("Điểm vòng 1")).toHaveCount(0);
   await page.getByRole("button", { name: "Lưu kết quả" }).click();
   await expect(page.getByText("Đạt", { exact: true })).toBeVisible();
-  const shot = resolve(__dirname, "../../docs/api/screenshots/ut02-hr-detail.png");
-  mkdirSync(resolve(__dirname, "../../docs/api/screenshots"), { recursive: true });
+  const shot = resolve(__dirname, "../../docs/screenshots/UT-02/ut02-hr-detail.png");
+  mkdirSync(resolve(__dirname, "../../docs/screenshots/UT-02"), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
 });
 

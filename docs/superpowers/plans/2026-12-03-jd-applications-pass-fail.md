@@ -118,7 +118,7 @@ Các đường dẫn Java bên dưới viết tương đối với `server/servi
 - Backend: toàn bộ company-service, recruitment-service và module phụ thuộc chạy thành công; 417 + 289 + 14 = 720 test, không lỗi. Hai test HTTP stats bổ sung được chạy riêng sau lượt full backend.
 - E2E toàn dự án: 283 passed, 20 skipped theo cấu hình. Sau chỉnh nhãn mentor, chạy lại role-alignment: 2 passed.
 - Production build và TypeScript thành công. ESLint: 0 lỗi; 1 cảnh báo có sẵn tại web/commitlint.config.mjs.
-- Đã kiểm tra ảnh desktop/tablet/mobile và form không có điểm; ảnh tại docs/design/jd-applications và docs/api/screenshots/ut02-{hr-detail,mentor-reviews}.png.
+- Đã kiểm tra ảnh desktop/tablet/mobile và form không có điểm; ảnh tại docs/design/jd-applications và docs/screenshots/UT-02/ut02-{hr-detail,mentor-reviews}.png.
 - Reviewer độc lập tìm thấy cache JD không làm mới sau sửa tin; đã sửa bằng hierarchy jobKeys và refetch khi quay lại, kiểm thử tái hiện RED rồi GREEN.
 - Quyết định thực thi: cài dependency mock trong workspace mới để chạy InterviewLiveFlowTest. Không thay dependency của dự án. Lượt E2E dùng chung server bị dừng theo vòng đời lượt khác được bỏ khỏi kết quả; kết quả cuối lấy từ lượt chạy độc lập.
 - Điều chỉnh kiểm thử: fixture đi qua JD thay vì danh sách đơn toàn cục; bỏ thao tác ô điểm; test guest dùng base URL thực tế thay vì cổng 3101 cố định.
