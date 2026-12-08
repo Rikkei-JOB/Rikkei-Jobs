@@ -67,6 +67,7 @@ const skills = [
 interface FixtureOptions {
   branches?: MockBranch[];
   jobs?: MockJob[];
+  branchesError?: MockErrorResponse;
 }
 
 /** Dựng JD đầy đủ trường của Job từ body POST/PUT, suy branchName từ danh sách chi nhánh. */
@@ -137,6 +138,7 @@ async function fixture(page: Page, options: FixtureOptions = {}) {
     putRequests: [] as { id: string; body: Record<string, unknown> }[],
     submitIds: [] as string[],
     postError: null as MockErrorResponse | null,
+    branchesError: options.branchesError ?? null,
   };
 
   await page.addInitScript(
@@ -153,7 +155,9 @@ async function fixture(page: Page, options: FixtureOptions = {}) {
 
     if (path.endsWith("/auth/me")) return json(user);
     if (path.endsWith("/skills")) return json(skills);
-    if (path.endsWith("/companies/me/branches")) return json(state.branches);
+    if (path.endsWith("/companies/me/branches")) {
+      return state.branchesError ? json(state.branchesError.body, state.branchesError.status) : json(state.branches);
+    }
     if (path.endsWith("/companies/me")) return json(company);
 
     const submitMatch = path.match(/\/jobs\/([^/]+)\/submit$/);
@@ -349,4 +353,35 @@ test("approved job without branch is blocked from resubmit when the company has 
   expect(state.postBodies).toHaveLength(0);
   expect(state.putRequests).toHaveLength(0);
   expect(state.submitIds).toHaveLength(0);
+});
+
+test("branch list failing to load does not mislabel an active branch as inactive", async ({ page }) => {
+  const job = baseJob({
+    id: existingJobId,
+    title: "Java Developer",
+    branchId: branchA.id,
+    branchName: branchA.name,
+    city: branchA.city,
+    address: branchA.address,
+    status: "DRAFT",
+  });
+  await fixture(page, {
+    jobs: [job],
+    branchesError: { status: 500, body: { code: "INTERNAL_ERROR", message: "Lỗi máy chủ" } },
+  });
+  await page.goto(`/hr/jobs/${existingJobId}`);
+
+  // Form vẫn nạp được dù danh sách chi nhánh lỗi.
+  await expect(page.locator("#job-title")).toHaveValue("Java Developer");
+
+  // Chưa biết trạng thái chi nhánh thì không được gắn nhãn "đã ngừng hoạt động" hay hiện cảnh báo.
+  await expect(branchField(page)).toContainText(branchA.name);
+  await expect(branchField(page)).not.toContainText("(đã ngừng hoạt động)");
+  await expect(
+    page.getByText("Chi nhánh này đã ngừng hoạt động. Chọn chi nhánh khác trước khi gửi duyệt."),
+  ).toHaveCount(0);
+
+  // Địa điểm đã chụp vẫn hiển thị chỉ đọc.
+  await expect(page.locator("#job-city")).toHaveValue(branchA.city);
+  await expect(page.locator("#job-city")).toHaveAttribute("readonly", "");
 });
