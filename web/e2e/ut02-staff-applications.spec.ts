@@ -30,14 +30,14 @@ test("UT-02 STAFF lọc đơn và chỉ đọc chi tiết", async ({ page }) => 
   await expect(page.getByText("Ứng viên B")).toBeVisible();
   await chooseOption(page.getByLabel("Trạng thái"), "INTERVIEW");
   await expect(page).toHaveURL(/status=INTERVIEW/);
-  mkdirSync(resolve(__dirname, "../../docs/api/screenshots"), { recursive: true });
-  await page.screenshot({ path: resolve(__dirname, "../../docs/api/screenshots/ut02-staff-list.png"), fullPage: true });
+  mkdirSync(resolve(__dirname, "../../docs/screenshots/UT-02"), { recursive: true });
+  await page.screenshot({ path: resolve(__dirname, "../../docs/screenshots/UT-02/ut02-staff-list.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
   await page.getByRole("link", { name: /Ứng viên B/ }).click();
   await expect(page.getByRole("button", { name: "Tải CV đã nộp" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Thêm vòng" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Chuyển bước" })).toHaveCount(0);
-  const shot = resolve(__dirname, "../../docs/api/screenshots/ut02-staff-detail.png");
+  const shot = resolve(__dirname, "../../docs/screenshots/UT-02/ut02-staff-detail.png");
   await page.screenshot({ path: shot, fullPage: true });
 });

@@ -106,7 +106,7 @@
 
 ## Task 7: Seed, nghiệm thu tích hợp và PR
 
-**Files:** cập nhật dev seed các service liên quan theo pattern hiện có; tạo `docs/api/TT-02-internship-placements.md`, `docs/api/TT-02-internship-placements.http`, `web/e2e/tt02-internship-placements-live.spec.ts`; cập nhật `docs/api/tt02-openapi.yaml`, `docs/architecture/service-conventions.md`, README/config mẫu nếu thêm biến; lưu ảnh trong `docs/design/tt02-internship-placements/`.
+**Files:** cập nhật dev seed các service liên quan theo pattern hiện có; tạo `docs/api/TT-02-internship-placements.md`, `docs/api/TT-02-internship-placements.http`, `web/e2e/tt02-internship-placements-live.spec.ts`; cập nhật `docs/api/tt02-openapi.yaml`, `docs/architecture/service-conventions.md`, README/config mẫu nếu thêm biến; lưu ảnh trong `docs/screenshots/TT-02/`.
 
 - [ ] Seed idempotent dev/test: hai công ty/HR, JD approved internship, candidate HIRED chưa ghép, chưa HIRED, placement hủy và active, đợt TT-02 riêng; không sửa kết quả TT-01. Ghi ID và tài khoản thật của seed trong hướng dẫn, không đoán UUID.
 - [ ] Chạy stack thật với PostgreSQL + mock. Kiểm tra qua gateway: chưa HIRED=>409 và không gọi PM; thành công=>201 đúng LMS ID/batch; tắt mock=>503, SQL placement không đổi; hr1 chỉ A; hủy giữ member PM, ghép lại thành công. Bật mock lại sau test. Test tiến độ qua snapshot TT-01 thật, không chỉ frontend route stubs.

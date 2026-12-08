@@ -53,11 +53,11 @@ Fixture HTTP trong [web/e2e/ut07-offer-flow.spec.ts](../../web/e2e/ut07-offer-fl
 
 Fixture này mô phỏng HTTP và không chèn dữ liệu vào DB production. Để demo API live, cần tạo người dùng, JD, CV và đơn theo các service sở hữu trước, rồi chấm vòng PASS theo UT-02.
 
-![HR thấy offer đã gửi](screenshots/ut07-hr-offer.png)
+![HR thấy offer đã gửi](../screenshots/UT-07/ut07-hr-offer.png)
 
-![Ứng viên xem offer và hạn trả lời](screenshots/ut07-candidate-offer.png)
+![Ứng viên xem offer và hạn trả lời](../screenshots/UT-07/ut07-candidate-offer.png)
 
-![Hồ sơ hiện kinh nghiệm mới](screenshots/ut07-profile-employment.png)
+![Hồ sơ hiện kinh nghiệm mới](../screenshots/UT-07/ut07-profile-employment.png)
 
 ## Kiểm chứng
 

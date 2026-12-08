@@ -65,10 +65,10 @@ Bằng chứng trong phiên triển khai: mock 24/24; company 421/421; profile t
 
 Ảnh dùng API fixtures demo trong Playwright, không phải tài khoản thật; script verify cung cấp bằng chứng API stack thật riêng.
 
-![STAFF desktop](../design/tt02-internship-placements/staff-1440.png)
-![HR desktop](../design/tt02-internship-placements/hr-1440.png)
+![STAFF desktop](../screenshots/TT-02/staff-1440.png)
+![HR desktop](../screenshots/TT-02/hr-1440.png)
 
-[STAFF mobile](../design/tt02-internship-placements/staff-360.png), [STAFF tablet](../design/tt02-internship-placements/staff-768.png), [HR mobile](../design/tt02-internship-placements/hr-360.png), [HR tablet](../design/tt02-internship-placements/hr-768.png).
+[STAFF mobile](../screenshots/TT-02/staff-360.png), [STAFF tablet](../screenshots/TT-02/staff-768.png), [HR mobile](../screenshots/TT-02/hr-360.png), [HR tablet](../screenshots/TT-02/hr-768.png).
 
 Stack Docker thật đã kiểm tra thêm: sync candidate1 HTTP 200, HR nhận đúng đợt IOC-JB-2026-09, mentor1@rikkeijobs.test, 3 task, điểm tạm 8.50, progressStatus AVAILABLE. Script verify với mock down đã chạy thành công; hr2 công ty B LOCKED bị từ chối 403 ACCOUNT_DISABLED đúng dữ liệu dev hiện có.
 

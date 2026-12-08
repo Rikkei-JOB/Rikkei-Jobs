@@ -42,11 +42,11 @@ test('HR sees placement progress instead of recruitment pipeline',async({page})=
 });
 
 async function screenshots(page:Page,role:string){
-  await mkdir('../docs/design/tt02-internship-placements',{recursive:true});
+  await mkdir('../docs/screenshots/TT-02',{recursive:true});
   for(const width of [360,768,1440]){
     await page.setViewportSize({width,height:1000});
     await page.addStyleTag({content:'nextjs-portal { display: none !important; }'});
-    await page.screenshot({path:`../docs/design/tt02-internship-placements/${role}-${width}.png`,fullPage:true});
+    await page.screenshot({path:`../docs/screenshots/TT-02/${role}-${width}.png`,fullPage:true});
   }
 }
 

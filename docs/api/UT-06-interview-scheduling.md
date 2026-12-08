@@ -70,10 +70,10 @@ Giới hạn được chấp thuận: SMTP có thể nhận mail trước khi ti
 
 HR mở `/hr/recruitment/{applicationId}` và đề xuất giờ trong từng vòng. Khi đổi lịch phải xác nhận lịch cũ bị huỷ ngay. `/hr/interviews` có tuần trước/sau/hôm nay, bộ lọc người phỏng vấn/trạng thái. Ứng viên mở `/candidate/interviews`, chọn một khung và xác nhận; 409 tải lại lời mời. Nút vào phòng chỉ hiện với lịch SCHEDULED hiện tại. Mọi giờ hiển thị Asia/Ho_Chi_Minh, không phụ thuộc múi giờ máy người dùng.
 
-![HR đề xuất khung](screenshots/ut06-hr-slots.png)
-![Lịch tuần HR](screenshots/ut06-hr-calendar.png)
-![Ứng viên vào phòng](screenshots/ut06-candidate.png)
-![Ứng viên trên điện thoại](screenshots/ut06-candidate-mobile.png)
+![HR đề xuất khung](../screenshots/UT-06/ut06-hr-slots.png)
+![Lịch tuần HR](../screenshots/UT-06/ut06-hr-calendar.png)
+![Ứng viên vào phòng](../screenshots/UT-06/ut06-candidate.png)
+![Ứng viên trên điện thoại](../screenshots/UT-06/ut06-candidate-mobile.png)
 
 ## Kiểm chứng tái lập
 

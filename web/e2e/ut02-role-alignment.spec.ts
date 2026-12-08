@@ -29,8 +29,8 @@ test("ADMIN xem đơn và số điện thoại nhưng không có thao tác chỉ
   await expect(page.getByRole("button", { name: "Tải CV đã nộp" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Thêm vòng" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Chuyển bước" })).toHaveCount(0);
-  mkdirSync(resolve(__dirname, "../../docs/api/screenshots"), { recursive: true });
-  await page.screenshot({ path: resolve(__dirname, "../../docs/api/screenshots/ut02-admin-detail.png"), fullPage: true });
+  mkdirSync(resolve(__dirname, "../../docs/screenshots/UT-02"), { recursive: true });
+  await page.screenshot({ path: resolve(__dirname, "../../docs/screenshots/UT-02/ut02-admin-detail.png"), fullPage: true });
 });
 
 test("MENTOR chỉ chấm vòng được mời", async ({ page }) => {
@@ -65,6 +65,6 @@ test("MENTOR chỉ chấm vòng được mời", async ({ page }) => {
   await expect(page.getByRole("tab", { name: /Đã đánh giá/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("article", { name: "Vòng 1 · Kỹ thuật" })).toBeVisible();
   await expect(page.getByRole("article", { name: "Vòng 1 · Kỹ thuật" }).getByText("85/100")).toHaveCount(0);
-  mkdirSync(resolve(__dirname, "../../docs/api/screenshots"), { recursive: true });
-  await page.screenshot({ path: resolve(__dirname, "../../docs/api/screenshots/ut02-mentor-reviews.png"), fullPage: true });
+  mkdirSync(resolve(__dirname, "../../docs/screenshots/UT-02"), { recursive: true });
+  await page.screenshot({ path: resolve(__dirname, "../../docs/screenshots/UT-02/ut02-mentor-reviews.png"), fullPage: true });
 });
