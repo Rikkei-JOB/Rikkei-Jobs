@@ -27,6 +27,7 @@ export function JobGeneralStep({ form }: { form: UseFormReturn<JobFormValues> })
     control,
     formState: { errors },
   } = form
+  const jobType = useWatch({ control, name: "type" })
   const [salaryMin, salaryMax] = useWatch({ control, name: ["salaryMin", "salaryMax"] })
 
   const field = (name: GeneralField) => ({
@@ -85,6 +86,14 @@ export function JobGeneralStep({ form }: { form: UseFormReturn<JobFormValues> })
         </FormField>
       </div>
 
+      {jobType === "INTERNSHIP" && <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Đợt mong muốn" htmlFor="job-preferredBatch" error={error("preferredBatch")}>
+          <Input placeholder="Ví dụ: IOC-JB-2026-12" {...field("preferredBatch")} />
+        </FormField>
+        <FormField label="Thời lượng (tuần)" htmlFor="job-durationWeeks" error={error("durationWeeks")}>
+          <Input inputMode="numeric" placeholder="Ví dụ: 12" {...field("durationWeeks")} />
+        </FormField>
+      </div>}
       <div className="grid gap-4 sm:grid-cols-3">
         <FormField label="Lương từ (VND)" htmlFor="job-salaryMin" error={error("salaryMin")}>
           <Input inputMode="numeric" placeholder="12000000" {...field("salaryMin")} />
