@@ -159,10 +159,11 @@ class SelfAssessmentSchemaTest {
 
     @Test
     void templatesHaveNullableTargetPositionCode() {
-        List<Map<String, Object>> rows = jdbc.queryForList(
-            "SELECT target_position_code FROM assessment.evaluation_templates");
-        assertThat(rows).isNotEmpty();
-        assertThat(rows).allSatisfy(row -> assertThat(row.get("target_position_code")).isNull());
+        // Cột cho phép null: mẫu phỏng vấn chung (…0002) không gắn mã vị trí sau khi V5 seed.
+        List<Map<String, Object>> nullRows = jdbc.queryForList(
+            "SELECT id FROM assessment.evaluation_templates WHERE target_position_code IS NULL");
+        assertThat(nullRows).extracting(row -> row.get("id").toString())
+            .contains("a1000000-0000-0000-0000-000000000002");
     }
 
     @Test

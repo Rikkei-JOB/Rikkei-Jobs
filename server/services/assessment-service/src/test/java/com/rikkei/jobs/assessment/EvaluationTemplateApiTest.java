@@ -42,7 +42,7 @@ class EvaluationTemplateApiTest {
     void listTemplates_withoutFilter_returnsBothActiveTemplatesWithCriteria() throws Exception {
         mvc.perform(get("/evaluation-templates").header("Authorization", bearer(Role.MENTOR)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$.length()").value(5))
                 .andExpect(jsonPath("$[0].id").value("a1000000-0000-0000-0000-000000000001"))
                 .andExpect(jsonPath("$[0].name").value("Java Backend – Thực tập"))
                 .andExpect(jsonPath("$[0].position").value("Java Backend"))
@@ -66,7 +66,7 @@ class EvaluationTemplateApiTest {
     void listTemplates_adminRole_returnsActiveTemplates() throws Exception {
         mvc.perform(get("/evaluation-templates").header("Authorization", bearer(Role.ADMIN)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2));
+                .andExpect(jsonPath("$.length()").value(5));
     }
 
     @Test
@@ -75,7 +75,7 @@ class EvaluationTemplateApiTest {
                         .param("context", "INTERNSHIP")
                         .header("Authorization", bearer(Role.MENTOR)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$.length()").value(4))
                 .andExpect(jsonPath("$[0].id").value("a1000000-0000-0000-0000-000000000001"))
                 .andExpect(jsonPath("$[0].context").value("INTERNSHIP"))
                 .andExpect(jsonPath("$[0].criteria.length()").value(5));
@@ -105,13 +105,29 @@ class EvaluationTemplateApiTest {
     }
 
     @Test
+    void listTemplates_filterByPositionFrontendReactJS_returnsNewTemplate() throws Exception {
+        mvc.perform(get("/evaluation-templates")
+                        .param("position", "Frontend ReactJS")
+                        .header("Authorization", bearer(Role.MENTOR)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value("a1000000-0000-0000-0000-000000000003"))
+                .andExpect(jsonPath("$[0].position").value("Frontend ReactJS"))
+                .andExpect(jsonPath("$[0].name").value("Frontend ReactJS – Thực tập"))
+                .andExpect(jsonPath("$[0].context").value("INTERNSHIP"))
+                .andExpect(jsonPath("$[0].criteria.length()").value(5))
+                .andExpect(jsonPath("$[0].criteria[*].skillCode",
+                        containsInAnyOrder("HTML_CSS", "JAVASCRIPT", "REACTJS", "CLEAN_CODE", "GIT")));
+    }
+
+    @Test
     void listTemplates_emptyQueryParams_returnsAllActiveTemplates() throws Exception {
         mvc.perform(get("/evaluation-templates")
                         .param("position", "")
                         .param("context", "")
                         .header("Authorization", bearer(Role.MENTOR)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2));
+                .andExpect(jsonPath("$.length()").value(5));
     }
 
     @Test
@@ -126,7 +142,7 @@ class EvaluationTemplateApiTest {
         try {
             mvc.perform(get("/evaluation-templates").header("Authorization", bearer(Role.MENTOR)))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.length()").value(2));
+                    .andExpect(jsonPath("$.length()").value(5));
         } finally {
             templateRepository.deleteById(inactive.getId());
         }
