@@ -29,6 +29,10 @@ public class Job {
     @Column(name = "company_id", nullable = false, updatable = false)
     private UUID companyId;
 
+    /** Chi nhánh (địa điểm) mà JD tuyển cho. NULL với JD cũ hoặc công ty chưa khai chi nhánh. */
+    @Column(name = "branch_id")
+    private UUID branchId;
+
     @Column(nullable = false)
     private String title;
 

@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /** Truy vấn chi nhánh công ty; mọi truy vấn luôn lọc theo company_id để không lộ chi nhánh của công ty khác. */
 public interface CompanyBranchRepository extends JpaRepository<CompanyBranch, UUID> {
@@ -24,4 +26,11 @@ public interface CompanyBranchRepository extends JpaRepository<CompanyBranch, UU
 
     /** Như trên nhưng bỏ qua chính chi nhánh đang sửa (kiểm tra trùng khi cập nhật). */
     boolean existsByCompanyIdAndNameLowerAndIdNot(UUID companyId, String nameLower, UUID id);
+
+    /** Công ty có chi nhánh nào ở trạng thái này không (dùng cho quy tắc gửi duyệt JD ở M2). */
+    boolean existsByCompanyIdAndStatus(UUID companyId, BranchStatus status);
+
+    /** Tên của một chi nhánh theo id (dùng để điền branchName cho JD mà không nạp cả entity). */
+    @Query("select b.name from CompanyBranch b where b.id = :id")
+    Optional<String> findNameById(@Param("id") UUID id);
 }

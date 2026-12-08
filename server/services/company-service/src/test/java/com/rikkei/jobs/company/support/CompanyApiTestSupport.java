@@ -2,7 +2,9 @@ package com.rikkei.jobs.company.support;
 
 import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
 import com.rikkei.jobs.common.config.security.principle.Role;
+import com.rikkei.jobs.company.entity.BranchStatus;
 import com.rikkei.jobs.company.entity.Company;
+import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.CompanyHr;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
@@ -155,5 +157,16 @@ public abstract class CompanyApiTestSupport {
 
     protected void linkHr(UUID userId, UUID companyId) {
         companyHrs.save(new CompanyHr(userId, companyId));
+    }
+
+    /** Lưu một chi nhánh cho công ty (helper dùng chung cho các test cần chi nhánh). */
+    protected CompanyBranch saveBranch(UUID companyId, String name, String city, String address, BranchStatus status) {
+        CompanyBranch branch = new CompanyBranch();
+        branch.setCompanyId(companyId);
+        branch.setName(name);
+        branch.setCity(city);
+        branch.setAddress(address);
+        branch.setStatus(status);
+        return companyBranches.save(branch);
     }
 }
