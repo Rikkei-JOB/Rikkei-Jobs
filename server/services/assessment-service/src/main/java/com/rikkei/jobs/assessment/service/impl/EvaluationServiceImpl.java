@@ -134,15 +134,15 @@ public class EvaluationServiceImpl implements EvaluationService {
                         evaluationRef + ":crit:" + c.getId()))
                 .toList();
 
-        // Gọi trước commit: lỗi ném ra thì rollback, phiếu vẫn DRAFT.
-        profileEvidenceClient.pushMentorEvidence(saved.getUserId(), evaluationRef, records, authorizationHeader);
-
-        // Push đã thành công; nếu giao dịch vẫn rollback (lỗi commit...) thì xoá nhóm bằng chứng đã ghi.
+        // Đăng ký bù trừ TRƯỚC khi push: nếu giao dịch vẫn rollback sau khi push thành công
+        // (lỗi lúc commit...) thì xoá nhóm bằng chứng đã ghi, không còn khoảng hở giữa push và đăng ký.
+        // Cờ pushed đảm bảo chỉ bù trừ khi push đã thực sự chạy (tránh gọi xoá thừa khi push ném lỗi).
         UUID candidateId = saved.getUserId();
+        boolean[] pushed = {false};
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
-                if (status != STATUS_ROLLED_BACK) {
+                if (status != STATUS_ROLLED_BACK || !pushed[0]) {
                     return;
                 }
                 try {
@@ -155,6 +155,10 @@ public class EvaluationServiceImpl implements EvaluationService {
             }
         });
 
+        // Gọi trước commit: lỗi ném ra thì rollback, phiếu vẫn DRAFT.
+        profileEvidenceClient.pushMentorEvidence(saved.getUserId(), evaluationRef, records, authorizationHeader);
+        pushed[0] = true;
+
         return evaluationMapper.toResponse(saved, scores, criterionById);
     }
 
@@ -164,6 +168,16 @@ public class EvaluationServiceImpl implements EvaluationService {
         EvaluationTemplate template = templateRepository
                 .findById(request.getTemplateId())
                 .orElseThrow(() -> new ResourceNotFoundException(TEMPLATE_NOT_FOUND));
+
+        if (!template.isActive()) {
+            throw new BadRequestException("Mẫu phiếu đã ngừng sử dụng, không thể tạo phiếu mới");
+        }
+
+        if (Objects.equals(principal.getUserId(), request.getUserId())) {
+            // Mentor không được tự tạo phiếu đánh giá chính mình.
+            // TODO: chưa kiểm tra người được đánh giá đúng vai trò CANDIDATE (cần gọi identity-service).
+            throw new BadRequestException("Không thể tự đánh giá chính mình");
+        }
 
         if (request.getContext() != template.getContext()) {
             throw new BadRequestException("Bối cảnh đánh giá không khớp với mẫu phiếu");
@@ -209,7 +223,7 @@ public class EvaluationServiceImpl implements EvaluationService {
     public EvaluationResponse update(
             UUID id, UpdateEvaluationRequest request, AuthPrincipal principal) {
         Evaluation evaluation = evaluationRepository
-                .findById(id)
+                .findForUpdateById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(EVALUATION_NOT_FOUND));
 
         if (principal == null
