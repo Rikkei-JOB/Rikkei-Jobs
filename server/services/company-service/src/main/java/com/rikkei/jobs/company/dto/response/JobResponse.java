@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Chi tiết JD: mọi cột của jobs trừ created_by/version. rejectReason chỉ khác null khi REJECTED;
- * skills sắp bắt buộc trước rồi minScore giảm dần.
+ * Chi tiết JD: mọi cột của jobs trừ created_by/version, kèm branchName tra từ chi nhánh nếu có.
+ * rejectReason chỉ khác null khi REJECTED; skills sắp bắt buộc trước rồi minScore giảm dần.
  */
 public record JobResponse(
         UUID id,
@@ -23,6 +23,8 @@ public record JobResponse(
         Integer quantity,
         String city,
         String address,
+        UUID branchId,
+        String branchName,
         WorkMode workMode,
         Long salaryMin,
         Long salaryMax,

@@ -10,6 +10,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import lombok.Data;
 
 /** HR tạo/sửa JD. Cố ý không có id, companyId, status: các trường này do hệ thống quyết định. */
@@ -35,6 +36,9 @@ public class JobRequest {
 
     @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự")
     private String address;
+
+    /** null = JD không gắn chi nhánh. */
+    private UUID branchId;
 
     private WorkMode workMode;
 
