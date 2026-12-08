@@ -44,16 +44,20 @@ export function JobGeneralStep({
 
   const activeBranches = branches.filter((b) => b.status === "ACTIVE")
   const selectedActive = branchId !== "" && activeBranches.some((b) => b.id === branchId)
-  const selectedInactive = branchId !== "" && !selectedActive
+  // Chỉ kết luận "đã ngừng hoạt động" khi danh sách đã tải xong; lúc đang tải hoặc lỗi API thì chưa biết, không gắn nhãn sai.
+  const selectedInactive = branchesReady && branchId !== "" && !selectedActive
+  // JD có chi nhánh nhưng không nằm trong danh sách ACTIVE (đang tải, lỗi, hoặc đã ngừng): vẫn cần một option để hiện tên đã lưu.
+  const selectedUnlisted = branchId !== "" && !selectedActive
+  const selectedBranchLabel = branches.find((b) => b.id === branchId)?.name ?? savedBranchName ?? "Chi nhánh đã chọn"
   const showBranchField = branches.length > 0 || branchId !== ""
   const branchOptions = [
     { value: "", label: "Chưa chọn" },
     ...activeBranches.map((b) => ({ value: b.id, label: `${b.name} · ${b.city}` })),
-    ...(selectedInactive
+    ...(selectedUnlisted
       ? [
           {
             value: branchId,
-            label: `${branches.find((b) => b.id === branchId)?.name ?? savedBranchName ?? "Chi nhánh đã chọn"} (đã ngừng hoạt động)`,
+            label: selectedInactive ? `${selectedBranchLabel} (đã ngừng hoạt động)` : selectedBranchLabel,
             disabled: true,
           },
         ]
