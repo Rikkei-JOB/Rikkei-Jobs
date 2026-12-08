@@ -13,4 +13,9 @@ public class InterviewSlot {
     @Column(name="end_at") private Instant endAt;
     @Column(name="status", length=16) private String status;
     @Column(name="created_at") private Instant createdAt;
+    @Column(name="created_by") private UUID createdBy;
+    @Column(name="cancelled_at") private Instant cancelledAt;
+    @Column(name="cancelled_by") private UUID cancelledBy;
+    @Column(name="cancel_reason",length=1000) private String cancelReason;
+    @Column(name="replaced_by") private UUID replacedBy;
 }

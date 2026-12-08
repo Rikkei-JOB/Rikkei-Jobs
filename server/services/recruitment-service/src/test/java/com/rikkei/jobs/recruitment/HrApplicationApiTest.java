@@ -75,6 +75,7 @@ class HrApplicationApiTest extends ApplicationIntegrationSupport {
             .andExpect(status().isCreated()).andExpect(jsonPath("$.roundNo").value(1))
             .andReturn().getResponse().getContentAsString();
         var roundId = UUID.fromString(json.readTree(response).get("id").asText());
+        confirmEndedInterview(roundId);
         mvc.perform(put("/recruitment/applications/{id}/rounds/{roundId}", id, roundId)
             .header("Authorization", hr(company)).contentType("application/json")
             .content("{\"result\":\"PASS\",\"score\":85,\"note\":\"Đạt\"}"))
@@ -93,13 +94,14 @@ class HrApplicationApiTest extends ApplicationIntegrationSupport {
         var round = rounds.create(actor, id, new CreateRoundRequest("Kỹ thuật", "a@example.test", null));
         assertThatThrownBy(() -> transitions.transition(id, ApplicationStatus.OFFER, hrId, null))
             .isInstanceOf(ConflictException.class);
-        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.FAIL, null, null));
+        confirmEndedInterview(round.id());
+        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.FAIL, null));
         assertThatThrownBy(() -> transitions.transition(id, ApplicationStatus.OFFER, hrId, null))
             .isInstanceOf(ConflictException.class);
-        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null, null));
+        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null, "Hiệu chỉnh đánh giá"));
         transitions.transition(id, ApplicationStatus.OFFER, hrId, null);
         assertThatThrownBy(() -> rounds.update(actor, id, round.id(),
-            new UpdateRoundRequest(InterviewRoundResult.FAIL, null, null))).isInstanceOf(ConflictException.class);
+            new UpdateRoundRequest(InterviewRoundResult.FAIL, null))).isInstanceOf(ConflictException.class);
     }
 
     private String hr(UUID companyId) { return token(UUID.randomUUID(), Role.HR, companyId); }

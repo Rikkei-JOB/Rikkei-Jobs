@@ -67,6 +67,7 @@ class ApplicationRoleAlignmentTest extends ApplicationIntegrationSupport {
             .contentType("application/json").content("{\"name\":\"Technical\",\"interviewerEmail\":\"mentor@example.test\"}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         UUID ownRound = UUID.fromString(json.readTree(own).get("id").asText());
+        confirmEndedInterview(ownRound);
         String other = mvc.perform(post("/recruitment/applications/{id}/rounds", id).header("Authorization", hr)
             .contentType("application/json").content("{\"name\":\"Other\",\"interviewerEmail\":\"other@example.test\"}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();

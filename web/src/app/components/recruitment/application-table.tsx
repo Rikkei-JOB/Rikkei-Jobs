@@ -12,11 +12,11 @@ import { useAuthGuard } from "@/hooks/use-auth-guard";
 import type { HrApplicationPage } from "@/interface/hr-application";
 import { hrApplicationService } from "@/services/hr-application.service";
 import { getErrorMessage } from "@/services/api";
-import { HrApplicationList } from "./hr-application-list";
+import { HrRecruitmentJobList } from "./hr-recruitment-job-list";
 import { SelectMenu } from "@/app/components/ui/select-menu";
 
 export function ApplicationTable({ role }: { role: "HR" | "STAFF" | "ADMIN" }) {
-  return role === "HR" ? <HrApplicationList /> : <StaffApplicationTable role={role} />;
+  return role === "HR" ? <HrRecruitmentJobList /> : <StaffApplicationTable role={role} />;
 }
 
 function StaffApplicationTable({ role }: { role: "STAFF" | "ADMIN" }) {

@@ -18,6 +18,8 @@ import {
   RefreshCw,
   Scale,
   Send,
+  ScrollText,
+  SlidersHorizontal,
   Sparkles,
   Target,
   UserRound,
@@ -89,6 +91,8 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Mẫu phiếu đánh giá", href: "/admin/evaluation-templates", icon: ClipboardList },
     { label: "Báo dữ liệu sai", href: "/admin/data-reports", icon: FileWarning },
     { label: "Lịch sử thay đổi", href: "/admin/change-logs", icon: History },
+    { label: "Cấu hình AI", href: "/admin/ai-config", icon: SlidersHorizontal },
+    { label: "Nhật ký AI", href: "/admin/ai-logs", icon: ScrollText },
   ],
 };
 
@@ -123,5 +127,6 @@ export const ROLE_NAV_GROUPS: Partial<Record<Role, NavGroup[]>> = {
     { label: "Kiểm duyệt", items: pick("ADMIN", "/admin/jobs", "/admin/applications") },
     { label: "Danh mục", items: pick("ADMIN", "/admin/skills", "/admin/score-weights", "/admin/evaluation-templates") },
     { label: "Dữ liệu", items: pick("ADMIN", "/admin/data-reports", "/admin/change-logs") },
+    { label: "Trợ lý AI", items: pick("ADMIN", "/admin/ai-config", "/admin/ai-logs") },
   ],
 };

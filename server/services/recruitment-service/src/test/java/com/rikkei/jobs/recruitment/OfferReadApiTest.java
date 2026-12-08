@@ -72,17 +72,18 @@ class OfferReadApiTest extends ApplicationIntegrationSupport {
     @Test void hrSeesPersistedOnboardConfirmationAfterReload() throws Exception {
         OfferResponse offer = readyOffer();
         offers.accept(new AuthPrincipal(user, Role.CANDIDATE, null), offer.id());
+        when(clock.instant()).thenReturn(java.time.Instant.parse("2030-02-01T00:00:00Z"));
         offers.confirmOnboard(new AuthPrincipal(UUID.randomUUID(), Role.HR, company), offer.applicationId());
         when(identities.get(user)).thenReturn(new CandidateIdentity(user, "Ứng viên A", "a@example.test"));
         when(matches.get(eq(job), eq(user), anyString())).thenReturn(Optional.empty());
         mvc.perform(get("/recruitment/applications/{id}", offer.applicationId())
             .header("Authorization", token(UUID.randomUUID(), Role.HR, company)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.onboardConfirmedAt").value("2030-01-01T00:00:00Z"));
+            .andExpect(jsonPath("$.onboardConfirmedAt").value("2030-02-01T00:00:00Z"));
         mvc.perform(get("/recruitment/applications/{id}", offer.applicationId())
             .header("Authorization", token(UUID.randomUUID(), Role.STAFF, null)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.onboardConfirmedAt").value("2030-01-01T00:00:00Z"));
+            .andExpect(jsonPath("$.onboardConfirmedAt").value("2030-02-01T00:00:00Z"));
         mvc.perform(get("/recruitment/applications/{id}", offer.applicationId())
             .header("Authorization", token(UUID.randomUUID(), Role.ADMIN, null)))
             .andExpect(status().isOk())
@@ -95,7 +96,8 @@ class OfferReadApiTest extends ApplicationIntegrationSupport {
         transitions.transition(id, ApplicationStatus.SCREENING, hrId, null);
         transitions.transition(id, ApplicationStatus.INTERVIEW, hrId, null);
         var round = rounds.create(actor, id, new CreateRoundRequest("Cuối", "hr@example.test", null));
-        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null, null));
+        confirmEndedInterview(round.id());
+        rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         return offers.send(actor, id, new CreateOfferRequest("Java Developer", new BigDecimal("12000000"),
             LocalDate.parse("2030-02-01"), "Hà Nội", OffsetDateTime.parse("2030-01-03T00:00:00Z"), null));
     }

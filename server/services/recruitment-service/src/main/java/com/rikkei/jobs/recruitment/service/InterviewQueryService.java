@@ -31,7 +31,7 @@ public class InterviewQueryService {
     }
     public Map<UUID,List<InterviewSlotResponse>> slotMap(List<UUID> ids){
         var result=new HashMap<UUID,List<InterviewSlotResponse>>();if(ids.isEmpty())return result;
-        jdbc.query("select * from recruitment.interview_slots where round_id in ("+marks(ids.size())+") order by start_at,id",(org.springframework.jdbc.core.RowCallbackHandler)rs->{var r=new InterviewSlotResponse(rs.getObject("id",UUID.class),rs.getObject("round_id",UUID.class),rs.getObject("proposal_id",UUID.class),rs.getTimestamp("start_at").toInstant(),rs.getTimestamp("end_at").toInstant(),rs.getString("status"));result.computeIfAbsent(r.roundId(),k->new ArrayList<>()).add(r);},ids.toArray());return result;
+        jdbc.query("select * from recruitment.interview_slots where round_id in ("+marks(ids.size())+") order by start_at,id",(org.springframework.jdbc.core.RowCallbackHandler)rs->{var r=new InterviewSlotResponse(rs.getObject("id",UUID.class),rs.getObject("round_id",UUID.class),rs.getObject("proposal_id",UUID.class),rs.getTimestamp("start_at").toInstant(),rs.getTimestamp("end_at").toInstant(),rs.getString("status"),rs.getObject("created_by",UUID.class),rs.getTimestamp("cancelled_at")==null?null:rs.getTimestamp("cancelled_at").toInstant(),rs.getObject("cancelled_by",UUID.class),rs.getString("cancel_reason"),rs.getObject("replaced_by",UUID.class));result.computeIfAbsent(r.roundId(),k->new ArrayList<>()).add(r);},ids.toArray());return result;
     }
     public Map<UUID,InterviewScheduleResponse> scheduleMap(List<UUID> ids){
         var result=new HashMap<UUID,InterviewScheduleResponse>();if(ids.isEmpty())return result;
@@ -50,5 +50,5 @@ public class InterviewQueryService {
         return new PageResponse<>(items,total,page,size);
     }
     static String marks(int count){return String.join(",",Collections.nCopies(count,"?"));}
-    static InterviewScheduleResponse schedule(ResultSet rs)throws SQLException{return new InterviewScheduleResponse(rs.getObject("id",UUID.class),rs.getObject("round_id",UUID.class),rs.getObject("slot_id",UUID.class),rs.getTimestamp("start_at").toInstant(),rs.getTimestamp("end_at").toInstant(),"CANCELLED".equals(rs.getString("status"))?null:rs.getString("meet_url"),rs.getString("status"));}
+    static InterviewScheduleResponse schedule(ResultSet rs)throws SQLException{return new InterviewScheduleResponse(rs.getObject("id",UUID.class),rs.getObject("round_id",UUID.class),rs.getObject("slot_id",UUID.class),rs.getTimestamp("start_at").toInstant(),rs.getTimestamp("end_at").toInstant(),"CANCELLED".equals(rs.getString("status"))?null:rs.getString("meet_url"),rs.getString("status"),rs.getTimestamp("cancelled_at")==null?null:rs.getTimestamp("cancelled_at").toInstant(),rs.getObject("cancelled_by",UUID.class),rs.getString("cancel_reason"));}
 }

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 async function setup(page: Page, onboarding = false) {
+  if (onboarding) await page.clock.install({ time: new Date("2030-01-10T01:00:00Z") });
   const user = { id: "hr", role: "HR", companyId: "company", fullName: "HR", mustChangePassword: false };
   await page.addInitScript(user => localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { token: "test-token", user }, version: 0 })), user);
   const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" };
@@ -18,7 +19,7 @@ async function setup(page: Page, onboarding = false) {
       offer = { ...req.postDataJSON(), id: "offer", status: "SENT" }; return json(offer);
     }
     const status = onboarding ? "HIRED" : offer ? "OFFER" : "INTERVIEW";
-    if (path.endsWith("/applications/a")) return json({ id: "a", jobId: "job", jobTitle: "Java", companyId: "company", companyName: "Rikkei", status, candidate: { fullName: "Ứng viên", userId: "candidate" }, createdAt: "2026-12-01T00:00:00Z", rounds: [{ id: "round", applicationId: "a", roundNo: 1, name: "Kỹ thuật", interviewerEmail: "mentor@example.test", result: "PASS", score: 85, note: null, slots: [] }], roundRevisions: [], history: [], offer, onboardConfirmedAt: confirmed ? "2026-12-01T01:00:00Z" : null });
+    if (path.endsWith("/applications/a")) return json({ id: "a", jobId: "job", jobTitle: "Java", companyId: "company", companyName: "Rikkei", status, candidate: { fullName: "Ứng viên", userId: "candidate" }, createdAt: "2026-12-01T00:00:00Z", rounds: [{ id: "round", applicationId: "a", roundNo: 1, name: "Kỹ thuật", interviewerEmail: "mentor@example.test", result: "PASS", score: 85, note: null, slots: [], schedule: { id: "ended", roundId: "round", slotId: "slot", startAt: "2026-12-01T00:00:00Z", endAt: "2026-12-01T01:00:00Z", status: "DONE", meetUrl: null } }], roundRevisions: [], history: [], offer, onboardConfirmedAt: confirmed ? "2026-12-01T01:00:00Z" : null });
     if (path.endsWith("/board")) return json({ jobId: "job", jobTitle: "Java", companyId: "company", companyName: "Rikkei", readOnly: false, withdrawnCount: 0, matchDataAvailable: true, columns: ["SUBMITTED", "SCREENING", "INTERVIEW", "OFFER", "HIRED", "REJECTED"].map(s => ({ status: s, count: s === status ? 1 : 0, hasMore: false, nextCursor: null, items: s === status ? [{ applicationId: "a", candidateName: "Ứng viên", matchScore: null, matchComputedAt: null, matchStale: false, appliedAt: "2026-12-01T00:00:00Z", nextInterviewAt: null }] : [] })) });
     return json({ items: [], total: 0 });
   });

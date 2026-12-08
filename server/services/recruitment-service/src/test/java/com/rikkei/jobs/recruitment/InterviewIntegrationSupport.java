@@ -37,4 +37,14 @@ abstract class InterviewIntegrationSupport extends ApplicationIntegrationSupport
     org.springframework.test.web.servlet.ResultActions pick(UUID slot) throws Exception {
         return mvc.perform(post("/recruitment/me/interviews/{r}/pick",roundId).header("Authorization",candidate()).contentType("application/json").content("{\"slotId\":\""+slot+"\"}"));
     }
+    String managedBody(long... offsets) throws Exception {
+        var body=new HashMap<String,Object>();body.put("mutationId",UUID.randomUUID());
+        body.put("expectedMutationId",jdbc.queryForObject("select slot_mutation_id from recruitment.interview_rounds where id=?",UUID.class,roundId));
+        var scheduled=jdbc.queryForList("select id from recruitment.interview_schedules where round_id=? and status='SCHEDULED'",UUID.class,roundId);
+        body.put("expectedScheduleId",scheduled.isEmpty()?null:scheduled.getFirst());
+        body.put("reason","Người phỏng vấn cần đổi lịch");body.put("slots",json.readTree(slots(offsets)));return json.writeValueAsString(body);
+    }
+    org.springframework.test.web.servlet.ResultActions manageProposal(long... offsets) throws Exception {
+        return mvc.perform(put("/recruitment/rounds/{r}/slots",roundId).header("Authorization",hr()).contentType("application/json").content(managedBody(offsets)));
+    }
 }

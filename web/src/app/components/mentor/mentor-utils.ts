@@ -1,4 +1,5 @@
 import type { MentorRoundItem, RoundResult } from "@/interface/hr-application";
+import { interviewResultBlockedReason } from "@/app/components/interviews/interview-result-eligibility";
 
 const ZONE = "Asia/Ho_Chi_Minh";
 const DAY = 86_400_000;
@@ -7,11 +8,12 @@ export const RESULT_INFO: Record<RoundResult, { label: string; tone: "pending" |
   PENDING: { label: "Chờ kết quả", tone: "pending" },
   PASS: { label: "Đạt", tone: "pass" },
   FAIL: { label: "Không đạt", tone: "fail" },
+  NO_SHOW: { label: "Không tham dự", tone: "fail" },
 };
 
 /**
  * Trạng thái hiển thị của một vòng với mentor:
- * review = đã tới giờ, chưa chấm; upcoming = chưa tới giờ; unscheduled = chưa hẹn lịch;
+ * review = đã kết thúc lịch, chưa chấm; upcoming = lịch chưa kết thúc; unscheduled = chưa có lịch xác nhận;
  * done = đã có kết quả; locked = đơn đã rời bước phỏng vấn nên không sửa được nữa.
  */
 export type RoundStage = "review" | "upcoming" | "unscheduled" | "done" | "locked";
@@ -19,8 +21,8 @@ export type RoundStage = "review" | "upcoming" | "unscheduled" | "done" | "locke
 export function stageOf(item: MentorRoundItem, now = Date.now()): RoundStage {
   if (item.round.result !== "PENDING") return item.applicationStatus === "INTERVIEW" ? "done" : "locked";
   if (item.applicationStatus !== "INTERVIEW") return "locked";
-  if (!item.round.scheduledAt) return "unscheduled";
-  return Date.parse(item.round.scheduledAt) <= now ? "review" : "upcoming";
+  if (!item.round.schedule || item.round.schedule.status === "CANCELLED") return "unscheduled";
+  return interviewResultBlockedReason(item.round, now) ? "upcoming" : "review";
 }
 
 export const canEdit = (item: MentorRoundItem) => item.applicationStatus === "INTERVIEW";
@@ -57,13 +59,6 @@ export function relativeDay(value: string, now = Date.now()) {
   return diff > 0 ? `Còn ${diff} ngày` : `${-diff} ngày trước`;
 }
 
-/** Xếp loại theo điểm 0–100 để mentor thấy ngay mức đánh giá khi kéo thanh điểm. */
-export function scoreBand(score: number) {
-  if (score >= 85) return { label: "Xuất sắc", tone: "excellent" as const };
-  if (score >= 70) return { label: "Tốt", tone: "good" as const };
-  if (score >= 50) return { label: "Đạt yêu cầu", tone: "fair" as const };
-  return { label: "Chưa đạt", tone: "weak" as const };
-}
 
 export function byScheduleAsc(a: MentorRoundItem, b: MentorRoundItem) {
   return (a.round.scheduledAt ?? "9999").localeCompare(b.round.scheduledAt ?? "9999");

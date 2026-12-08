@@ -31,7 +31,9 @@ test("UT-02 HR chuyển bước và chỉ thêm vòng khi đã phỏng vấn", a
     }
     if (path.endsWith(`/applications/${id}/rounds`) && route.request().method() === "POST") {
       const body = route.request().postDataJSON(); round = { id: "round-1", applicationId: id, roundNo: 1, name: body.name,
-        interviewerEmail: body.interviewerEmail, scheduledAt: body.scheduledAt, result: "PENDING", score: null, note: null, createdAt: timestamp };
+        interviewerEmail: body.interviewerEmail, scheduledAt: timestamp,
+        schedule: { id: "ended", roundId: "round-1", slotId: "slot", startAt: "2026-11-16T00:00:00Z", endAt: timestamp, status: "SCHEDULED", meetUrl: null },
+        result: "PENDING", score: null, note: null, createdAt: timestamp };
       return route.fulfill({ status: 201, headers: cors, json: round });
     }
     if (path.endsWith("/rounds/round-1") && route.request().method() === "PUT") {
@@ -59,9 +61,9 @@ test("UT-02 HR chuyển bước và chỉ thêm vòng khi đã phỏng vấn", a
   await expect(page.getByRole("heading", { name: "Vòng 1 · Kỹ thuật" })).toBeVisible();
   await page.getByRole("button", { name: "Cập nhật kết quả", exact: true }).click();
   await chooseOption(page.getByLabel("Kết quả vòng 1"), "PASS");
-  await page.getByLabel("Điểm vòng 1").fill("85");
+  await expect(page.getByLabel("Điểm vòng 1")).toHaveCount(0);
   await page.getByRole("button", { name: "Lưu kết quả" }).click();
-  await expect(page.getByText("Đạt · 85/100", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt", { exact: true })).toBeVisible();
   const shot = resolve(__dirname, "../../docs/api/screenshots/ut02-hr-detail.png");
   mkdirSync(resolve(__dirname, "../../docs/api/screenshots"), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });

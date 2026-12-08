@@ -244,6 +244,9 @@ services:
       AI_DB_SCHEMA: ${AI_DB_SCHEMA:-ai}
       AI_PROVIDER: ${AI_PROVIDER:-mock}
       AI_API_KEY: ${AI_API_KEY:-}
+      AI_OPENAI_API_KEY: ${AI_OPENAI_API_KEY:-}
+      AI_GEMINI_API_KEY: ${AI_GEMINI_API_KEY:-}
+      AI_CLAUDE_API_KEY: ${AI_CLAUDE_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
     depends_on:
       postgres:

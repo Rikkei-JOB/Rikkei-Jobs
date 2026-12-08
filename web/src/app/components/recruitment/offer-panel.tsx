@@ -6,6 +6,9 @@ import type { HrApplicationDetail } from "@/interface/hr-application";
 import { formatOfferSalary, offerStatusLabel } from "@/interface/offer";
 import { ApiError, getErrorMessage } from "@/services/api";
 import { hrApplicationService } from "@/services/hr-application.service";
+import { useJourneyNow } from "@/app/components/applications/use-journey-now";
+import { interviewResultBlockedReason } from "@/app/components/interviews/interview-result-eligibility";
+import { offerDateError, vietnamDate, vietnamDeadline } from "@/config/offer-validation";
 
 export function OfferPanel({
   application,
@@ -20,6 +23,10 @@ export function OfferPanel({
 }) {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+  const [revokeReason, setRevokeReason] = useState("");
+  const startAt = application.offer ? `${application.offer.startDate}T00:00:00+07:00` : undefined;
+  const now = useJourneyNow([...(startAt ? [startAt] : []), ...(application.offer ? [application.offer.responseDeadline] : [])]);
   const saving = useRef(false);
   const unknownOutcome = useRef(false);
   const [uncertain, setUncertain] = useState(false);
@@ -30,7 +37,7 @@ export function OfferPanel({
     onBusyChange?.(true);
     try {
       const current = await hrApplicationService.detail(application.id);
-      setSent(Boolean(current.offer));
+      setSent(Boolean(current.offer && current.offer.status !== "REVOKED"));
       setLocallyConfirmedAt(current.onboardConfirmedAt ?? null);
       unknownOutcome.current = false;
       setUncertain(false);
@@ -58,8 +65,9 @@ export function OfferPanel({
   const eligible =
     application.status === "INTERVIEW" &&
     rounds.length > 0 &&
-    !rounds.some((round) => round.result === "PENDING") &&
+    !rounds.some((round) => round.result === "PENDING" || round.result === "NO_SHOW" || interviewResultBlockedReason(round, now)) &&
     rounds[rounds.length - 1].result === "PASS";
+  const canCreate = eligible && !readOnly && (!application.offer || application.offer.status === "REVOKED");
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,11 +76,12 @@ export function OfferPanel({
       setError("Lương phải là số nguyên VND lớn hơn 0.");
       return;
     }
-    if (new Date(responseDeadline).getTime() <= Date.now()) {
-      setError("Hạn trả lời phải ở tương lai.");
+    const dateError = offerDateError(startDate, vietnamDeadline(responseDeadline), Date.now());
+    if (dateError) {
+      setError(dateError);
       return;
     }
-    if (saving.current || busy || readOnly || uncertain || sent) return;
+    if (saving.current || busy || !canCreate || uncertain || sent) return;
     saving.current = true;
     setBusy(true);
     onBusyChange?.(true);
@@ -83,7 +92,7 @@ export function OfferPanel({
         salary: amount,
         startDate,
         workLocation: workLocation.trim(),
-        responseDeadline: new Date(responseDeadline).toISOString(),
+        responseDeadline: new Date(vietnamDeadline(responseDeadline)).toISOString(),
         note: note.trim() || null,
       });
       setSent(true);
@@ -105,6 +114,7 @@ export function OfferPanel({
 
   async function confirmOnboard() {
     if (saving.current || busy || readOnly || uncertain) return;
+    if (application.offer && vietnamDate(Date.now()) < application.offer.startDate) return;
     saving.current = true;
     setBusy(true);
     onBusyChange?.(true);
@@ -128,13 +138,30 @@ export function OfferPanel({
     }
   }
 
+  async function revoke(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving.current || busy || readOnly || uncertain || !application.offer || !revokeReason.trim()) return;
+    saving.current = true; setBusy(true); onBusyChange?.(true); setError("");
+    try {
+      await hrApplicationService.revokeOffer(application.id, application.offer.id, revokeReason.trim());
+      setRevoking(false); onChanged();
+    } catch (reason) {
+      setError(getErrorMessage(reason));
+      if (reason instanceof ApiError && reason.status === 409) onChanged();
+      if (reason instanceof ApiError && reason.status === 0) {
+        unknownOutcome.current = true; setUncertain(true);
+        setError("Chưa rõ kết quả. Kiểm tra lại trạng thái trước khi thao tác tiếp.");
+      }
+    } finally { saving.current = false; setBusy(false); onBusyChange?.(unknownOutcome.current); }
+  }
+
   if ((!eligible || readOnly) && !application.offer)
     return (
       <section className="rounded-xl border bg-background p-5">
         <h2 className="text-lg font-semibold">Chưa có offer</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           Có thể gửi offer khi hồ sơ ở bước phỏng vấn, tất cả vòng đã có kết quả
-          và vòng cuối đạt.
+          và vòng cuối đạt; mọi vòng phải có lịch xác nhận đã kết thúc, không có vòng Không tham dự.
         </p>
       </section>
     );
@@ -152,12 +179,14 @@ export function OfferPanel({
           Kiểm tra kết quả
         </Button>
       )}
-      {application.offer ? (
+      {application.offer && (
         <div className="mt-4 space-y-2 text-sm">
           <p>
             <strong>Trạng thái:</strong>{" "}
             {offerStatusLabel[application.offer.status]}
           </p>
+          <p><strong>Phiên bản:</strong> {application.offer.version ?? 1}</p>
+          {application.offer.revokeReason && <p><strong>Lý do thu hồi:</strong> {application.offer.revokeReason}</p>}
           <p>
             <strong>Vị trí:</strong> {application.offer.position}
           </p>
@@ -174,7 +203,7 @@ export function OfferPanel({
           <p>
             <strong>Hạn trả lời:</strong>{" "}
             {new Date(application.offer.responseDeadline).toLocaleString(
-              "vi-VN",
+              "vi-VN", { timeZone: "Asia/Ho_Chi_Minh" },
             )}
           </p>
           {application.offer.respondedAt && (
@@ -202,13 +231,24 @@ export function OfferPanel({
               </p>
             ) : (
               !readOnly && (
-                <Button disabled={busy} onClick={confirmOnboard}>
+                <Button disabled={busy || uncertain || vietnamDate(now) < application.offer.startDate} onClick={confirmOnboard}>
                   Xác nhận đã đi làm
                 </Button>
               )
             ))}
+          {application.offer.status === "ACCEPTED" && !confirmedAt && vietnamDate(now) < application.offer.startDate && <p className="text-muted-foreground">Có thể xác nhận đi làm từ ngày {application.offer.startDate} (giờ Việt Nam).</p>}
+          {!readOnly && application.status === "OFFER" && application.offer.status === "SENT" && Date.parse(application.offer.responseDeadline) > now && (
+            revoking ? <form onSubmit={revoke} className="space-y-3 rounded-lg border p-4">
+              <p>Thu hồi sẽ khóa phản hồi offer này và đưa hồ sơ về bước Phỏng vấn. Nội dung bản cũ được giữ lại.</p>
+              <label className="block">Lý do thu hồi<textarea aria-label="Lý do thu hồi" required maxLength={1000} disabled={busy || uncertain} value={revokeReason} onChange={event => setRevokeReason(event.target.value)} rows={3} className="mt-2 w-full rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm" /></label>
+              <p className="text-xs text-muted-foreground">Lý do này được hiển thị cho ứng viên.</p>
+              <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy || uncertain} onClick={() => setRevoking(false)}>Huỷ thu hồi</Button><Button type="submit" disabled={busy || uncertain || !revokeReason.trim()}>Xác nhận thu hồi</Button></div>
+            </form> : <Button variant="outline" disabled={busy || uncertain} onClick={() => setRevoking(true)}>Thu hồi offer</Button>
+          )}
         </div>
-      ) : (
+      )}
+      {canCreate && <>
+        {application.offer?.status === "REVOKED" && <h3 className="mt-6 font-semibold">Phát hành lại offer</h3>}
         <form onSubmit={send}>
           <fieldset
             disabled={busy || uncertain || sent}
@@ -244,6 +284,7 @@ export function OfferPanel({
               <input
                 className="mt-1 w-full rounded-lg border bg-background px-3 py-2"
                 type="date"
+                min={vietnamDate(now)}
                 required
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
@@ -264,10 +305,12 @@ export function OfferPanel({
               <input
                 className="mt-1 w-full rounded-lg border bg-background px-3 py-2"
                 type="datetime-local"
+                aria-label="Hạn trả lời"
                 required
                 value={responseDeadline}
                 onChange={(e) => setResponseDeadline(e.target.value)}
               />
+              <span className="mt-1 block text-xs text-muted-foreground">Giờ Việt Nam (UTC+7)</span>
             </label>
             <label className="block text-sm">
               Ghi chú
@@ -280,12 +323,16 @@ export function OfferPanel({
             </label>
             <div className="sm:col-span-2">
               <Button type="submit" disabled={busy}>
-                {busy ? "Đang gửi…" : "Gửi offer"}
+                {busy ? "Đang gửi…" : application.offer?.status === "REVOKED" ? "Phát hành lại offer" : "Gửi offer"}
               </Button>
             </div>
           </fieldset>
         </form>
-      )}
+      </>}
+      {application.offer?.status === "REVOKED" && !eligible && <p className="mt-4 text-sm text-muted-foreground">Chưa thể phát hành lại: mọi vòng cần có kết quả và lịch xác nhận đã kết thúc, không có vòng Không tham dự, vòng cuối phải Đạt.</p>}
+      {(application.offerHistory?.length ?? 0) > 1 && <div className="mt-6 space-y-3 border-t pt-4"><h3 className="font-semibold">Lịch sử phiên bản offer</h3>
+        {application.offerHistory?.filter(item => item.id !== application.offer?.id).map(item => <details key={item.id} className="rounded-lg border p-3"><summary className="cursor-pointer font-medium">Phiên bản {item.version ?? 1} · {offerStatusLabel[item.status]}</summary><div className="mt-3 space-y-2 text-sm"><p>{item.position} · {formatOfferSalary(item.salary)}</p><p>Ngày bắt đầu: {item.startDate} · {item.workLocation}</p><p>Hạn trả lời: {new Date(item.responseDeadline).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</p>{item.note && <p className="whitespace-pre-wrap">{item.note}</p>}{item.revokeReason && <p>Lý do thu hồi: {item.revokeReason}</p>}{item.revokedAt && <p>Thu hồi: {new Date(item.revokedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} · {item.revokedBy}</p>}</div></details>)}
+      </div>}
     </section>
   );
 }

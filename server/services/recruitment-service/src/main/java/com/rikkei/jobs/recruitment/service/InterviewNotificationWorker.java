@@ -69,6 +69,11 @@ public class InterviewNotificationWorker {
     boolean eligible(InterviewNotificationOutbox n){
         if(!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from recruitment.interview_notification_outbox where id=? and status='PROCESSING' and claim_token=?)",Boolean.class,n.getId(),n.getClaimToken())))return false;
         if("CANCELLATION".equals(n.getType()))return true;
+        if("PROPOSAL_UPDATED".equals(n.getType()))return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from recruitment.interview_rounds r join recruitment.applications a on a.id=r.application_id
+            where r.id=? and a.status='INTERVIEW' and r.result='PENDING'
+            and not exists(select 1 from recruitment.interview_schedules s where s.round_id=r.id and s.status='SCHEDULED'))
+            """,Boolean.class,n.getRoundId()));
         var now=Timestamp.from(clock.instant());
         if("INVITATION".equals(n.getType()))return Boolean.TRUE.equals(jdbc.queryForObject("""
             select exists(select 1 from recruitment.interview_rounds r join recruitment.applications a on a.id=r.application_id

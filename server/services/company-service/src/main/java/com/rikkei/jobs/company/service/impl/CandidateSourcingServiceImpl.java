@@ -248,7 +248,8 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
                 job.getStatus() == null ? null : job.getStatus().name(), job.getDeadline(),
                 row == null ? ZERO_COUNTS : row.counts(),
                 row == null ? 0 : row.invitedCount(),
-                row == null ? 0 : row.appliedFromInviteCount());
+                row == null ? 0 : row.appliedFromInviteCount(),
+                row == null ? 0 : row.totalApplications());
         }).toList();
         return new JobApplicationStatsResponse(items);
     }

@@ -21,6 +21,7 @@ import { TaskBanner } from "@/app/components/ui/task-banner";
 import {
   APPLICATION_STATUS,
   formatApplicationDate,
+  isApplicationStatus,
 } from "@/config/application-status";
 import { useAuthGuard } from "@/hooks/use-auth-guard";
 import { useAuthStore } from "@/hooks/use-auth-store";
@@ -159,6 +160,7 @@ function Column({
 export function RecruitmentBoardView(props: {
   jobId: string;
   role: "HR" | "STAFF";
+  embedded?: boolean;
 }) {
   const token = useAuthStore((s) => s.token);
   return <BoardSession key={`${token}:${props.jobId}`} {...props} />;
@@ -166,9 +168,11 @@ export function RecruitmentBoardView(props: {
 function BoardSession({
   jobId,
   role,
+  embedded = false,
 }: {
   jobId: string;
   role: "HR" | "STAFF";
+  embedded?: boolean;
 }) {
   const allowed = useAuthGuard({ roles: [role] }),
     token = useAuthStore((s) => s.token),
@@ -176,7 +180,10 @@ function BoardSession({
   const search = useSearchParams(),
     router = useRouter(),
     pathname = usePathname();
+  const rawStatus = embedded ? search.get("status") : null;
+  const statusFilter = isApplicationStatus(rawStatus) ? rawStatus : undefined;
   const filters = {
+    status: statusFilter,
     q: search.get("q") || undefined,
     minScore: search.get("minScore") || undefined,
     maxScore: search.get("maxScore") || undefined,
@@ -189,6 +196,8 @@ function BoardSession({
       recruitmentBoardService.get(jobId, filters, signal),
     enabled: allowed && !!jobId,
     retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
   const [error, setError] = useState(""),
     [pending, setPending] = useState<Set<string>>(new Set()),
@@ -221,7 +230,7 @@ function BoardSession({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     url({
-      q: String(data.get("q") || ""),
+      ...(embedded ? {} : { q: String(data.get("q") || "") }),
       minScore: String(data.get("minScore") || ""),
       maxScore: String(data.get("maxScore") || ""),
       matchState: String(data.get("matchState") || "ALL"),
@@ -503,31 +512,31 @@ function BoardSession({
   );
   return (
     <div className="utb-page">
-      {role === "HR" && (
+      {role === "HR" && !embedded && (
         <div>
-          <Link href="/hr/jobs" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <Link href={`/hr/recruitment/jobs/${encodeURIComponent(jobId)}?view=board&${search}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
             <ArrowLeft aria-hidden="true" className="size-4" />
-            Quay lại tin tuyển dụng
+            Hồ sơ ứng tuyển
           </Link>
         </div>
       )}
-      <TaskBanner
+      {!embedded && <TaskBanner
         eyebrow="QUẢN LÝ TUYỂN DỤNG"
         title={data?.jobTitle || "Bảng tuyển dụng"}
         description={`${data?.companyName ?? ""} · Điểm tính gần nhất`}
         illustration="applications"
         compact
-      />
+      />}
       {readOnly && <p className="utb-readonly">Chỉ đọc</p>}
       <form
         key={JSON.stringify(filters)}
         onSubmit={apply}
         className="utb-toolbar"
       >
-        <label>
+        {!embedded && <label>
           Tìm tên ứng viên
           <input name="q" defaultValue={filters.q} placeholder="Tên ứng viên" />
-        </label>
+        </label>}
         <label>
           Điểm từ
           <input
@@ -629,12 +638,13 @@ function BoardSession({
             }}
           >
             <div
-              className="utb-scroll"
-              aria-label="Bảng tuyển dụng, cuộn ngang để xem các bước"
+              className="utb-board"
+              role="region"
+              aria-label="Bảng tuyển dụng"
               tabIndex={0}
             >
               <div className="utb-columns">
-                {BOARD_STATUSES.map((status) =>
+                {BOARD_STATUSES.filter(status => !statusFilter || statusFilter === status).map((status) =>
                   renderColumn(
                     data.columns.find((c) => c.status === status) ?? {
                       status,
@@ -648,10 +658,10 @@ function BoardSession({
               </div>
             </div>
           </DndContext>
-          <Button variant="outline" onClick={() => void more("WITHDRAWN")}>
+          {(!statusFilter || statusFilter === "WITHDRAWN") && <Button variant="outline" onClick={() => void more("WITHDRAWN")}>
             Đã rút ({data.withdrawnCount})
-          </Button>
-          {data.columns.find((c) => c.status === "WITHDRAWN") && (
+          </Button>}
+          {(!statusFilter || statusFilter === "WITHDRAWN") && data.columns.find((c) => c.status === "WITHDRAWN") && (
             <div className="utb-withdrawn">
               {renderColumn(
                 data.columns.find((c) => c.status === "WITHDRAWN")!,

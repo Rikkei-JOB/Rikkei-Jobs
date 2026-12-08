@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: UT-07 Offer and employment
-  version: 1.0.0
+  version: 1.1.0
   description: Lương offer là số nguyên dương VND/tháng gross. Mọi thời điểm trả lời do server quyết định.
 servers:
   - url: http://localhost:8080/api/v1/recruitment
@@ -12,7 +12,7 @@ paths:
     post:
       operationId: sendOffer
       summary: HR gửi offer cho đơn đã qua vòng phỏng vấn cuối
-      description: HR phải thuộc công ty của đơn. Đơn phải INTERVIEW, có ít nhất một vòng, không còn vòng PENDING và vòng có roundNo lớn nhất là PASS. Thành công đổi đơn sang OFFER và tạo email qua outbox.
+      description: HR phải thuộc công ty của đơn. Đơn phải INTERVIEW, có ít nhất một vòng, không còn PENDING/NO_SHOW và vòng cuối PASS. Mọi vòng phải có lịch xác nhận SCHEDULED/DONE đã đến endAt. Chỉ gửi lần đầu hoặc phát hành bản mới sau REVOKED; mỗi bản có UUID và version riêng. Thành công đổi đơn sang OFFER và tạo email gắn với đúng phiên bản qua outbox.
       parameters:
         - $ref: '#/components/parameters/ApplicationId'
       requestBody:
@@ -32,11 +32,35 @@ paths:
     post:
       operationId: confirmOnboard
       summary: HR xác nhận ứng viên đã đi làm
-      description: Chỉ sau khi offer ACCEPTED và đơn HIRED. Gọi lại giữ nguyên confirmedAt.
+      description: Chỉ sau khi offer ACCEPTED, đơn HIRED và đã đến startDate theo Asia/Ho_Chi_Minh. Gọi lại giữ nguyên confirmedAt.
       parameters:
         - $ref: '#/components/parameters/ApplicationId'
       responses:
         '200': { description: Hồ sơ việc làm đã xác nhận, content: { application/json: { schema: { $ref: '#/components/schemas/EmploymentRecord' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /applications/{id}/offer/revoke:
+    post:
+      operationId: revokeOffer
+      summary: HR thu hồi offer hiện hành chưa được phản hồi và còn hạn
+      description: Khóa đơn và offer hiện hành. Chỉ SENT trước responseDeadline khi đơn OFFER. Bắt buộc offerId để thao tác cũ không tác động bản mới. Thành công đánh dấu REVOKED, lưu lý do/người/thời gian và chuyển đơn về INTERVIEW trong cùng transaction. Nội dung bản cũ giữ nguyên và ứng viên không thể phản hồi. Có thể gửi bản mới bằng sendOffer.
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [offerId, reason]
+              properties:
+                offerId: { type: string, format: uuid }
+                reason: { type: string, minLength: 1, maxLength: 1000, description: Không chỉ khoảng trắng; hiển thị cho ứng viên }
+      responses:
+        '200': { description: Offer đã thu hồi, content: { application/json: { schema: { $ref: '#/components/schemas/Offer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
@@ -68,7 +92,7 @@ paths:
     post:
       operationId: acceptMyOffer
       summary: Ứng viên nhận offer
-      description: Chỉ khi SENT và thời gian server còn trước responseDeadline. Thành công đổi đơn sang HIRED, tạo employment record; đơn khác giữ nguyên.
+      description: Chỉ bản hiện hành SENT và thời gian server còn trước responseDeadline. Offer REVOKED hoặc bản cũ trả 409. Thành công đổi đơn sang HIRED, tạo employment record; đơn khác giữ nguyên.
       parameters:
         - $ref: '#/components/parameters/OfferId'
       responses:
@@ -113,7 +137,7 @@ paths:
     get:
       operationId: getApplicationWithOffer
       summary: Chi tiết đơn UT-02, mở rộng trường offer cho HR
-      description: Response đầy đủ theo ut02-openapi.yaml. Chỉ HR cùng công ty nhìn thấy offer và onboardConfirmedAt; STAFF và ADMIN nhận cả hai là null.
+      description: Response đầy đủ theo ut02-openapi.yaml. HR cùng công ty và STAFF thấy offer hiện hành, offerHistory theo version giảm dần và onboardConfirmedAt. ADMIN không nhận nội dung offer.
       parameters:
         - $ref: '#/components/parameters/ApplicationId'
       responses:
@@ -142,13 +166,13 @@ components:
       properties:
         position: { type: string, minLength: 1, maxLength: 255 }
         salary: { type: integer, format: int64, minimum: 1, description: VND/tháng gross }
-        startDate: { type: string, format: date }
+        startDate: { type: string, format: date, description: Không ở quá khứ theo ngày lịch Asia/Ho_Chi_Minh }
         workLocation: { type: string, minLength: 1, maxLength: 500 }
-        responseDeadline: { type: string, format: date-time, description: ISO 8601 với múi giờ; phải ở tương lai }
+        responseDeadline: { type: string, format: date-time, description: ISO 8601 với múi giờ; phải ở tương lai và trước 00 giờ startDate tại Asia/Ho_Chi_Minh }
         note: { type: string, nullable: true, maxLength: 2000 }
     Offer:
       type: object
-      required: [id, applicationId, position, salary, startDate, workLocation, responseDeadline, status, createdAt]
+      required: [id, applicationId, version, position, salary, startDate, workLocation, responseDeadline, status, createdAt]
       properties:
         id: { type: string, format: uuid }
         applicationId: { type: string, format: uuid }
@@ -158,7 +182,11 @@ components:
         workLocation: { type: string }
         note: { type: string, nullable: true }
         responseDeadline: { type: string, format: date-time }
-        status: { type: string, enum: [SENT, ACCEPTED, DECLINED, EXPIRED] }
+        status: { type: string, enum: [SENT, ACCEPTED, DECLINED, EXPIRED, REVOKED] }
+        version: { type: integer, minimum: 1 }
+        revokedAt: { type: string, format: date-time, nullable: true }
+        revokedBy: { type: string, format: uuid, nullable: true }
+        revokeReason: { type: string, maxLength: 1000, nullable: true }
         respondedAt: { type: string, format: date-time, nullable: true }
         declineReason: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }

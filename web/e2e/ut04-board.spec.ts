@@ -96,6 +96,7 @@ async function fixture(page: Page, role = "HR", scenario = "normal") {
                   name: "Kỹ thuật",
                   interviewerEmail: "mentor@example.test",
                   result: "PASS",
+                  schedule: { id: "ended", roundId: "round", slotId: "slot", startAt: "2026-11-20T00:00:00Z", endAt: "2026-11-20T01:00:00Z", status: "DONE", meetUrl: null },
                   score: 90,
                   slots: [],
                 },
@@ -201,6 +202,43 @@ test("invalid transition rolls back, valid transition survives reload", async ({
       .getByText("Nguyễn An", { exact: true }),
   ).toBeVisible();
 });
+test("STAFF job dropdown stays inside its toolbar with long titles", async ({ page }) => {
+  await fixture(page, "STAFF");
+  const title = "Chuyên viên phát triển phần mềm Java cấp cao làm việc tại doanh nghiệp công nghệ thông tin Rikkei";
+  await page.route("**/api/v1/staff/jobs?**", (route) => route.fulfill({
+    json: { items: [{ id: "job", title }], total: 1 }, headers: cors,
+  }));
+  await page.route("**/api/v1/staff/companies?**", (route) => route.fulfill({
+    json: { items: [{ id: "company", name: "Rikkei" }], total: 1 }, headers: cors,
+  }));
+  mkdirSync(resolve(__dirname, "../../.playwright-mcp/ut04"), { recursive: true });
+  for (const width of [1440, 834, 390, 360]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/staff/recruitment-board?companyId=company&jobId=job");
+    const trigger = page.getByRole("combobox", { name: "Tin tuyển dụng", exact: true });
+    await expect(trigger).toContainText(title);
+    const bounds = await trigger.evaluate((element) => {
+      const field = element.closest("label")!.getBoundingClientRect();
+      const toolbar = element.closest(".utb-toolbar")!.getBoundingClientRect();
+      const button = element.getBoundingClientRect();
+      return { fieldRight: field.right, toolbarRight: toolbar.right, buttonRight: button.right, buttonWidth: button.width, fieldWidth: field.width };
+    });
+    expect(bounds.buttonRight).toBeLessThanOrEqual(bounds.toolbarRight);
+    expect(bounds.buttonWidth).toBeLessThanOrEqual(bounds.fieldWidth);
+    await trigger.click();
+    const option = page.getByRole("option", { name: title, exact: true });
+    await expect(option).toBeVisible();
+    const popup = page.locator(".ui-select-popup");
+    expect(await popup.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && element.scrollWidth <= element.clientWidth;
+    })).toBe(true);
+    await page.screenshot({ path: resolve(__dirname, `../../.playwright-mcp/ut04/job-dropdown-${width}.png`), fullPage: true });
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
 test("STAFF board is read only", async ({ page }) => {
   await fixture(page, "STAFF");
   await page.goto("/staff/recruitment-board?companyId=company&jobId=job");
@@ -287,6 +325,21 @@ test("responsive evidence and drawer focus", async ({ page }) => {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    const board = page.getByRole("region", { name: "Bảng tuyển dụng", exact: true });
+    await expect(board.locator("[data-board-column]")).toHaveCount(6);
+    expect(await board.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const columns = await board.locator("[data-board-column]").evaluateAll((elements) =>
+      elements.map((element) => {
+        const { left, right, top } = element.getBoundingClientRect();
+        return { left, right, top };
+      }),
+    );
+    for (const column of columns) {
+      expect(column.left).toBeGreaterThanOrEqual(0);
+      expect(column.right).toBeLessThanOrEqual(width);
+    }
+    if (width === 1440) expect(new Set(columns.map((column) => column.top)).size).toBe(1);
+    if (width <= 390) expect(new Set(columns.map((column) => column.top)).size).toBe(6);
     await page.evaluate(() => {
       const label = document.createElement("p");
       label.textContent = "DỮ LIỆU KIỂM THỬ UT-04";

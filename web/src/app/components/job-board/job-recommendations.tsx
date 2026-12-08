@@ -5,6 +5,7 @@ import { Briefcase, MapPin, RefreshCw, Sparkles } from "lucide-react";
 import { CompanyLogo } from "@/app/components/job-board/job-parts";
 import { jobHref } from "@/app/components/job-board/job-detail";
 import { WORK_MODE_LABEL } from "@/app/components/job/job-labels";
+import { useAiStatus } from "@/hooks/use-ai";
 import { useJobRecommendations, useRefreshJobRecommendations } from "@/hooks/use-job-recommendations";
 import type { JobRecommendation } from "@/services/job-recommendation.service";
 
@@ -14,6 +15,8 @@ export function JobRecommendations() {
   const refresh = useRefreshJobRecommendations();
   const items = query.data ?? [];
   const busy = query.isFetching || refresh.isPending;
+  // AI-05: quản trị tắt AI thì danh sách vẫn có, lời giải thích là câu mặc định; báo rõ để người dùng không chờ AI.
+  const aiOff = useAiStatus().data?.enabled === false;
 
   return (
     <section className="jb-container jb-section" aria-labelledby="recommend-title" aria-busy={busy}>
@@ -23,6 +26,7 @@ export function JobRecommendations() {
           <RefreshCw aria-hidden="true" className={busy ? "jb-spin" : undefined} />{refresh.isPending ? "Đang làm mới…" : "Làm mới"}
         </button>
       </div>
+      {aiOff && <p className="jb-rec-off" role="status"><Sparkles aria-hidden="true" />AI đang tạm tắt. Lời giải thích bên dưới được dựng tự động từ dữ liệu khớp.</p>}
       {query.isPending ? (
         <div className="jb-grid jb-grid-3" role="status" aria-label="Đang tải gợi ý">{[0, 1, 2].map((i) => <div key={i} className="jb-skeleton" />)}</div>
       ) : query.error || refresh.error ? (

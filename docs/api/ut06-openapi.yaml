@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: UT-06 Interview Scheduling
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     HR proposes 1–5 future slots of >=30 minutes; candidate picks, Meet room and mail outbox are created.
     Integration branch: test.
@@ -80,6 +80,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+    put:
+      operationId: manageInterviewSlots
+      summary: 'HR: save slot additions, edits and removals as one draft'
+      description: >-
+        Requires an INTERVIEW application and PENDING round belonging to the HR company.
+        Compare expectedMutationId with round.slotMutationId; mismatch returns 409 with no writes.
+        Replaying the last successful mutationId has no extra writes or notifications.
+        Keep unchanged slot IDs and exact timestamps; edits create a replacement and cancel the old slot.
+        Historical/picked/expired or foreign IDs cannot be edited. Empty slots require confirmEmpty when removing active proposals.
+        A confirmed SCHEDULED booking requires matching expectedScheduleId, a nonblank reason and a new nonempty proposal;
+        its start must still be in the future. Cancellation, history and notifications commit atomically.
+      parameters:
+        - { name: roundId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManageSlots' }
+      responses:
+        '200': { description: Saved proposal, content: { application/json: { schema: { $ref: '#/components/schemas/Proposal' } } } }
+        '400': { description: 'Invalid times, overlap, missing reason or empty-list confirmation', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { description: Unauthenticated }
+        '403': { description: HR role required }
+        '404': { description: Round not found or belongs to another company }
+        '409': { description: 'Stale token, schedule changed, invalid slot ID or interview already started', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: Identity dependency unavailable; transaction rolled back }
   /me/interviews:
     get:
       operationId: listMyInterviews
@@ -194,7 +220,9 @@ paths:
   /rounds/{roundId}/reschedule:
     post:
       operationId: rescheduleInterview
-      summary: 'HR: cancel current booking immediately and replace slots atomically'
+      summary: 'HR: legacy replacement for unconfirmed proposals only'
+      deprecated: true
+      description: Confirmed bookings return 409. Use PUT slots with the current token, schedule ID and reason instead. This legacy operation also advances slotMutationId.
       parameters:
         - name: roundId
           in: path
@@ -350,6 +378,24 @@ components:
         endAt:
           type: string
           format: date-time
+    ManageSlots:
+      type: object
+      required: [mutationId, slots]
+      properties:
+        mutationId: { type: string, format: uuid, description: New UUID for each save; reuse only to retry that same operation }
+        expectedMutationId: { type: string, format: uuid, nullable: true, description: Current round.slotMutationId; null for a round with no prior proposal operation }
+        expectedScheduleId: { type: string, format: uuid, nullable: true, description: Current SCHEDULED booking ID; null when there is no active booking }
+        reason: { type: string, maxLength: 1000, nullable: true, description: Required and nonblank when changing a confirmed booking }
+        confirmEmpty: { type: boolean, default: false }
+        slots:
+          type: array
+          maxItems: 5
+          items:
+            allOf:
+              - $ref: '#/components/schemas/SlotInput'
+              - type: object
+                properties:
+                  id: { type: string, format: uuid, nullable: true, description: Existing OPEN future slot ID to retain or edit; omit for additions }
     Slot:
       type: object
       required:
@@ -381,6 +427,11 @@ components:
             - OPEN
             - PICKED
             - CANCELLED
+        createdBy: { type: string, format: uuid, nullable: true }
+        cancelledAt: { type: string, format: date-time, nullable: true }
+        cancelledBy: { type: string, format: uuid, nullable: true }
+        cancelReason: { type: string, nullable: true }
+        replacedBy: { type: string, format: uuid, nullable: true, description: Replacement ID; original timestamps remain unchanged }
     Schedule:
       type: object
       required:
@@ -417,6 +468,9 @@ components:
             - SCHEDULED
             - DONE
             - CANCELLED
+        cancelledAt: { type: string, format: date-time, nullable: true }
+        cancelledBy: { type: string, format: uuid, nullable: true }
+        cancelReason: { type: string, nullable: true }
     Proposal:
       type: object
       required:
@@ -424,6 +478,7 @@ components:
         - roundId
         - slots
       properties:
+        mutationId: { type: string, format: uuid, nullable: true }
         proposalId:
           type: string
           format: uuid

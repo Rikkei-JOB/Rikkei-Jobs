@@ -15,6 +15,8 @@ public interface PortfolioProjectRepository extends JpaRepository<PortfolioProje
     List<PortfolioProject> findAllByUserIdAndVisibleTrueOrderBySortOrderAscIdAsc(UUID userId);
     Optional<PortfolioProject> findByIdAndUserId(UUID id, UUID userId);
     boolean existsByUserIdAndInternshipId(UUID userId, UUID internshipId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<PortfolioProject> findByUserIdAndInternshipId(UUID userId, UUID internshipId);
     /** Khoá dòng dự án để hai lượt tải ảnh song song không vượt giới hạn số ảnh. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from PortfolioProject p where p.id = :id and p.userId = :userId")

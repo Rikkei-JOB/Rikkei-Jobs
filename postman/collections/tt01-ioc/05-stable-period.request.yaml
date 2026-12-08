@@ -1,0 +1,16 @@
+$kind: http-request
+order: 5000
+method: GET
+url: "{{baseUrl}}/profiles/me/internships"
+
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Period identity is stable", () => {
+        pm.response.to.have.status(200);
+        const rows=pm.response.json();
+        pm.expect(rows.length).to.eql(1);
+        pm.expect(rows[0].id).to.eql(pm.collectionVariables.get("periodId"));
+        pm.expect(rows[0].acceptedTaskCount).to.eql(3);
+      });

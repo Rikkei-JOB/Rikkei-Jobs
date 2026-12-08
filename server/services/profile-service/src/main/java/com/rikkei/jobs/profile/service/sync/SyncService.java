@@ -166,7 +166,7 @@ public class SyncService {
             List<JsonNode> exam = client.examResults(candidate.lmsUserId());
             List<JsonNode> pm = client.internships(candidate.lmsUserId());
             SourceRecordMapper.Mapped mapped = mapper.map(candidate.lmsUserId(), lms, exam, pm);
-            SyncCounts counts = applier.apply(candidate.userId(), mapped.records(),
+            SyncCounts counts = applier.apply(candidate.userId(), mapped.records(), pm,
                     lms.size() + exam.size() + pm.size(), mapped.skipped(), now());
             return save(trigger, candidate.userId(), triggeredBy, started, SyncStatus.SUCCESS, null, counts);
         } catch (ExternalSourceException e) {

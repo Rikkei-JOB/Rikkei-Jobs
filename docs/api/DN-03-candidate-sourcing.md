@@ -218,3 +218,6 @@ E2E dùng Edge trên máy Windows: `$env:UT01_BROWSER_CHANNEL='msedge'`.
 Việc đã kiểm bằng tay ngoài ảnh: JD6 đang `CLOSED` trong DB dev nên lời mời cho nó bị chặn đúng bằng `INVITE_JOB_NOT_OPEN` — gate hoạt động trên stack thật, không chỉ trong test.
 
 Dữ liệu tạo ra khi chụp (lời mời, tuỳ chọn, chặn công ty) đã được xoá lại. Hai hồ sơ công khai giữ nguyên vì đó là trạng thái hợp lệ của HS-05.
+
+
+Từ 03/12/2026, mỗi item của `GET /companies/me/jobs/application-stats` thêm `totalApplications`: tổng số đơn của JD, gồm WITHDRAWN và từng lần nộp lại. Counts 6 trạng thái và hai số lời mời giữ nguyên nghĩa. Trang Hồ sơ ứng tuyển dùng trường tổng mới; lỗi thống kê hiện chưa tải được, không giả thành 0.

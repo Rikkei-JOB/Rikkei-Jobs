@@ -29,7 +29,7 @@ Tài liệu này giữ phạm vi **11 API hệ thống ngoài**. Mock nội bộ
 | 6 | `POST /lms/enrollments` | `{lmsUserId, courseId}` | `201 {lmsUserId, courseId, progress: 0, score: null, status: "ENROLLED", enrolledAt}` | `404` user hoặc khoá không có; `409 ALREADY_ENROLLED` | DT-02 |
 | 7 | `GET /lms/enrollments/{lmsUserId}` | – | `200` mảng ghi danh; `status` là `ENROLLED`, `IN_PROGRESS` hoặc `COMPLETED` | – | DT-02, DT-03 |
 | 8 | `GET /exam/students/{lmsUserId}/results` | – | `200 [{examCode, subjectCode, score, takenAt}]` | – | NT-05, HS-01 |
-| 9 | `GET /pm/students/{lmsUserId}/internships` | – | `200 [{batchId, batchName, groupName, topicName, mentorEmail, finalScore, tasks: [{title, acceptedScore, acceptedAt}]}]` | – | NT-05, TT-01 |
+| 9 | `GET /pm/students/{lmsUserId}/internships` | – | `200 [{batchId, batchName, groupName, topicCode, topicName, mentorEmail, startDate, endDate, finalScore, tasks: [{taskId, title, acceptedScore, acceptedAt}]}]` | – | NT-05, TT-01 |
 | 10 | `POST /pm/batches/{batchId}/members` | `{lmsUserId}` | `201 {batchId, lmsUserId, addedAt}` | `404` đợt hoặc user không có; `409 ALREADY_MEMBER` | TT-02 |
 | 11 | `POST /meet/rooms` | `{title, startAt, endAt}` | `201 {roomId, roomUrl, title, startAt, endAt}` | `400` thiếu trường | UT-06 |
 
@@ -65,6 +65,7 @@ Mock chỉ cấp vé và trả thông tin người dùng của vé. Mock **khôn
 ## Quy ước giá trị dữ liệu
 
 - `score`, `finalScore`, `acceptedScore`: thang 10. Khi đổi sang chỉ số kỹ năng 0–100 thì nhân 10 (HS-01, TT-01).
+- PM TT-01: `topicCode` là mã đề tài ổn định, ví dụ `JAVA_BACKEND`; `tasks[].taskId` là mã task ổn định trong kỳ. Đổi tên không đổi mã. `finalScore`, `acceptedScore`, `acceptedAt`, `endDate` có thể null khi chưa có kết quả. `tasks` phải là mảng snapshot đầy đủ cho mỗi kỳ. Chỉ `acceptedAt` hợp lệ mới được tính là đã nghiệm thu; chưa chốt điểm vẫn hiện kỳ nhưng chưa tạo bằng chứng kỹ năng. `batchId` bắt buộc, không đổi khi cập nhật thông tin kỳ.
 - `attendanceRate`, `homeworkRate`, `progress`: phần trăm, 0–100.
 - Thời gian: ISO 8601 có múi giờ, ví dụ `2026-10-20T08:00:00+07:00`.
 - `role`: `CANDIDATE`, `MENTOR`, `STAFF`, `ADMIN`. Tài khoản HR không có trong LMS (HR đăng nhập bằng email + mật khẩu, NT-01).
