@@ -14,12 +14,15 @@ import com.rikkei.jobs.company.dto.request.JobSkillRequest;
 import com.rikkei.jobs.company.dto.response.JobResponse;
 import com.rikkei.jobs.company.dto.response.JobStatusSummary;
 import com.rikkei.jobs.company.dto.response.JobSummary;
+import com.rikkei.jobs.company.entity.BranchStatus;
 import com.rikkei.jobs.company.entity.Company;
+import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.entity.JobSkill;
 import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.mapper.JobMapper;
+import com.rikkei.jobs.company.repository.CompanyBranchRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.repository.MatchScoreRepository;
@@ -57,6 +60,7 @@ public class JobServiceImpl implements JobService {
     private static final String SKILLS = "skills";
 
     private final CompanyService companyService;
+    private final CompanyBranchRepository branchRepository;
     private final JobRepository jobRepository;
     private final JobSkillRepository jobSkillRepository;
     private final MatchScoreRepository matchScoreRepository;
@@ -69,12 +73,14 @@ public class JobServiceImpl implements JobService {
     public JobResponse create(UUID hrUserId, JobRequest req, String authorization) {
         Company company = writableCompany(hrUserId);
         validateSave(req, authorization);
+        CompanyBranch branch = resolveBranch(company, req.getBranchId(), null);
 
         Job job = new Job();
         job.setCompanyId(company.getId());
         job.setCreatedBy(hrUserId);
         job.setStatus(JobStatus.DRAFT);
         applyGeneral(job, req);
+        applyBranch(job, branch);
         Job saved = jobRepository.saveAndFlush(job);
 
         List<JobSkill> skills = req.getSkills() == null
@@ -89,7 +95,9 @@ public class JobServiceImpl implements JobService {
         Company company = writableCompany(hrUserId);
         Job job = editableJob(company, jobId);
         validateSave(req, authorization);
+        CompanyBranch branch = resolveBranch(company, req.getBranchId(), job.getBranchId());
         applyGeneral(job, req);
+        applyBranch(job, branch);
         return finishEdit(job, req.getSkills());
     }
 
@@ -300,6 +308,34 @@ public class JobServiceImpl implements JobService {
         job.setRequirements(blankToNull(req.getRequirements()));
         job.setBenefits(blankToNull(req.getBenefits()));
         job.setDeadline(req.getDeadline());
+    }
+
+    /**
+     * Kiểm tra chi nhánh thuộc công ty; từ chối chi nhánh INACTIVE trừ khi giữ nguyên chi nhánh JD đang gắn
+     * để HR không bị kẹt lưu nháp.
+     */
+    private CompanyBranch resolveBranch(Company company, UUID branchId, UUID currentBranchId) {
+        if (branchId == null) {
+            return null;
+        }
+        CompanyBranch branch = branchRepository.findByIdAndCompanyId(branchId, company.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chi nhánh"));
+        if (branch.getStatus() == BranchStatus.INACTIVE && !branchId.equals(currentBranchId)) {
+            throw new JobValidationException(
+                    Map.of("branchId", "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"));
+        }
+        return branch;
+    }
+
+    /** Gắn hoặc gỡ chi nhánh; khi gắn chi nhánh thì ghi đè city/address của JD bằng của chi nhánh. */
+    private static void applyBranch(Job job, CompanyBranch branch) {
+        if (branch == null) {
+            job.setBranchId(null);
+            return;
+        }
+        job.setBranchId(branch.getId());
+        job.setCity(branch.getCity());
+        job.setAddress(branch.getAddress());
     }
 
     /**
