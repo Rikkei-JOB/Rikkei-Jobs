@@ -136,8 +136,8 @@ class CvWriteApiTest {
     void promptHasOnlyVerifiedShownAndMaskedData() throws Exception {
         writeAndGetId(SUMMARY);
 
-        assertThat(prompt()).contains("Java (82 điểm · Tốt)", "Cổng tuyển dụng", "[EMAIL]")
-                .doesNotContain("Docker", "Trường đã tắt", "Dự án trống", "a@b.com");
+        assertThat(prompt()).contains("Java (82 điểm · Tốt)", "Cổng tuyển dụng", "[EMAIL]", "tối đa 60 từ", "2 đến 3 câu")
+                .doesNotContain("Mỗi dòng một việc", "Docker", "Trường đã tắt", "Dự án trống", "a@b.com");
         assertThat(drafts.findAll().get(0).getInputSnapshot().evidence()).contains("[EMAIL]").doesNotContain("a@b.com");
     }
 
@@ -154,7 +154,8 @@ class CvWriteApiTest {
     @Test
     void projectDraftUsesOnlyThatProjectAndAcceptWritesItToTheCv() throws Exception {
         String id = writeAndGetId("{\"section\":\"PROJECT\",\"projectId\":\"" + PROJECT + "\"}");
-        assertThat(prompt()).contains("Công nghệ: Java, SQL").doesNotContain("Kỹ năng đã xác thực");
+        assertThat(prompt()).contains("Công nghệ: Java, SQL", "1 đến 4 dòng", "Mỗi dòng một việc")
+                .doesNotContain("Kỹ năng đã xác thực", "2 đến 3 câu");
 
         act(id, "accept").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACCEPTED"));
 

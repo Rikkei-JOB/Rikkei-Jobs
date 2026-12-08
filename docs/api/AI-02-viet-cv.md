@@ -19,6 +19,7 @@
 | Viết lại sau khi đã dùng bản AI | Vẫn đọc nội dung gốc của hồ sơ (`profileText`, `profileDetail`) | Nếu lấy bản AI cũ làm đầu vào, chi tiết bịa đã lọt sẽ thành "có trong hồ sơ" |
 | Có JD | Prompt chỉ nhấn kỹ năng JD cần mà hồ sơ **có** | Đưa kỹ năng còn thiếu vào prompt là mời mô hình nhận vơ |
 | Đối chiếu chống bịa | Chỉ so với hồ sơ, không so với JD | Như trên |
+| Cách viết | Dự án 1–4 dòng: động từ + việc + kỹ thuật + vấn đề hoặc kết quả. Giới thiệu 2–3 câu, tối đa 60 từ. Dữ kiện ít thì viết ít (`CvWriteText`) | Rút từ các CV tốt. Ép đủ số câu khi hồ sơ ít dữ kiện là mời mô hình bịa |
 | Cảnh báo có chặn không? | Không. Tô vàng, ứng viên tự quyết | Spec yêu cầu cảnh báo |
 
 ## 2. Cơ sở dữ liệu

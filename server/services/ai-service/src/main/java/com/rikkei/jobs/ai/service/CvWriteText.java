@@ -17,6 +17,28 @@ final class CvWriteText {
     /** Bằng giới hạn cột cv_texts.content ở profile-service. */
     static final int MAX_LENGTH = 5000;
 
+    /** Cách viết rút từ các CV tốt. Ví dụ cố ý không có tên công nghệ để mô hình khỏi chép sang CV của ứng viên. */
+    private static final String PROJECT_STYLE = """
+            Cách viết:
+            - Mỗi dòng một việc, tối đa 30 từ, theo khung: động từ + đã làm gì + bằng kỹ thuật nào + để giải quyết vấn đề gì hoặc đạt kết quả gì. \
+            Dữ kiện không nêu vấn đề hay kết quả thì dừng ở kỹ thuật, không tự suy ra.
+            - Mở đầu mỗi dòng bằng động từ đúng phần việc của ứng viên như Xây dựng, Thiết kế, Tối ưu, Tích hợp; không lặp động từ. \
+            Không nâng việc hỗ trợ hay việc của cả nhóm thành việc ứng viên tự làm.
+            - Gắn công nghệ với việc đã làm, không viết dòng chỉ liệt kê công nghệ. Không nhắc lại tên dự án và thời gian vì CV đã in sẵn.
+            - Việc khó hoặc sát vị trí ứng tuyển lên trước, thêm sửa xoá dữ liệu thông thường xuống cuối.
+            - Không dùng từ sáo như đam mê, hiệu quả cao, chuyên nghiệp, đảm bảo tuyệt đối.
+            Ví dụ, chỉ học cách viết, không chép nội dung:
+            Dữ kiện: "Em làm phần mượn sách. Hai người mượn cùng lúc thì bị trùng nên em dùng khoá dòng."
+            Viết: "Xây dựng chức năng mượn sách, dùng khoá dòng để chống mượn trùng khi nhiều người thao tác cùng lúc."
+            """;
+    private static final String SUMMARY_STYLE = """
+            Cách viết:
+            - 2 đến 3 câu: ứng viên là ai; hai hoặc ba thế mạnh kèm bằng chứng từ dự án, thực tập hoặc kỹ năng; vị trí muốn ứng tuyển nếu có.
+            - Viết lược chủ ngữ, không dùng "tôi" hay "em". Không ghi điểm kỹ năng, GPA, trường cấp ba.
+            - Chưa đi làm thì không gọi thời gian làm dự án là số năm kinh nghiệm.
+            - Không dùng từ sáo như đam mê, ham học hỏi, chăm chỉ, chuyên nghiệp.
+            """;
+
     private CvWriteText() {
     }
 
@@ -54,13 +76,14 @@ final class CvWriteText {
     static String prompt(Section section, String position, List<String> emphasized, String evidence) {
         StringBuilder sb = new StringBuilder("Bạn là trợ lý viết CV. Viết bằng tiếng Việt ")
                 .append(section == Section.SUMMARY
-                        ? MockAiClient.CV_SUMMARY + ", một đoạn văn tối đa 80 từ."
-                        : "mô tả một dự án trong CV, 2 đến 4 câu ngắn, mỗi câu một dòng.")
+                        ? MockAiClient.CV_SUMMARY + ", một đoạn văn tối đa 60 từ."
+                        : "mô tả một dự án trong CV, 1 đến 4 dòng. Dữ kiện ít thì viết ít dòng, không viết thêm cho đủ.")
                 .append("""
 
                         Chỉ dùng dữ kiện trong phần dữ liệu hồ sơ bên dưới. Không thêm công nghệ, kỹ năng, con số, tên công ty \
                         hay thành tích không có trong đó. Chỉ trả về văn bản thuần: không tiêu đề, không markdown, không gạch đầu dòng.
-                        """);
+                        """)
+                .append(section == Section.SUMMARY ? SUMMARY_STYLE : PROJECT_STYLE);
         if (position != null && !position.isBlank()) {
             sb.append("Vị trí ứng tuyển: ").append(position).append(".\n");
         }

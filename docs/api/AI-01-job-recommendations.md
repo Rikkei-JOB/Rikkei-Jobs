@@ -12,7 +12,7 @@
 ## 1. Quy ước AI chung
 
 - Biến `AI_PROVIDER` = `openai` | `gemini` | `claude` | `mock` (mặc định `mock`). `mock` không gọi mạng, không cần khoá: `MockAiClient` ghép câu từ điểm khớp và kỹ năng đạt/thiếu trong prompt, gắn `[Mock]`, ví dụ `[Mock] Vị trí này khá phù hợp với bạn (khớp 83%). Điểm mạnh: Java, Spring Boot, Git. Cần bổ sung: SQL, Docker.` Prompt không đúng mẫu thì trả câu cố định `MockAiClient.RESPONSE`.
-- `AI_API_KEY`: khoá của provider đã chọn. `AI_MODEL`: trống thì dùng `gpt-4o-mini` / `gemini-2.0-flash` / `claude-haiku-5-5`.
+- `AI_API_KEY`: khoá của provider đã chọn. `AI_MODEL`: trống thì dùng `gpt-4o-mini` / `gemini-flash-latest` / `claude-haiku-5-5`.
 - `AI_TIMEOUT_SECONDS` (mặc định 10): quá thời gian thì bỏ kết quả, dùng câu mặc định.
 - **Mọi lời gọi AI đi qua `AiService`** (`ai-service/.../service/AiService.java`), không gọi thẳng `AiClient`. AI-01 dùng `completeAsync(userId, RECOMMEND, prompt)`, không bao giờ ném lỗi: AI lỗi, quá hạn, AI tắt hoặc hết lượt thì trả `Optional.empty()` và dùng câu mặc định. Che dữ liệu, hạn mức, nhật ký: xem [AI-05](AI-05-kiem-soat-ai.md).
 - Thiếu khoá hoặc sai khoá không chặn service khởi động; mọi lời gọi lỗi và tính năng dùng câu mặc định.

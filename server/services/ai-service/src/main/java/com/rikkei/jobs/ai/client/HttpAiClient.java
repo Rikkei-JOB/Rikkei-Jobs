@@ -70,7 +70,9 @@ public class HttpAiClient implements AiClient {
                 .header("x-goog-api-key", apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
-                        "generationConfig", Map.of("maxOutputTokens", o.maxTokens(), "temperature", o.temperature())))
+                        // Gemini mới không nhận nhiệt độ và tính cả phần suy nghĩ vào maxOutputTokens.
+                        "generationConfig", Map.of("maxOutputTokens", o.maxTokens() + 2048,
+                                "thinkingConfig", Map.of("thinkingLevel", "low"))))
                 .retrieve()
                 .body(JsonNode.class);
         if (body == null) {
