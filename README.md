@@ -475,3 +475,8 @@ docker compose --env-file .env -f infra/compose.yaml down
 Đã đối chiếu đường dẫn, script npm, module/parent POM và kiểm tra cú pháp Compose bằng `.env.example`. Mock đã cài bằng `npm ci` và kiểm tra HTTP trên cổng 9000: key sai/thiếu trả `401`; đủ 11 endpoint trả dữ liệu cho 3 ứng viên; các ca lỗi `400`, `404`, `409 ALREADY_ENROLLED`, `409 ALREADY_MEMBER`; công cụ requests/reload/enrollments/reset; script TT-04 với backend giả và khi backend tắt.
 
 NT-01, NT-02, HS-01 và DN-01 đã chạy thử toàn luồng: gateway, identity, profile, company-service (profile `dev`), mock, MailHog và frontend; `mvn test` toàn backend đạt. Kết quả kiểm tra riêng của DN-01: [docs/api/DN-01-company-hr.md](docs/api/DN-01-company-hr.md#9-trạng-thái-xác-minh). API nghiệp vụ của các service khác vẫn cần được triển khai.
+
+
+### TT-02 — Ghép thực tập
+
+STAFF ghép ứng viên HIRED vào IOC; HR theo dõi đúng công ty. Xem [cách chạy, seed, kiểm tra và ảnh](docs/api/TT-02-internship-placements.md), [OpenAPI](docs/api/tt02-openapi.yaml).

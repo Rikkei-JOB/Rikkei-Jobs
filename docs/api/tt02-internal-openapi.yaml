@@ -1,0 +1,190 @@
+openapi: 3.0.3
+info:
+  title: TT-02 internal service contracts
+  version: 1.0.0
+security:
+- internalKey: []
+paths:
+  /internal/jobs/{jobId}/internship-context:
+    get:
+      servers:
+      - url: http://localhost:8085
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Context'
+        '401':
+          description: Missing/wrong internal key
+        '400':
+          description: Invalid request
+      parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema: &id001
+          type: string
+          format: uuid
+  /internal/jobs/internship-demands:
+    get:
+      servers:
+      - url: http://localhost:8085
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Context'
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+        '401':
+          description: Missing/wrong internal key
+        '400':
+          description: Invalid request
+      parameters:
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+  /internal/jobs/internship-contexts:
+    post:
+      servers:
+      - url: http://localhost:8085
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Context'
+        '401':
+          description: Missing/wrong internal key
+        '400':
+          description: Invalid request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 100
+              items: *id001
+  /internal/internships/progress:
+    post:
+      servers:
+      - url: http://localhost:8082
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        userId: *id001
+                        batchId: &id002
+                          type: string
+                          minLength: 1
+                          maxLength: 100
+                        batchName:
+                          type: string
+                          nullable: true
+                        mentorEmail:
+                          type: string
+                          nullable: true
+                        acceptedTaskCount:
+                          type: integer
+                          minimum: 0
+                        provisionalScore:
+                          type: number
+                          nullable: true
+                          minimum: 0
+                          maximum: 10
+                        syncedAt:
+                          type: string
+                          format: date-time
+                          nullable: true
+                        available:
+                          type: boolean
+        '401':
+          description: Missing/wrong internal key
+        '400':
+          description: Invalid request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: object
+                    required:
+                    - userId
+                    - batchId
+                    properties:
+                      userId: *id001
+                      batchId: *id002
+components:
+  securitySchemes:
+    internalKey:
+      type: apiKey
+      in: header
+      name: X-Internal-Key
+  schemas:
+    Context:
+      type: object
+      properties:
+        jobId: *id001
+        companyId: *id001
+        companyName:
+          type: string
+          nullable: false
+        title:
+          type: string
+          nullable: false
+        type:
+          type: string
+          nullable: false
+        status:
+          type: string
+          nullable: false
+        preferredBatch:
+          type: string
+          nullable: true
+        durationWeeks:
+          type: integer
+          nullable: true

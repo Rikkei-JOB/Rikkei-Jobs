@@ -11,6 +11,49 @@ class InternshipPlacementApiTest extends ApplicationIntegrationSupport {
     @MockBean InternshipJobClient internshipJobs;
     @MockBean InternshipPmClient pm;
     @MockBean LmsIdentityClient lms;
+    @MockBean IdentityCandidateClient candidateNames;
+    @MockBean InternshipProgressClient progress;
+    @org.springframework.beans.factory.annotation.Autowired com.rikkei.jobs.recruitment.service.InternshipPlacementService placementService;
+    @org.junit.jupiter.api.AfterEach void cleanupPlacements(){jdbc.update("delete from recruitment.internship_placements");}
+    @Test void concurrentPlacementsAcrossJobsCreateOnlyOneActiveAssignment() throws Exception {
+        UUID id=apply(), otherJob=UUID.randomUUID();
+        jdbc.update("update recruitment.applications set status='HIRED' where id=?",id);
+        jdbc.update("insert into recruitment.applications (id,job_id,user_id,company_id,job_title,company_name,cv_id,cv_snapshot_url,status,created_at,updated_at) select ?,?,user_id,company_id,job_title,company_name,cv_id,cv_snapshot_url,'HIRED',created_at,updated_at from recruitment.applications where id=?",UUID.randomUUID(),otherJob,id);
+        when(internshipJobs.get(org.mockito.ArgumentMatchers.any())).thenAnswer(call->new InternshipJobClient.Context(call.getArgument(0),company,"A","IOC","INTERNSHIP","APPROVED",null,12));
+        when(lms.lmsUserId(user)).thenReturn("lms-sv-002");
+        var gate=new java.util.concurrent.CountDownLatch(1);
+        var executor=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var results=new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
+            for(UUID j:List.of(job,otherJob)) results.add(executor.submit(()->{
+                gate.await();
+                try {placementService.place(UUID.randomUUID(),j,user,"IOC-12");return true;}
+                catch(com.rikkei.jobs.common.config.exception.ConflictException e){return false;}
+            }));
+            gate.countDown();int success=0;for(var r:results)if(r.get(15,java.util.concurrent.TimeUnit.SECONDS))success++;
+            org.assertj.core.api.Assertions.assertThat(success).isEqualTo(1);
+            org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from recruitment.internship_placements where status='PLACED'",Long.class)).isEqualTo(1);
+        } finally {executor.shutdownNow();}
+    }
+    @Test void hrOnlySeesCompanyAssignmentsAndProgressFailureIsExplicit() throws Exception {
+        UUID id=apply();jdbc.update("update recruitment.applications set status='HIRED' where id=?",id);
+        when(internshipJobs.get(job)).thenReturn(new InternshipJobClient.Context(job,company,"A","IOC","INTERNSHIP","APPROVED",null,12));
+        when(lms.lmsUserId(user)).thenReturn("lms-sv-002");
+        when(candidateNames.getBatch(org.mockito.ArgumentMatchers.any())).thenReturn(Map.of(user,new CandidateIdentity(user,"Bình","binh@test.local")));
+        when(progress.lookup(org.mockito.ArgumentMatchers.any())).thenThrow(new com.rikkei.jobs.recruitment.config.RecruitmentDependencyException(503,"EXTERNAL_UNAVAILABLE","down"));
+        var placement=placementService.place(UUID.randomUUID(),job,user,"IOC-12");
+        mvc.perform(get("/companies/me/interns").header("Authorization",token(UUID.randomUUID(),Role.HR,company)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].fullName").value("Bình"))
+            .andExpect(jsonPath("$.items[0].progressStatus").value("UNAVAILABLE"))
+            .andExpect(jsonPath("$.items[0].acceptedTaskCount").isEmpty());
+        mvc.perform(get("/companies/me/interns").param("companyId",company.toString())
+            .header("Authorization",token(UUID.randomUUID(),Role.HR,UUID.randomUUID())))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        placementService.cancel(UUID.randomUUID(),placement.getId());
+        mvc.perform(get("/companies/me/interns").header("Authorization",token(UUID.randomUUID(),Role.HR,company)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+    }
     @Test void companyInternsAreScopedAndDemandsCountWaitingHires() throws Exception {
         UUID id=apply();jdbc.update("update recruitment.applications set status='HIRED' where id=?",id);
         var context=new InternshipJobClient.Context(job,company,"A","IOC","INTERNSHIP","APPROVED",null,12);
