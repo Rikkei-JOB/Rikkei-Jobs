@@ -231,6 +231,41 @@ public class SkillProfileService {
                 throw new BadRequestException("Kỹ năng không tồn tại hoặc bị lặp trong danh sách.");
         }
         lockProfile(userId);
+        return writeSelfSkillsLocked(userId, request, catalogue);
+    }
+
+    /**
+     * Gộp tự khai: giữ các kỹ năng tự khai hiện có, ghi đè/thêm theo {@code items}.
+     * Dùng chung lõi ghi với {@link #replaceSelfSkills}; không đụng điểm đã xác thực hay bằng chứng nguồn khác.
+     */
+    @Transactional
+    public List<SkillProfileView> mergeSelfSkills(UUID userId, List<SelfSkillRequest> items) {
+        requireUser(userId);
+        if (items == null || items.stream().anyMatch(Objects::isNull))
+            throw new BadRequestException("Danh sách kỹ năng không được chứa giá trị null.");
+        Map<UUID, Skill> catalogue = skills.findAll().stream().collect(Collectors.toMap(Skill::getId, Function.identity()));
+        Set<UUID> selected = new HashSet<>();
+        for (SelfSkillRequest item : items) {
+            if (!catalogue.containsKey(item.skillId()) || !selected.add(item.skillId()))
+                throw new BadRequestException("Kỹ năng không tồn tại hoặc bị lặp trong danh sách.");
+        }
+        lockProfile(userId);
+        // Đọc sau khoá: điểm tự khai nằm ở skill_scores, kể cả khi không còn bằng chứng SELF.
+        Map<UUID, SelfSkillRequest> merged = new LinkedHashMap<>();
+        for (SkillScore score : scores.findAllByIdUserId(userId)) {
+            if (score.getSelfScore() != null) {
+                UUID skillId = score.getId().getSkillId();
+                merged.put(skillId, new SelfSkillRequest(skillId, score.getSelfScore()));
+            }
+        }
+        for (SelfSkillRequest item : items) merged.put(item.skillId(), item);
+        return writeSelfSkillsLocked(userId, new ArrayList<>(merged.values()), catalogue);
+    }
+
+    /** Lõi ghi tự khai; người gọi đã khoá hồ sơ và đã kiểm tra danh sách theo danh mục. */
+    private List<SkillProfileView> writeSelfSkillsLocked(UUID userId, List<SelfSkillRequest> request,
+                                                         Map<UUID, Skill> catalogue) {
+        Set<UUID> selected = request.stream().map(SelfSkillRequest::skillId).collect(Collectors.toSet());
         Instant now = clock.instant();
         List<SkillEvidence> old = evidences.findAllByUserId(userId);
         Set<UUID> previousSelf = old.stream().filter(e -> e.getSource() == EvidenceSource.SELF)
