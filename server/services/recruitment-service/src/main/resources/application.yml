@@ -37,6 +37,8 @@ spring:
 
 app:
   recruitment:
+    pm-base-url: ${LMS_PM_URL:http://localhost:9000}
+    pm-service-key: ${LMS_SERVICE_KEY:dev-key}
     meet-base-url: ${RIKKEI_MEET_URL:http://localhost:9000}
     meet-service-key: ${RIKKEI_MEET_SERVICE_KEY:${LMS_SERVICE_KEY:}}
     meet-connect-timeout-ms: ${MEET_CONNECT_TIMEOUT_MS:2000}
