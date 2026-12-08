@@ -30,6 +30,25 @@ class InternshipProgressTest {
         assertThat(result.get(1).available()).isFalse();
         assertThat(result.get(1).provisionalScore()).isNull();
     }
+    @Test void separatesPopulatedPeriodsAndKeepsUnscoredAcceptedTasks() {
+        UUID user=UUID.randomUUID();
+        List<Internship> periods=new ArrayList<>();
+        for(String batch:List.of("A","B","C")) {
+            var period=new Internship();period.setId(UUID.randomUUID());period.setUserId(user);period.setBatchId(batch);periods.add(period);
+        }
+        var internships=mock(InternshipRepository.class);var tasks=mock(InternshipTaskRepository.class);
+        when(internships.findAllByUserIdIn(Set.of(user))).thenReturn(periods);
+        when(tasks.findAllByInternshipIdIn(periods.stream().map(Internship::getId).toList())).thenReturn(List.of(
+            task(periods.get(0).getId(),"8",true),task(periods.get(0).getId(),"8",true),task(periods.get(0).getId(),"9",true),
+            task(periods.get(1).getId(),"2",true),task(periods.get(2).getId(),null,true)));
+        var result=new InternshipProgressService(internships,tasks).lookup(List.of(new InternshipKey(user,"A"),new InternshipKey(user,"B"),new InternshipKey(user,"C")));
+        assertThat(result.get(0).provisionalScore()).isEqualByComparingTo("8.33");
+        assertThat(result.get(0).acceptedTaskCount()).isEqualTo(3);
+        assertThat(result.get(1).provisionalScore()).isEqualByComparingTo("2.00");
+        assertThat(result.get(2).available()).isTrue();
+        assertThat(result.get(2).acceptedTaskCount()).isEqualTo(1);
+        assertThat(result.get(2).provisionalScore()).isNull();
+    }
     private InternshipTask task(UUID id, String score, boolean accepted) {
         var task = new InternshipTask(); task.setInternshipId(id);
         task.setAcceptedScore(score == null ? null : new BigDecimal(score));

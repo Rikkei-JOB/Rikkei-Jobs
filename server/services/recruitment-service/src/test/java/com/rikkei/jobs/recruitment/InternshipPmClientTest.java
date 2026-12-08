@@ -24,6 +24,8 @@ class InternshipPmClientTest {
             client.ensureMember("IOC-12","lms-sv-002");
             assertThat(path.get()).isEqualTo("/pm/batches/IOC-12/members");
             assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(body.get()).get("lmsUserId").asText()).isEqualTo("lms-sv-002");
+            status.set(202);
+            assertThatThrownBy(()->client.ensureMember("IOC-12","lms-sv-002")).isInstanceOf(RecruitmentDependencyException.class);
             status.set(409);response.set("{\"code\":\"ALREADY_MEMBER\"}");
             client.ensureMember("IOC-12","lms-sv-002");
             response.set("{\"code\":\"OTHER_CONFLICT\"}");

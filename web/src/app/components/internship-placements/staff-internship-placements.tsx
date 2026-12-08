@@ -13,32 +13,38 @@ export function StaffInternshipPlacements(){
   const [jobId,setJob]=useState(''),[user,setUser]=useState(''),[batchId,setBatch]=useState(''),[message,setMessage]=useState('');
   const client=useQueryClient();const key=['tt02',userId];
   const demands=useQuery({queryKey:[...key,'demands',page],queryFn:({signal})=>service.demands({page},signal)});
-  const candidates=useQuery({queryKey:[...key,'candidates',jobId,candidatePage],enabled:!!jobId,queryFn:({signal})=>service.candidates(jobId,{page:candidatePage},signal)});
+  const selectedJob=demands.isSuccess&&demands.data.items.some(j=>j.jobId===jobId);
+  const candidates=useQuery({queryKey:[...key,'candidates',jobId,candidatePage],enabled:!!jobId&&selectedJob,queryFn:({signal})=>service.candidates(jobId,{page:candidatePage},signal)});
   const batches=useQuery({queryKey:[...key,'batches'],queryFn:({signal})=>service.batches(signal)});
   const history=useQuery({queryKey:[...key,'placements',historyPage],queryFn:({signal})=>service.placements({page:historyPage},signal)});
+  const selectedBatch=batches.isSuccess&&batches.data.some(b=>b.batchId===batchId);
   const selectedCandidate=candidates.data?.items.some(c=>c.userId===user);
   const place=useMutation({mutationFn:()=>service.place({jobId,userId:user,batchId}),onSuccess:()=>{setMessage('Ghép thành công.');setUser('');void client.invalidateQueries({queryKey:key});}});
   const cancel=useMutation({mutationFn:service.cancel,onSuccess:()=>{setMessage('Đã hủy phân công doanh nghiệp. Ứng viên vẫn thuộc đợt IOC.');void client.invalidateQueries({queryKey:key});}});
   const busy=place.isPending||cancel.isPending;
+  // Reconcile local selections when a successful external catalog snapshot removes an option.
+  if(jobId&&demands.isSuccess&&!selectedJob){setJob('');setUser('');setCandidatePage(1);}
+  if(batchId&&batches.isSuccess&&!selectedBatch)setBatch('');
   const changeJob=(id:string)=>{setJob(id);setUser('');setCandidatePage(1);setMessage('');place.reset();};
   return <div className="space-y-6 p-4 md:p-6">
     <TaskBanner eyebrow="Điều phối IOC" title="Ghép thực tập" description="Chọn ứng viên đã nhận việc để phân công vào đợt IOC và doanh nghiệp." illustration="interns"/>
     <section className="space-y-5 rounded-xl border bg-card p-5" aria-label="Ghép ứng viên">
+      <Button variant="outline" disabled={busy} onClick={()=>client.invalidateQueries({queryKey:key})}>Tải lại dữ liệu</Button>
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Nhu cầu thực tập</h2><span className="text-sm text-muted-foreground">{demands.data?.total??0} nhu cầu đã duyệt</span></div>
       {demands.isPending?<p>Đang tải nhu cầu…</p>:demands.error?<p role="alert">{getErrorMessage(demands.error)} <Button onClick={()=>demands.refetch()}>Thử lại</Button></p>:!demands.data?.items.length?<p>Chưa có nhu cầu thực tập đã duyệt.</p>:<>
-        <label className="block text-sm font-medium">Nhu cầu thực tập<select className={control} value={jobId} disabled={busy} onChange={e=>changeJob(e.target.value)}><option value="">Chọn nhu cầu</option>{demands.data.items.map(j=><option key={j.jobId} value={j.jobId}>{j.title} · {j.companyName} · {j.waitingCandidateCount} chờ ghép</option>)}</select></label>
+        <label className="block text-sm font-medium">Nhu cầu thực tập<select className={control} value={selectedJob?jobId:''} disabled={busy} onChange={e=>changeJob(e.target.value)}><option value="">Chọn nhu cầu</option>{demands.data.items.map(j=><option key={j.jobId} value={j.jobId}>{j.title} · {j.companyName} · {j.waitingCandidateCount} chờ ghép</option>)}</select></label>
         {demands.data.items.filter(j=>j.jobId===jobId).map(j=><p key={j.jobId} className="text-sm text-muted-foreground">Đợt mong muốn: {j.preferredBatch||'Chưa có'} · Thời lượng: {j.durationWeeks?`${j.durationWeeks} tuần`:'Chưa có'}</p>)}
-        <div className="flex gap-2"><Button variant="outline" disabled={page===1||busy} onClick={()=>{setPage(page-1);changeJob('');}}>Trang trước</Button><Button variant="outline" disabled={page*20>=demands.data.total||busy} onClick={()=>{setPage(page+1);changeJob('');}}>Trang sau</Button></div>
       </>}
+      {demands.data&&!demands.error&&<div className="flex gap-2"><Button variant="outline" disabled={page===1||busy} onClick={()=>{setPage(page-1);changeJob('');}}>Trang trước</Button><Button variant="outline" disabled={page*20>=demands.data.total||busy} onClick={()=>{setPage(page+1);changeJob('');}}>Trang sau</Button></div>}
       {jobId&&<div>{candidates.isPending?<p>Đang tải ứng viên…</p>:candidates.error?<p role="alert">{getErrorMessage(candidates.error)} <Button onClick={()=>candidates.refetch()}>Thử lại</Button></p>:<>
         <label className="block text-sm font-medium">Ứng viên đã nhận việc<select className={control} value={selectedCandidate?user:''} disabled={busy} onChange={e=>{setUser(e.target.value);place.reset();}}><option value="">Chọn ứng viên HIRED</option>{candidates.data?.items.map(c=><option key={c.applicationId} value={c.userId}>{c.fullName}</option>)}</select></label>
         {!candidates.data?.items.length&&<p className="mt-2 text-sm text-muted-foreground">Không có ứng viên đã nhận việc chờ ghép.</p>}
         <div className="mt-3 flex gap-2"><Button variant="outline" disabled={candidatePage===1||busy} onClick={()=>{setCandidatePage(candidatePage-1);setUser('');}}>Ứng viên trước</Button><Button variant="outline" disabled={candidatePage*20>=(candidates.data?.total??0)||busy} onClick={()=>{setCandidatePage(candidatePage+1);setUser('');}}>Ứng viên sau</Button></div>
       </>}</div>}
-      <label className="block text-sm font-medium">Đợt IOC<select className={control} value={batchId} disabled={busy||batches.isPending||!!batches.error} onChange={e=>{setBatch(e.target.value);place.reset();}}><option value="">Chọn đợt IOC</option>{batches.data?.map(b=><option key={b.batchId} value={b.batchId}>{b.batchName}</option>)}</select></label>
+      <label className="block text-sm font-medium">Đợt IOC<select className={control} value={selectedBatch?batchId:''} disabled={busy||batches.isPending||!!batches.error} onChange={e=>{setBatch(e.target.value);place.reset();}}><option value="">Chọn đợt IOC</option>{batches.data?.map(b=><option key={b.batchId} value={b.batchId}>{b.batchName}</option>)}</select></label>
       {batches.error&&<p role="alert">{getErrorMessage(batches.error)} <Button onClick={()=>batches.refetch()}>Thử lại</Button></p>}
       {!batches.isPending&&!batches.error&&!batches.data?.length&&<p>Chưa có đợt IOC để chọn.</p>}
-      <Button disabled={busy||!jobId||!selectedCandidate||!batchId||!!candidates.error||!!batches.error} onClick={()=>{setMessage('');place.mutate();}}>{place.isPending?'Đang ghép…':'Ghép'}</Button>
+      <Button disabled={busy||!selectedJob||!selectedCandidate||!selectedBatch||demands.isFetching||candidates.isFetching||batches.isFetching||!!demands.error||!!candidates.error||!!batches.error} onClick={()=>{setMessage('');place.mutate();}}>{place.isPending?'Đang ghép…':'Ghép'}</Button>
       {(place.error||cancel.error)&&<p role="alert" className="text-destructive">{getErrorMessage(place.error||cancel.error)}</p>}
       {message&&<p role="status">{message}</p>}
     </section>

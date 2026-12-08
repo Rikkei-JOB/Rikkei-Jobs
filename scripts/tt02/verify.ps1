@@ -18,13 +18,13 @@ $nonHired=Call POST '/staff/internship-placements' $staff @{jobId=$job;userId=$c
 Check ($nonHired.StatusCode-eq409) 'non-HIRED application rejected with 409'
 if($TestMockDown){
     try {
-        docker compose stop mock | Out-Null
+        docker compose pause mock | Out-Null
         $down=Call POST '/staff/internship-placements' $staff @{jobId=$job;userId=$candidate.userId;batchId='IOC-JB-2026-12'}
         Check ($down.StatusCode-eq503) 'mock down returns 503'
         $history=(Call GET "/staff/internship-placements?userId=$($candidate.userId)&status=PLACED" $staff).Content|ConvertFrom-Json
         Check ($history.total-eq0) 'mock down did not persist placement'
     } finally {
-        docker compose start mock | Out-Null
+        docker compose unpause mock | Out-Null
         $ready=$false
         for($attempt=0;$attempt-lt30;$attempt++) {
             try {
@@ -33,14 +33,14 @@ if($TestMockDown){
                 $ready=$true;break
             } catch {Start-Sleep -Seconds 1}
         }
-        if(-not $ready){throw 'Mock did not become ready after restart'}
+        if(-not $ready){throw 'Mock did not become ready after unpause'}
     }
 }
 $created=$null
 try {
     $response=Call POST '/staff/internship-placements' $staff @{jobId=$job;userId=$candidate.userId;batchId='IOC-JB-2026-12'}
     if($response.StatusCode-eq503) {
-        Write-Output 'PM connection not ready after restart; retrying the same placement once.'
+        Write-Output 'PM connection not ready after unpause; retrying the same placement once.'
         $response=Call POST '/staff/internship-placements' $staff @{jobId=$job;userId=$candidate.userId;batchId='IOC-JB-2026-12'}
     }
     Check ($response.StatusCode-eq201) "valid placement returns 201 through gateway (actual $($response.StatusCode): $($response.Content))"

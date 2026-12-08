@@ -23,9 +23,11 @@ public class HttpInternshipPmClient implements InternshipPmClient {
     public void ensureMember(String batchId,String lmsUserId) {
         try {
             var body=client.post().uri("/pm/batches/{batchId}/members",batchId)
-                .body(Map.of("lmsUserId",lmsUserId)).retrieve().body(JsonNode.class);
-            if (body==null || !batchId.equals(body.path("batchId").asText())
-                    || !lmsUserId.equals(body.path("lmsUserId").asText())) throw unavailable();
+                .body(Map.of("lmsUserId",lmsUserId)).retrieve().toEntity(JsonNode.class);
+            if(body.getStatusCode().value()!=201) throw unavailable();
+            var member=body.getBody();
+            if (member==null || !batchId.equals(member.path("batchId").asText())
+                    || !lmsUserId.equals(member.path("lmsUserId").asText())) throw unavailable();
         } catch(RestClientResponseException e) {
             if(e.getStatusCode().value()==409) {
                 try {

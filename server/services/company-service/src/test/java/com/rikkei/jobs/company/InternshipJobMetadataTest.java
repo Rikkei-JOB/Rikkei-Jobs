@@ -33,10 +33,18 @@ class InternshipJobMetadataTest extends CompanyApiTestSupport {
             .andExpect(jsonPath("$.durationWeeks").value(12));
     }
 
+    @Test void rejectsFractionalDurationOnUpdate() throws Exception {
+        var company=saveCompany("1000000001",CompanyStatus.ACTIVE);linkHr(HR1,company.getId());
+        var job=saveJob(company.getId(),com.rikkei.jobs.company.entity.JobStatus.DRAFT);
+        mvc.perform(put("/jobs/{id}",job.getId()).header("Authorization","Bearer "+token(HR1,Role.HR))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"IOC\",\"type\":\"INTERNSHIP\",\"durationWeeks\":1.5}"))
+            .andExpect(status().isBadRequest());
+    }
     @Test void rejectsInvalidDurationAndMetadataOnOtherTypes() throws Exception {
         var company = saveCompany("1000000001", CompanyStatus.ACTIVE);
         linkHr(HR1, company.getId());
         for (String json : new String[] {
+            "{\"title\":\"IOC\",\"type\":\"INTERNSHIP\",\"durationWeeks\":1.5}",
             "{\"title\":\"IOC\",\"type\":\"INTERNSHIP\",\"durationWeeks\":0}",
             "{\"title\":\"IOC\",\"type\":\"INTERNSHIP\",\"durationWeeks\":-1}",
             "{\"title\":\"IOC\",\"type\":\"FULLTIME\",\"durationWeeks\":12}",

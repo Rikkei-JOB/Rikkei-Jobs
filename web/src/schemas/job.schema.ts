@@ -60,8 +60,8 @@ export const jobFormSchema = z
     position: optionalText(255, "Vị trí"),
     level: z.union([z.literal(""), z.enum(JOB_LEVELS)]),
     type: z.union([z.literal(""), z.enum(JOB_TYPES)]),
-    preferredBatch: optionalText(100, "Đợt mong muốn"),
-    durationWeeks: optionalInteger(1, "Thời lượng phải là số tuần nguyên dương", MAX_JAVA_INT),
+    preferredBatch: z.string(),
+    durationWeeks: z.string(),
     salaryMin: optionalInteger(0, "Lương tối thiểu không được âm"),
     salaryMax: optionalInteger(0, "Lương tối đa không được âm"),
     workMode: z.union([z.literal(""), z.enum(WORK_MODES)]),
@@ -81,6 +81,16 @@ export const jobFormSchema = z
       .refine((skills) => new Set(skills.map((s) => s.skillId)).size === skills.length, "Kỹ năng bị trùng"),
   })
   .superRefine((values, ctx) => {
+    if (values.type === "INTERNSHIP") {
+      const fields = {
+        preferredBatch: optionalText(100, "Đợt mong muốn"),
+        durationWeeks: optionalInteger(1, "Thời lượng phải là số tuần nguyên dương", MAX_JAVA_INT),
+      };
+      for (const name of ["preferredBatch", "durationWeeks"] as const) {
+        const parsed = fields[name].safeParse(values[name]);
+        if (!parsed.success) for (const issue of parsed.error.issues) ctx.addIssue({ ...issue, path: [name] });
+      }
+    }
     if (salaryInverted(values.salaryMin, values.salaryMax)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["salaryMax"], message: MSG_SALARY });
     }
