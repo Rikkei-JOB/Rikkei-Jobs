@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
@@ -30,7 +31,7 @@ public class CompanyBranch {
     @Column(nullable = false)
     private String name;
 
-    /** Tên đã strip() và toLowerCase(Locale.ROOT); dùng để bảo đảm tên duy nhất trong công ty không phân biệt hoa thường. */
+    /** Khoá so trùng tên (duy nhất trong công ty, không phân biệt hoa thường và dạng Unicode); xem {@link #normalizeName}. */
     @Column(name = "name_lower", nullable = false)
     private String nameLower;
 
@@ -58,12 +59,20 @@ public class CompanyBranch {
         Instant now = Instant.now();
         createdAt = now;
         updatedAt = now;
-        nameLower = name.strip().toLowerCase(Locale.ROOT);
+        nameLower = normalizeName(name);
     }
 
     @PreUpdate
     void onUpdate() {
         updatedAt = Instant.now();
-        nameLower = name.strip().toLowerCase(Locale.ROOT);
+        nameLower = normalizeName(name);
+    }
+
+    /**
+     * Chuẩn hoá tên thành khoá so trùng: strip, gộp Unicode về NFC (để tên dựng sẵn và tổ hợp coi là một),
+     * rồi toLowerCase(ROOT). Dùng chung cho cả việc lưu ({@code nameLower}) và kiểm tra trùng ở service.
+     */
+    public static String normalizeName(String name) {
+        return Normalizer.normalize(name.strip(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
     }
 }

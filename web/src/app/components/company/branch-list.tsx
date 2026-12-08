@@ -25,6 +25,13 @@ export function BranchList({ locked }: { locked: boolean }) {
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
 
+  // Thông báo thành công tự ẩn sau 4s; lỗi giữ lại đến hành động kế tiếp.
+  React.useEffect(() => {
+    if (statusMessage === null) return;
+    const timer = window.setTimeout(() => setStatusMessage(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [statusMessage]);
+
   function clearFeedback() {
     setStatusMessage(null);
     setActionError(null);

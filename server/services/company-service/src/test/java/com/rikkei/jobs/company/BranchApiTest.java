@@ -16,6 +16,7 @@ import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.support.CompanyApiTestSupport;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -191,6 +192,21 @@ class BranchApiTest extends CompanyApiTestSupport {
                 "name", "chi nhánh CẦU GIẤY",
                 "city", "Hà Nội",
                 "address", "Xuân Thuỷ"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+    }
+
+    @Test
+    void duplicateNameDifferentUnicodeFormIs409() throws Exception {
+        String composed = Normalizer.normalize("Chi nhánh Đà Nẵng", Normalizer.Form.NFC);
+        String decomposed = Normalizer.normalize(composed, Normalizer.Form.NFD);
+        // Hai chuỗi hiển thị giống hệt nhau nhưng khác byte; sau chuẩn hoá NFC phải bị coi là trùng tên.
+        assertThat(decomposed).isNotEqualTo(composed);
+
+        postBranch(hr1Token(), Map.of("name", composed, "city", "Đà Nẵng", "address", "Số 1 Bạch Đằng"))
+                .andExpect(status().isCreated());
+
+        postBranch(hr1Token(), Map.of("name", decomposed, "city", "Đà Nẵng", "address", "Số 2 Bạch Đằng"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONFLICT"));
     }

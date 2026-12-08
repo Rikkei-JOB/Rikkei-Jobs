@@ -31,6 +31,8 @@ public class JobMapper {
                 .map(s -> new JobSkillResponse(s.getSkillId(), s.isRequired(), s.getMinScore()))
                 .toList();
         UUID branchId = job.getBranchId();
+        // Một truy vấn lấy tên chi nhánh cho mỗi JD: chỉ dùng cho chi tiết/tạo/sửa (một JD). Danh sách dùng toSummary
+        // (không có branchName); nếu sau này danh sách cần branchName thì nạp tên theo lô để tránh N+1.
         String branchName = branchId == null ? null : branchRepository.findNameById(branchId).orElse(null);
         return new JobResponse(job.getId(), job.getCompanyId(), job.getTitle(), job.getPosition(), job.getLevel(),
                 job.getType(), job.getQuantity(), job.getCity(), job.getAddress(), branchId, branchName,

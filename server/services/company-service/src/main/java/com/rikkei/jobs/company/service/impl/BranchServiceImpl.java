@@ -15,7 +15,6 @@ import com.rikkei.jobs.company.repository.CompanyBranchRepository;
 import com.rikkei.jobs.company.service.BranchService;
 import com.rikkei.jobs.company.service.CompanyService;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -48,7 +47,7 @@ public class BranchServiceImpl implements BranchService {
     public BranchResponse create(UUID hrUserId, BranchRequest request) {
         Company company = writableCompany(hrUserId);
         String name = request.getName().strip();
-        String nameLower = name.toLowerCase(Locale.ROOT);
+        String nameLower = CompanyBranch.normalizeName(name);
         // Kiểm tra trước để trả 409 rõ ràng; ràng buộc UNIQUE (company_id, name_lower) là lưới an toàn khi hai request đua nhau.
         if (branchRepository.existsByCompanyIdAndNameLower(company.getId(), nameLower)) {
             throw new ConflictException(DUPLICATE_BRANCH_NAME);
@@ -69,7 +68,7 @@ public class BranchServiceImpl implements BranchService {
         Company company = writableCompany(hrUserId);
         CompanyBranch branch = ownBranch(company, branchId);
         String name = request.getName().strip();
-        String nameLower = name.toLowerCase(Locale.ROOT);
+        String nameLower = CompanyBranch.normalizeName(name);
         if (branchRepository.existsByCompanyIdAndNameLowerAndIdNot(company.getId(), nameLower, branch.getId())) {
             throw new ConflictException(DUPLICATE_BRANCH_NAME);
         }
