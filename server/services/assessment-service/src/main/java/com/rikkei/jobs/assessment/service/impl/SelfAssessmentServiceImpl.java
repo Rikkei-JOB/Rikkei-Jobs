@@ -22,6 +22,7 @@ import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -76,8 +77,9 @@ public class SelfAssessmentServiceImpl implements SelfAssessmentService {
             AuthPrincipal principal, String bearerToken, SubmitSelfAssessmentRequest request) {
         UUID userId = principal.getUserId();
 
-        // Hàng khoá được tạo ở transaction riêng, rồi khoá ghi ở transaction chính để các lần gửi
-        // đồng thời của cùng người dùng chạy lần lượt (kể cả lần gửi đầu tiên, khi chưa có bản ghi nào).
+        // Bảo đảm có hàng khoá (chỉ chèn ở lần gửi đầu của mỗi người dùng; các lần sau existsById trả
+        // về ngay, không mở transaction riêng và không log ERROR), rồi khoá ghi để các lần gửi đồng thời
+        // của cùng người dùng chạy lần lượt (kể cả lần đầu, khi chưa có bản ghi self_assessments nào).
         lockService.ensureLockRow(userId);
         lockRepository.findForUpdateByUserId(userId);
 
@@ -100,7 +102,7 @@ public class SelfAssessmentServiceImpl implements SelfAssessmentService {
         assessment.setSubmittedAt(submittedAt);
         assessment = assessmentRepository.saveAndFlush(assessment);
 
-        List<SelfAssessmentScore> scores = new java.util.ArrayList<>();
+        List<SelfAssessmentScore> scores = new ArrayList<>();
         for (SelfAssessmentScoreRequest s : request.scores()) {
             String note = s.note() == null || s.note().isBlank() ? null : s.note();
             scores.add(new SelfAssessmentScore(
@@ -108,6 +110,10 @@ public class SelfAssessmentServiceImpl implements SelfAssessmentService {
         }
         scoreRepository.saveAllAndFlush(scores);
 
+        // Ghi sang profile-service qua HTTP trong khi vẫn giữ hàng khoá FOR UPDATE. Hai kho dữ liệu
+        // không được cập nhật nguyên tử: nếu profile ghi xong nhưng commit ở assessment lỗi thì profile
+        // đã có điểm mà assessment không lưu lần gửi (hiếm; coi như thiếu bền vững, không sai hành vi).
+        // Thời gian giữ khoá bị chặn trên bởi connect/read-timeout của ProfileSkillClient, không vô hạn.
         profileSkillClient.mergeSelfScores(
                 userId,
                 request.scores().stream()
@@ -124,9 +130,10 @@ public class SelfAssessmentServiceImpl implements SelfAssessmentService {
 
     /** Điểm gửi lên phải đúng bằng tập kỹ năng của mẫu: đủ, không thừa, không trùng. */
     private void validateSkillSet(EvaluationTemplate template, List<SelfAssessmentScoreRequest> scores) {
-        Set<UUID> expected = skillResolver.resolve(template).stream()
-                .map(SkillItem::skillId)
-                .collect(Collectors.toSet());
+        List<SkillItem> templateSkills = skillResolver.resolve(template);
+        Map<UUID, String> codeById = templateSkills.stream()
+                .collect(Collectors.toMap(SkillItem::skillId, SkillItem::code, (a, b) -> a));
+        Set<UUID> expected = new HashSet<>(codeById.keySet());
         Set<UUID> actual = new HashSet<>();
         Set<UUID> duplicated = new HashSet<>();
         for (SelfAssessmentScoreRequest s : scores) {
@@ -136,17 +143,26 @@ public class SelfAssessmentServiceImpl implements SelfAssessmentService {
         }
         if (!duplicated.isEmpty()) {
             throw new EvaluationValidationException(
-                    "Danh sách điểm không hợp lệ.", Map.of("scores", "Kỹ năng bị trùng: " + duplicated));
+                    "Danh sách điểm không hợp lệ.",
+                    Map.of("scores", "Kỹ năng bị trùng: " + labels(duplicated, codeById)));
         }
         Set<UUID> missing = new HashSet<>(expected);
         missing.removeAll(actual);
         Set<UUID> unknown = new HashSet<>(actual);
         unknown.removeAll(expected);
         if (!missing.isEmpty() || !unknown.isEmpty()) {
-            String detail = (missing.isEmpty() ? "" : "Thiếu kỹ năng: " + missing + ". ")
-                    + (unknown.isEmpty() ? "" : "Kỹ năng không thuộc mẫu: " + unknown + ".");
+            String detail = (missing.isEmpty() ? "" : "Thiếu kỹ năng: " + labels(missing, codeById) + ". ")
+                    + (unknown.isEmpty() ? "" : "Kỹ năng không thuộc mẫu: " + labels(unknown, codeById) + ".");
             throw new EvaluationValidationException(
                     "Danh sách điểm phải khớp đúng các kỹ năng của mẫu.", Map.of("scores", detail.trim()));
         }
+    }
+
+    /** Đổi tập id kỹ năng sang chuỗi mã để thông điệp lỗi dễ đọc; kỹ năng ngoài mẫu không có mã thì giữ id. */
+    private static String labels(Set<UUID> ids, Map<UUID, String> codeById) {
+        return ids.stream()
+                .map(id -> codeById.getOrDefault(id, id.toString()))
+                .sorted()
+                .collect(Collectors.joining(", ", "[", "]"));
     }
 }

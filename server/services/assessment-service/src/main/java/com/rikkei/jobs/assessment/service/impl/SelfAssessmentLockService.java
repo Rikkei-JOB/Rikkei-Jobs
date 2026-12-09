@@ -25,11 +25,18 @@ public class SelfAssessmentLockService {
     }
 
     /**
-     * Bảo đảm hàng khoá của người dùng tồn tại. Chạy ở transaction riêng (REQUIRES_NEW) và commit ngay.
-     * Lần chạy song song thua cuộc gặp lỗi trùng khoá thì transaction riêng được rollback rồi lỗi bị bỏ qua;
-     * bắt lỗi ở ngoài transaction để không dính cờ rollback-only, và transaction chính không bị ảnh hưởng.
+     * Bảo đảm hàng khoá của người dùng tồn tại. Hàng này chỉ cần tạo một lần cho mỗi người dùng (ở lần
+     * gửi đầu tiên), nên trước hết đọc {@code existsById} ngay trong transaction đang chạy: đã có thì
+     * trả về luôn, không mở transaction riêng và không chèn — những lần gửi sau (phần lớn) chỉ dùng một
+     * connection và không ghi dòng ERROR trùng khoá vào log Postgres.
+     * <p>Chỉ khi chưa có hàng mới chèn trong transaction riêng (REQUIRES_NEW) rồi commit ngay. Hai lần
+     * gửi đầu tiên song song: luồng thua cuộc gặp lỗi trùng khoá, bắt ở ngoài transaction để không dính
+     * cờ rollback-only và transaction chính không bị ảnh hưởng.
      */
     public void ensureLockRow(UUID userId) {
+        if (lockRepository.existsById(userId)) {
+            return;
+        }
         try {
             requiresNew.executeWithoutResult(status -> lockRepository.saveAndFlush(new SelfAssessmentLock(userId)));
         } catch (DataIntegrityViolationException e) {
