@@ -1,0 +1,11 @@
+== Mentor (lms-mt-001)
+ĐẠT       M1 đăng nhập qua LMS
+ĐẠT       M2 xem mẫu phiếu đánh giá
+ĐẠT       M7 gọi API quản trị mẫu phiếu → 403
+== Quản trị (lms-ad-001)
+ĐẠT       A1 đăng nhập qua LMS
+ĐẠT       A5 xem cấu hình AI
+ĐẠT       A6 xem nhật ký AI
+ĐẠT       A8 gọi API của ứng viên → 403
+
+Tổng: 7 đạt, 0 không đạt

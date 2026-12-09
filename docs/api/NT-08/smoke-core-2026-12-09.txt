@@ -1,0 +1,43 @@
+== Ứng viên (lms-sv-001)
+ĐẠT       C1 đăng nhập qua LMS
+ĐẠT       C1 /auth/me trả CANDIDATE
+ĐẠT       C2 xem hồ sơ của mình (200)
+ĐẠT       C8 gọi API của HR → 403
+ĐẠT       C8 gọi API quản trị → 403
+ĐẠT       C8 tìm ứng viên (API HR) → 403
+== HR (hr1, hr2)
+ĐẠT       H1 đăng nhập email/mật khẩu
+ĐẠT       H2 tìm ứng viên JD seed NT-16 (total=1000)
+ĐẠT       H2 kết quả tìm không có email/SĐT
+ĐẠT       H3 SQL injection ở ô tìm → 0 kết quả
+ĐẠT       H4 xuất Excel (200)
+ĐẠT       H4 file đúng định dạng .xlsx
+ĐẠT       H4 số dòng = số ứng viên tìm được (1000)
+ĐẠT       H7 HR công ty B xuất Excel JD của công ty A → 404
+ĐẠT       H7 HR công ty B tìm ứng viên JD của công ty A → 404
+ĐẠT       H5 kanban không có email/SĐT
+ĐẠT       H6 xem liên hệ ứng viên chưa mở → 403 CONTACT_LOCKED
+ĐẠT       H8 gọi API cán bộ → 403
+ĐẠT       H8 HR gọi /staff/jobs → 403
+== Cán bộ (lms-st-001)
+ĐẠT       S1 đăng nhập qua LMS
+ĐẠT       S2 xem JD chờ duyệt
+ĐẠT       S3 xem đơn ứng tuyển toàn hệ thống
+ĐẠT       S4 xem yêu cầu mở liên hệ
+ĐẠT       S5 xem nhật ký xem liên hệ
+ĐẠT       S7 gọi API quản trị kỹ năng → 403
+ĐẠT       S9 gọi API của HR → 403
+KHÔNG ĐẠT S10 page rất lớn → 400 (BUG-03)
+== Mentor (lms-mt-001)
+ĐẠT       M1 đăng nhập qua LMS
+ĐẠT       M8 xem kanban tuyển dụng → 403
+ĐẠT       M9 xem nhật ký liên hệ → 403
+== Quản trị (lms-ad-001)
+ĐẠT       A1 đăng nhập qua LMS
+ĐẠT       A2 SQL injection ở ô tìm người dùng → 0 kết quả
+ĐẠT       A9 API nội bộ không mở qua gateway
+== Token xấu (mọi vai trò)
+ĐẠT       T1 sửa vai trò trong token → 401
+ĐẠT       T2 token sai định dạng → 401
+
+Tổng: 34 đạt, 1 không đạt
