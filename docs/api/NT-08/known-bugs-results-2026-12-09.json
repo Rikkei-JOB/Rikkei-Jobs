@@ -1,0 +1,128 @@
+[
+    {
+        "suite":  "com.rikkei.jobs.common.nt08.Nt08ConfigKnownBugsTest",
+        "tests":  1,
+        "failures":  1,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:36:54.8910623+07:00",
+        "cases":  [
+                      {
+                          "name":  "bug05NoPublicFallbackForSecrets",
+                          "failureType":  "java.lang.AssertionError",
+                          "message":  "[khoá bí mật có giá trị mặc định công khai] \nExpecting empty but was: [\"ai-service: JWT_SECRET\",\n    \"assessment-service: INTERNAL_SERVICE_KEY\",\n    \"assessment-service: JWT_SECRET\",\n    \"company-service: INTERNAL_SERVICE_KEY\",\n    \"company-service: JWT_SECRET\",\n    \"identity-service: JWT_SECRET\",\n    \"identity-service: LMS_SERVICE_KEY\",\n    \"identity-service: INTERNAL_SERVICE_KEY\",\n    \"internship-service: JWT_SECRET\",\n    \"learning-service: INTERNAL_SERVICE_KEY\",\n    \"learning-service: JWT_SECRET\",\n    \"profile-service: INTERNAL_SERVICE_KEY\",\n    \"profile-service: INTERNAL_SERVICE_KEY\",\n    \"profile-service: LMS_SERVICE_KEY\",\n    \"profile-service: LMS_SERVICE_KEY\",\n    \"profile-service: JWT_SECRET\",\n    \"recruitment-service: LMS_SERVICE_KEY\",\n    \"recruitment-service: INTERNAL_SERVICE_KEY\",\n    \"recruitment-service: INTERNAL_SERVICE_KEY\",\n    \"recruitment-service: INTERNAL_SERVICE_KEY\",\n    \"recruitment-service: INTERNAL_SERVICE_KEY\",\n    \"recruitment-service: JWT_SECRET\"]",
+                          "errorType":  null
+                      }
+                  ]
+    },
+    {
+        "suite":  "com.rikkei.jobs.assessment.nt08.Nt08AssessmentKnownBugsTest",
+        "tests":  1,
+        "failures":  1,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:41:07.4372304+07:00",
+        "cases":  [
+                      {
+                          "name":  "bug10MentorCanEvaluateAnyone",
+                          "failureType":  "java.lang.AssertionError",
+                          "message":  "Range for response status value 201 expected:\u003cCLIENT_ERROR\u003e but was:\u003cSUCCESSFUL\u003e",
+                          "errorType":  null
+                      }
+                  ]
+    },
+    {
+        "suite":  "com.rikkei.jobs.company.nt08.Nt08CompanyKnownBugsTest",
+        "tests":  3,
+        "failures":  3,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:40:07.7974594+07:00",
+        "cases":  [
+                      {
+                          "name":  "bug11SearchSurvivesRecruitmentOutage",
+                          "failureType":  "java.lang.AssertionError",
+                          "message":  "Status expected:\u003c200\u003e but was:\u003c503\u003e",
+                          "errorType":  null
+                      },
+                      {
+                          "name":  "bug01WrongRoleWithInvalidBodyGets403",
+                          "failureType":  "java.lang.AssertionError",
+                          "message":  "Status expected:\u003c403\u003e but was:\u003c400\u003e",
+                          "errorType":  null
+                      },
+                      {
+                          "name":  "bug03HugePageGets400",
+                          "failureType":  "java.lang.AssertionError",
+                          "message":  "Status expected:\u003c400\u003e but was:\u003c500\u003e",
+                          "errorType":  null
+                      }
+                  ]
+    },
+    {
+        "suite":  "com.rikkei.jobs.identity.nt08.Nt08IdentityKnownBugsTest",
+        "tests":  2,
+        "failures":  2,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:37:53.4694191+07:00",
+        "cases":  [
+                      {
+                          "name":  "bug08LockoutRevealsWhichEmailsExist",
+                          "failureType":  "org.opentest4j.AssertionFailedError",
+                          "message":  "[phản hồi cho email có thật] \nexpected: \"INVALID_CREDENTIALS\"\n but was: \"ACCOUNT_LOCKED\"",
+                          "errorType":  null
+                      },
+                      {
+                          "name":  "bug09ForgotPasswordIsNotThrottled",
+                          "failureType":  "org.mockito.exceptions.verification.MoreThanAllowedActualInvocations",
+                          "message":  "\nWanted at most 3 times but was 20",
+                          "errorType":  null
+                      }
+                  ]
+    },
+    {
+        "suite":  "com.rikkei.jobs.profile.nt08.Nt08ProfileKnownBugsTest",
+        "tests":  1,
+        "failures":  1,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:39:20.2176242+07:00",
+        "cases":  [
+                      {
+                          "name":  "bug04ContactInFreeTextReachesHrFeed",
+                          "failureType":  "java.lang.AssertionError",
+                          "message":  "[liên hệ lọt qua headline] \nExpecting empty but was: [\"public-candidates trông như email: {\"items\":[{\"userId\":\"b3fccea9-3300-4965-81db-4566765910f6\",\"fullName\":\"Ứng viên NT08\",\"avatarUrl\":null,\"headline\":\"Java dev, gọi 0987 654 321 hoặc mail leak@example.test\",\"program\":\"IOC\",\"className\":\"K62\",\"skills\":[]}],\"total\":1,\"truncated\":false}\",\n    \"public-candidates trông như số điện thoại: {\"items\":[{\"userId\":\"b3fccea9-3300-4965-81db-4566765910f6\",\"fullName\":\"Ứng viên NT08\",\"avatarUrl\":null,\"headline\":\"Java dev, gọi 0987 654 321 hoặc mail leak@example.test\",\"program\":\"IOC\",\"className\":\"K62\",\"skills\":[]}],\"total\":1,\"truncated\":false}\"]",
+                          "errorType":  null
+                      }
+                  ]
+    },
+    {
+        "suite":  "com.rikkei.jobs.recruitment.Nt08RecruitmentKnownBugsTest",
+        "tests":  3,
+        "failures":  3,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:43:13.5195188+07:00",
+        "cases":  [
+                      {
+                          "name":  "bug01WrongRoleWithInvalidBodyGets403",
+                          "failureType":  "java.lang.AssertionError",
+                          "message":  "Status expected:\u003c403\u003e but was:\u003c400\u003e",
+                          "errorType":  null
+                      },
+                      {
+                          "name":  "bug02OtherCandidateGets404OnSomeoneElsesApplication",
+                          "failureType":  "java.lang.AssertionError",
+                          "message":  "Status expected:\u003c404\u003e but was:\u003c403\u003e",
+                          "errorType":  null
+                      },
+                      {
+                          "name":  "bug03HugePageGets400",
+                          "failureType":  "java.lang.AssertionError",
+                          "message":  "Status expected:\u003c400\u003e but was:\u003c500\u003e",
+                          "errorType":  null
+                      }
+                  ]
+    }
+]
