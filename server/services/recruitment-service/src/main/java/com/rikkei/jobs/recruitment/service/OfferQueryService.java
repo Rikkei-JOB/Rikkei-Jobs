@@ -1,5 +1,9 @@
 package com.rikkei.jobs.recruitment.service;
 
+import com.rikkei.jobs.recruitment.dto.response.OfferLocationResponse;
+import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
+import com.rikkei.jobs.common.config.security.principle.Role;
+import com.rikkei.jobs.common.config.exception.ForbiddenException;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.dto.response.PageResponse;
@@ -17,6 +21,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class OfferQueryService {
     private final OfferRepository offers;
     private final ApplicationRepository applications;
+    private final OfferLocationService locations;
+
+    public OfferLocationResponse location(
+        AuthPrincipal actor, UUID applicationId) {
+        if (actor == null || actor.getRole() != Role.HR)
+            throw new ForbiddenException("Chỉ HR được xem địa điểm offer.");
+        var application = applications.findById(applicationId)
+            .filter(a -> a.getCompanyId().equals(actor.getCompanyId()))
+            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển."));
+        return locations.resolve(application.getJobId(), application.getCompanyId());
+    }
 
     @Transactional(readOnly = true)
     public PageResponse<OfferResponse> listOwn(UUID userId, int page, int size) {

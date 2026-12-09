@@ -1,5 +1,7 @@
 package com.rikkei.jobs.recruitment.controller;
 
+import com.rikkei.jobs.recruitment.dto.response.OfferLocationResponse;
+import com.rikkei.jobs.recruitment.service.OfferQueryService;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Roles;
 import com.rikkei.jobs.recruitment.dto.request.CreateOfferRequest;
@@ -18,21 +20,28 @@ import org.springframework.web.bind.annotation.*;
 @PreAuthorize(Roles.HR)
 public class HrOfferController {
     private final OfferCommandService offers;
+    private final OfferQueryService queries;
+
+    @GetMapping("/{id}/offer-location")
+    public OfferLocationResponse location(
+        @AuthenticationPrincipal AuthPrincipal actor, @PathVariable("id") UUID id) {
+        return queries.location(actor, id);
+    }
 
     @PostMapping("/{id}/offer") @ResponseStatus(HttpStatus.CREATED)
-    public OfferResponse send(@AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID id,
+    public OfferResponse send(@AuthenticationPrincipal AuthPrincipal actor, @PathVariable("id") UUID id,
         @Valid @RequestBody CreateOfferRequest request) {
         return offers.send(actor, id, request);
     }
 
     @PostMapping("/{id}/offer/confirm-onboard")
     public EmploymentRecordResponse confirmOnboard(@AuthenticationPrincipal AuthPrincipal actor,
-        @PathVariable UUID id) {
+        @PathVariable("id") UUID id) {
         return offers.confirmOnboard(actor, id);
     }
 
     @PostMapping("/{id}/offer/revoke")
-    public OfferResponse revoke(@AuthenticationPrincipal AuthPrincipal actor, @PathVariable UUID id,
+    public OfferResponse revoke(@AuthenticationPrincipal AuthPrincipal actor, @PathVariable("id") UUID id,
         @Valid @RequestBody com.rikkei.jobs.recruitment.dto.request.RevokeOfferRequest request) {
         return offers.revoke(actor, id, request);
     }

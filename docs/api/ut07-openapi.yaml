@@ -8,11 +8,34 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /applications/{id}/offer-location:
+    get:
+      operationId: getOfferLocation
+      summary: HR xem địa điểm từ chi nhánh hiện tại của JD
+      description: Chỉ HR thuộc công ty của đơn. Không dùng để đọc lại địa điểm offer đã gửi. Gửi offer luôn xác minh lại chi nhánh và lưu tên, địa chỉ, thành phố tại thời điểm gửi.
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      responses:
+        '200':
+          description: Địa điểm cùng lý do chặn nếu thiếu chi nhánh hoặc chi nhánh INACTIVE
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workLocation, blockedReason]
+                properties:
+                  workLocation: { type: string, nullable: true, maxLength: 700 }
+                  blockedReason: { type: string, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /applications/{id}/offer:
     post:
       operationId: sendOffer
       summary: HR gửi offer cho đơn đã qua vòng phỏng vấn cuối
-      description: HR phải thuộc công ty của đơn. Đơn phải INTERVIEW, có ít nhất một vòng, không còn PENDING/NO_SHOW và vòng cuối PASS. Mọi vòng phải có lịch xác nhận SCHEDULED/DONE đã đến endAt. Chỉ gửi lần đầu hoặc phát hành bản mới sau REVOKED; mỗi bản có UUID và version riêng. Thành công đổi đơn sang OFFER và tạo email gắn với đúng phiên bản qua outbox.
+      description: Địa điểm lấy từ chi nhánh ACTIVE của JD; thiếu hoặc INACTIVE trả 409. workLocation do client gửi bị bỏ qua. HR phải thuộc công ty của đơn. Đơn phải INTERVIEW, có ít nhất một vòng, không còn PENDING/NO_SHOW và vòng cuối PASS. Mọi vòng phải có lịch xác nhận SCHEDULED/DONE đã đến endAt. Chỉ gửi lần đầu hoặc phát hành bản mới sau REVOKED; mỗi bản có UUID và version riêng. Thành công đổi đơn sang OFFER và tạo email gắn với đúng phiên bản qua outbox.
       parameters:
         - $ref: '#/components/parameters/ApplicationId'
       requestBody:
@@ -20,7 +43,7 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/CreateOffer' }
-            example: { position: Java Developer, salary: 12000000, startDate: '2030-02-01', workLocation: 'Hà Nội', responseDeadline: '2030-01-03T00:00:00Z', note: 'Làm việc hybrid' }
+            example: { position: Java Developer, salary: 12000000, startDate: '2030-02-01', responseDeadline: '2030-01-03T00:00:00Z', note: 'Làm việc hybrid' }
       responses:
         '201': { description: Offer đã gửi, content: { application/json: { schema: { $ref: '#/components/schemas/Offer' } } } }
         '400': { $ref: '#/components/responses/Error' }
@@ -162,12 +185,12 @@ components:
         errors: { type: object, nullable: true, additionalProperties: true }
     CreateOffer:
       type: object
-      required: [position, salary, startDate, workLocation, responseDeadline]
+      required: [position, salary, startDate, responseDeadline]
       properties:
         position: { type: string, minLength: 1, maxLength: 255 }
         salary: { type: integer, format: int64, minimum: 1, description: VND/tháng gross }
         startDate: { type: string, format: date, description: Không ở quá khứ theo ngày lịch Asia/Ho_Chi_Minh }
-        workLocation: { type: string, minLength: 1, maxLength: 500 }
+        workLocation: { type: string, nullable: true, deprecated: true, description: Ignored. Server derives location from the active branch of the job. }
         responseDeadline: { type: string, format: date-time, description: ISO 8601 với múi giờ; phải ở tương lai và trước 00 giờ startDate tại Asia/Ho_Chi_Minh }
         note: { type: string, nullable: true, maxLength: 2000 }
     Offer:
@@ -179,7 +202,7 @@ components:
         position: { type: string }
         salary: { type: integer, format: int64, description: VND/tháng gross }
         startDate: { type: string, format: date }
-        workLocation: { type: string }
+        workLocation: { type: string, maxLength: 700, description: Snapshot of job branch at send time }
         note: { type: string, nullable: true }
         responseDeadline: { type: string, format: date-time }
         status: { type: string, enum: [SENT, ACCEPTED, DECLINED, EXPIRED, REVOKED] }

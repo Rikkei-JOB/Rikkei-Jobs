@@ -13,7 +13,7 @@ public record CreateOfferRequest(
     @NotBlank @Size(max = 255) String position,
     @NotNull @Positive @Digits(integer = 18, fraction = 0) BigDecimal salary,
     @NotNull LocalDate startDate,
-    @NotBlank @Size(max = 500) String workLocation,
+    String workLocation,
     @NotNull OffsetDateTime responseDeadline,
     @Size(max = 2000) String note
 ) {}

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useRef, type FormEvent } from "react";
+import { useState, useRef, useEffect, type FormEvent } from "react";
 import { Button } from "@/app/components/ui/button";
 import type { HrApplicationDetail } from "@/interface/hr-application";
 import { formatOfferSalary, offerStatusLabel } from "@/interface/offer";
+import type { OfferLocation } from "@/interface/offer";
 import { ApiError, getErrorMessage } from "@/services/api";
 import { hrApplicationService } from "@/services/hr-application.service";
 import { useJourneyNow } from "@/app/components/applications/use-journey-now";
@@ -55,7 +56,8 @@ export function OfferPanel({
   const [position, setPosition] = useState(application.jobTitle);
   const [salary, setSalary] = useState("");
   const [startDate, setStartDate] = useState("");
-  const [workLocation, setWorkLocation] = useState("");
+  const [location, setLocation] = useState<{ key: string; data?: OfferLocation; error?: string } | null>(null);
+  const [locationAttempt, setLocationAttempt] = useState(0);
   const [responseDeadline, setResponseDeadline] = useState("");
   const [note, setNote] = useState("");
   const [locallyConfirmedAt, setLocallyConfirmedAt] = useState<string | null>(
@@ -69,6 +71,26 @@ export function OfferPanel({
     rounds[rounds.length - 1].result === "PASS";
   const canCreate = eligible && !readOnly && (!application.offer || application.offer.status === "REVOKED");
 
+  const locationKey = `${application.id}:${application.offer?.id ?? "new"}:${canCreate}:${locationAttempt}`;
+  useEffect(() => {
+    if (!canCreate) return;
+    const controller = new AbortController();
+    let active = true;
+    hrApplicationService.offerLocation(application.id, controller.signal).then(data => {
+      if (active) setLocation({ key: locationKey, data });
+    }).catch(reason => {
+      if (active) setLocation({ key: locationKey, error: getErrorMessage(reason) });
+    });
+    return () => { active = false; controller.abort(); };
+  }, [application.id, canCreate, locationKey]);
+
+  const currentLocation = location?.key === locationKey ? location : null;
+  const locationReady = Boolean(currentLocation?.data?.workLocation?.trim() && !currentLocation.data.blockedReason);
+  function reloadLocation() {
+    setLocation(null);
+    setLocationAttempt(value => value + 1);
+  }
+
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const amount = Number(salary.replaceAll(".", ""));
@@ -81,7 +103,7 @@ export function OfferPanel({
       setError(dateError);
       return;
     }
-    if (saving.current || busy || !canCreate || uncertain || sent) return;
+    if (saving.current || busy || !canCreate || !locationReady || uncertain || sent) return;
     saving.current = true;
     setBusy(true);
     onBusyChange?.(true);
@@ -91,7 +113,6 @@ export function OfferPanel({
         position: position.trim(),
         salary: amount,
         startDate,
-        workLocation: workLocation.trim(),
         responseDeadline: new Date(vietnamDeadline(responseDeadline)).toISOString(),
         note: note.trim() || null,
       });
@@ -99,7 +120,7 @@ export function OfferPanel({
       onChanged();
     } catch (reason) {
       setError(getErrorMessage(reason));
-      if (reason instanceof ApiError && reason.status === 409) onChanged();
+      if (reason instanceof ApiError && reason.status === 409) { onChanged(); reloadLocation(); }
       if (reason instanceof ApiError && reason.status === 0) {
         unknownOutcome.current = true;
         setUncertain(true);
@@ -290,16 +311,23 @@ export function OfferPanel({
                 onChange={(e) => setStartDate(e.target.value)}
               />
             </label>
+            <div className="space-y-2">
             <label className="block text-sm">
               Địa điểm làm việc
-              <input
-                className="mt-1 w-full rounded-lg border bg-background px-3 py-2"
-                required
-                maxLength={500}
-                value={workLocation}
-                onChange={(e) => setWorkLocation(e.target.value)}
+              <textarea
+                className="mt-2 w-full resize-none rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm"
+                rows={3}
+                readOnly
+                value={currentLocation?.data?.workLocation ?? ""}
+                aria-describedby="offer-location-help"
               />
             </label>
+            <div id="offer-location-help" className="text-sm text-muted-foreground" aria-live="polite">
+              {!currentLocation && "Đang tải địa điểm từ chi nhánh của JD…"}
+              {currentLocation?.data && (currentLocation.data.blockedReason || "Địa điểm lấy từ chi nhánh của JD, không thể chỉnh sửa trong offer.")}
+              {currentLocation?.error && <><p role="alert">{currentLocation.error}</p><Button type="button" variant="outline" onClick={reloadLocation}>Thử lại địa điểm</Button></>}
+            </div>
+            </div>
             <label className="block text-sm">
               Hạn trả lời
               <input
@@ -322,7 +350,7 @@ export function OfferPanel({
               />
             </label>
             <div className="sm:col-span-2">
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || !locationReady}>
                 {busy ? "Đang gửi…" : application.offer?.status === "REVOKED" ? "Phát hành lại offer" : "Gửi offer"}
               </Button>
             </div>

@@ -30,6 +30,7 @@ public class OfferCommandService {
     private final EmploymentRecordRepository employmentRecords;
     private final InterviewRoundRepository rounds;
     private final OfferEligibilityPolicy eligibility;
+    private final OfferLocationService locations;
     private final ApplicationTransitionService transitions;
     private final Clock clock;
     private final InterviewQueryService interviewQueries;
@@ -55,7 +56,6 @@ public class OfferCommandService {
                 throw new ConflictException("Mọi vòng phải có lịch xác nhận đã kết thúc và không bị huỷ trước khi gửi offer.");
         }
         if (request == null || request.position() == null || request.position().isBlank()
-            || request.workLocation() == null || request.workLocation().isBlank()
             || request.salary() == null || request.salary().signum() <= 0 || request.salary().stripTrailingZeros().scale() > 0
             || request.salary().precision() > 18 || request.startDate() == null
             || request.responseDeadline() == null || !request.responseDeadline().toInstant().isAfter(clock.instant()))
@@ -64,11 +64,13 @@ public class OfferCommandService {
             throw new BadRequestException("Ngày bắt đầu không được ở quá khứ theo giờ Việt Nam.");
         if (!request.responseDeadline().toInstant().isBefore(request.startDate().atStartOfDay(VIETNAM).toInstant()))
             throw new BadRequestException("Hạn trả lời phải trước ngày bắt đầu làm việc theo giờ Việt Nam.");
+        var location = locations.resolve(application.getJobId(), application.getCompanyId());
+        if (location.blockedReason() != null) throw new ConflictException(location.blockedReason());
         var offer = new Offer();
         offer.setId(UUID.randomUUID()); offer.setApplicationId(applicationId);
         offer.setVersion(previous == null ? 1 : previous.getVersion() + 1);
         offer.setPosition(request.position().strip()); offer.setSalary(request.salary().longValueExact());
-        offer.setStartDate(request.startDate()); offer.setWorkLocation(request.workLocation().strip());
+        offer.setStartDate(request.startDate()); offer.setWorkLocation(location.workLocation());
         offer.setNote(request.note() == null ? null : request.note().strip());
         offer.setResponseDeadline(request.responseDeadline().toInstant());
         offer.setStatus(OfferStatus.SENT); offer.setCreatedAt(clock.instant());

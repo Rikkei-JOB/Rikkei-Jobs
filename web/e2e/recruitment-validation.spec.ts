@@ -18,6 +18,7 @@ async function fixture(page: Page, status = "INTERVIEW", result = "PASS", confir
     const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/offer-location")) return route.fulfill({ headers, json: { workLocation: "Trụ sở — 123 Đường mới, Hà Nội", blockedReason: null } });
     let json: unknown = {};
     if (path.endsWith("/auth/me")) json = user;
     if (path.endsWith("/mentor/rounds")) json = { items: [{ jobTitle: "Java Developer", companyName: "Rikkei", applicationStatus: status, round }], total: 1, page: 1, size: 100 };
@@ -38,7 +39,7 @@ async function fixture(page: Page, status = "INTERVIEW", result = "PASS", confir
 async function terms(page: Page) {
   await page.getByLabel("Lương gross/tháng (VND)").fill("15000000");
   await page.getByLabel("Ngày bắt đầu", { exact: true }).fill("2030-01-03");
-  await page.getByLabel("Địa điểm làm việc").fill("Hà Nội");
+  await expect(page.getByLabel("Địa điểm làm việc")).toHaveValue("Trụ sở — 123 Đường mới, Hà Nội");
   await page.getByLabel("Hạn trả lời", { exact: true }).fill("2030-01-02T16:00");
 }
 async function capture(page: Page, name: string) {

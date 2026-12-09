@@ -1,5 +1,7 @@
 package com.rikkei.jobs.company.service.impl;
 
+import com.rikkei.jobs.company.dto.response.JobOfferLocationResponse;
+import com.rikkei.jobs.company.repository.CompanyBranchRepository;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.company.client.IdentityClient;
 import com.rikkei.jobs.company.client.IdentityUserStatus;
@@ -38,6 +40,21 @@ public class JobContextServiceImpl implements JobContextService {
     private final CompanyRepository companies;
     private final CompanyHrRepository companyHrs;
     private final IdentityClient identity;
+    private final CompanyBranchRepository branches;
+
+    @Override
+    @Transactional(readOnly = true)
+    public JobOfferLocationResponse offerLocation(UUID jobId, UUID companyId) {
+        var job = jobs.findById(jobId).filter(j -> j.getCompanyId().equals(companyId))
+            .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+        if (job.getBranchId() == null) {
+            return new JobOfferLocationResponse(jobId, companyId, null, null, null, null, null);
+        }
+        var branch = branches.findByIdAndCompanyId(job.getBranchId(), companyId)
+            .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+        return new JobOfferLocationResponse(jobId, companyId, branch.getId(),
+            branch.getName(), branch.getAddress(), branch.getCity(), branch.getStatus().name());
+    }
 
     /**
      * Cố ý không dùng @Transactional: activeHrEmails gọi HTTP sang identity, nếu nằm trong transaction thì giữ
