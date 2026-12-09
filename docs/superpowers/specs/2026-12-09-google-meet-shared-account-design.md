@@ -1,6 +1,6 @@
 # Google Meet bằng tài khoản tuyển dụng chung
 
-Trạng thái: bản thiết kế chờ người dùng duyệt. Ngày: 09/12/2026.
+Trạng thái: người dùng đã duyệt trong chat. Ngày: 09/12/2026.
 
 ## Mục tiêu và lựa chọn đã xác nhận
 
