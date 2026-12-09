@@ -5,13 +5,15 @@ Bộ kiểm thử bảo mật chạy bằng một lệnh cho 7 module, kế ho�
 | Sản phẩm | Vị trí |
 |---|---|
 | Kế hoạch kiểm thử (5 vai trò, cột Đạt/Không đạt) | [docs/test-plan.md](../test-plan.md) |
-| Danh sách lỗi (12 lỗi) | [docs/bugs.md](../bugs.md) |
+| Danh sách lỗi (12 lỗi mở, 1 lỗi migration đã sửa local) | [docs/bugs.md](../bugs.md) |
 | Kết quả kiểm thử tải | [NT-08/load-report.md](NT-08/load-report.md) |
 | Test tự động | `server/**/src/test/java/**/nt08/`, `Nt08*Test.java` |
 | Script | `scripts/nt08/` (`test-security.sh`/`.ps1`, `smoke-roles.ps1`, `load-search.js`) |
 | Xuất Excel | `GET /api/v1/jobs/{id}/candidates/export`, nút "Xuất Excel" ở `/hr/jobs/{id}/candidates` ([DN-03 §4.1](DN-03-candidate-sourcing.md#41-hr--company-service)) |
 
 ## 1. Cách chạy
+
+Kết quả ngày **2026-12-09** sau merge `test` được lưu trong [báo cáo xác minh](NT-08/verification-2026-12-09.md). Backend được build lại từ source hiện tại, kèm sửa trùng migration company `V11`. Bộ chính **122/122 đạt**; nhóm lỗi có **11 assertion thất bại**; kiểm thử tải 20 VU vẫn chưa đạt.
 
 ```sh
 # Bộ chính (tag nt08): 122 test, khoảng 5 phút, phải xanh. Cần JDK 21, Maven, Docker (recruitment dùng Testcontainers).
@@ -39,6 +41,8 @@ docker run --rm -i --add-host=host.docker.internal:host-gateway -v "$PWD/scripts
   -e API=http://host.docker.internal:8080/api/v1 grafana/k6 run /nt08/load-search.js
 ```
 
+Máy hạn chế RAM có thể chạy smoke theo hai đợt với `-Phase Core` và `-Phase Extended`. Core cần identity, profile, company, recruitment, gateway; Extended cần identity, assessment, learning, ai, gateway. Hai đợt dùng chung hạ tầng và lặp bước đăng nhập mentor/admin.
+
 ## 2. Bộ test tự động
 
 Mỗi module có một lớp `Nt08<Module>SecurityTest` (tag `nt08`). Phần dùng chung nằm ở `common-core/src/test/.../nt08/Nt08Security.java`, xuất qua test-jar:
@@ -58,7 +62,7 @@ Mỗi module có một lớp `Nt08<Module>SecurityTest` (tag `nt08`). Phần dù
 | `Nt08LearningSecurityTest` | 12 | 5 endpoint, HR đặt mục tiêu | mục tiêu của ứng viên khác | DB: check một mục tiêu, FK, unique |
 | `Nt08AiSecurityTest` | 12 | 4 endpoint, cán bộ sửa cấu hình, ứng viên thử prompt | — | DB: check id cấu hình, nhà cung cấp, nhiệt độ, điểm gợi ý |
 
-Kết quả lần chạy gần nhất: **122/122 đạt** (8 module, `BUILD SUCCESS`).
+Kết quả lần chạy ngày 2026-12-09: **122/122 đạt** (8 module gồm common-core và 7 service, `BUILD SUCCESS`, 0 test bỏ qua).
 
 ### 2.1 Kiểm lộ liên hệ
 
@@ -115,6 +119,7 @@ File tải về: [ung-vien-a5fa8cbc-….xlsx](screenshots/NT-08/ung-vien-a5fa8cb
 
 ## 5. Hạn chế
 
+- C4 và H10 đã được người kiểm thử xác nhận đạt trên giao diện ngày 2026-12-09, với frontend từ commit `9e37aa5` và backend từ Docker image có sẵn. Lượt kiểm thử tiếp theo đã build lại backend và chạy lại bộ tự động, smoke, tải; hai màn hình này chưa được kiểm tay lại trên backend vừa build.
 - BUG-06, BUG-07 kiểm tay (cần trình duyệt và stack thật). Các lỗi còn lại có test.
 - Kiểm thử tải chạy trên một máy dev (Docker Desktop), không phản ánh môi trường thật. Dùng để so sánh trước và sau khi sửa, không dùng làm cam kết SLA.
 - Bộ quét liên hệ dựa trên mẫu email và số điện thoại Việt Nam. Số viết bằng chữ ("không chín…") không bị bắt.

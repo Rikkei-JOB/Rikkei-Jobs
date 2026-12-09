@@ -18,6 +18,8 @@ Test còn đỏ nghĩa là lỗi chưa sửa. Sửa xong lỗi nào thì bỏ `@
 
 ## Tổng hợp
 
+Xác minh lại ngày **2026-12-09** trên mã sau merge `test`, kèm sửa xung đột migration company: 11 test tái hiện BUG-01/02/03/04/05/08/09/10/11 vẫn thất bại; BUG-06 và BUG-07 tái hiện trực tiếp trên web/API local; BUG-12 đo 598 ms cho 20 người và 7.078 ms cho 1.000 người. **12 lỗi đã biết tiếp tục mở**. Bằng chứng và môi trường ở [báo cáo xác minh](api/NT-08/verification-2026-12-09.md).
+
 | Mã | Tiêu đề | Module | Mức độ | Người xử lý | Test tái hiện | Trạng thái |
 |---|---|---|---|---|---|---|
 | [BUG-01](#bug-01) | Sai vai trò mà body sai nhận 400 thay vì 403 | Nền tảng (common-core), ảnh hưởng company, recruitment | Thấp | Nguyen Duy Thang | `Nt08CompanyKnownBugsTest`, `Nt08RecruitmentKnownBugsTest` | Mở |
@@ -32,6 +34,7 @@ Test còn đỏ nghĩa là lỗi chưa sửa. Sửa xong lỗi nào thì bỏ `@
 | [BUG-10](#bug-10) | Mentor ghi phiếu đánh giá cho người bất kỳ | Đánh giá (assessment) | TB | yuhd1907 | `Nt08AssessmentKnownBugsTest` | Mở |
 | [BUG-11](#bug-11) | Recruitment chậm làm sập cả màn tìm ứng viên, báo sai "Không gửi được lời mời" | Doanh nghiệp (company, DN-03) | TB | yuhd1907 | `Nt08CompanyKnownBugsTest` | Mở |
 | [BUG-12](#bug-12) | Tra quyền mời từng ứng viên một (N+1), chậm theo số người | Ứng tuyển (recruitment, DN-03) | Thấp | yuhd1907 | Thủ công (đo trên stack) | Mở |
+| [BUG-13](#bug-13) | Trùng migration Flyway V11 sau merge, company-service không khởi động | Doanh nghiệp (company) | Cao | Người thực hiện NT-08 | Khởi động service, bộ NT-08 company | Đã sửa local ngày 2026-12-09 |
 
 ---
 
@@ -187,3 +190,13 @@ Test còn đỏ nghĩa là lỗi chưa sửa. Sửa xong lỗi nào thì bỏ `@
 - **Thực tế:** đã gom `invited` và `applied`, nhưng mỗi người còn 5 truy vấn riêng: `pendingFor`, `blocks.existsByUserIdAndCompanyId`, `pausedUntil`, `allowedLevels`, `lastCompanyInvite`. 20 người: 1,3–2,2 giây trên máy đo (máy thiếu RAM); 1.000 người: quá 5 giây nên company nhận timeout. Màn tìm (20 người/trang) chưa bị ảnh hưởng nhiều; xuất Excel phải chia lượt 100 người để tránh.
 - **Gợi ý sửa:** thêm các truy vấn gom theo danh sách (`findPendingCounts(userIds)`, `findBlockedUserIds(companyId, userIds)`, `findPrefs(userIds)`, `findLastInviteAt(companyId, userIds)`) rồi tra trong `Map`.
 - **Test:** thủ công (đo thời gian ở bước 2).
+
+<a id="bug-13"></a>
+## BUG-13 · Trùng migration Flyway V11 sau merge
+
+- **Phát hiện ngày:** 2026-12-09, mã gốc `9e37aa5`.
+- **Tái hiện:** chạy bộ NT-08 hoặc khởi động company-service từ mã sau merge. Source có `V11__company_branches.sql` và `V11__internship_job_metadata.sql`.
+- **Thực tế:** Flyway báo `Found more than one migration with version 11`, ApplicationContext không khởi tạo; 20 test bảo mật company lỗi trước khi chạy assertion.
+- **Sửa local:** chuyển metadata thực tập sang `V13__internship_job_metadata.sql`, giữ thứ tự migration chi nhánh `V11`, liên kết JD/chi nhánh `V12`. Database local trước khi sửa mới áp dụng đến `V10`.
+- **Xác minh:** build sạch company-service, bộ chính NT-08 đạt 122/122, company đạt 20/20. Company-service khởi động thành công với PostgreSQL local và smoke tìm kiếm/xuất Excel đạt.
+- **Trạng thái:** đã sửa trong working tree. Khi đưa sang database đã từng áp dụng một trong hai migration V11, cần đối chiếu lịch sử Flyway của database đó.
