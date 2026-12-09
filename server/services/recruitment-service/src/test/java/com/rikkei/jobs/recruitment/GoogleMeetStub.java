@@ -51,4 +51,3 @@ final class GoogleMeetStub implements AutoCloseable {
     }
     public void close() { server.stop(0); executor.shutdownNow(); }
 }
-

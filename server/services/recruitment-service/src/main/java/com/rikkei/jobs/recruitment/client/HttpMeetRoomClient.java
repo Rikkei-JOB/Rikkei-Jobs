@@ -4,11 +4,13 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 @Component
+@ConditionalOnProperty(name="app.recruitment.meet-provider", havingValue="mock", matchIfMissing=true)
 public class HttpMeetRoomClient implements MeetRoomClient {
     private final RestClient client;
     private final String key;

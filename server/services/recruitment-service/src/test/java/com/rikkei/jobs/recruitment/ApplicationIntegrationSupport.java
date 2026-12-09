@@ -73,6 +73,7 @@ abstract class ApplicationIntegrationSupport {
         jdbc.update("delete from recruitment.application_status_notification_outbox");
         jdbc.update("delete from recruitment.interview_notification_outbox");
         jdbc.update("delete from recruitment.interview_schedules");
+        jdbc.update("delete from recruitment.meet_room_provisions");
         jdbc.update("delete from recruitment.interview_slots");
         jdbc.update("delete from recruitment.interview_round_revisions");
         jdbc.update("delete from recruitment.interview_rounds");

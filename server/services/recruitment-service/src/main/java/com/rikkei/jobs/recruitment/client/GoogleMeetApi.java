@@ -48,4 +48,3 @@ public final class GoogleMeetApi {
         } catch (IllegalArgumentException ex) { return false; }
     }
 }
-

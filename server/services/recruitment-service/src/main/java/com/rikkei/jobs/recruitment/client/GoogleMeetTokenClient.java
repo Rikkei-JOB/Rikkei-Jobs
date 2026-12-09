@@ -48,4 +48,3 @@ public final class GoogleMeetTokenClient {
 
     public synchronized void invalidate() { cachedToken = null; refreshAt = Instant.MIN; }
 }
-
