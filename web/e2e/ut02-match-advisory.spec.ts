@@ -14,6 +14,7 @@ async function fixture(page: Page, role: "HR"|"STAFF"|"ADMIN"="HR", initial: Mat
   await page.route("**/api/v1/**",async route=>{
     if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers:cors});
     const path=new URL(route.request().url()).pathname;
+    if(path.endsWith("/offer-location"))return route.fulfill({headers:cors,json:{workLocation:"Trụ sở — 123 Duy Tân, Hà Nội",blockedReason:null}});
     if(path.endsWith("/auth/me"))return route.fulfill({headers:cors,json:state.user});
     if(path.endsWith("/auth/login")){state.user={...state.user,id:state.loginViewerId,fullName:"New Viewer"};return route.fulfill({headers:cors,json:{accessToken:"token-new",user:state.user,mustChangePassword:false}});}
     if(path.endsWith("/match")){state.calls++;return state.retry(route);}
