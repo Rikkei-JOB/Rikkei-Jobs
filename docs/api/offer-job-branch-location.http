@@ -1,0 +1,20 @@
+# Run with a REST client. Supply variables from a private environment; do not commit credentials.
+# companyBaseUrl: direct company-service URL (internal endpoints are not gateway-routed)
+# recruitmentBaseUrl: gateway URL including /api/v1/recruitment
+# internalServiceKey, hrToken, jobId, companyId, applicationId: your local fixture values
+
+### Current branch from company-service (200, or 404 for mismatched company)
+GET {{companyBaseUrl}}/internal/jobs/{{jobId}}/offer-location?companyId={{companyId}}
+X-Internal-Key: {{internalServiceKey}}
+
+### HR preview (200 with blockedReason for missing/inactive branch)
+GET {{recruitmentBaseUrl}}/applications/{{applicationId}}/offer-location
+Authorization: Bearer {{hrToken}}
+
+### Wrong company must never disclose another company's branch (404)
+GET {{companyBaseUrl}}/internal/jobs/{{jobId}}/offer-location?companyId=00000000-0000-0000-0000-000000000000
+X-Internal-Key: {{internalServiceKey}}
+
+# Sending is covered by OfferJobBranchApiTest against PostgreSQL, including:
+# ignored forged workLocation, omitted workLocation, inactive/missing branch,
+# dependency failures, long addresses, reissue and immutable historical location.

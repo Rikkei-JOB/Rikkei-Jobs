@@ -22,7 +22,7 @@ public class Offer {
     @Column(nullable = false, length = 255) private String position;
     @Column(nullable = false) private Long salary;
     @Column(name = "start_date", nullable = false) private LocalDate startDate;
-    @Column(name = "work_location", nullable = false, length = 500) private String workLocation;
+    @Column(name = "work_location", nullable = false, length = 700) private String workLocation;
     @Column(length = 2000) private String note;
     @Column(name = "response_deadline", nullable = false) private Instant responseDeadline;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 20) private OfferStatus status;

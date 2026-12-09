@@ -40,6 +40,7 @@ abstract class ApplicationIntegrationSupport {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @MockBean JobApplicationClient jobs;
+    @MockBean com.rikkei.jobs.recruitment.client.JobOfferLocationClient locations;
     @MockBean HrAccountStatusClient hrAccounts;
     @MockBean ProfileCvClient cvs;
     @MockBean CandidateContactClient contacts;
@@ -89,6 +90,8 @@ abstract class ApplicationIntegrationSupport {
         when(hrAccounts.state(any(UUID.class), any(UUID.class))).thenReturn(HrAccountStatusClient.State.ACTIVE);
         when(contacts.phone(any(UUID.class), anyString())).thenReturn(null);
         when(jobs.getContext(job)).thenReturn(context("APPROVED", NOW.plusSeconds(3600), false));
+        when(locations.getLocation(job, company)).thenReturn(new com.rikkei.jobs.recruitment.dto.integration.JobOfferLocation(
+            job, company, UUID.randomUUID(), "Trụ sở", "123 Đường mới", "Hà Nội", "ACTIVE"));
         when(cvs.exportOwnedPdf(eq(cv), anyString())).thenReturn(new CvPdf("%PDF-1.7\noriginal-cv".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 

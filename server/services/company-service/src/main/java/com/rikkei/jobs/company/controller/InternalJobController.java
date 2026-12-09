@@ -1,5 +1,7 @@
 package com.rikkei.jobs.company.controller;
 
+import com.rikkei.jobs.company.dto.response.JobOfferLocationResponse;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.rikkei.jobs.company.dto.response.JobApplicationContextResponse;
 import com.rikkei.jobs.company.dto.response.JobSkillsResponse;
 import com.rikkei.jobs.company.service.JobContextService;
@@ -21,6 +23,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class InternalJobController {
 
     private final JobContextService jobContextService;
+
+    @GetMapping("/{jobId}/offer-location")
+    public JobOfferLocationResponse offerLocation(
+        @PathVariable("jobId") UUID jobId, @RequestParam("companyId") UUID companyId) {
+        return jobContextService.offerLocation(jobId, companyId);
+    }
 
     @Operation(
             summary = "Ngữ cảnh JD cho nộp hồ sơ",

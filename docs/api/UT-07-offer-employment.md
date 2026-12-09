@@ -1,5 +1,14 @@
 # UT-07 — Offer và ghi nhận việc làm
 
+## Địa điểm theo chi nhánh JD (09/12/2026)
+
+- Form gửi mới và gửi lại offer hiển thị địa điểm chỉ đọc: `Tên chi nhánh — Địa chỉ, Thành phố`.
+- `GET /applications/{id}/offer-location` dành cho HR cùng công ty, trả `workLocation` và `blockedReason`. Thiếu chi nhánh hoặc chi nhánh INACTIVE chặn gửi; HR cần cập nhật chi nhánh của JD trước.
+- Backend lấy lại chi nhánh khi gửi, kiểm tra đúng công ty và ACTIVE. `workLocation` trong request không còn bắt buộc; nếu client cũ vẫn gửi thì giá trị bị bỏ qua.
+- Offer lưu bản chụp địa điểm vào `work_location` (tối đa 700 ký tự, migration V16); cập nhật JD/chi nhánh sau đó không đổi offer cũ. Gửi lại sau thu hồi dùng chi nhánh hiện tại.
+- Lỗi tải địa điểm chặn gửi và có nút thử lại. Đọc offer cũ không phụ thuộc dịch vụ chi nhánh.
+- Request đọc mẫu: [offer-job-branch-location.http](offer-job-branch-location.http). Test backend chạy với PostgreSQL/Testcontainers; test giao diện dùng HTTP fixtures, không gửi offer vào dữ liệu đang dùng.
+
 ## Validation và phiên bản offer (04/12/2026)
 
 - Gửi offer: đơn INTERVIEW, có vòng, không còn PENDING/NO_SHOW, vòng cuối PASS; mọi vòng có lịch xác nhận SCHEDULED/DONE và giờ máy chủ >= endAt. Lịch thiếu, bị huỷ hoặc chưa kết thúc đều chặn, kể cả kết quả cũ.

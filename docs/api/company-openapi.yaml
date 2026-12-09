@@ -22,6 +22,34 @@ tags:
   - name: internal
     description: API nội bộ giữa service (header X-Internal-Key), KHÔNG qua gateway
 paths:
+  /internal/jobs/{jobId}/offer-location:
+    get:
+      operationId: getJobOfferLocation
+      summary: Địa điểm chi nhánh hiện tại cho offer
+      description: X-Internal-Key bắt buộc. Chỉ trả JD và chi nhánh thuộc companyId; không gọi identity-service. JD chưa có chi nhánh trả các field branch null.
+      security: []
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: companyId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: X-Internal-Key, in: header, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Chi nhánh hiện tại, bao gồm trạng thái ACTIVE hoặc INACTIVE
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobId, companyId]
+                properties:
+                  jobId: { type: string, format: uuid }
+                  companyId: { type: string, format: uuid }
+                  branchId: { type: string, format: uuid, nullable: true }
+                  branchName: { type: string, nullable: true }
+                  address: { type: string, nullable: true }
+                  city: { type: string, nullable: true }
+                  branchStatus: { type: string, enum: [ACTIVE, INACTIVE], nullable: true }
+        '401': { description: Missing or invalid internal key }
+        '404': { description: JD or company branch not found for requested company }
   /staff/companies:
     get:
       tags: [staff]

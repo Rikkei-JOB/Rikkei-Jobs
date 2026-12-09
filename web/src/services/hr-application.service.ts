@@ -1,7 +1,7 @@
 import { api } from "@/services/api";
 import type { ApplicationStatus } from "@/interface/application";
 import type { HrApplicationDetail, HrApplicationPage, InterviewRound, MentorRoundPage, RoundResult, MatchLookupResponse } from "@/interface/hr-application";
-import type { CreateOfferPayload, EmploymentRecord, Offer } from "@/interface/offer";
+import type { CreateOfferPayload, EmploymentRecord, Offer, OfferLocation } from "@/interface/offer";
 
 const root = "/recruitment";
 const idPath = (id: string) => `${root}/applications/${encodeURIComponent(id)}`;
@@ -16,6 +16,9 @@ export const hrApplicationService = {
   async match(id: string, signal?: AbortSignal) { return (await api.get<MatchLookupResponse>(`${idPath(id)}/match`, { signal })).data; },
   async sendOffer(id: string, payload: CreateOfferPayload) {
     return (await api.post<Offer>(`${idPath(id)}/offer`, payload)).data;
+  },
+  async offerLocation(id: string, signal?: AbortSignal) {
+    return (await api.get<OfferLocation>(`${idPath(id)}/offer-location`, { signal })).data;
   },
   async confirmOnboard(id: string) {
     return (await api.post<EmploymentRecord>(`${idPath(id)}/offer/confirm-onboard`)).data;

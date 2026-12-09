@@ -25,10 +25,12 @@ export interface CreateOfferPayload {
   position: string;
   salary: number;
   startDate: string;
-  workLocation: string;
+  workLocation?: string;
   responseDeadline: string;
   note: string | null;
 }
+
+export interface OfferLocation { workLocation: string | null; blockedReason: string | null }
 
 export interface EmploymentRecord {
   id: string;

@@ -11,6 +11,7 @@ async function setup(page: Page, onboarding = false) {
     const req = route.request(), path = new URL(req.url()).pathname;
     const json = (body: unknown) => route.fulfill({ headers, json: body });
     if (req.method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
+    if (path.endsWith("/offer-location")) return route.fulfill({ headers: headers, json: {workLocation: "Trụ sở — 123 Đường mới, Hà Nội", blockedReason: null} });
     if (path.endsWith("/auth/me")) return json(user);
     if ((path.endsWith("/applications/a/offer") || path.endsWith("/confirm-onboard")) && req.method() === "POST") {
       writes++;
@@ -31,7 +32,8 @@ test("uncommitted offer timeout can retry after authoritative reconciliation", a
   const state = await setup(page);
   await page.getByLabel("Lương gross/tháng (VND)").fill("20000000");
   await page.getByLabel("Ngày bắt đầu").fill("2030-01-10");
-  await page.getByLabel("Địa điểm làm việc").fill("Hà Nội");
+  await expect(page.getByLabel("Địa điểm làm việc")).toHaveAttribute("readonly", "");
+  await expect(page.getByLabel("Địa điểm làm việc")).toHaveValue("Trụ sở — 123 Đường mới, Hà Nội");
   await page.getByLabel("Hạn trả lời").fill("2030-01-05T12:00");
   await page.getByRole("button", { name: "Gửi offer", exact: true }).click();
   await expect(page.getByRole("button", { name: "Kiểm tra kết quả", exact: true })).toBeVisible();
