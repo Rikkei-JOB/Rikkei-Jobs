@@ -20,7 +20,33 @@ Số liệu gốc: [load-summary-20vu.json](load-summary-20vu.json), [load-summa
 
 **Mục tiêu** (p95 < 1 giây, 0 lỗi): **không đạt** trên máy đo này. Lý do ở dưới.
 
+## Kết quả chạy lại ngày 2026-12-09
+
+Source gốc `9e37aa5`, kèm sửa trùng Flyway company `V11` thành `V13` cho metadata thực tập. Backend đã build lại toàn bộ. Docker được cấp khoảng 3,5 GiB RAM; mỗi service dùng heap 192 MB, metaspace tối đa 192 MB và 2 CPU hoạt động theo `JAVA_TOOL_OPTIONS`. Chạy identity, profile, company, recruitment và gateway cùng hạ tầng, dùng sẵn 1.000 ứng viên NT-16. Các service assessment, learning, ai và internship tắt trong lúc đo.
+
+| Chỉ số | 20 VU, 60 giây | 5 VU, 60 giây |
+|---|---|---|
+| Lượt tìm kiếm | 666 | 812 |
+| Tổng HTTP request gồm đăng nhập | 667 | 813 |
+| Thông lượng HTTP | 10,9 req/s | 13,3 req/s |
+| Trung vị | 1.369,6 ms | 293,0 ms |
+| p90 | 4.357,2 ms | 787,3 ms |
+| p95 | **5.561,3 ms** | **1.009,3 ms** |
+| p99 | 7.407,5 ms | 1.406,4 ms |
+| Lớn nhất | 8.405,4 ms | 1.910,4 ms |
+| Lượt tìm lỗi | **30/666 (4,5%)** | 0/812 |
+| Phát hiện liên hệ trong phản hồi thành công | 0 | 0 |
+| Kết quả ngưỡng p95 < 1 giây và 0 lỗi | Không đạt, k6 exit 99 | Không đạt p95, k6 exit 99 |
+
+Số liệu gốc: [20 VU](load-summary-20vu-2026-12-09.json), [5 VU](load-summary-5vu-2026-12-09.json). Trường `requests` của summary gồm một request đăng nhập; số lượt tìm được tính từ tổng pass/fail của check `status 200`. Kiểm tra liên hệ bỏ qua response khác 200 nên kết luận về liên hệ áp dụng cho phản hồi thành công.
+
+Log company vẫn có timeout ở `POST /internal/invitations/invitability`. Đo trực tiếp endpoint này sau lượt tải: 20 ứng viên **598 ms**, 1.000 ứng viên **7.078 ms**, cả hai trả 200 đủ số người yêu cầu. Lượt 1.000 người vượt timeout 5 giây từ company. [Kết quả đo quyền mời](invitability-results-2026-12-09.json)
+
+20 VU chạy trước 5 VU trên cùng stack. Hai lượt chịu ảnh hưởng bộ đệm, tài nguyên máy và cấu hình JVM giới hạn. Chưa có lượt đo đủ mọi service trên môi trường có cấu hình tương đương production. BUG-11 và BUG-12 tiếp tục mở.
+
 ## Phân tích
+
+Phần phân tích dưới đây thuộc lượt đo 2026-12-04.
 
 1. **Mọi lỗi đều do hỏi quyền mời ở recruitment bị timeout.** Log company có 31 dòng `Không hỏi được quyền mời ở recruitment-service… Request timed out`, trùng với 31 lỗi k6.
    - Lúc chịu tải, `POST /internal/invitations/invitability` của recruitment (20 người/lần) mất trung vị 2,8 giây, p95 5,1 giây, lớn nhất 6,8 giây. Timeout phía company là 5 giây.
