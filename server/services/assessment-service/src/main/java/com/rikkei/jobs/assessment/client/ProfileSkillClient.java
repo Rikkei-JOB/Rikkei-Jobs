@@ -1,9 +1,10 @@
 package com.rikkei.jobs.assessment.client;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-/** Đọc danh mục kỹ năng và ghi điểm tự đánh giá của ứng viên sang profile-service. */
+/** Đọc danh mục kỹ năng, điểm kỹ năng của ứng viên và ghi điểm tự đánh giá sang profile-service. */
 public interface ProfileSkillClient {
 
     /**
@@ -29,6 +30,17 @@ public interface ProfileSkillClient {
     void mergeSelfScores(UUID userId, List<SelfScoreItem> items, String bearerToken);
 
     /**
+     * Đọc danh sách điểm đo đã xác minh và điểm tự chấm của chính ứng viên đang đăng nhập từ
+     * profile-service.
+     *
+     * @param bearerToken giá trị header {@code Authorization} của ứng viên, chuyển tiếp nguyên văn
+     * @return danh sách kỹ năng kèm điểm đo và điểm tự chấm theo đúng thứ tự profile-service trả về
+     * @throws com.rikkei.jobs.assessment.config.ExternalUnavailableException khi profile-service từ
+     *     chối xác thực, trả lỗi HTTP, quá thời gian chờ hoặc trả dữ liệu sai định dạng
+     */
+    List<OwnSkill> readOwnSkills(String bearerToken);
+
+    /**
      * Thông tin rút gọn của một kỹ năng từ danh mục profile-service.
      *
      * @param id định danh kỹ năng
@@ -45,4 +57,16 @@ public interface ProfileSkillClient {
      * @param score điểm tự đánh giá nguyên từ 0 đến 100
      */
     record SelfScoreItem(UUID skillId, int score) {}
+
+    /**
+     * Điểm đo và điểm tự chấm của ứng viên trên một kỹ năng từ profile-service.
+     *
+     * @param id định danh kỹ năng
+     * @param code mã kỹ năng chuẩn hoá
+     * @param name tên hiển thị của kỹ năng
+     * @param verifiedScore điểm đo đã xác minh (có thể {@code null} nếu chưa có dữ liệu đo)
+     * @param selfScore điểm tự đánh giá của ứng viên (có thể {@code null} nếu chưa tự chấm)
+     */
+    record OwnSkill(
+            UUID id, String code, String name, BigDecimal verifiedScore, BigDecimal selfScore) {}
 }

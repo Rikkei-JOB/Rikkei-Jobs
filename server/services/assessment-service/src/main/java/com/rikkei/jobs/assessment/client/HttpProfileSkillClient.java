@@ -1,8 +1,11 @@
 package com.rikkei.jobs.assessment.client;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.rikkei.jobs.assessment.config.ExternalUnavailableException;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
+import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -14,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -49,7 +53,22 @@ public class HttpProfileSkillClient implements ProfileSkillClient {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(connectTimeout).build());
         factory.setReadTimeout(readTimeout);
-        this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
+        this.restClient = RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestFactory(factory)
+                .messageConverters(converters -> {
+                    for (var converter : converters) {
+                        if (converter instanceof MappingJackson2HttpMessageConverter jackson) {
+                            jackson.setObjectMapper(jackson.getObjectMapper()
+                                    .copy()
+                                    .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                                    .configure(
+                                            JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES,
+                                            false));
+                        }
+                    }
+                })
+                .build();
         this.serviceKey = serviceKey;
     }
 
@@ -136,6 +155,77 @@ public class HttpProfileSkillClient implements ProfileSkillClient {
                     userId, safeMessage(e, bearerToken, serviceKey));
             throw new ExternalUnavailableException(UNAVAILABLE);
         }
+    }
+
+    @Override
+    public List<OwnSkill> readOwnSkills(String bearerToken) {
+        JsonNode body;
+        try {
+            body = restClient.get()
+                    .uri("/profiles/me/skills")
+                    .headers(headers -> {
+                        if (bearerToken != null) {
+                            headers.set(HttpHeaders.AUTHORIZATION, bearerToken);
+                        }
+                    })
+                    .retrieve()
+                    .body(JsonNode.class);
+        } catch (Exception e) {
+            log.error("Không đọc được điểm kỹ năng của ứng viên từ profile-service: {}",
+                    safeMessage(e, bearerToken, serviceKey));
+            throw new ExternalUnavailableException(UNAVAILABLE);
+        }
+
+        if (body == null || !body.isArray()) {
+            log.error("profile-service trả danh sách kỹ năng của ứng viên không đúng định dạng mảng JSON");
+            throw new ExternalUnavailableException(UNAVAILABLE);
+        }
+
+        List<OwnSkill> skills = new ArrayList<>(body.size());
+        for (JsonNode item : body) {
+            if (item == null || !item.isObject()) {
+                log.error("Phần tử kỹ năng ứng viên từ profile-service không phải đối tượng JSON");
+                throw new ExternalUnavailableException(UNAVAILABLE);
+            }
+            JsonNode skillNode = item.get("skill");
+            if (skillNode == null || !skillNode.isObject()) {
+                log.error("Phần tử kỹ năng ứng viên từ profile-service thiếu đối tượng skill");
+                throw new ExternalUnavailableException(UNAVAILABLE);
+            }
+            JsonNode idNode = skillNode.get("id");
+            JsonNode codeNode = skillNode.get("code");
+            JsonNode nameNode = skillNode.get("name");
+            if (idNode == null || !idNode.isTextual()
+                    || codeNode == null || !codeNode.isTextual()
+                    || nameNode == null || !nameNode.isTextual()) {
+                log.error("Phần tử kỹ năng ứng viên từ profile-service thiếu trường bắt buộc hoặc sai kiểu dữ liệu");
+                throw new ExternalUnavailableException(UNAVAILABLE);
+            }
+            final UUID id;
+            try {
+                id = UUID.fromString(idNode.asText());
+            } catch (IllegalArgumentException e) {
+                log.error("Phần tử kỹ năng ứng viên từ profile-service có skill.id không hợp lệ");
+                throw new ExternalUnavailableException(UNAVAILABLE);
+            }
+            BigDecimal verifiedScore = readNullableScore(item, "verifiedScore");
+            BigDecimal selfScore = readNullableScore(item, "selfScore");
+            skills.add(new OwnSkill(id, codeNode.asText(), nameNode.asText(), verifiedScore, selfScore));
+        }
+        return List.copyOf(skills);
+    }
+
+    private static BigDecimal readNullableScore(JsonNode item, String fieldName) {
+        JsonNode scoreNode = item.get(fieldName);
+        if (scoreNode == null || scoreNode.isNull()) {
+            return null;
+        }
+        if (!scoreNode.isNumber()) {
+            log.error("Phần tử kỹ năng ứng viên từ profile-service có {} không phải số hoặc null",
+                    fieldName);
+            throw new ExternalUnavailableException(UNAVAILABLE);
+        }
+        return scoreNode.decimalValue();
     }
 
     private static String safeMessage(Exception e, String bearerToken, String secretKey) {
