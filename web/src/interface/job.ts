@@ -18,9 +18,13 @@ export interface Job {
   position: string | null;
   level: JobLevel | null;
   type: JobType | null;
+  preferredBatch?: string | null;
+  durationWeeks?: number | null;
   quantity: number | null;
   city: string | null;
   address: string | null;
+  branchId: string | null;
+  branchName: string | null;
   workMode: WorkMode | null;
   salaryMin: number | null;
   salaryMax: number | null;
@@ -54,9 +58,12 @@ export interface JobPayload {
   position: string | null;
   level: JobLevel | null;
   type: JobType | null;
+  preferredBatch?: string | null;
+  durationWeeks?: number | null;
   quantity: number | null;
   city: string | null;
   address: string | null;
+  branchId: string | null;
   workMode: WorkMode | null;
   salaryMin: number | null;
   salaryMax: number | null;
@@ -75,6 +82,7 @@ export interface JobStatusSummary {
 }
 
 export interface JobListParams {
+  q?: string;
   status?: JobStatus;
   page: number;
   size?: number;

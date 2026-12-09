@@ -45,10 +45,10 @@ export function MentorOverview() {
 
   const firstName = (user?.fullName?.trim().split(/\s+/).at(-1)) ?? "Mentor";
   const summary = isPending ? "Đang tải lịch phỏng vấn của bạn…"
-    : `Bạn có ${groups.review.length} vòng cần chấm điểm và ${groups.upcoming.length} buổi phỏng vấn sắp tới.`;
+    : `Bạn có ${groups.review.length} vòng cần đánh giá và ${groups.upcoming.length} buổi phỏng vấn sắp tới.`;
 
   const stats = [
-    { label: "Cần chấm điểm", value: groups.review.length, icon: ClipboardCheck, tone: "review", href: "/mentor/reviews?tab=review" },
+    { label: "Cần đánh giá", value: groups.review.length, icon: ClipboardCheck, tone: "review", href: "/mentor/reviews?tab=review" },
     { label: "Phỏng vấn hôm nay", value: groups.todayItems.length, icon: CalendarClock, tone: "today", href: "/mentor/schedule" },
     { label: "Sắp diễn ra", value: groups.upcoming.length + groups.unscheduled.length, icon: CalendarDays, tone: "upcoming", href: "/mentor/reviews?tab=upcoming" },
     { label: "Đã đánh giá", value: groups.done.length, icon: CalendarCheck2, tone: "done", href: "/mentor/reviews?tab=done" },
@@ -56,7 +56,7 @@ export function MentorOverview() {
 
   return <div className="hr-page">
     <TaskBanner title={`Xin chào, ${firstName}`} eyebrow="Không gian Mentor" description={summary} illustration="interviews" compact>
-      <Link href="/mentor/reviews?tab=review"><ClipboardList className="size-4" aria-hidden="true" />Chấm điểm ngay</Link>
+      <Link href="/mentor/reviews?tab=review"><ClipboardList className="size-4" aria-hidden="true" />Đánh giá ngay</Link>
       <Link href="/mentor/schedule"><CalendarDays className="size-4" aria-hidden="true" />Xem lịch tuần</Link>
     </TaskBanner>
 
@@ -72,11 +72,11 @@ export function MentorOverview() {
         <div className="mtr-columns">
           <Panel title="Lịch sắp tới" icon={CalendarDays} href="/mentor/schedule" linkLabel="Xem lịch" items={groups.upcoming.slice(0, 5)}
             empty="Chưa có buổi phỏng vấn nào sắp tới." />
-          <Panel title="Cần chấm điểm" icon={ClipboardCheck} href="/mentor/reviews?tab=review" linkLabel="Tất cả" items={groups.review.slice(0, 5)}
-            empty="Bạn đã chấm xong mọi vòng đã diễn ra." />
+          <Panel title="Cần đánh giá" icon={ClipboardCheck} href="/mentor/reviews?tab=review" linkLabel="Tất cả" items={groups.review.slice(0, 5)}
+            empty="Bạn đã đánh giá xong mọi vòng đã diễn ra." />
         </div>
         <Panel title="Đánh giá gần đây" icon={History} href="/mentor/reviews?tab=done" linkLabel="Xem tất cả" items={groups.done.slice(0, 3)}
-          empty="Các vòng bạn đã chấm sẽ hiện tại đây." />
+          empty="Các vòng bạn đã đánh giá sẽ hiện tại đây." />
       </>}
     </>}
   </div>;

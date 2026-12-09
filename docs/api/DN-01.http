@@ -146,3 +146,45 @@ POST {{gw}}/internal/users
 Content-Type: application/json
 
 {}
+
+############################## 6. Chi nhanh cong ty ##############################
+
+### 6a. hr1 tao chi nhanh -> 201 BranchResponse (chay 3a hr1Login truoc; doi ten neu da ton tai -> 409)
+# @name createBranch
+POST {{gw}}/companies/me/branches
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "Chi nhanh Cau Giay", "city": "Ha Noi", "address": "Tang 21, Toa nha Handico" }
+
+### 6b. hr1 liet ke chi nhanh cua cong ty minh -> 200 BranchResponse[] (co the loc ?status=ACTIVE hoac ?status=INACTIVE)
+GET {{gw}}/companies/me/branches
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+
+### 6c. hr1 sua chi nhanh vua tao -> 200 BranchResponse
+PUT {{gw}}/companies/me/branches/{{createBranch.response.body.id}}
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "Chi nhanh Cau Giay", "city": "Ha Noi", "address": "Tang 22, Toa nha Handico, Pham Hung" }
+
+### 6d. hr1 ngung hoat dong chi nhanh -> 200 BranchResponse (status = INACTIVE)
+PATCH {{gw}}/companies/me/branches/{{createBranch.response.body.id}}/status
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{ "status": "INACTIVE" }
+
+### 6e. hr1 tao chi nhanh trung ten (khong phan biet hoa thuong) -> 409 CONFLICT
+POST {{gw}}/companies/me/branches
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "chi nhanh CAU GIAY", "city": "Ha Noi", "address": "1 Xuan Thuy" }
+
+### 6f. Sua chi nhanh cua cong ty khac -> 404 NOT_FOUND (chay 3e hr2Login va 6a truoc; hr2 thuoc Cong ty B khong sua duoc chi nhanh Cong ty A)
+PUT {{gw}}/companies/me/branches/{{createBranch.response.body.id}}
+Authorization: Bearer {{hr2Login.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "Chi nhanh bi sua cheo", "city": "Ho Chi Minh", "address": "123 Le Loi" }

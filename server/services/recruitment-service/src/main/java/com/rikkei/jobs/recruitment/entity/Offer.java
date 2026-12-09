@@ -13,7 +13,12 @@ import lombok.Setter;
 @Getter @Setter @NoArgsConstructor
 public class Offer {
     @Id private UUID id;
-    @Column(name = "application_id", nullable = false, unique = true) private UUID applicationId;
+    @Column(name = "application_id", nullable = false) private UUID applicationId;
+    @Column(nullable = false) private int version = 1;
+    @Column(name = "revoked_at") private Instant revokedAt;
+    @Column(name = "revoked_by") private UUID revokedBy;
+    @Column(name = "revoke_reason", length = 1000) private String revokeReason;
+    @Column(name = "sent_history_id") private UUID sentHistoryId;
     @Column(nullable = false, length = 255) private String position;
     @Column(nullable = false) private Long salary;
     @Column(name = "start_date", nullable = false) private LocalDate startDate;

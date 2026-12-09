@@ -38,7 +38,7 @@ test("HR gửi offer lương gross theo tháng từ đơn có vòng cuối PASS"
       candidate: { userId, fullName: "Ứng viên A", email: "a@example.test" },
       cvId: "cv-1", cvSnapshotUrl: "cv", coverLetter: null, match: null,
       rounds: [{ id: "r1", applicationId, roundNo: 1, name: "Vòng cuối", interviewerEmail: "hr@example.test",
-        scheduledAt: null, result: "PASS", score: 90, note: null, createdAt: "2026-11-18T00:00:00Z" }],
+        scheduledAt: "2026-11-17T00:00:00Z", schedule: { id: "schedule", roundId: "r1", slotId: "slot", startAt: "2026-11-17T00:00:00Z", endAt: "2026-11-17T01:00:00Z", status: "DONE", meetUrl: null }, result: "PASS", score: 90, note: null, createdAt: "2026-11-18T00:00:00Z" }],
       roundRevisions: [], history: [], allowedTransitions: current === "INTERVIEW" ? ["REJECTED"] : [],
       offer: current === "OFFER" ? offer("SENT") : null,
     } });
@@ -52,11 +52,12 @@ test("HR gửi offer lương gross theo tháng từ đơn có vòng cuối PASS"
   await page.getByLabel("Hạn trả lời").fill("2030-01-03T07:00");
   await page.getByRole("button", { name: "Gửi offer" }).click();
   await expect(page.getByText(/Trạng thái: Đã gửi/)).toBeVisible();
-  await page.screenshot({ path: "../docs/api/screenshots/ut07-hr-offer.png", fullPage: true });
+  await page.screenshot({ path: "../docs/screenshots/UT-07/ut07-hr-offer.png", fullPage: true });
   expect(sent).toMatchObject({ position: "Java Developer", salary: 12000000, startDate: "2030-02-01", workLocation: "Hà Nội" });
 });
 
 test("HR tải lại vẫn thấy xác nhận đi làm và không xác nhận lần nữa", async ({ page }) => {
+  await page.clock.install({ time: new Date("2030-02-01T01:00:00Z") });
   await signIn(page, "HR");
   let confirmedAt: string | null = null;
   await page.route("**/api/v1/**", route => {
@@ -104,13 +105,13 @@ test("ứng viên nhận offer và thấy kinh nghiệm trên hồ sơ", async (
   });
   await page.goto(`/candidate/offers/${offerId}`);
   await expect(page.getByText("12.000.000 VND/tháng (gross)")).toBeVisible();
-  await page.screenshot({ path: "../docs/api/screenshots/ut07-candidate-offer.png", fullPage: true });
+  await page.screenshot({ path: "../docs/screenshots/UT-07/ut07-candidate-offer.png", fullPage: true });
   await page.getByRole("button", { name: "Nhận offer" }).click();
   await page.getByRole("button", { name: "Xác nhận nhận offer", exact: true }).click();
   await expect(page.getByText("Đã nhận", { exact: true })).toBeVisible();
   await page.goto("/candidate/profile");
   await expect(page.getByText("Java Developer tại Công ty A")).toBeVisible();
-  await page.screenshot({ path: "../docs/api/screenshots/ut07-profile-employment.png", fullPage: true });
+  await page.screenshot({ path: "../docs/screenshots/UT-07/ut07-profile-employment.png", fullPage: true });
 });
 
 test("từ chối cần lý do và offer quá hạn không thể nhận", async ({ page }) => {

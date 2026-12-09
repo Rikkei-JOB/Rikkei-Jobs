@@ -12,6 +12,7 @@ import lombok.Setter;
 @Table(name = "interview_rounds", schema = "recruitment")
 @Getter @Setter @NoArgsConstructor
 public class InterviewRound {
+    @jakarta.persistence.Column(name="slot_mutation_id") private java.util.UUID slotMutationId;
     @Id private UUID id;
     @Column(name = "application_id", nullable = false) private UUID applicationId;
     @Column(name = "round_no", nullable = false) private int roundNo;

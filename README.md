@@ -1,5 +1,7 @@
 # Rikkei Jobs Platform
 
+TT-01 bổ sung khối Thực tập IOC, đồng bộ kỳ/task PM sang Portfolio và bằng chứng kỹ năng tại `/candidate/profile`. Kỳ chưa chốt điểm vẫn hiển thị. Xem [API, quy tắc đồng bộ và kiểm chứng TT-01](docs/api/TT-01-internships.md).
+
 UT-03 bổ sung bảo vệ email/phone ứng viên tại backend, HR xin/xem liên hệ có nhật ký, STAFF duyệt/tra cứu và lịch sử công ty cho ứng viên. Xem [API, dữ liệu demo và kiểm chứng UT-03](docs/api/UT-03-contact-privacy.md).
 
 HS-03 bổ sung Portfolio dự án (dự án thực tập IOC đã xác thực và dự án cá nhân, ảnh, sắp thứ tự) tại `/candidate/profile`. Xem [cách chạy, dữ liệu mẫu và OpenAPI](docs/api/HS-03-portfolio.md).
@@ -473,3 +475,8 @@ docker compose --env-file .env -f infra/compose.yaml down
 Đã đối chiếu đường dẫn, script npm, module/parent POM và kiểm tra cú pháp Compose bằng `.env.example`. Mock đã cài bằng `npm ci` và kiểm tra HTTP trên cổng 9000: key sai/thiếu trả `401`; đủ 11 endpoint trả dữ liệu cho 3 ứng viên; các ca lỗi `400`, `404`, `409 ALREADY_ENROLLED`, `409 ALREADY_MEMBER`; công cụ requests/reload/enrollments/reset; script TT-04 với backend giả và khi backend tắt.
 
 NT-01, NT-02, HS-01 và DN-01 đã chạy thử toàn luồng: gateway, identity, profile, company-service (profile `dev`), mock, MailHog và frontend; `mvn test` toàn backend đạt. Kết quả kiểm tra riêng của DN-01: [docs/api/DN-01-company-hr.md](docs/api/DN-01-company-hr.md#9-trạng-thái-xác-minh). API nghiệp vụ của các service khác vẫn cần được triển khai.
+
+
+### TT-02 — Ghép thực tập
+
+STAFF ghép ứng viên HIRED vào IOC; HR theo dõi đúng công ty. Xem [cách chạy, seed, kiểm tra và ảnh](docs/api/TT-02-internship-placements.md), [OpenAPI](docs/api/tt02-openapi.yaml).

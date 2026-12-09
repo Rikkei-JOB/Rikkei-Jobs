@@ -14,12 +14,15 @@ import com.rikkei.jobs.company.dto.request.JobSkillRequest;
 import com.rikkei.jobs.company.dto.response.JobResponse;
 import com.rikkei.jobs.company.dto.response.JobStatusSummary;
 import com.rikkei.jobs.company.dto.response.JobSummary;
+import com.rikkei.jobs.company.entity.BranchStatus;
 import com.rikkei.jobs.company.entity.Company;
+import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.entity.JobSkill;
 import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.mapper.JobMapper;
+import com.rikkei.jobs.company.repository.CompanyBranchRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.repository.MatchScoreRepository;
@@ -57,6 +60,7 @@ public class JobServiceImpl implements JobService {
     private static final String SKILLS = "skills";
 
     private final CompanyService companyService;
+    private final CompanyBranchRepository branchRepository;
     private final JobRepository jobRepository;
     private final JobSkillRepository jobSkillRepository;
     private final MatchScoreRepository matchScoreRepository;
@@ -69,12 +73,14 @@ public class JobServiceImpl implements JobService {
     public JobResponse create(UUID hrUserId, JobRequest req, String authorization) {
         Company company = writableCompany(hrUserId);
         validateSave(req, authorization);
+        CompanyBranch branch = resolveBranch(company, req.getBranchId(), null);
 
         Job job = new Job();
         job.setCompanyId(company.getId());
         job.setCreatedBy(hrUserId);
         job.setStatus(JobStatus.DRAFT);
         applyGeneral(job, req);
+        applyBranch(job, branch, null, null, null);
         Job saved = jobRepository.saveAndFlush(job);
 
         List<JobSkill> skills = req.getSkills() == null
@@ -89,7 +95,12 @@ public class JobServiceImpl implements JobService {
         Company company = writableCompany(hrUserId);
         Job job = editableJob(company, jobId);
         validateSave(req, authorization);
+        CompanyBranch branch = resolveBranch(company, req.getBranchId(), job.getBranchId());
+        UUID previousBranchId = job.getBranchId();
+        String previousCity = job.getCity();
+        String previousAddress = job.getAddress();
         applyGeneral(job, req);
+        applyBranch(job, branch, previousBranchId, previousCity, previousAddress);
         return finishEdit(job, req.getSkills());
     }
 
@@ -114,7 +125,7 @@ public class JobServiceImpl implements JobService {
             throw new CompanyException(CompanyErrorCode.INVALID_JOB_STATUS);
         }
         List<JobSkill> skills = jobSkillRepository.findByJobId(job.getId());
-        Map<String, String> errors = JobRules.submitErrors(job, skills, JobRules.today(clock));
+        Map<String, String> errors = submitErrorsWithBranch(job, skills);
         if (!errors.isEmpty()) {
             throw new JobValidationException(errors);
         }
@@ -145,15 +156,34 @@ public class JobServiceImpl implements JobService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<JobSummary> listMine(UUID hrUserId, JobStatus status, int page, int size) {
+        return listMine(hrUserId, status, page, size, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<JobSummary> listMine(UUID hrUserId, JobStatus status, int page, int size, String q) {
+        if (q != null && q.length() > 200) throw new BadRequestException("Từ khóa tối đa 200 ký tự.");
+        String query = normalizeSearch(q);
         if (page < 1 || size < 1 || size > 100) {
             throw new BadRequestException("Phân trang không hợp lệ.");
         }
         Company company = companyService.findMine(hrUserId);
         PageRequest pageable = PageRequest.of(page - 1, size,
                 Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
-        Page<Job> result = status == null
-                ? jobRepository.findByCompanyId(company.getId(), pageable)
+        Page<Job> result;
+        if (query.isEmpty()) {
+            result = status == null ? jobRepository.findByCompanyId(company.getId(), pageable)
                 : jobRepository.findByCompanyIdAndStatus(company.getId(), status, pageable);
+        } else {
+            // Names are normalized in Java so PostgreSQL and H2 use the same accent-insensitive rules.
+            var matches = jobRepository.findByCompanyId(company.getId(),
+                org.springframework.data.domain.Pageable.unpaged(pageable.getSort())).getContent().stream()
+                .filter(job -> status == null || job.getStatus() == status)
+                .filter(job -> normalizeSearch(job.getTitle()).contains(query)).toList();
+            int from = (int) Math.min(pageable.getOffset(), matches.size());
+            result = new org.springframework.data.domain.PageImpl<>(
+                matches.subList(from, Math.min(from + size, matches.size())), pageable, matches.size());
+        }
         List<UUID> ids = result.getContent().stream().map(Job::getId).toList();
         Map<UUID, Integer> requiredCounts = new HashMap<>();
         if (!ids.isEmpty()) {
@@ -211,6 +241,13 @@ public class JobServiceImpl implements JobService {
 
     /** Kiểm tra mức "mọi lần lưu", rồi danh mục kỹ năng nếu request có skills. */
     private void validateSave(JobRequest req, String authorization) {
+        if (req.getType() != com.rikkei.jobs.company.entity.JobType.INTERNSHIP
+                && (req.getPreferredBatch() != null || req.getDurationWeeks() != null)) {
+            throw new JobValidationException(Map.of("type", "Thông tin thực tập chỉ áp dụng cho JD INTERNSHIP"));
+        }
+        if (req.getPreferredBatch() != null && req.getPreferredBatch().isBlank()) {
+            throw new JobValidationException(Map.of("preferredBatch", "Mã đợt không được để trống"));
+        }
         Map<String, String> errors = new LinkedHashMap<>(JobRules.saveErrors(req, JobRules.today(clock)));
         if (req.getSkills() != null && !errors.containsKey(SKILLS)) {
             String error = skillsError(req.getSkills());
@@ -271,6 +308,8 @@ public class JobServiceImpl implements JobService {
         job.setPosition(blankToNull(req.getPosition()));
         job.setLevel(req.getLevel());
         job.setType(req.getType());
+        job.setPreferredBatch(blankToNull(req.getPreferredBatch()));
+        job.setDurationWeeks(req.getDurationWeeks());
         job.setQuantity(req.getQuantity());
         job.setCity(blankToNull(req.getCity()));
         job.setAddress(blankToNull(req.getAddress()));
@@ -281,6 +320,64 @@ public class JobServiceImpl implements JobService {
         job.setRequirements(blankToNull(req.getRequirements()));
         job.setBenefits(blankToNull(req.getBenefits()));
         job.setDeadline(req.getDeadline());
+    }
+
+    /**
+     * Kiểm tra chi nhánh thuộc công ty; từ chối chi nhánh INACTIVE trừ khi giữ nguyên chi nhánh JD đang gắn
+     * để HR không bị kẹt lưu nháp.
+     */
+    private CompanyBranch resolveBranch(Company company, UUID branchId, UUID currentBranchId) {
+        if (branchId == null) {
+            return null;
+        }
+        CompanyBranch branch = branchRepository.findByIdAndCompanyId(branchId, company.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chi nhánh"));
+        if (branch.getStatus() == BranchStatus.INACTIVE && !branchId.equals(currentBranchId)) {
+            throw new JobValidationException(
+                    Map.of("branchId", "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"));
+        }
+        return branch;
+    }
+
+    /**
+     * Gắn hoặc gỡ chi nhánh. Chỉ chụp lại city/address của JD khi chi nhánh thực sự đổi so với chi nhánh JD đang
+     * gắn; giữ nguyên chi nhánh thì giữ nguyên địa điểm đã chụp (không đổi theo thay đổi sau này của chi nhánh).
+     */
+    private static void applyBranch(Job job, CompanyBranch branch, UUID previousBranchId,
+            String previousCity, String previousAddress) {
+        if (branch == null) {
+            job.setBranchId(null);
+            return;
+        }
+        job.setBranchId(branch.getId());
+        if (branch.getId().equals(previousBranchId)) {
+            job.setCity(previousCity);
+            job.setAddress(previousAddress);
+        } else {
+            job.setCity(branch.getCity());
+            job.setAddress(branch.getAddress());
+        }
+    }
+
+    /**
+     * Gộp kiểm tra gửi duyệt chuẩn với ràng buộc chi nhánh: công ty có chi nhánh đang hoạt động thì JD phải gắn
+     * một chi nhánh đang hoạt động.
+     */
+    private Map<String, String> submitErrorsWithBranch(Job job, List<JobSkill> skills) {
+        Map<String, String> errors = new LinkedHashMap<>(JobRules.submitErrors(job, skills, JobRules.today(clock)));
+        if (job.getBranchId() == null) {
+            if (branchRepository.existsByCompanyIdAndStatus(job.getCompanyId(), BranchStatus.ACTIVE)) {
+                errors.put("branchId", "Vui lòng chọn chi nhánh");
+            }
+        } else {
+            boolean activeBranch = branchRepository.findByIdAndCompanyId(job.getBranchId(), job.getCompanyId())
+                    .map(branch -> branch.getStatus() == BranchStatus.ACTIVE)
+                    .orElse(false);
+            if (!activeBranch) {
+                errors.put("branchId", "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác");
+            }
+        }
+        return errors;
     }
 
     /**
@@ -296,7 +393,7 @@ public class JobServiceImpl implements JobService {
                 : toEntities(job.getId(), newSkills);
 
         if (job.getStatus() == JobStatus.APPROVED) {
-            Map<String, String> errors = JobRules.submitErrors(job, skills, JobRules.today(clock));
+            Map<String, String> errors = submitErrorsWithBranch(job, skills);
             if (!errors.isEmpty()) {
                 throw new JobValidationException(errors);
             }
@@ -320,5 +417,9 @@ public class JobServiceImpl implements JobService {
         return skills.stream()
                 .map(s -> new JobSkill(jobId, s.getSkillId(), s.getRequired(), s.getMinScore()))
                 .toList();
+    }
+    private static String normalizeSearch(String value) {
+        return value == null ? "" : java.text.Normalizer.normalize(value.trim().toLowerCase(java.util.Locale.ROOT)
+            .replace('đ', 'd'), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").replaceAll("\\s+", " ");
     }
 }

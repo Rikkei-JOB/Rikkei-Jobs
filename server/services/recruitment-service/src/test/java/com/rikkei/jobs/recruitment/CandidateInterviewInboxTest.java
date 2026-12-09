@@ -23,7 +23,7 @@ class CandidateInterviewInboxTest extends InterviewIntegrationSupport {
 
     @Test void reschedulingCreatesCancellationEvenWhenEmailWasNeverDelivered() throws Exception {
         pick(propose(7200)).andExpect(status().isOk());
-        mvc.perform(post("/recruitment/rounds/{r}/reschedule", roundId).header("Authorization", hr()).contentType("application/json").content(slots(14400)))
+        manageProposal(14400)
             .andExpect(status().isOk());
         assertEquals(4, count("candidate_notifications"));
         assertEquals(1, jdbc.queryForObject("select count(*) from recruitment.candidate_notifications where type='INTERVIEW_CANCELLED'", Integer.class));

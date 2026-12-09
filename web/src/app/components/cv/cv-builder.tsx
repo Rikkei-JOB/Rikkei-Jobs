@@ -2,18 +2,19 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Download, ExternalLink, FileText, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, ExternalLink, FileText, Plus, RefreshCw, RotateCcw, Save, Sparkles, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/app/components/ui/card";
 import { Button } from "@/app/components/ui/button";
 import { Alert } from "@/app/components/ui/alert";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { FormDialog } from "@/app/components/profile/form-dialog";
+import { AiDraftHistory, AiWriteDialog, aiTarget, type AiTarget } from "@/app/components/cv/cv-ai-writer";
 import { TaskBanner } from "@/app/components/ui/task-banner";
 import { ADD_TILE, BADGE, ICON_ACTION, ICON_DANGER, ITEM_CARD, META, PRIMARY_CTA, SECONDARY_CTA, SECTION_TITLE, TONE } from "@/app/components/profile/display";
 import { cvService } from "@/services/cv.service";
 import { ApiError, getErrorMessage } from "@/services/api";
-import type { CvDetail, CvSection, CvSectionPayload, CvSummary } from "@/interface/cv";
+import type { CvAiDraft, CvDetail, CvSection, CvSectionPayload, CvSummary } from "@/interface/cv";
 
 const MAX_CVS = 5;
 
@@ -83,6 +84,8 @@ function CvEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [error, setError] = React.useState<string | null>(null);
   const [editingInfo, setEditingInfo] = React.useState(false);
   const [previewVersion, setPreviewVersion] = React.useState(0);
+  const [ai, setAi] = React.useState<{ target: AiTarget; draft: CvAiDraft | null } | null>(null);
+  const [historyVersion, setHistoryVersion] = React.useState(0);
 
   React.useEffect(() => {
     let ignore = false;
@@ -129,6 +132,15 @@ function CvEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
     catch (err) { setError(getErrorMessage(err, "Không thể xoá CV.")); setBusy(false); }
   }
 
+  /** Nội dung CV đổi nhưng giữ nguyên các thay đổi phần/mục chưa lưu. */
+  function showContent(data: CvDetail) { setCv(data); setPreviewVersion(v => v + 1); }
+  async function resetText(projectId: string | null) {
+    setBusy(true); setError(null);
+    try { showContent(await cvService.setText(id, projectId, null)); }
+    catch (err) { setError(getErrorMessage(err, "Không thể dùng lại nội dung hồ sơ.")); }
+    finally { setBusy(false); }
+  }
+
   if (!cv) return error ? <Alert variant="destructive">{error}</Alert> : <p role="status">Đang tải CV...</p>;
   const byType = new Map(cv.sections.map(s => [s.section, s]));
   return <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
@@ -152,7 +164,11 @@ function CvEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
         </FormDialog> : null}
         <p className={META}>Bật/tắt từng phần, chọn mục đưa vào CV, đổi thứ tự bằng mũi tên. Bản xem trước cập nhật ngay; bấm Lưu để giữ thay đổi.</p>
         {draft.map((d, index) => <SectionEditor key={d.section} draft={d} source={byType.get(d.section)} first={index === 0} last={index === draft.length - 1}
-          onChange={patch => change(index, patch)} onMove={delta => move(index, delta)} />)}
+          onChange={patch => change(index, patch)} onMove={delta => move(index, delta)} busy={busy}
+          onAi={projectId => setAi({ target: aiTarget(cv, projectId), draft: null })} onReset={projectId => void resetText(projectId)} />)}
+        {ai ? <AiWriteDialog cv={cv} target={ai.target} initialDraft={ai.draft} unsaved={dirty} onClose={() => setAi(null)}
+          onDraftChange={() => setHistoryVersion(v => v + 1)} onAccepted={showContent} /> : null}
+        <AiDraftHistory cv={cv} version={historyVersion} onOpen={item => setAi({ target: aiTarget(cv, item.projectId), draft: item })} />
         {error ? <Alert variant="destructive">{error}</Alert> : null}
         <div className="sticky bottom-0 flex flex-wrap gap-2 bg-card pt-2">
           <Button className={PRIMARY_CTA} disabled={!dirty || busy} onClick={() => void save()}><Save aria-hidden />{busy ? "Đang lưu..." : "Lưu thay đổi"}</Button>
@@ -172,9 +188,11 @@ function CvEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   </div>;
 }
 
-function SectionEditor({ draft, source, first, last, onChange, onMove }: {
-  draft: Draft; source: CvSection | undefined; first: boolean; last: boolean;
+function SectionEditor({ draft, source, first, last, busy, onChange, onMove, onAi, onReset }: {
+  draft: Draft; source: CvSection | undefined; first: boolean; last: boolean; busy: boolean;
   onChange: (patch: Partial<Draft>) => void; onMove: (delta: number) => void;
+  /** null là phần Giới thiệu, còn lại là id dự án. */
+  onAi: (projectId: string | null) => void; onReset: (projectId: string | null) => void;
 }) {
   const items = source?.items ?? [];
   const selected = new Set(draft.itemIds ?? items.map(i => i.id));
@@ -196,6 +214,8 @@ function SectionEditor({ draft, source, first, last, onChange, onMove }: {
       {draft.section === "SUMMARY" ? (source?.text
         ? <p className="line-clamp-3 text-sm text-[#334155]">{source.text}</p>
         : <p className={META}>Chưa có giới thiệu. Thêm ở <Link href="/candidate/profile" className="underline">hồ sơ</Link>.</p>) : null}
+      {draft.section === "SUMMARY" ? <AiActions name="Giới thiệu" busy={busy} customized={source?.text !== source?.profileText}
+        onAi={() => onAi(null)} onReset={() => onReset(null)} /> : null}
       {draft.section !== "SUMMARY" && items.length === 0
         ? <p className={META}>Hồ sơ chưa có mục nào. Thêm ở <Link href="/candidate/profile" className="underline">hồ sơ</Link>.</p> : null}
       {items.length ? <>
@@ -215,10 +235,27 @@ function SectionEditor({ draft, source, first, last, onChange, onMove }: {
             {item.verified === true ? <span className={`${BADGE} ${TONE.success}`}>Đã xác thực</span> : null}
             {item.verified === false && draft.section === "SKILLS" ? <span className={`${BADGE} ${TONE.neutral}`}>Tự khai</span> : null}
           </label>
+          {draft.section === "PROJECTS" || draft.section === "INTERNSHIP" ? <div className="pl-8">
+            <AiActions name={item.title} busy={busy} customized={item.detail !== item.profileDetail} onAi={() => onAi(item.id)} onReset={() => onReset(item.id)} />
+          </div> : null}
         </li>)}</ul>
       </> : null}
     </div> : null}
   </section>;
+}
+
+function AiActions({ name, customized, busy, onAi, onReset }: {
+  name: string; customized: boolean; busy: boolean; onAi: () => void; onReset: () => void;
+}) {
+  return <div className="flex flex-wrap items-center gap-x-3">
+    <Button variant="ghost" className="min-h-11 gap-1.5 px-2 text-sm text-[#B4232D] hover:bg-[#FFF1F2] hover:text-[#B4232D]" disabled={busy}
+      aria-label={`AI viết giúp: ${name}`} onClick={onAi}><Sparkles aria-hidden className="size-4" />AI viết giúp</Button>
+    {customized ? <>
+      <span className={`${BADGE} ${TONE.info}`}>Bản AI, chỉ ở CV này</span>
+      <Button variant="ghost" className="min-h-11 gap-1.5 px-2 text-sm text-[#475569]" disabled={busy}
+        aria-label={`Dùng lại nội dung hồ sơ: ${name}`} onClick={onReset}><RotateCcw aria-hidden className="size-4" />Dùng lại nội dung hồ sơ</Button>
+    </> : null}
+  </div>;
 }
 
 /** sections = bản nháp chưa lưu thì dựng theo nháp (không ghi DB), null thì dựng bản đã lưu. */

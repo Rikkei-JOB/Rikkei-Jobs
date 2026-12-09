@@ -1,5 +1,11 @@
 # UT-02 — HR xử lý đơn và STAFF theo dõi
 
+## Validation bổ sung 04/12/2026
+
+Khi sửa kết quả/ghi chú của vòng đã đánh giá hoặc đặt lại `PENDING`, payload phải có `reason` riêng (1–1.000 ký tự sau trim). Revision giữ nguyên actor/thời gian, kết quả và ghi chú trước/sau, đồng thời lưu lý do. `NO_SHOW` là Không tham dự; phải có nhận xét và lịch xác nhận hợp lệ đã kết thúc, không tự suy ra tham dự từ thời gian. Vòng `NO_SHOW` chặn gửi offer; đặt lại `PENDING` kèm lý do để đặt lịch đánh giá lại. Việc đặt lại không mở lại/xoá lịch đã diễn ra. Các luật áp dụng chung HR và mentor; dữ liệu cũ không có lịch hợp lệ vẫn có thể đặt lại PENDING để xử lý.
+
+Gửi offer kiểm tra lại lịch của mọi vòng, không chỉ tin kết quả cũ. Chi tiết HR/STAFF trả `offer` hiện hành và `offerHistory` theo version giảm dần. Xem các luật ngày tháng, thu hồi/phát hành lại tại [UT-07](UT-07-offer-employment.md). Migration V13 giữ dữ liệu cũ, thêm lý do audit, NO_SHOW và các phiên bản offer; Flyway áp dụng khi cập nhật backend. Không sửa migration cũ.
+
 ## Điểm DN-06 chỉ để tham khảo
 
 Chi tiết đơn của HR/STAFF dùng `MatchScoreCard` chung của DN-06, có dòng **“Điểm phù hợp chỉ mang tính tham khảo”**. Điểm0 hoặc cảnh báo thiếu kỹ năng bắt buộc không chặn ứng tuyển, chuyển bước, đặt lịch hay gửi offer; các policy UT-01/02/06/07 giữ nguyên.
@@ -54,17 +60,17 @@ FROM recruitment.application_status_notification_outbox WHERE status = 'FAILED';
 
 ## Dữ liệu mẫu và ảnh
 
-Playwright fixtures `web/e2e/ut02-hr-workflow.spec.ts` và `web/e2e/ut02-staff-applications.spec.ts` cấp dữ liệu HTTP mô phỏng để demo UI độc lập DN-04/DN-06/HS-04. HR công ty A có đơn `20000000-0000-0000-0000-000000000002` của “Ứng viên A”, JD Java Developer, đi từ SUBMITTED qua SCREENING đến INTERVIEW, tạo vòng “Kỹ thuật” rồi chấm PASS/85. STAFF thấy đơn `20000000-0000-0000-0000-000000000003` của “Ứng viên B” ở INTERVIEW và lọc theo trạng thái. Fixture không ghi DB. Để demo API live, cần ứng viên, JD và CV do các service sở hữu tạo trước; không tự chèn bản ghi cross-service giả.
+Playwright fixtures `web/e2e/ut02-hr-workflow.spec.ts` và `web/e2e/ut02-staff-applications.spec.ts` cấp dữ liệu HTTP mô phỏng để demo UI độc lập DN-04/DN-06/HS-04. HR công ty A có đơn `20000000-0000-0000-0000-000000000002` của “Ứng viên A”, JD Java Developer, đi từ SUBMITTED qua SCREENING đến INTERVIEW, tạo vòng “Kỹ thuật” rồi đánh giá PASS. STAFF thấy đơn `20000000-0000-0000-0000-000000000003` của “Ứng viên B” ở INTERVIEW và lọc theo trạng thái. Fixture không ghi DB. Để demo API live, cần ứng viên, JD và CV do các service sở hữu tạo trước; không tự chèn bản ghi cross-service giả.
 
-![HR chi tiết và vòng phỏng vấn](screenshots/ut02-hr-detail.png)
+![HR chi tiết và vòng phỏng vấn](../screenshots/UT-02/ut02-hr-detail.png)
 
-![STAFF danh sách đã lọc](screenshots/ut02-staff-list.png)
+![STAFF danh sách đã lọc](../screenshots/UT-02/ut02-staff-list.png)
 
-![STAFF chi tiết chỉ đọc](screenshots/ut02-staff-detail.png)
+![STAFF chi tiết chỉ đọc](../screenshots/UT-02/ut02-staff-detail.png)
 
-![ADMIN chi tiết chỉ đọc và số điện thoại](screenshots/ut02-admin-detail.png)
+![ADMIN chi tiết chỉ đọc và số điện thoại](../screenshots/UT-02/ut02-admin-detail.png)
 
-![MENTOR chấm vòng được mời](screenshots/ut02-mentor-reviews.png)
+![MENTOR chấm vòng được mời](../screenshots/UT-02/ut02-mentor-reviews.png)
 
 ## Kiểm chứng
 
@@ -90,3 +96,26 @@ Trước khi merge, một thành viên nhóm review PR `[UT-02]` rồi mentor du
 ### Kiểm chứng bổ sung phân quyền 2026-11-17
 
 `mvn -f server/pom.xml clean test`: 619 test, 0 failure/error, 1 skipped; cả 12 module SUCCESS. Frontend type-check, lint (0 error, 1 warning có sẵn ở `commitlint.config.mjs`), production build và 28/28 Playwright test đạt. Test mới kiểm ADMIN đọc nhưng không sửa, Mentor chỉ thấy/chấm vòng được mời, lấy số điện thoại sau kiểm quyền sở hữu, và hai cập nhật vòng đồng thời ghi revision theo kết quả đã commit. Review code độc lập không ghi nhận lỗi mức critical/important.
+
+
+## Hồ sơ theo JD và đánh giá từng vòng (03/12/2026)
+
+### Điều kiện thời gian đánh giá (04/12/2026)
+
+Hai PUT cập nhật vòng HR và mentor chỉ nhận PASS/FAIL khi lịch xác nhận hiện hành có trạng thái SCHEDULED hoặc DONE và thời gian máy chủ >= endAt. Trước mốc này trả 409, không ghi kết quả/revision và không đổi lịch thành DONE. Chưa có lịch, chỉ có scheduledAt cũ hoặc lịch bị huỷ cũng trả 409. Tại đúng endAt được phép. PENDING và ghi chú vẫn được lưu theo quyền hiện hành khi đơn ở INTERVIEW. GET /recruitment/mentor/rounds bổ sung round.schedule cùng cấu trúc đã dùng cho chi tiết HR, gồm startAt, endAt, status; không suy ra endAt từ giờ bắt đầu. UI khóa kết quả và tự cập nhật điều kiện khi đến endAt; backend là nguồn quyết định cuối cùng.
+
+`/hr/recruitment` liệt kê JD của công ty, gồm JD đóng và chưa có hồ sơ. Mỗi JD mở `/hr/recruitment/jobs/[jobId]` để xem đơn theo trạng thái, phân trang 20 dòng và quay lại từ chi tiết đúng bộ lọc. Đường dẫn cũ có `?jobId=` chuyển sang trang mới, giữ status/page.
+
+PUT `/recruitment/applications/{id}/rounds/{roundId}` và PUT `/recruitment/mentor/rounds/{roundId}` nhận `{ "result": "PASS", "note": "Nhận xét" }`. Kết quả PASS/FAIL cho từng vòng; PENDING biểu thị chưa đánh giá hoặc đặt lại kết quả. Không nhập/hiển thị điểm phỏng vấn, không tự đổi trạng thái đơn. Score lịch sử chỉ giữ để bảo toàn dữ liệu; cập nhật result/note không đổi score cũ và revision mới giữ nguyên oldScore/newScore. Điểm phù hợp DN-06 không thay đổi.
+
+
+## Tìm kiếm danh sách (04/12/2026)
+
+- `GET /companies/me/jobs?q=lap%20trinh`: tìm theo tên JD của công ty HR.
+- `GET /recruitment/hr/applications?jobId=<uuid>&q=nguyen`: tìm theo tên hiện tại của ứng viên trong JD. Khi có từ khóa phải chỉ định jobId.
+- q không bắt buộc, tối đa 200 ký tự; bỏ khoảng trắng thừa, không phân biệt hoa thường và dấu tiếng Việt. Tìm theo chuỗi con, kết hợp status, lọc trước phân trang để total khớp kết quả. Từ khóa rỗng giữ cách đọc phân trang hiện có.
+- UI dùng Enter hoặc nút Tìm kiếm, lưu q trên URL và về trang 1 khi tìm. jdQ giữ từ khóa danh sách JD khi mở danh sách ứng viên. ReturnTo giữ nguyên q và jdQ khi quay lại từ chi tiết hồ sơ.
+- Tên ứng viên do identity-service cung cấp, lookup theo từng lô tối đa 100 người trong tập đơn đã được lọc theo company/JD/status; không tìm qua dữ liệu công ty khác. Tìm có từ khóa đọc tập dữ liệu trong phạm vi rồi chuẩn hóa bằng Java để nhất quán giữa PostgreSQL/H2, tương tự bảng tuyển dụng hiện có.
+
+
+Kiểm chứng tìm kiếm: clean test company-service/recruitment-service và module phụ thuộc: 722 test đạt. Nhóm JD/ứng viên 10 E2E đạt, kiểm tra lại cùng UT-01 tracking với cấu hình local /jobs: 14 đạt. Lượt E2E toàn dự án có 282 đạt, 20 bỏ qua và 2 lỗi kỳ vọng đường dẫn /candidate/jobs do process test chưa nhận cấu hình local /jobs; cả hai đã qua khi chạy lại với đúng cấu hình. Production build và TypeScript đạt; lint 0 lỗi, 1 cảnh báo có sẵn ở commitlint.config.mjs. Rà soát độc lập không có phát hiện cần sửa.

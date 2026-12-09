@@ -23,13 +23,22 @@ public final class CvDtos {
     public record CvDetail(UUID id, String name, String targetPosition, String template, String publicUrl,
         Instant createdAt, Instant updatedAt, List<SectionView> sections) { }
 
-    /** allItems = true: CV tự lấy mọi mục, kể cả mục thêm vào hồ sơ sau này. */
+    /**
+     * allItems = true: CV tự lấy mọi mục, kể cả mục thêm vào hồ sơ sau này.
+     * profileText: text theo hồ sơ; khác text khi CV này dùng đoạn văn riêng (AI-02).
+     */
     public record SectionView(CvSection.Type section, String label, boolean included, boolean allItems,
-        String text, List<ItemView> items) { }
+        String text, String profileText, List<ItemView> items) { }
 
-    /** verified = null khi mục không có khái niệm xác thực (học vấn, chứng chỉ). */
-    public record ItemView(UUID id, String title, String subtitle, String period, String detail,
+    /**
+     * verified = null khi mục không có khái niệm xác thực (học vấn, chứng chỉ).
+     * profileDetail: detail theo hồ sơ; khác detail khi CV này dùng mô tả dự án riêng (AI-02).
+     */
+    public record ItemView(UUID id, String title, String subtitle, String period, String detail, String profileDetail,
         Boolean verified, boolean selected) { }
+
+    /** AI-02: projectId = null là phần Giới thiệu; content trống là bỏ đoạn riêng, đọc lại theo hồ sơ. */
+    public record TextRequest(UUID projectId, @Size(max = 5000) String content) { }
 
     public record SectionsRequest(@NotNull @Size(min = 1, max = 20) List<@NotNull @Valid SectionRequest> sections) { }
 

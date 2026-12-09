@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rikkei.jobs.assessment.client.MentorSkillRecord;
 import com.rikkei.jobs.assessment.client.ProfileEvidenceClient;
 import com.rikkei.jobs.assessment.config.ExternalUnavailableException;
+import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.assessment.entity.Evaluation;
 import com.rikkei.jobs.assessment.entity.EvaluationStatus;
 import com.rikkei.jobs.assessment.repository.EvaluationRepository;
@@ -154,6 +155,24 @@ class EvaluationSubmitApiTest {
         mvc.perform(post("/evaluations/{id}/submit", id).header("Authorization", bearer(mentorId, Role.MENTOR)))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("EXTERNAL_UNAVAILABLE"));
+
+        Evaluation stored = evaluationRepository.findById(id).orElseThrow();
+        assertThat(stored.getStatus()).isEqualTo(EvaluationStatus.DRAFT);
+        assertThat(stored.getSubmittedAt()).isNull();
+    }
+
+    @Test
+    void submit_profileRejectsWith4xx_returns400AndEvaluationStaysDraft() throws Exception {
+        UUID mentorId = UUID.randomUUID();
+        UUID id = createDraft(mentorId, UUID.randomUUID(), true);
+        doThrow(new BadRequestException(
+                        "Không ghi được bằng chứng kỹ năng: dữ liệu phiếu không hợp lệ với hồ sơ ứng viên."))
+                .when(profileEvidenceClient)
+                .pushMentorEvidence(any(), any(), anyList(), any());
+
+        mvc.perform(post("/evaluations/{id}/submit", id).header("Authorization", bearer(mentorId, Role.MENTOR)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
 
         Evaluation stored = evaluationRepository.findById(id).orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(EvaluationStatus.DRAFT);

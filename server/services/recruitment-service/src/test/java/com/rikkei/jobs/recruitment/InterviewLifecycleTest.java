@@ -13,7 +13,7 @@ class InterviewLifecycleTest extends InterviewIntegrationSupport {
         mvc.perform(post("/recruitment/rounds/{r}/reschedule",roundId).header("Authorization",hr()).contentType("application/json").content(slots(-3600))).andExpect(status().isBadRequest());
         assertEquals("SCHEDULED",jdbc.queryForObject("select status from recruitment.interview_schedules",String.class));
         jdbc.update("update recruitment.interview_notification_outbox set attempts=1 where type='CONFIRMATION'");
-        mvc.perform(post("/recruitment/rounds/{r}/reschedule",roundId).header("Authorization",hr()).contentType("application/json").content(slots(14400,18000))).andExpect(status().isOk());
+        manageProposal(14400,18000).andExpect(status().isOk());
         assertEquals("CANCELLED",jdbc.queryForObject("select status from recruitment.interview_schedules",String.class));
         assertEquals(2,jdbc.queryForObject("select count(*) from recruitment.interview_notification_outbox where type='CANCELLATION'",Integer.class));
         assertEquals(2,jdbc.queryForObject("select count(*) from recruitment.interview_slots where status='OPEN'",Integer.class));
@@ -22,11 +22,12 @@ class InterviewLifecycleTest extends InterviewIntegrationSupport {
     }
     @Test void leavingInterviewCancelsAndCompletedResultDoesNotReopenSchedule() throws Exception {
         UUID slot=propose(7200);pick(slot).andExpect(status().isOk());
+        org.mockito.Mockito.when(clock.instant()).thenReturn(NOW.plusSeconds(9000));
         mvc.perform(put("/recruitment/applications/{a}/rounds/{r}",applicationId,roundId).header("Authorization",hr()).contentType("application/json").content("{\"result\":\"PASS\",\"score\":80}")).andExpect(status().isOk());
         assertEquals("DONE",jdbc.queryForObject("select status from recruitment.interview_schedules",String.class));
-        mvc.perform(put("/recruitment/applications/{a}/rounds/{r}",applicationId,roundId).header("Authorization",hr()).contentType("application/json").content("{\"result\":\"PENDING\"}")).andExpect(status().isOk());
+        mvc.perform(put("/recruitment/applications/{a}/rounds/{r}",applicationId,roundId).header("Authorization",hr()).contentType("application/json").content("{\"result\":\"PENDING\",\"reason\":\"Đánh giá lại\"}")).andExpect(status().isOk());
         assertEquals("DONE",jdbc.queryForObject("select status from recruitment.interview_schedules",String.class));
-        mvc.perform(post("/recruitment/rounds/{r}/reschedule",roundId).header("Authorization",hr()).contentType("application/json").content(slots(14400))).andExpect(status().isOk());
+        manageProposal(14400).andExpect(status().isOk());
         mvc.perform(post("/recruitment/applications/{a}/transition",applicationId).header("Authorization",hr()).contentType("application/json").content("{\"toStatus\":\"REJECTED\",\"note\":\"Không phù hợp\"}")).andExpect(status().isOk());
         assertEquals(0,jdbc.queryForObject("select count(*) from recruitment.interview_slots where status='OPEN'",Integer.class));
     }
@@ -37,6 +38,7 @@ class InterviewLifecycleTest extends InterviewIntegrationSupport {
     }
     @Test void completedBookingRetainsPickedSlotAndHistoricalTime() throws Exception {
         var slot=propose(7200);pick(slot);
+        org.mockito.Mockito.when(clock.instant()).thenReturn(NOW.plusSeconds(9000));
         mvc.perform(put("/recruitment/applications/{a}/rounds/{r}",applicationId,roundId).header("Authorization",hr()).contentType("application/json").content("{\"result\":\"PASS\",\"score\":80}")).andExpect(status().isOk());
         mvc.perform(post("/recruitment/applications/{a}/transition",applicationId).header("Authorization",hr()).contentType("application/json").content("{\"toStatus\":\"REJECTED\",\"note\":\"Reason\"}")).andExpect(status().isOk());
         assertEquals("PICKED",jdbc.queryForObject("select status from recruitment.interview_slots where id=?",String.class,slot));
@@ -50,7 +52,7 @@ class InterviewLifecycleTest extends InterviewIntegrationSupport {
             try{pool.submit(()->worker.dispatchBatch()).get(10,java.util.concurrent.TimeUnit.SECONDS);}finally{pool.shutdownNow();}
             return recipients;
         }).when(notifications).attemptedRecipients(org.mockito.ArgumentMatchers.any());
-        mvc.perform(post("/recruitment/rounds/{r}/reschedule",roundId).header("Authorization",hr()).contentType("application/json").content(slots(14400))).andExpect(status().isOk());
+        manageProposal(14400).andExpect(status().isOk());
         int accepted=jdbc.queryForObject("select count(*) from recruitment.interview_notification_outbox where type='CONFIRMATION' and attempts>0",Integer.class);
         int cancelled=jdbc.queryForObject("select count(*) from recruitment.interview_notification_outbox where type='CANCELLATION'",Integer.class);
         org.junit.jupiter.api.Assertions.assertTrue(cancelled>=accepted,"Every attempted confirmation needs cancellation");

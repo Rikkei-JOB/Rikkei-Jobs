@@ -2,11 +2,14 @@ package com.rikkei.jobs.company.support;
 
 import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
 import com.rikkei.jobs.common.config.security.principle.Role;
+import com.rikkei.jobs.company.entity.BranchStatus;
 import com.rikkei.jobs.company.entity.Company;
+import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.CompanyHr;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.entity.JobStatus;
+import com.rikkei.jobs.company.repository.CompanyBranchRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.repository.JobViewRepository;
@@ -59,6 +62,7 @@ public abstract class CompanyApiTestSupport {
     @Autowired protected MockMvc mvc;
     @Autowired protected JwtUtils jwt;
     @Autowired protected CompanyRepository companies;
+    @Autowired protected CompanyBranchRepository companyBranches;
     @Autowired protected CompanyHrRepository companyHrs;
     @Autowired protected JobRepository jobs;
     @Autowired protected JobSkillRepository jobSkills;
@@ -110,6 +114,7 @@ public abstract class CompanyApiTestSupport {
         jobSkills.deleteAll();
         jobViews.deleteAll();
         jobs.deleteAll();
+        companyBranches.deleteAll();
         companyHrs.deleteAll();
         companies.deleteAll();
     }
@@ -152,5 +157,16 @@ public abstract class CompanyApiTestSupport {
 
     protected void linkHr(UUID userId, UUID companyId) {
         companyHrs.save(new CompanyHr(userId, companyId));
+    }
+
+    /** Lưu một chi nhánh cho công ty (helper dùng chung cho các test cần chi nhánh). */
+    protected CompanyBranch saveBranch(UUID companyId, String name, String city, String address, BranchStatus status) {
+        CompanyBranch branch = new CompanyBranch();
+        branch.setCompanyId(companyId);
+        branch.setName(name);
+        branch.setCity(city);
+        branch.setAddress(address);
+        branch.setStatus(status);
+        return companyBranches.save(branch);
     }
 }

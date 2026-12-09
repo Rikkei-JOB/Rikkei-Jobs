@@ -64,7 +64,8 @@ class InterviewLiveFlowTest extends ApplicationIntegrationSupport {
         var calendar=call("GET","/companies/me/interviews?from=2030-01-01T00:00:00Z&to=2030-01-02T00:00:00Z",hr,null);assertEquals(1,json.readTree(calendar.body()).get("total").asInt());
         when(clock.instant()).thenReturn(NOW.plusSeconds(3600));reminders.enqueueDue();worker.dispatchBatch();assertEquals(4,smtp.messages.size());reminders.enqueueDue();worker.dispatchBatch();assertEquals(4,smtp.messages.size());
         String replacement="[{\"startAt\":\""+NOW.plusSeconds(18000)+"\",\"endAt\":\""+NOW.plusSeconds(19800)+"\"}]";
-        assertEquals(200,call("POST","/rounds/"+round+"/reschedule",hr,replacement).statusCode());worker.dispatchBatch();assertEquals(7,smtp.messages.size());
+        String replacementBody=json.writeValueAsString(Map.of("mutationId",UUID.randomUUID(),"expectedMutationId",proposed.get("mutationId").asText(),"expectedScheduleId",json.readTree(booked.body()).get("id").asText(),"reason","Người phỏng vấn đổi lịch","slots",json.readTree(replacement)));
+        assertEquals(200,call("PUT","/rounds/"+round+"/slots",hr,replacementBody).statusCode());worker.dispatchBatch();assertEquals(7,smtp.messages.size());
         assertEquals("CANCELLED",jdbc.queryForObject("select status from recruitment.interview_schedules",String.class));
     }
 }

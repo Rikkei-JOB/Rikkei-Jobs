@@ -1,6 +1,7 @@
 package com.rikkei.jobs.assessment.client;
 
 import com.rikkei.jobs.assessment.config.ExternalUnavailableException;
+import com.rikkei.jobs.common.config.exception.BadRequestException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
@@ -11,15 +12,21 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
-/** Không thử lại; mọi lỗi (kể cả khoá cấu hình rỗng) đều thành ExternalUnavailableException. */
+/**
+ * Không thử lại. Lỗi 4xx (profile-service từ chối dữ liệu) trả về {@link BadRequestException} (400);
+ * lỗi 5xx / timeout / khoá cấu hình rỗng trả về {@link ExternalUnavailableException} (503).
+ */
 @Slf4j
 @Component
 public class HttpProfileEvidenceClient implements ProfileEvidenceClient {
 
     private static final String UNAVAILABLE =
             "Hệ thống hồ sơ kỹ năng tạm thời không phản hồi, vui lòng thử lại.";
+    private static final String INVALID_PROFILE =
+            "Không ghi được bằng chứng kỹ năng: dữ liệu phiếu không hợp lệ với hồ sơ ứng viên.";
 
     private final RestClient restClient;
     private final String serviceKey;
@@ -50,7 +57,13 @@ public class HttpProfileEvidenceClient implements ProfileEvidenceClient {
                     .body(new MentorEvidenceRequest(evaluationRef, records))
                     .retrieve()
                     .toBodilessEntity();
+        } catch (HttpClientErrorException e) {
+            // 4xx: profile-service từ chối dữ liệu (hồ sơ không hợp lệ...) → lỗi phía người gọi, trả 400.
+            log.warn("profile-service từ chối ghi bằng chứng kỹ năng ({}): {} {}",
+                    evaluationRef, e.getStatusCode(), e.getResponseBodyAsString());
+            throw new BadRequestException(INVALID_PROFILE);
         } catch (Exception e) {
+            // 5xx / timeout / IO → hệ thống ngoài không phản hồi, trả 503.
             log.error("Không ghi được bằng chứng kỹ năng sang profile-service ({}): {}", evaluationRef, e.getMessage());
             throw new ExternalUnavailableException(UNAVAILABLE);
         }

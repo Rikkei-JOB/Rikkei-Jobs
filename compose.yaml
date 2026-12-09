@@ -177,6 +177,8 @@ services:
       RECRUITMENT_PROFILE_SERVICE_KEY: ${RECRUITMENT_PROFILE_SERVICE_KEY:-${INTERNAL_SERVICE_KEY:-dev-internal-key}}
       RECRUITMENT_CV_STORAGE_DIR: /app/data/cv-snapshots
       RECRUITMENT_OUTBOX_ENABLED: ${RECRUITMENT_OUTBOX_ENABLED:-true}
+      LMS_PM_URL: ${DOCKER_LMS_PM_URL:-http://mock:9000}
+      LMS_SERVICE_KEY: ${LMS_SERVICE_KEY:-dev-key}
       RIKKEI_MEET_URL: ${DOCKER_RIKKEI_MEET_URL:-http://mock:9000}
       RIKKEI_MEET_SERVICE_KEY: ${RIKKEI_MEET_SERVICE_KEY:-${LMS_SERVICE_KEY:-dev-key}}
       INTERVIEW_JOBS_ENABLED: ${INTERVIEW_JOBS_ENABLED:-true}
@@ -248,6 +250,9 @@ services:
       AI_GEMINI_API_KEY: ${AI_GEMINI_API_KEY:-}
       AI_CLAUDE_API_KEY: ${AI_CLAUDE_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
+      AI_MOCK_CV_EXTRA: ${AI_MOCK_CV_EXTRA:-}
+      # AI-02 đọc/ghi CV; giá trị localhost trong .env không tới được trong container.
+      PROFILE_SERVICE_URL: http://profile-service:8082
     depends_on:
       postgres:
         condition: service_healthy

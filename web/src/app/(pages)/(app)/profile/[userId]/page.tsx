@@ -8,6 +8,7 @@ import { ROLE_HOME } from "@/config/roles";
 import { SkillProfile } from "@/app/components/skills/skill-profile";
 import { MentorEvaluations } from "@/app/components/evaluations/mentor-evaluations";
 import { Portfolio } from "@/app/components/profile/portfolio";
+import { IocInternships } from "@/app/components/profile/ioc-internships";
 
 /**
  * Xem hồ sơ kỹ năng của một ứng viên (chỉ đọc, HS-01).
@@ -32,6 +33,7 @@ export default function CandidateProfilePage({
       </Link>
       <SkillProfile userId={userId} readOnly={true} />
       <MentorEvaluations userId={userId} />
+      <IocInternships key={userId} userId={userId} />
       <Portfolio userId={userId} />
     </div>
   );

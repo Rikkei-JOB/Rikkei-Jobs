@@ -29,6 +29,10 @@ public class Job {
     @Column(name = "company_id", nullable = false, updatable = false)
     private UUID companyId;
 
+    /** Chi nhánh (địa điểm) mà JD tuyển cho. NULL với JD cũ hoặc công ty chưa khai chi nhánh. */
+    @Column(name = "branch_id")
+    private UUID branchId;
+
     @Column(nullable = false)
     private String title;
 
@@ -39,6 +43,10 @@ public class Job {
 
     @Enumerated(EnumType.STRING)
     private JobType type;
+    @Column(name = "preferred_batch", length = 100)
+    private String preferredBatch;
+    @Column(name = "duration_weeks")
+    private Integer durationWeeks;
 
     private Integer quantity;
 

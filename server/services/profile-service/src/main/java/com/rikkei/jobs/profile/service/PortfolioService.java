@@ -53,8 +53,9 @@ public class PortfolioService {
 
     @Transactional
     public PortfolioProjectResponse update(UUID owner, UUID id, PortfolioProjectRequest request) {
-        var p = project(owner, id);
+        var p = projects.lockByIdAndUserId(id, owner).orElseThrow(PortfolioService::notFound);
         if (p.isIoc()) {
+            if (!Objects.equals(p.getRole(), request.role())) p.setIocRoleCustomized(true);
             // Dữ liệu IOC đã xác thực: ứng viên chỉ được trình bày lại vai trò, mô tả và ẩn/hiện.
             p.setRole(request.role()); p.setDescription(request.description());
             if (request.visible() != null) p.setVisible(request.visible());

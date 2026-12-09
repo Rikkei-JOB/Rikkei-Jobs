@@ -40,10 +40,11 @@ public class MyCompanyJobController {
     @GetMapping
     @PreAuthorize(Roles.HR)
     public PageResponse<JobSummary> list(@RequestParam(required = false) JobStatus status,
+                                         @RequestParam(required = false) String q,
                                          @RequestParam(defaultValue = "1") int page,
                                          @RequestParam(defaultValue = "20") int size,
                                          @AuthenticationPrincipal AuthPrincipal principal) {
-        return jobService.listMine(principal.getUserId(), status, page, size);
+        return jobService.listMine(principal.getUserId(), status, page, size, q);
     }
 
     @Operation(

@@ -1,0 +1,47 @@
+# AI-02 - request mau (IntelliJ HTTP Client hoac VS Code REST Client).
+# Chay truoc: docker compose --env-file .env up -d --build
+# Lay token: dang nhap thu lms-sv-001 tren web roi copy accessToken. Lay cvId, projectId tu request 1.
+
+@gw = http://localhost:8080/api/v1
+@token = THAY-BANG-TOKEN-CUA-lms-sv-001
+@cvId = THAY-BANG-ID-CV
+@projectId = THAY-BANG-ID-DU-AN
+@jobId = THAY-BANG-ID-JD
+@draftId = THAY-BANG-ID-BAN-NHAP
+
+### 1. Danh sach CV, roi chi tiet CV (id du an o sections PROJECTS / INTERNSHIP)
+GET {{gw}}/profile/cvs
+Authorization: Bearer {{token}}
+
+### 2. AI viet phan Gioi thieu
+POST {{gw}}/cvs/{{cvId}}/ai-write
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"section": "SUMMARY"}
+
+### 3. AI viet mo ta du an, nham toi mot JD
+POST {{gw}}/cvs/{{cvId}}/ai-write
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"section": "PROJECT", "projectId": "{{projectId}}", "jobId": "{{jobId}}"}
+
+### 4. Lich su
+GET {{gw}}/cvs/{{cvId}}/ai-drafts
+Authorization: Bearer {{token}}
+
+### 5. Dung ban nhap -> CV doi
+POST {{gw}}/ai-drafts/{{draftId}}/accept
+Authorization: Bearer {{token}}
+
+### 6. Bo ban nhap -> CV giu nguyen (ban da dung thi tra 409)
+POST {{gw}}/ai-drafts/{{draftId}}/discard
+Authorization: Bearer {{token}}
+
+### 7. Bo doan rieng cua CV, doc lai phan Gioi thieu theo ho so
+PUT {{gw}}/profile/cvs/{{cvId}}/texts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"projectId": null, "content": null}

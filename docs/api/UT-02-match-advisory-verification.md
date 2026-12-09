@@ -69,6 +69,6 @@ Reviewer không tự chạy lại toàn bộ suite hoặc smoke nhiều service.
 
 ## Ảnh giao diện
 
-![Điểm0 vẫn tham khảo và offer không bị chặn](screenshots/ut02-match-available.png)
-![Lỗi quyền lookup không che chi tiết đơn](screenshots/ut02-match-unavailable.png)
-![Retry giữ input trên mobile](screenshots/ut02-match-mobile.png)
+![Điểm0 vẫn tham khảo và offer không bị chặn](../screenshots/UT-02/ut02-match-available.png)
+![Lỗi quyền lookup không che chi tiết đơn](../screenshots/UT-02/ut02-match-unavailable.png)
+![Retry giữ input trên mobile](../screenshots/UT-02/ut02-match-mobile.png)

@@ -89,7 +89,7 @@ Tài khoản HR không có trong LMS (HR đăng nhập bằng email + mật kh�
 | 6 | `POST /lms/enrollments` | `201 {lmsUserId, courseId, progress, score, status, enrolledAt}` | 400 thiếu trường, 404, 409 `ALREADY_ENROLLED` |
 | 7 | `GET /lms/enrollments/{lmsUserId}` | `200` mảng ghi danh | – |
 | 8 | `GET /exam/students/{lmsUserId}/results` | `200` mảng điểm thi | – |
-| 9 | `GET /pm/students/{lmsUserId}/internships` | `200` mảng đợt thực tập | – |
+| 9 | `GET /pm/students/{lmsUserId}/internships` | `200` mảng đợt thực tập, `topicCode` và `tasks[].taskId` ổn định (TT-01) | – |
 | 10 | `POST /pm/batches/{batchId}/members` | `201 {batchId, lmsUserId, addedAt}` | 400 thiếu trường, 404, 409 `ALREADY_MEMBER` |
 | 11 | `POST /meet/rooms` | `201 {roomId, roomUrl, title, startAt, endAt}` | 400 thiếu trường / thời gian sai |
 

@@ -23,7 +23,7 @@ public class SmtpInterviewMailSender implements InterviewMailSender {
                 @Override protected void updateMessageID() throws jakarta.mail.MessagingException {setHeader("Message-ID","<"+n.getId()+"@rikkei-jobs.local>");}
             };
             var helper=new MimeMessageHelper(msg,true,"UTF-8");helper.setFrom(from);helper.setTo(n.getRecipient());
-            String title=Map.of("INVITATION","Mời chọn giờ phỏng vấn","CONFIRMATION","Xác nhận lịch phỏng vấn","CANCELLATION","Huỷ lịch phỏng vấn","REMINDER_24H","Nhắc lịch phỏng vấn trong 24 giờ","REMINDER_1H","Nhắc lịch phỏng vấn trong 1 giờ").get(n.getType());
+            String title=Map.of("INVITATION","Mời chọn giờ phỏng vấn","PROPOSAL_UPDATED","Cập nhật khung giờ phỏng vấn","CONFIRMATION","Xác nhận lịch phỏng vấn","CANCELLATION","Huỷ lịch phỏng vấn","REMINDER_24H","Nhắc lịch phỏng vấn trong 24 giờ","REMINDER_1H","Nhắc lịch phỏng vấn trong 1 giờ").get(n.getType());
             helper.setSubject(title+" — "+p.companyName());
             String text=title+"\nVòng: "+p.title()+"\nỨng viên: "+p.candidateName()+"\nNgười phỏng vấn: "+p.interviewerEmail();
             if(p.startAt()!=null) text+="\nThời gian: "+DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.of("Asia/Ho_Chi_Minh")).format(p.startAt())+" (Asia/Ho_Chi_Minh)\nPhòng họp: "+p.meetUrl();

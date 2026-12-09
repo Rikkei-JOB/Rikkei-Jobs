@@ -320,3 +320,94 @@ X-Internal-Key: {{internalKey}}
 ### 8f. Dong JD: chi tu APPROVED; JD vua chuyen PENDING -> 409 INVALID_JOB_STATUS
 POST {{gw}}/jobs/{{jdApproved}}/close
 Authorization: Bearer {{hr1Login.response.body.accessToken}}
+
+############################## 9. JD gan chi nhanh ##############################
+# Chay 1a (hr1Login) va 1b (hr2Login) truoc. Doi ten chi nhanh o 9a/9b neu da ton tai (-> 409).
+
+### 9a. hr1 tao chi nhanh ACTIVE cho Cong ty A -> 201 BranchResponse
+# @name branchA
+POST {{gw}}/companies/me/branches
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "Chi nhanh Duy Tan", "city": "Ha Noi", "address": "So 1 Duy Tan, Cau Giay" }
+
+### 9b. hr2 tao chi nhanh cho Cong ty B -> 201 BranchResponse
+# @name branchB
+POST {{gw}}/companies/me/branches
+Authorization: Bearer {{hr2Login.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "Chi nhanh Quan 1", "city": "Ho Chi Minh", "address": "So 10 Nguyen Hue, Quan 1" }
+
+### 9c. Tao JD kem chi nhanh -> 201 DRAFT, branchId/branchName cua branchA, city/address lay tu chi nhanh (bo qua body)
+# @name createJobWithBranch
+POST {{gw}}/jobs
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Backend Java (gan chi nhanh)",
+  "branchId": "{{branchA.response.body.id}}",
+  "city": "Thanh pho bi ghi de",
+  "address": "Dia chi bi ghi de"
+}
+
+### 9d. Tao JD voi chi nhanh cua cong ty khac -> 404 NOT_FOUND "Không tìm thấy chi nhánh"
+POST {{gw}}/jobs
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "JD gan chi nhanh Cong ty B",
+  "branchId": "{{branchB.response.body.id}}"
+}
+
+### 9e. Tao JD nhap du thong tin va ky nang bat buoc nhung khong gan chi nhanh -> 201 DRAFT (luu nhap khong bat buoc)
+# @name createJobNoBranch
+POST {{gw}}/jobs
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "JD nhap thieu chi nhanh",
+  "position": "Backend Developer",
+  "level": "JUNIOR",
+  "type": "FULLTIME",
+  "quantity": 2,
+  "city": "Ha Noi",
+  "address": "So 1 Duy Tan",
+  "workMode": "ONSITE",
+  "salaryMin": 10000000,
+  "salaryMax": 20000000,
+  "deadline": "2099-12-31",
+  "description": "Phat trien API Spring Boot.",
+  "skills": [
+    { "skillId": "{{JAVA}}", "required": true, "minScore": 60 }
+  ]
+}
+
+### 9f. Gui duyet JD thieu chi nhanh (Cong ty A da co chi nhanh ACTIVE o 9a) -> 400 VALIDATION_ERROR, errors.branchId = "Vui lòng chọn chi nhánh"
+POST {{gw}}/jobs/{{createJobNoBranch.response.body.id}}/submit
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+
+### 9g. Sua JD da duyet (chua gan chi nhanh) khong gui branchId -> 400 VALIDATION_ERROR, errors.branchId = "Vui lòng chọn chi nhánh", JD van APPROVED
+# Luu y: chay truoc muc 8d (khi jdApproved van dang APPROVED) hoac thay bang UUID mot JD APPROVED khac chua co chi nhanh.
+PUT {{gw}}/jobs/{{jdApproved}}
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Thuc tap sinh Tester (sua thieu chi nhanh)",
+  "position": "Thuc tap sinh Tester",
+  "level": "INTERN",
+  "type": "INTERNSHIP",
+  "quantity": 3,
+  "city": "Ha Noi",
+  "address": "So 1 Duy Tan, Cau Giay, Ha Noi",
+  "workMode": "HYBRID",
+  "salaryMin": 10000000,
+  "salaryMax": 20000000,
+  "description": "Mo ta cong viec mau cho vi tri Thuc tap sinh Tester.",
+  "deadline": "2099-12-31"
+}

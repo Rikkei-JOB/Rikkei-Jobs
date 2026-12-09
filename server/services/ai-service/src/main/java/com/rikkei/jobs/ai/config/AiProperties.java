@@ -24,6 +24,8 @@ public class AiProperties {
     private String model;
     private int timeoutSeconds = 10;
     private int recommendationTtlHours = 24;
+    /** Câu mock chèn thêm vào cuối bản viết CV (AI-02), để thử cảnh báo "không có trong hồ sơ". */
+    private String mockCvExtra;
 
     public String effectiveModel() {
         return model == null || model.isBlank() ? provider.defaultModel() : model;

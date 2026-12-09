@@ -10,6 +10,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import lombok.Data;
 
 /** HR tạo/sửa JD. Cố ý không có id, companyId, status: các trường này do hệ thống quyết định. */
@@ -26,6 +27,21 @@ public class JobRequest {
     private JobLevel level;
 
     private JobType type;
+    @Size(max = 100)
+    private String preferredBatch;
+    @Min(1)
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictDurationWeeks.class)
+    private Integer durationWeeks;
+
+    public static class StrictDurationWeeks extends com.fasterxml.jackson.databind.JsonDeserializer<Integer> {
+        @Override
+        public Integer deserialize(com.fasterxml.jackson.core.JsonParser parser,
+                com.fasterxml.jackson.databind.DeserializationContext context) throws java.io.IOException {
+            if (!parser.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_NUMBER_INT))
+                return context.reportInputMismatch(Integer.class, "durationWeeks phải là số nguyên");
+            return parser.getIntValue();
+        }
+    }
 
     @Min(value = 1, message = "Số lượng tuyển tối thiểu là 1")
     private Integer quantity;
@@ -35,6 +51,9 @@ public class JobRequest {
 
     @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự")
     private String address;
+
+    /** null = JD không gắn chi nhánh. */
+    private UUID branchId;
 
     private WorkMode workMode;
 

@@ -69,12 +69,12 @@ NT-05 ghi vào bảng `external_records` mà HS-01 đã có, rồi gọi `SkillP
 | --- | --- | --- | --- | --- | --- |
 | LMS | một môn | `lms-sv-001:JAVA01` | `subjectCode` | `score` / 10 | Lần đầu đồng bộ (LMS không có ngày); cập nhật khi điểm đổi |
 | EXAM | một bài thi | `lms-sv-001:EX-JAVA-2026-10` | `subjectCode` | `score` / 10 | `takenAt` |
-| PM | một đợt thực tập | `lms-sv-001:IOC-JB-2026-09` | `batchId` | `finalScore` / 10 | Lần nghiệm thu task cuối (`acceptedAt`), không có thì `endDate` |
+| PM | một đợt thực tập đã chốt | `lms-sv-001:IOC-JB-2026-09` | `topicCode` (TT-01) | `finalScore` / 10 | `acceptedAt` mới nhất, rồi `endDate`, thiếu cả hai dùng lần đầu chốt |
 
 - `attendanceRate`, `homeworkRate`, `rpoint` không phải điểm môn học nên chỉ nằm trong `payload` (theo HS-01).
-- Bản ghi bị bỏ qua và đếm vào `counts.skipped` khi: thiếu mã, điểm ngoài thang 0–10, ngày sai định dạng, hoặc đợt thực tập chưa có `finalScore` (chưa chốt).
-- Mock không có mã kỹ năng cho đợt thực tập. Vì vậy `V8__nt05_external_sync.sql` thêm ánh xạ mẫu `PM / IOC-JB-2026-09`, `IOC-JB-2026-12` → REST API (0.6), Spring Boot (0.4).
-- **Cần chủ HS-01 xác nhận:** ánh xạ đợt thực tập → kỹ năng và trọng số; dùng `finalScore` của đợt hay điểm từng task.
+- LMS/EXAM không hợp lệ vẫn bị bỏ qua theo NT-05. TT-01 lưu kỳ PM chưa có `finalScore` vào `internships`, nhưng không tạo bằng chứng; counts.skipped vẫn phản ánh phần bằng chứng. PM sai cấu trúc/điểm/ngày làm lần sync thất bại và rollback.
+- TT-01 bổ sung `topicCode`, `taskId` và mapping `PM/JAVA_BACKEND` → Java, Spring Boot, SQL. Dữ liệu cũ dùng batchId được chuyển trong lần sync thành công tiếp theo; không sửa migration V8.
+- Điểm bằng chứng dùng `finalScore` của đợt, không dùng điểm từng task. Xem [quy tắc TT-01, thu hồi điểm và manual override](TT-01-internships.md).
 
 ## 4. Cơ sở dữ liệu
 

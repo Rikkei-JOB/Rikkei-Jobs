@@ -26,6 +26,8 @@ app:
     secret: ${JWT_SECRET:your_super_secret_jwt_key_at_least_256_bits_long_rikkei_jobs}
   company:
     base-url: ${COMPANY_SERVICE_URL:http://localhost:8085}
+  profile:
+    base-url: ${PROFILE_SERVICE_URL:http://localhost:8082}
   ai:
     # openai | gemini | claude | mock. mock không gọi mạng, ghép câu từ dữ liệu trong prompt, không cần khoá API.
     # AI-05: provider/model chỉ dùng để tạo dòng ai_config lần đầu; sau đó quản trị đổi ở màn "Cấu hình AI".
@@ -39,6 +41,8 @@ app:
     model: ${AI_MODEL:}
     timeout-seconds: ${AI_TIMEOUT_SECONDS:10}
     recommendation-ttl-hours: ${AI_RECOMMENDATION_TTL_HOURS:24}
+    # AI-02: câu mock chèn thêm vào bản viết CV, ví dụ "Thành thạo Kubernetes, giảm 30% thời gian." để thử cảnh báo.
+    mock-cv-extra: ${AI_MOCK_CV_EXTRA:}
 
 management:
   endpoints:

@@ -3,16 +3,19 @@ info:
   title: Rikkei Jobs - ai-service
   version: 1.0.0
   description: >-
-    AI-01 gợi ý việc làm từ hồ sơ năng lực; AI-05 kiểm soát AI (cấu hình, nhật ký, hạn mức). Mọi lời gọi mô hình đi qua AiService:
+    AI-01 gợi ý việc làm từ hồ sơ năng lực; AI-02 viết CV từ dữ liệu đã xác thực; AI-05 kiểm soát AI (cấu hình, nhật ký, hạn mức). Mọi lời gọi mô hình đi qua AiService:
     che email/số điện thoại/CCCD trước khi gửi, kiểm bật/tắt và hạn mức lượt/ngày, ghi ai_logs.
     Theo docs/conventions.md - thành công trả thẳng DTO, lỗi là { code, message, errors? }. Đường dẫn qua gateway
-    (gateway bỏ /api/v1; ai-service phục vụ /ai/**, /me/job-recommendations, /admin/ai-config, /admin/ai-logs, /admin/ai-usage/**).
+    (gateway bỏ /api/v1; ai-service phục vụ /ai/**, /me/job-recommendations, /admin/ai-config, /admin/ai-logs, /admin/ai-usage/**,
+    /cvs/*/ai-write, /cvs/*/ai-drafts, /ai-drafts/**).
 servers:
   - url: http://localhost:8080/api/v1
     description: Qua gateway
 tags:
   - name: recommendation
     description: Gợi ý việc làm phù hợp (AI-01), vai trò CANDIDATE
+  - name: cv
+    description: AI viết CV (AI-02), vai trò CANDIDATE
   - name: admin
     description: Quản trị AI (AI-05), vai trò ADMIN
   - name: status
@@ -72,6 +75,98 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /cvs/{cvId}/ai-write:
+    post:
+      tags: [cv]
+      summary: AI viết phần Giới thiệu hoặc mô tả dự án
+      description: |
+        Vai trò CANDIDATE, chủ CV. Đầu vào chỉ là dữ liệu hồ sơ đang hiện trên CV: kỹ năng đã xác thực, dự án, thực tập, học vấn
+        (SUMMARY), hoặc riêng dự án được chọn (PROJECT). Có jobId thì nhấn vào kỹ năng JD cần mà hồ sơ đã có.
+        Kỹ năng, tên riêng và con số trong output không có trong dữ liệu đó nằm ở warnings. Chưa ghi gì vào CV. Tính 1 lượt AI.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: cvId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [section]
+              properties:
+                section: { type: string, enum: [SUMMARY, PROJECT] }
+                projectId: { type: string, format: uuid, nullable: true, description: Bắt buộc khi PROJECT, bỏ trống khi SUMMARY }
+                jobId: { type: string, format: uuid, nullable: true, description: JD đã duyệt muốn nhắm tới }
+            example: { section: SUMMARY }
+      responses:
+        '201':
+          description: Bản nháp, status = DRAFT
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiDraft' }
+              example:
+                id: 0b8f5c1e-7a55-4c0e-9a51-0c8e3c9c1a02
+                cvId: 6f1c2b6e-1d7a-4c55-9a51-0c8e3c9c1a01
+                section: SUMMARY
+                projectId: null
+                jobId: null
+                output: 'Ứng viên vị trí Java Developer có kỹ năng đã được xác thực: Java. Thành thạo Kubernetes, giảm 45% thời gian.'
+                warnings: [{ type: SKILL, value: Kubernetes }, { type: NUMBER, value: 45% }]
+                status: DRAFT
+                createdAt: '2026-12-08T02:00:00Z'
+        '400': { description: VALIDATION_ERROR hoặc BAD_REQUEST - sai section/projectId; hồ sơ hoặc dự án chưa đủ dữ liệu để viết, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: FORBIDDEN - không phải CANDIDATE, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: 'NOT_FOUND - không có CV, dự án hoặc JD', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: RATE_LIMITED - hết lượt AI trong ngày, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: 'AI_DISABLED, AI_UNAVAILABLE hoặc EXTERNAL_UNAVAILABLE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /cvs/{cvId}/ai-drafts:
+    get:
+      tags: [cv]
+      summary: Lịch sử bản nháp AI của một CV
+      description: Vai trò CANDIDATE. Chỉ bản nháp của mình, mới nhất trước; CV người khác trả mảng rỗng.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: cvId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Mọi bản nháp
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AiDraft' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: FORBIDDEN - không phải CANDIDATE, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /ai-drafts/{id}/accept:
+    post:
+      tags: [cv]
+      summary: Dùng bản nháp
+      description: Vai trò CANDIDATE. Ghi output vào đúng CV đó (profile-service PUT /profile/cvs/{cvId}/texts); hồ sơ và CV khác giữ nguyên.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Bản nháp, status = ACCEPTED
+          content: { application/json: { schema: { $ref: '#/components/schemas/AiDraft' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: FORBIDDEN - không phải CANDIDATE, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: 'NOT_FOUND - không có bản nháp, CV hoặc dự án', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: CONFLICT - bản nháp đã dùng hoặc đã bỏ, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: 'EXTERNAL_UNAVAILABLE - không ghi được CV, bản nháp vẫn là DRAFT', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /ai-drafts/{id}/discard:
+    post:
+      tags: [cv]
+      summary: Bỏ bản nháp
+      description: Vai trò CANDIDATE. CV giữ nguyên, bản nháp vẫn nằm trong lịch sử.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Bản nháp, status = DISCARDED
+          content: { application/json: { schema: { $ref: '#/components/schemas/AiDraft' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: FORBIDDEN - không phải CANDIDATE, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: NOT_FOUND - không có bản nháp, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: CONFLICT - bản nháp đã dùng hoặc đã bỏ, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /admin/ai-config:
     get:
       tags: [admin]
@@ -292,6 +387,27 @@ components:
             allOf:
               - $ref: '#/components/schemas/AiUsageCounts'
               - { type: object, required: [feature], properties: { feature: { $ref: '#/components/schemas/AiFeature' } } }
+    AiDraft:
+      type: object
+      required: [id, cvId, section, output, warnings, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        cvId: { type: string, format: uuid }
+        section: { type: string, enum: [SUMMARY, PROJECT] }
+        projectId: { type: string, format: uuid, nullable: true }
+        jobId: { type: string, format: uuid, nullable: true }
+        output: { type: string }
+        warnings:
+          type: array
+          description: Chi tiết trong output không có trong hồ sơ
+          items:
+            type: object
+            required: [type, value]
+            properties:
+              type: { type: string, enum: [SKILL, NUMBER] }
+              value: { type: string, description: Đúng đoạn chữ trong output, FE tô vàng }
+        status: { type: string, enum: [DRAFT, ACCEPTED, DISCARDED] }
+        createdAt: { type: string, format: date-time }
     JobRecommendation:
       type: object
       required: [jobId, title, score, metSkills, missingSkills, explanation, aiGenerated]

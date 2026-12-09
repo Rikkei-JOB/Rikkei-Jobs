@@ -20,14 +20,9 @@ qua tab *Qua LMS*, rồi mở `/candidate/profile`.
 
 ## Dữ liệu mẫu
 
-TT-01 chưa có, nên `ProfileDemoDataSeeder` tạo cho `lms-sv-001` (candidate1) một dự án IOC:
+TT-01 hiện tạo/cập nhật dự án IOC từ dữ liệu PM; `ProfileDemoDataSeeder` không còn tạo dự án thực tập tạm. Đồng bộ candidate1 (`lms-sv-001`) qua NT-05 để có dự án "Hệ thống đặt lịch phòng họp" từ mock.
 
-- Tên dự án: "Rikkei Jobs – Cổng tuyển dụng nội bộ (IOC mẫu)"
-- `internshipId` cố định: `30000000-0000-0000-0000-000000000001`
-- Kèm một minh chứng `EVIDENCE`
-
-Seed idempotent: chạy lại không tạo bản trùng, vì có ràng buộc `UNIQUE(user_id, internship_id)`.
-Khi TT-01 xong, TT-01 sẽ ghi dự án IOC theo cùng khoá này.
+Nếu database đã có dự án seed HS-03 với `internshipId = 30000000-0000-0000-0000-000000000001`, TT-01 nhận lại đúng kỳ `IOC-JB-2026-09`, giữ project ID, ảnh và nội dung ứng viên đã sửa. `UNIQUE(user_id, internship_id)` tiếp tục chống trùng. Xem [quy tắc đồng bộ TT-01](TT-01-internships.md).
 
 ## Quy tắc
 

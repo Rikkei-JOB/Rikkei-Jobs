@@ -43,7 +43,7 @@
 | Quyền và API | `J/service/ApplicationReadAccessService.java`, `J/service/HrApplicationReadService.java`, `J/controller/ApplicationMatchController.java`, `J/dto/response/HrApplicationDetailResponse.java` |
 | FE | `web/src/interface/hr-application.ts`, `web/src/services/hr-application.service.ts`, `web/src/app/components/recruitment/{match-card,application-workflow-detail}.tsx` |
 | Tests | `T/{MatchLookupServiceTest,MatchLookupApiTest,MatchLookupHttpBoundaryTest}.java`, existing read/dependency tests, `web/e2e/ut02-match-advisory.spec.ts` |
-| Tài liệu | `docs/api/{ut02-openapi.yaml,UT-02-application-pipeline.md,UT-02-match-advisory.http,UT-02-match-advisory-verification.md}`, ảnh `docs/api/screenshots/ut02-match-*` |
+| Tài liệu | `docs/api/{ut02-openapi.yaml,UT-02-application-pipeline.md,UT-02-match-advisory.http,UT-02-match-advisory-verification.md}`, ảnh `docs/screenshots/UT-02/ut02-match-*` |
 
 - `enum MatchStatus { AVAILABLE, UNAVAILABLE, NOT_REQUESTED }`.
 - `record MatchLookupResponse(MatchStatus matchStatus, MatchResponse match)`; AVAILABLE có DTO kể cả0; hai trạng thái còn lại null.

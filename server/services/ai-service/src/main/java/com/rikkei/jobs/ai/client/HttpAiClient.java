@@ -17,6 +17,9 @@ import org.springframework.web.client.RestClient;
  */
 public class HttpAiClient implements AiClient {
 
+    /** Model mới tính cả phần suy nghĩ vào max token, nên chừa thêm để câu trả lời không bị cắt. */
+    private static final int THINKING_ROOM = 2048;
+
     private final AiProvider provider;
     private final String apiKey;
     private final RestClient restClient;
@@ -52,7 +55,8 @@ public class HttpAiClient implements AiClient {
                 .uri("https://api.openai.com/v1/chat/completions")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("model", o.model(), "max_tokens", o.maxTokens(), "temperature", o.temperature(),
+                // GPT-6 không nhận temperature và max_tokens.
+                .body(Map.of("model", o.model(), "max_completion_tokens", o.maxTokens() + THINKING_ROOM, "reasoning_effort", "low",
                         "messages", List.of(Map.of("role", "user", "content", prompt))))
                 .retrieve()
                 .body(JsonNode.class);
@@ -70,7 +74,8 @@ public class HttpAiClient implements AiClient {
                 .header("x-goog-api-key", apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
-                        "generationConfig", Map.of("maxOutputTokens", o.maxTokens(), "temperature", o.temperature())))
+                        // Không gửi temperature (Gemini mới bỏ) và thinkingLevel (Gemini 2.5 không có) để đổi model nào cũng chạy.
+                        "generationConfig", Map.of("maxOutputTokens", o.maxTokens() + THINKING_ROOM)))
                 .retrieve()
                 .body(JsonNode.class);
         if (body == null) {
@@ -88,8 +93,8 @@ public class HttpAiClient implements AiClient {
                 .header("x-api-key", apiKey)
                 .header("anthropic-version", "2023-06-01")
                 .contentType(MediaType.APPLICATION_JSON)
-                // Claude chỉ nhận temperature 0..1.
-                .body(Map.of("model", o.model(), "max_tokens", o.maxTokens(), "temperature", Math.min(1.0, o.temperature()),
+                // Claude đời 5 trả 400 nếu gửi temperature khác mặc định.
+                .body(Map.of("model", o.model(), "max_tokens", o.maxTokens() + THINKING_ROOM, "output_config", Map.of("effort", "low"),
                         "messages", List.of(Map.of("role", "user", "content", prompt))))
                 .retrieve()
                 .body(JsonNode.class);
@@ -97,7 +102,8 @@ public class HttpAiClient implements AiClient {
             return new AiReply(null, null, null);
         }
         JsonNode usage = body.path("usage");
-        return new AiReply(body.path("content").path(0).path("text").asText(null),
+        // Khối đầu có thể là phần suy nghĩ (không có text) nên lấy khối text đầu tiên.
+        return new AiReply(body.path("content").findPath("text").asText(null),
                 intOrNull(usage, "input_tokens"), intOrNull(usage, "output_tokens"));
     }
 
