@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import subprocess
@@ -118,18 +119,72 @@ def exchange_code(code, verifier, client_id, client_secret):
         raise SetupError("Google token exchange failed or returned no refresh token. Re-run consent.") from None
 
 
-def restrict_permissions(path):
-    if os.name == "nt":
-        # Restrict the EMPTY file before any secret is written. subprocess uses argument lists, never a shell.
-        result = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"],
-                                check=True, capture_output=True, text=True)
-        sid = next(csv.reader(io.StringIO(result.stdout)))[1]
-        if not sid.startswith("S-1-"):
-            raise OSError("Cannot identify current Windows user")
-        subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", "*" + sid + ":(F)"],
-                       check=True, capture_output=True)
-    else:
-        os.chmod(path, 0o600)
+def open_private_file(path):
+    if os.name != "nt":
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        return os.fdopen(fd, "w", encoding="utf-8")
+    return open_windows_private_file(path)
+
+
+def open_windows_private_file(path):
+    # Apply the protected DACL AT CREATE_NEW, never after exposing an inherited-ACL file.
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel.GetVolumePathNameW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+    kernel.GetVolumePathNameW.restype = wintypes.BOOL
+    kernel.GetVolumeInformationW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
+        wintypes.LPWSTR, wintypes.DWORD]
+    kernel.GetVolumeInformationW.restype = wintypes.BOOL
+    volume, flags = ctypes.create_unicode_buffer(261), wintypes.DWORD()
+    if not kernel.GetVolumePathNameW(str(path), volume, len(volume)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if not kernel.GetVolumeInformationW(volume, None, 0, None, None, ctypes.byref(flags), None, 0):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if not flags.value & 0x8:  # FILE_PERSISTENT_ACLS
+        raise OSError("Token output filesystem must support persistent ACLs")
+    whoami = Path(os.environ["SystemRoot"]) / "System32" / "whoami.exe"
+    result = subprocess.run([str(whoami), "/user", "/fo", "csv", "/nh"],
+                            check=True, capture_output=True, text=True)
+    sid = next(csv.reader(io.StringIO(result.stdout)))[1]
+    if not re.fullmatch(r"S-1-(?:[0-9]+-)*[0-9]+", sid):
+        raise OSError("Cannot identify current Windows user")
+
+    class SecurityAttributes(ctypes.Structure):
+        _fields_ = [("nLength", wintypes.DWORD), ("lpSecurityDescriptor", ctypes.c_void_p),
+                    ("bInheritHandle", wintypes.BOOL)]
+
+    advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD)]
+    advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel.LocalFree.restype = ctypes.c_void_p
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+        ctypes.POINTER(SecurityAttributes), wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    descriptor = ctypes.c_void_p()
+    if not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            "D:P(A;;FA;;;" + sid + ")", 1, ctypes.byref(descriptor), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        attributes = SecurityAttributes(ctypes.sizeof(SecurityAttributes), descriptor, False)
+        handle = kernel.CreateFileW(str(path), 0x40000000, 0, ctypes.byref(attributes), 1, 0x80, None)
+    finally:
+        kernel.LocalFree(descriptor)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        fd = msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
+    except Exception:
+        kernel.CloseHandle(handle)
+        path.unlink(missing_ok=True)
+        raise
+    return os.fdopen(fd, "w", encoding="utf-8")
 
 
 def validate_output(path):
@@ -147,12 +202,11 @@ def validate_output(path):
 def write_token_file(path, refresh_token):
     path = validate_output(path)
     try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except OSError:
+        stream = open_private_file(path)
+    except Exception:
         raise SetupError("Cannot create a new private token file.") from None
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            restrict_permissions(path)
+        with stream:
             json.dump({"refresh_token": refresh_token}, stream)
             stream.write("\n")
     except Exception:

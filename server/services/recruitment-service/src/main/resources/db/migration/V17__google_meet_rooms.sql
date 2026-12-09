@@ -7,7 +7,7 @@ CREATE TABLE meet_room_provisions (
  attempt_id UUID NOT NULL,
  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
- space_name VARCHAR(255),
- meet_url VARCHAR(2000),
+ space_name VARCHAR(255) CHECK (space_name IS NULL OR space_name ~ '^spaces/[A-Za-z0-9_-]+$'),
+ meet_url VARCHAR(2000) CHECK (meet_url IS NULL OR meet_url ~ '^https://meet[.]google[.]com/[a-z]{3}-[a-z]{4}-[a-z]{3}$'),
  CHECK (status <> 'READY' OR (space_name IS NOT NULL AND meet_url IS NOT NULL))
 );

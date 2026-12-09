@@ -32,7 +32,7 @@ python scripts/google-meet-oauth.py --output "$env:USERPROFILE/meet-refresh-toke
 
 Công cụ mở trình duyệt. Chọn đúng tài khoản tuyển dụng và đồng ý cấp quyền. Callback chỉ nghe 127.0.0.1:8765, xác minh state, dùng PKCE S256, chờ tối đa 300 giây. Nếu port bận, đóng tiến trình chiếm port rồi chạy lại; không thay URI tùy ý. Chỉ chạy công cụ khi bạn chủ động cần cấp quyền, không chạy như một tác vụ nền.
 
-Token được ghi thành JSON mới ngoài repo, không ghi đè file có sẵn. Trên Windows, ACL được giới hạn cho SID của người chạy trước khi ghi secret; POSIX dùng mode 0600. Nếu không giới hạn quyền được, công cụ hủy lưu. Output không hiển thị token hoặc secret. Nếu cần cấp quyền lại, chọn tên file mới.
+Token được ghi thành JSON mới ngoài repo, không ghi đè file có sẵn. Trên Windows, file được tạo bằng CREATE_NEW với DACL bảo vệ chỉ cấp quyền cho SID của người chạy và không cho mở handle đọc trong khi đang ghi; không có giai đoạn file nhận ACL kế thừa. Công cụ từ chối filesystem không hỗ trợ ACL bền vững. POSIX tạo file bằng mode 0600. Nếu không bảo mật file được, công cụ hủy lưu. Output không hiển thị token hoặc secret. Nếu cần cấp quyền lại, chọn tên file mới.
 
 ## Bật provider Google
 
@@ -48,6 +48,10 @@ Client ID và secret cũng phải còn trong môi trường của lệnh Compose
 
 Backend đổi refresh token lấy access token, cache theo thời hạn Google trả với khoảng đệm 60 giây. HTTP token/Meet không tự retry POST. Token bị thu hồi hoặc invalid_grant cần người vận hành cấp quyền lại và khởi động lại service với token mới; không cần đổi mật khẩu người tham gia.
 
+Khi provider Google hoạt động, backend dành riêng tối đa **2 kết nối DB mỗi instance** cho các transaction provisioning ngắn, bên cạnh pool ứng dụng. Tính thêm dung lượng này khi giới hạn kết nối PostgreSQL. Tất cả truy vấn provisioning, kể cả đọc READY, dùng pool riêng và trả kết nối trước HTTP.
+
+Form OAuth được ghi bằng stream để không lọt vào log body DEBUG của RestClient. Backend tắt JUL logger `sun.net.www.protocol.http.HttpURLConnection` vì logger này có thể ghi Authorization header. Không bật lại raw HTTP/wire tracing trên môi trường có credential; điều này cũng ảnh hưởng trace cùng transport trong tiến trình.
+
 OAuth External đang Testing có thể có refresh token hết hạn sau 7 ngày; refresh token cũng có thể mất hiệu lực vì bị thu hồi hoặc chính sách tổ chức. Chuẩn bị consent/verification phù hợp trước production; không xem token phát triển là kết nối vĩnh viễn. Xem [Google OAuth token expiration](https://developers.google.com/identity/protocols/oauth2#expiration) và [ủy quyền Meet](https://developers.google.com/workspace/meet/api/guides/authenticate-authorize).
 
 ## Đặt lịch và trạng thái phòng
@@ -62,6 +66,8 @@ Google tạo phòng qua [spaces.create](https://developers.google.com/workspace/
 | READY | Đã lưu space_name/meet_url; retry đúng slot tái sử dụng, kể cả lịch lần trước rollback |
 | FAILED | Chắc chắn Google từ chối; thao tác đặt lịch sau được thử tạo lại |
 | UNKNOWN | Không biết Google đã tạo chưa; chặn tạo lại đến khi vận hành đối soát |
+
+Chỉ phản hồi HTTP 2xx có JSON hợp lệ hoàn chỉnh được nhận là thành công. Redirect hoặc JSON có dữ liệu thừa bị xem là UNKNOWN. Database ràng buộc định dạng `spaces/<id>` và URL Meet chuẩn cả khi khôi phục thủ công; lỗi nhập link không được chuyển thành READY.
 
 Token lỗi trước khi tạo không để lại CREATING. Google từ chối 400/401/403/404/429 có thể thử lại trong thao tác sau; 401 xóa access token cache. 5xx, mất kết nối/timeout sau gửi hoặc response không hợp lệ được xem là UNKNOWN. Nếu tiến trình dừng hoặc ghi READY lỗi, CREATING quá 120 giây chuyển UNKNOWN khi được truy cập lại; quá hạn không cấp quyền tự gọi lại.
 
@@ -131,3 +137,5 @@ Trước production, thực hiện và lưu kết quả kiểm chứng bằng đ
 Không tự đặt accessType=OPEN để vượt chính sách tổ chức. Nếu không vào được khi chủ vắng mặt, cần chốt vận hành chủ phòng/cấu hình tài khoản với quản trị Google trước phát hành.
 
 **Chưa kiểm chứng Google thật trong quá trình triển khai này:** chưa cấp quyền tài khoản tuyển dụng, chưa tạo phòng Google hoặc gửi email Internet thật. Các test tự động không chứng minh quyền vào phòng của tài khoản thực tế.
+
+Kết quả triển khai và những điểm nhỏ còn lại được ghi trong [báo cáo kiểm chứng](Google-Meet-verification.md).

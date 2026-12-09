@@ -103,12 +103,23 @@ class GoogleMeetOAuthTest(unittest.TestCase):
     def test_secret_is_not_written_if_permissions_fail_or_output_is_in_repo(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "meet.json"
-            with patch.object(oauth, "restrict_permissions", side_effect=OSError("cannot restrict")):
+            with patch.object(oauth, "open_private_file", side_effect=OSError("cannot restrict")):
                 with self.assertRaises(oauth.SetupError):
                     oauth.write_token_file(path, "private-refresh")
             self.assertFalse(path.exists())
         with self.assertRaises(oauth.SetupError):
             oauth.write_token_file(Path(__file__).with_name("never-write-token.json"), "private-refresh")
+
+    @unittest.skipUnless(os.name == "nt", "Windows atomic ACL and sharing test")
+    def test_windows_private_file_cannot_be_opened_by_a_reader_before_first_write(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "atomic.json"
+            with oauth.open_private_file(path) as stream:
+                with self.assertRaises(PermissionError):
+                    with path.open("rb"):
+                        pass
+                stream.write("private-refresh")
+            self.assertEqual("private-refresh", path.read_text())
 
     def test_main_does_not_print_token_and_error_does_not_create_output(self):
         with tempfile.TemporaryDirectory() as directory:

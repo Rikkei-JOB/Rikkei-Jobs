@@ -40,6 +40,7 @@ class GoogleMeetSchedulingTest extends ApplicationIntegrationSupport {
     @Autowired MeetRoomProvisioningStore store;
     @Autowired PlatformTransactionManager manager;
     @Autowired InterviewLifecycleService lifecycle;
+    @Autowired javax.sql.DataSource dataSource;
     UUID round, slot;
     @BeforeEach void setupRound() throws Exception {
         google.tokens.set(0); google.spaces.set(0); google.spaceStatus = 200; google.tokenStatus = 200;
@@ -69,6 +70,26 @@ class GoogleMeetSchedulingTest extends ApplicationIntegrationSupport {
         pick().andExpect(status().isOk()).andExpect(jsonPath("$.meetUrl").value("https://meet.google.com/abc-defg-hij"));
         pick().andExpect(status().isOk()); assertEquals(1, google.spaces.get()); assertEquals(2, confirmations());
         assertEquals("READY", jdbc.queryForObject("select status from recruitment.meet_room_provisions where slot_id=?", String.class, slot));
+    }
+    @Test void saturatedOuterPoolStillCreatesAndSavesOneRoom() throws Exception {
+        var pool = dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class);
+        long previous = pool.getConnectionTimeout(); pool.setConnectionTimeout(600);
+        int callers = pool.getMaximumPoolSize();
+        var entered = new CountDownLatch(callers);
+        try (var executor = Executors.newFixedThreadPool(callers)) {
+            var results = new ArrayList<Future<Integer>>();
+            for (int i = 0; i < callers; i++) results.add(executor.submit(() ->
+                new TransactionTemplate(manager).execute(tx -> {
+                    jdbc.queryForObject("select 1", Integer.class); // Occupy every outer connection before pick.
+                    entered.countDown();
+                    try {
+                        if (!entered.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Outer pool wasn't occupied");
+                        return pick().andReturn().getResponse().getStatus();
+                    } catch (Exception ex) { throw new RuntimeException(ex); }
+                })));
+            for (var result : results) assertEquals(200, result.get(10, TimeUnit.SECONDS));
+            assertEquals(1, google.spaces.get()); assertEquals(2, confirmations());
+        } finally { pool.setConnectionTimeout(previous); }
     }
     @Test void retriesBookingAfterRollbackWithoutCreatingAnotherSpace() throws Exception {
         jdbc.execute("create function recruitment.google_test_fail() returns trigger language plpgsql as $$ begin raise exception 'forced booking failure'; end $$");

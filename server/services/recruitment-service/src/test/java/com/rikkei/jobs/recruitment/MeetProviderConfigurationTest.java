@@ -16,6 +16,11 @@ class MeetProviderConfigurationTest {
         .withUserConfiguration(MeetProviderConfiguration.class, HttpMeetRoomClient.class)
         .withBean(RestClient.Builder.class, RestClient::builder)
         .withBean(Clock.class, Clock::systemUTC)
+        .withBean(org.springframework.boot.autoconfigure.jdbc.DataSourceProperties.class, () -> {
+            var properties = new org.springframework.boot.autoconfigure.jdbc.DataSourceProperties();
+            properties.setUrl("jdbc:postgresql://127.0.0.1/unused");
+            return properties;
+        })
         .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
         .withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class));
     @Test void defaultsToMock() {

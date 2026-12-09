@@ -13,12 +13,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MeetRoomProvisioningStoreTest extends ApplicationIntegrationSupport {
     @Autowired PlatformTransactionManager manager;
+    @Autowired org.springframework.boot.autoconfigure.jdbc.DataSourceProperties dataSourceProperties;
     MeetRoomProvisioningStore store;
     final GoogleMeetApi.Space space = new GoogleMeetApi.Space("spaces/test", "https://meet.google.com/abc-defg-hij");
     @BeforeEach void setupStore() {
         jdbc.update("delete from recruitment.meet_room_provisions");
-        store = new MeetRoomProvisioningStore(jdbc, manager);
+        store = new MeetRoomProvisioningStore(dataSourceProperties);
     }
+    @AfterEach void closeStore() { store.close(); }
     @Test void readySurvivesOuterRollbackAndIsReused() {
         UUID slot = UUID.randomUUID();
         new TransactionTemplate(manager).executeWithoutResult(tx -> {
@@ -28,6 +30,15 @@ class MeetRoomProvisioningStoreTest extends ApplicationIntegrationSupport {
         assertEquals(space.meetingUri(), store.findReady(slot).orElseThrow());
         assertEquals(State.READY, store.claim(slot).state());
         assertEquals(1, jdbc.queryForObject("select count(*) from recruitment.meet_room_provisions", Integer.class));
+    }
+    @Test void invalidManualRecoveryCannotBecomeReady() {
+        UUID slot = UUID.randomUUID(); store.claim(slot);
+        for (String url : new String[]{"https://attacker.example/meeting", "https://meet.google.com/typo", "http://meet.google.com/abc-defg-hij"}) {
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> jdbc.update(
+                "update recruitment.meet_room_provisions set status='READY',space_name='spaces/test',meet_url=? where slot_id=?", url, slot));
+        }
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> jdbc.update(
+            "update recruitment.meet_room_provisions set status='READY',space_name='wrong/name',meet_url='https://meet.google.com/abc-defg-hij' where slot_id=?", slot));
     }
     @Test void onlyOneConcurrentCallerOwnsTheClaim() throws Exception {
         try (var executor = Executors.newFixedThreadPool(2)) {

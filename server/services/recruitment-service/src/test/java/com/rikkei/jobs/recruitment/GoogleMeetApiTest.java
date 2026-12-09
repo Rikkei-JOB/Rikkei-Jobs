@@ -6,6 +6,37 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GoogleMeetApiTest {
+    @Test void rejectsRedirectEvenWithAValidSpaceBody() throws Exception {
+        try (var google = new GoogleMeetStub()) {
+            google.spaceStatus = 302;
+            assertTrue(assertThrows(GoogleMeetApi.CreateFailure.class,
+                () -> new GoogleMeetApi(google.client()).create("token")).uncertain());
+        }
+    }
+    @Test void rejectsTrailingJsonTokensAndMalformedTrailingContent() throws Exception {
+        try (var google = new GoogleMeetStub()) {
+            for (String trailing : new String[]{" garbage", " {}"}) {
+                google.spaceBody = "{\"name\":\"spaces/test\",\"meetingUri\":\"https://meet.google.com/abc-defg-hij\"}" + trailing;
+                assertTrue(assertThrows(GoogleMeetApi.CreateFailure.class,
+                    () -> new GoogleMeetApi(google.client()).create("token")).uncertain());
+            }
+        }
+    }
+    @Test void timeoutAfterHeadersAndDroppedResponseDoNotRetry() throws Exception {
+        try (var google = new GoogleMeetStub()) {
+            var release = new CountDownLatch(1);
+            google.afterSpaceHeaders = () -> { try { release.await(); } catch (InterruptedException ex) { Thread.currentThread().interrupt(); } };
+            try {
+                assertTrue(assertThrows(GoogleMeetApi.CreateFailure.class,
+                    () -> new GoogleMeetApi(google.client(100)).create("token")).uncertain());
+            } finally { release.countDown(); }
+            assertEquals(1, google.spaces.get());
+            google.afterSpaceHeaders = () -> {}; google.dropSpaceResponse = true;
+            assertTrue(assertThrows(GoogleMeetApi.CreateFailure.class,
+                () -> new GoogleMeetApi(google.client()).create("token")).uncertain());
+            assertEquals(2, google.spaces.get());
+        }
+    }
     @Test void acceptsGoogleMeetUriAndSendsAuthenticatedPost() throws Exception {
         try (var google = new GoogleMeetStub()) {
             var space = new GoogleMeetApi(google.client()).create("test-access");

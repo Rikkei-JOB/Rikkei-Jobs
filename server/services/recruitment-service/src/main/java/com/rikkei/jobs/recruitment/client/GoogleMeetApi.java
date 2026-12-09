@@ -2,12 +2,17 @@ package com.rikkei.jobs.recruitment.client;
 
 import java.net.URI;
 import java.util.Set;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
 
 public final class GoogleMeetApi {
     private final RestClient client;
+    private static final ObjectReader SPACE_READER = new ObjectMapper()
+        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readerFor(Space.class);
     public record Space(String name, String meetingUri) {}
     public static final class CreateFailure extends RuntimeException {
         private final boolean uncertain;
@@ -24,14 +29,18 @@ public final class GoogleMeetApi {
 
     public Space create(String accessToken) {
         try {
-            var space = client.post().uri("/v2/spaces").headers(h -> h.setBearerAuth(accessToken))
-                .contentType(MediaType.APPLICATION_JSON).body("{}").retrieve().body(Space.class);
-            if (space == null || space.name() == null || !space.name().matches("spaces/[A-Za-z0-9_-]+")
-                || !validMeetingUri(space.meetingUri())) throw new IllegalStateException();
-            return space;
-        } catch (RestClientResponseException ex) {
-            int status = ex.getStatusCode().value();
-            throw new CreateFailure(!Set.of(400, 401, 403, 404, 429).contains(status), status == 401);
+            return client.post().uri("/v2/spaces").headers(h -> h.setBearerAuth(accessToken))
+                .contentType(MediaType.APPLICATION_JSON).body("{}").exchange((request, response) -> {
+                    int status = response.getStatusCode().value();
+                    if (!response.getStatusCode().is2xxSuccessful())
+                        throw new CreateFailure(!Set.of(400, 401, 403, 404, 429).contains(status), status == 401);
+                    Space space = SPACE_READER.readValue(response.getBody());
+                    if (space == null || space.name() == null || !space.name().matches("spaces/[A-Za-z0-9_-]+")
+                        || !validMeetingUri(space.meetingUri())) throw new IllegalStateException();
+                    return space;
+                });
+        } catch (CreateFailure ex) {
+            throw ex;
         } catch (RuntimeException ex) {
             throw new CreateFailure(true, false);
         }

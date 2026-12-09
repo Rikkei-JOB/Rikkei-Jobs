@@ -5,11 +5,13 @@ import com.rikkei.jobs.recruitment.config.RecruitmentDependencyException;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
+import com.zaxxer.hikari.HikariDataSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-public final class MeetRoomProvisioningStore {
+public final class MeetRoomProvisioningStore implements AutoCloseable {
     public enum State { CREATING, READY, UNKNOWN, FAILED }
     public record Claim(State state, UUID attemptId, String meetUrl) {}
     public static final class Unavailable extends RecruitmentDependencyException {
@@ -21,15 +23,25 @@ public final class MeetRoomProvisioningStore {
     }
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
+    private final HikariDataSource pool;
 
-    public MeetRoomProvisioningStore(JdbcTemplate jdbc, PlatformTransactionManager manager) {
-        this.jdbc = jdbc; this.tx = new TransactionTemplate(manager);
+    public MeetRoomProvisioningStore(DataSourceProperties properties) {
+        // Outer booking transactions can occupy every connection of the application pool.
+        // Keep two independent connections for short durable claim/result transactions.
+        pool = properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
+        pool.setMaximumPoolSize(2); pool.setMinimumIdle(0); pool.setConnectionTimeout(5000);
+        pool.setPoolName("google-meet-provisioning");
+        this.jdbc = new JdbcTemplate(pool);
+        this.tx = new TransactionTemplate(new DataSourceTransactionManager(pool));
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public Optional<String> findReady(UUID slotId) {
-        return jdbc.queryForList("select meet_url from recruitment.meet_room_provisions where slot_id=? and status='READY'",
-            String.class, slotId).stream().findFirst();
+        // Even this read must be isolated: otherwise Spring binds a provisioning connection
+        // to the long outer booking transaction and exhausts the reserved pool.
+        return tx.execute(status -> jdbc.queryForList(
+            "select meet_url from recruitment.meet_room_provisions where slot_id=? and status='READY'",
+            String.class, slotId).stream().findFirst());
     }
 
     public Claim claim(UUID slotId) {
@@ -81,4 +93,5 @@ public final class MeetRoomProvisioningStore {
     private static void requireUpdated(int count) {
         if (count != 1) throw new Unavailable(true);
     }
+    @Override public void close() { pool.close(); }
 }

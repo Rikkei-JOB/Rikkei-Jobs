@@ -9,12 +9,21 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
 import org.springframework.web.client.RestClient;
 
 @Configuration(proxyBeanMethods = false)
 public class MeetProviderConfiguration {
+    private static final java.util.logging.Logger HTTP_WIRE_LOG =
+        java.util.logging.Logger.getLogger("sun.net.www.protocol.http.HttpURLConnection");
+
+    public static RestClient googleHttpClient(RestClient.Builder builder, String baseUrl, int connectMs, int readMs) {
+        // This JDK logger dumps Authorization headers at FINE. Disable that credential-bearing wire trace.
+        HTTP_WIRE_LOG.setLevel(java.util.logging.Level.OFF);
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(connectMs); factory.setReadTimeout(readMs);
+        return builder.clone().baseUrl(baseUrl).requestFactory(factory).build();
+    }
     @Bean String validatedMeetProvider(@Value("${app.recruitment.meet-provider:mock}") String provider) {
         if (!Set.of("mock", "google").contains(provider))
             throw new IllegalArgumentException("MEET_PROVIDER must be mock or google");
@@ -31,23 +40,17 @@ public class MeetProviderConfiguration {
             return new GoogleMeetProperties(id, secret, refresh);
         }
         @Bean GoogleMeetTokenClient googleMeetTokenClient(RestClient.Builder builder, GoogleMeetProperties props, Clock clock) {
-            return new GoogleMeetTokenClient(client(builder, "https://oauth2.googleapis.com"), "/token",
+            return new GoogleMeetTokenClient(googleHttpClient(builder, "https://oauth2.googleapis.com", 2000, 5000), "/token",
                 props.clientId(), props.clientSecret(), props.refreshToken(), clock);
         }
         @Bean GoogleMeetApi googleMeetApi(RestClient.Builder builder) {
-            return new GoogleMeetApi(client(builder, "https://meet.googleapis.com"));
+            return new GoogleMeetApi(googleHttpClient(builder, "https://meet.googleapis.com", 2000, 5000));
         }
-        @Bean MeetRoomProvisioningStore meetRoomProvisioningStore(JdbcTemplate jdbc, PlatformTransactionManager manager) {
-            return new MeetRoomProvisioningStore(jdbc, manager);
+        @Bean MeetRoomProvisioningStore meetRoomProvisioningStore(DataSourceProperties properties) {
+            return new MeetRoomProvisioningStore(properties);
         }
         @Bean GoogleMeetRoomClient googleMeetRoomClient(GoogleMeetTokenClient token, GoogleMeetApi api, MeetRoomProvisioningStore store) {
             return new GoogleMeetRoomClient(token, api, store);
-        }
-        private static RestClient client(RestClient.Builder builder, String baseUrl) {
-            var factory = new SimpleClientHttpRequestFactory();
-            factory.setConnectTimeout(2000); factory.setReadTimeout(5000);
-            // HttpURLConnection does not follow redirects for POST; no automatic retries.
-            return builder.clone().baseUrl(baseUrl).requestFactory(factory).build();
         }
     }
 }
