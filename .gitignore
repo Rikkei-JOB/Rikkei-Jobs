@@ -73,6 +73,7 @@ web/*.tsbuildinfo
 
 # Local development processes, logs and isolated database
 .runtime/
+__pycache__/
 web/test-results/
 web/playwright-report/
 
