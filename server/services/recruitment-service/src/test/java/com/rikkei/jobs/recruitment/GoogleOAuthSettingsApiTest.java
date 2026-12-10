@@ -56,4 +56,18 @@ class GoogleOAuthSettingsApiTest extends ApplicationIntegrationSupport {
             assertFalse(new com.rikkei.jobs.recruitment.service.CompanyGoogleConnectionService.CompleteRequest("private-code-marker","state").toString().contains("private-code-marker"));
         }finally{logger.setLevel(old);logger.detachAppender(appender);appender.stop();}
     }
+    @Test void malformedFullUpdatesCannotDisableOrClearPlatformConfiguration() throws Exception {
+        mvc.perform(put(URL).header("Authorization",admin()).contentType("application/json").content(updateBody(0,"client","secret"))).andExpect(status().isOk());
+        for(String body: new String[]{
+            "{\"expectedRevision\":1,\"clientId\":\"client\",\"clientSecret\":\"new\"}",
+            "{\"expectedRevision\":1,\"enabled\":null,\"clientId\":\"client\"}",
+            "{\"expectedRevision\":1,\"enabled\":false}",
+            "{\"enabled\":true,\"clientId\":\"client\"}"}){
+            mvc.perform(put(URL).header("Authorization",admin()).contentType("application/json").content(body)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(URL).header("Authorization",admin())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.enabled").value(true)).andExpect(jsonPath("$.revision").value(1)).andExpect(jsonPath("$.clientId").value("client"));
+        mvc.perform(put(URL).header("Authorization",admin()).contentType("application/json")
+            .content("{\"expectedRevision\":1,\"enabled\":false,\"clientId\":null}")).andExpect(status().isOk());
+    }
 }

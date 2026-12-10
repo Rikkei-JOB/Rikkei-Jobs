@@ -1,6 +1,6 @@
 # Google Meet riêng theo công ty — Admin cấu hình OAuth, HR kết nối
 
-Ngày 10/12/2026. Vai trò và mô hình đã được người dùng chốt trong chat; các chi tiết kỹ thuật dưới đây là đề xuất triển khai để duyệt cùng plan.
+Ngày 10/12/2026. Người dùng đã duyệt thiết kế và plan trong chat. Đã triển khai; xem docs/api/Company-Google-Meet-verification.md.
 
 ## Yêu cầu đã chốt
 - Admin nền tảng quản lý cấu hình Google OAuth chung.

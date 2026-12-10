@@ -127,6 +127,14 @@ class CompanyGoogleConnectionApiTest extends ApplicationIntegrationSupport {
         complete(hr(),authorize(hr(),0,"CONNECT")).andExpect(status().isServiceUnavailable());
         assertEquals(0,jdbc.queryForObject("select count(*) from recruitment.company_google_connections where status='CONNECTED'",Integer.class));
     }
+    @Test void committedConnectionReturnsSuccessWithoutAnotherIdentityLookup() throws Exception {
+        String state=authorize(hr(),0,"CONNECT");
+        var active=com.rikkei.jobs.recruitment.client.HrAccountStatusClient.State.ACTIVE;
+        when(hrAccounts.state(hrId,company)).thenReturn(active,active,active).thenThrow(
+            new com.rikkei.jobs.recruitment.config.RecruitmentDependencyException(503,"IDENTITY_UNAVAILABLE","Identity unavailable"));
+        complete(hr(),state).andExpect(status().isOk()).andExpect(jsonPath("$.email").value("recruiting-a@example.test"));
+        assertEquals(1,jdbc.queryForObject("select count(*) from recruitment.company_google_connections where status='CONNECTED'",Integer.class));
+    }
     @Test void platformDisableDoesNotPreventLocalDisconnect() throws Exception {
         complete(hr(),authorize(hr(),0,"CONNECT")).andExpect(status().isOk());
         jdbc.update("update recruitment.google_oauth_settings set enabled=false where id=1");

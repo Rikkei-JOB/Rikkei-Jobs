@@ -107,11 +107,12 @@ public class CompanyGoogleConnectionService {
                 throw new GoogleOAuthClient.OAuthFailure(false);
             var identity=google.userInfo(tokens.accessToken());if(!identity.verified())throw new GoogleOAuthClient.OAuthFailure(false);
             hr(actor);
-            tx.executeWithoutResult(status->{
+            return tx.execute(status->{
                 settings.lockAndCheck(((Number)attempt.get("config_generation")).longValue());
                 if(settings.credentials().revision()!=((Number)attempt.get("config_revision")).longValue())throw new ConflictException("Cấu hình Google đã thay đổi.");
                 var previous=row(company,true);long expected=((Number)attempt.get("expected_version")).longValue();expected(version(previous),expected);
                 UUID connection=UUID.randomUUID();String encrypted=crypto.encrypt(tokens.refreshToken(),aad(company,connection));
+                Instant savedAt=clock.instant();
                 int saved=jdbc.update("""
                     insert into recruitment.company_google_connections(company_id,connection_id,google_sub,email,refresh_cipher,status,version,config_generation,connected_at,updated_at)
                     values(?,?,?,?,?,'CONNECTED',?,?,?,?)
@@ -120,15 +121,16 @@ public class CompanyGoogleConnectionService {
                     connected_at=excluded.connected_at,updated_at=excluded.updated_at
                     where company_google_connections.version=?
                     """,company,connection,identity.sub(),identity.email(),encrypted,expected+1,config.generation(),
-                    java.sql.Timestamp.from(clock.instant()),java.sql.Timestamp.from(clock.instant()),expected);
+                    java.sql.Timestamp.from(savedAt),java.sql.Timestamp.from(savedAt),expected);
                 if(saved!=1)throw new ConflictException("Kết nối đã thay đổi. Vui lòng tải lại.");
                 jdbc.update("update recruitment.google_oauth_attempts set status='SUCCEEDED',verifier_cipher='' where state_hash=?",hash);
                 settings.audit(actor.getUserId(),company,"CONNECTED",expected+1);
+                String now=savedAt.toString();
+                return new ConnectionView("CONNECTED",identity.email(),expected+1,now,now,true);
             });
         }catch(DataIntegrityViolationException ex){failed(hash);throw new ConflictException("Tài khoản Google này đang được sử dụng. Vui lòng chọn tài khoản khác.");}
         catch(GoogleOAuthClient.OAuthFailure ex){failed(hash);throw unavailable();}
         catch(RuntimeException ex){failed(hash);throw ex;}
-        return status(actor);
     }
     private void failed(String hash){jdbc.update("update recruitment.google_oauth_attempts set status='FAILED',verifier_cipher='' where state_hash=? and status='EXCHANGING'",hash);}
     public void disconnect(AuthPrincipal actor,DisconnectRequest request){

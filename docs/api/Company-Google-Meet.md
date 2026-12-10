@@ -51,7 +51,7 @@ Thay/ngắt yêu cầu xác nhận. Disconnect chỉ xóa refresh credential loc
 
 Frontend dùng Bearer JWT hiện có. authorize trả URL/state, backend lưu hash state, actorId/companyId, expected versions và verifier mã hóa. Trình duyệt chỉ lưu state/context/expiry trong sessionStorage, không lưu Google tokens hoặc secret.
 
-Callback frontend đọc code/state và xóa query khỏi history trước POST complete; không retry mutation tự động. Backend chỉ cho actor/công ty ban đầu, HR active và state PENDING còn hạn. Attempt được claim trước exchange; code/refresh token không được trả về giao diện.
+Callback frontend đặt ngoài layout role gate: luôn đọc/xóa code khỏi URL và consume browser attempt kể cả khi đã đăng xuất hoặc đổi vai trò. Chỉ sau khi auth store hydrate mới xác minh đúng HR/actor/công ty và POST complete, không retry mutation tự động. Backend chỉ cho actor/công ty ban đầu, HR active và state PENDING còn hạn. Attempt được claim trước exchange; code/refresh token không được trả về giao diện.
 
 JWT hết hạn hoặc đổi người dùng phải đăng nhập và bắt đầu lại. Không tự resume code sau login. Callback reload không gửi code lần nữa; người dùng về trang kết nối để kiểm tra kết quả thật.
 
@@ -68,7 +68,7 @@ Callback có Cache-Control:no-store, Referrer-Policy:no-referrer, noindex; khôn
 
 ## Đổi khóa mã hóa
 
-GOOGLE_OAUTH_PREVIOUS_KEYS là JSON mapping keyId -> base64 key cũ, chỉ đặt trong secret store; bỏ trống khi không có. Envelope có phiên bản và keyId; khóa mới chỉ dùng ghi mới, khóa cũ dùng đọc envelope cũ.
+GOOGLE_OAUTH_PREVIOUS_KEYS là JSON mapping keyId -> base64 key cũ, chỉ đặt trong secret store; bỏ trống khi không có. Envelope có phiên bản và keyId; khóa mới chỉ dùng ghi mới, khóa cũ dùng đọc envelope cũ. Dùng keyId mới mỗi lần đổi key, không tái sử dụng keyId cho bytes khác.
 
 Trước khi bỏ key cũ: backup DB và key bằng cơ chế riêng của môi trường, duy trì key cũ trong keyring, re-encrypt các ciphertext bằng service crypto với AAD nguyên gốc (platform-google-oauth; connection:<company>:<connectionId>; attempt:<company>:<stateHash>), đối chiếu decrypt/đếm số envelope cũ, rồi mới bỏ key cũ. Không đưa plaintext vào SQL hoặc log. Không tự chạy re-encryption trong migration/startup. Mất key không phục hồi được credential; Admin/HR phải cấu hình/cấp quyền lại.
 
@@ -101,3 +101,5 @@ npm --prefix web run test:e2e -- company-google-meet.spec.ts ut06-interviews.spe
 Cần môi trường được cấp quyền để kiểm chứng live: Admin config, hai công ty với hai Google account khác nhau, chọn lịch/nhận mail, user ngoài Workspace, chủ phòng vắng mặt, hai buổi đồng thời và đổi/ngắt/reconnect.
 
 Tài khoản Google riêng không tự ngăn người có link của công ty khác yêu cầu vào phòng. Quyền admission thuộc Google Meet và chính sách doanh nghiệp; không tự đổi accessType sang OPEN. Không có Calendar sync hoặc tự revoke link khi hủy.
+
+Kết quả kiểm chứng, các quyết định và điểm nhỏ còn lại: [báo cáo triển khai](Company-Google-Meet-verification.md).

@@ -100,3 +100,52 @@ test("Xác nhận ngắt giữ phiên bản đã xem dù HR khác vừa thay tà
   await page.getByRole("dialog").getByRole("button",{name:"Ngắt kết nối",exact:true}).click();
   await expect(page.getByRole("alert").filter({hasText:"Kết nối đã thay đổi"})).toBeVisible();
 });
+
+test("Đổi phiên HR không được xác nhận ngắt công ty của phiên mới",async({page})=>{
+  await auth(page);let deletes=0;
+  await page.route(hrApi,route=>{
+    if(route.request().method()==="DELETE"){deletes++;return route.fulfill({status:204,headers:cors});}
+    const other=route.request().headers().authorization==="Bearer other-token";
+    return route.fulfill({headers:cors,json:other?{...connected,email:"hr-b@company-b.test"}:connected});
+  });
+  await page.goto("/hr/company/google");
+  await page.getByRole("button",{name:"Ngắt kết nối",exact:true}).click();
+  await page.evaluate(()=>{
+    const value=JSON.stringify({state:{token:"other-token",user:{id:"actor-b",fullName:"HR B",email:"b@example.test",role:"HR",companyId:"company-b",mustChangePassword:false}},version:0});
+    localStorage.setItem("rikkei-jobs-auth",value);
+    window.dispatchEvent(new StorageEvent("storage",{key:"rikkei-jobs-auth",newValue:value,storageArea:localStorage}));
+  });
+  await expect(page.getByText("hr-b@company-b.test",{exact:true})).toBeVisible();
+  const dialog=page.getByRole("dialog");
+  if(await dialog.isVisible())await dialog.getByRole("button",{name:"Ngắt kết nối",exact:true}).click();
+  await expect(dialog).toHaveCount(0);expect(deletes).toBe(0);
+});
+test("Callback sai vai trò vẫn xóa code và hủy browser state",async({page})=>{
+  await auth(page,"STAFF");let completes=0;
+  await page.addInitScript(()=>sessionStorage.setItem("company-google-oauth",JSON.stringify({state:"old-state",actorId:"actor",companyId:"company-a",expiresAt:"2099-01-01T00:00:00Z"})));
+  await page.route(hrApi+"/complete",route=>{completes++;return route.fulfill({headers:cors,json:connected});});
+  await page.goto("/hr/company/google/callback?code=private-wrong-role-code&state=old-state");
+  await expect.poll(()=>new URL(page.url()).search).toBe("");
+  expect(completes).toBe(0);
+  expect(await page.evaluate(()=>sessionStorage.getItem("company-google-oauth"))).toBeNull();
+});
+test("Rời trang khi đang authorize không bị kéo trở lại Google",async({page})=>{
+  await auth(page);let release!:()=>void,arrived!:()=>void;let navigations=0;
+  const gate=new Promise<void>(resolve=>{release=resolve});
+  const waiting=new Promise<void>(resolve=>{arrived=resolve});
+  await page.route(hrApi,route=>route.fulfill({headers:cors,json:{...connected,status:"NOT_CONNECTED",email:null,version:0,canDisconnect:false}}));
+  await page.route(hrApi+"/authorize",async route=>{
+    arrived();await gate;await route.fulfill({headers:cors,json:{authorizationUrl:"https://accounts.google.com/o/oauth2/v2/auth?state=late-state",state:"late-state",expiresAt:"2099-01-01T00:00:00Z"}});
+  });
+  await page.route("https://accounts.google.com/**",route=>{navigations++;return route.fulfill({body:"Google test stub"});});
+  await page.route("**/api/v1/companies/me",route=>route.fulfill({headers:cors,json:{id:"company-a",name:"Company A",taxCode:"123456",status:"ACTIVE",industry:"IT",description:"",branches:[]}}));
+  await page.goto("/hr/company/google");
+  await page.getByRole("button",{name:"Kết nối Google",exact:true}).click();await waiting;
+  await page.getByRole("link",{name:"Về hồ sơ công ty",exact:true}).click();
+  await expect(page).toHaveURL(/\/hr\/company$/);
+  const completed=page.waitForResponse(response=>response.url().endsWith("/integrations/google/authorize"));
+  release();await completed;
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await expect(page).toHaveURL(/\/hr\/company$/);expect(navigations).toBe(0);
+  expect(await page.evaluate(()=>sessionStorage.getItem("company-google-oauth"))).toBeNull();
+});

@@ -3,6 +3,7 @@ package com.rikkei.jobs.recruitment.service;
 import com.rikkei.jobs.common.config.exception.*;
 import com.rikkei.jobs.common.config.security.principle.*;
 import com.rikkei.jobs.recruitment.config.GoogleOAuthCrypto;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
 import java.net.URI;
 import java.time.Clock;
@@ -14,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GoogleOAuthSettingsService {
-    public record UpdateSettings(@Min(0) long expectedRevision, boolean enabled, @Size(max=255) String clientId,
+    public record UpdateSettings(@NotNull @Min(0) Long expectedRevision, @NotNull Boolean enabled,
+                                 @JsonProperty(value="clientId",required=true) @Size(max=255) String clientId,
                                  @Size(max=8192) String clientSecret) {
         @Override public String toString(){return "Google OAuth settings update [redacted]";}
     }
