@@ -66,6 +66,10 @@ abstract class ApplicationIntegrationSupport {
     }
 
     @BeforeEach void resetData() {
+        jdbc.update("delete from recruitment.google_oauth_attempts");
+        jdbc.update("delete from recruitment.company_google_connections");
+        jdbc.update("delete from recruitment.google_oauth_audit");
+        jdbc.update("update recruitment.google_oauth_settings set enabled=false,client_id=null,secret_cipher=null,revision=0,credential_generation=0 where id=1");
         jdbc.update("delete from recruitment.contact_access_logs");
         jdbc.update("delete from recruitment.contact_requests");
         jdbc.update("delete from recruitment.employment_records");

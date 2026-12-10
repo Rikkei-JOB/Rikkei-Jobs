@@ -18,6 +18,7 @@ final class GoogleMeetStub implements AutoCloseable {
     volatile String tokenBody = "{\"access_token\":\"test-access\",\"expires_in\":3600,\"token_type\":\"Bearer\"}";
     volatile String spaceBody = "{\"name\":\"spaces/test-space\",\"meetingUri\":\"https://meet.google.com/abc-defg-hij\"}";
     volatile String tokenForm, authorization, spaceRequest;
+    volatile java.util.function.Function<String,String> tokenResponder;
     volatile Runnable beforeSpace = () -> {};
     volatile Runnable afterSpaceHeaders = () -> {};
     volatile boolean dropSpaceResponse;
@@ -27,7 +28,7 @@ final class GoogleMeetStub implements AutoCloseable {
         server.createContext("/token", e -> {
             tokens.incrementAndGet();
             tokenForm = new String(e.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            byte[] body = tokenBody.getBytes(StandardCharsets.UTF_8);
+            byte[] body = (tokenResponder==null?tokenBody:tokenResponder.apply(tokenForm)).getBytes(StandardCharsets.UTF_8);
             e.getResponseHeaders().add("Content-Type", "application/json");
             e.sendResponseHeaders(tokenStatus, body.length); e.getResponseBody().write(body); e.close();
         });

@@ -15,7 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class GoogleOAuthSettingsService {
     public record UpdateSettings(@Min(0) long expectedRevision, boolean enabled, @Size(max=255) String clientId,
-                                 @Size(max=8192) String clientSecret) {}
+                                 @Size(max=8192) String clientSecret) {
+        @Override public String toString(){return "Google OAuth settings update [redacted]";}
+    }
     public record SettingsView(boolean enabled,String clientId,boolean secretConfigured,boolean ready,String redirectUri,
                                long revision,long credentialGeneration,String updatedAt) {}
     public record Credentials(String clientId,String clientSecret,String redirectUri,long revision,long generation) {

@@ -22,21 +22,53 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {"app.recruitment.meet-provider=google",
-    "app.recruitment.google-meet.client-id=test-id", "app.recruitment.google-meet.client-secret=test-secret",
-    "app.recruitment.google-meet.refresh-token=test-refresh"})
+    "app.recruitment.google-oauth.encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "app.recruitment.google-oauth.key-id=test"})
 @Import(GoogleMeetSchedulingTest.GoogleBoundary.class)
 class GoogleMeetSchedulingTest extends ApplicationIntegrationSupport {
+    @Autowired com.rikkei.jobs.recruitment.config.GoogleOAuthCrypto crypto;
+    void seedCompany(UUID owner,String subject,String refresh) {
+        UUID connection=UUID.randomUUID();
+        jdbc.update("delete from recruitment.company_google_connections where company_id=?",owner);
+        jdbc.update("""
+            insert into recruitment.company_google_connections(company_id,connection_id,google_sub,email,refresh_cipher,status,version,config_generation,connected_at,updated_at)
+            values(?,?,?,?,?,'CONNECTED',1,1,?,?)
+            """,owner,connection,subject,subject+"@example.test",crypto.encrypt(refresh,"connection:"+owner+":"+connection),Timestamp.from(NOW),Timestamp.from(NOW));
+    }
+    @Test void twoCompaniesUseDifferentAccountsAndNeverReuseEachOthersRoom() {
+        UUID other=UUID.randomUUID();seedCompany(other,"google-other","refresh-other");
+        google.tokenResponder=form->form.contains("refresh-other")
+            ? "{\"access_token\":\"other-access\",\"expires_in\":3600}"
+            : "{\"access_token\":\"company-access\",\"expires_in\":3600}";
+        assertEquals("https://meet.google.com/abc-defg-hij",meet.create(company,slot,"Round",NOW,NOW.plusSeconds(1800)));
+        assertEquals("Bearer company-access",google.authorization);
+        assertEquals("https://meet.google.com/abc-defg-hij",meet.create(other,UUID.randomUUID(),"Round",NOW,NOW.plusSeconds(1800)));
+        assertEquals("Bearer other-access",google.authorization);
+        assertThrows(RuntimeException.class,()->meet.create(other,slot,"Round",NOW,NOW.plusSeconds(1800)));
+        assertEquals(2,google.spaces.get());
+    }
+    @Test void disconnectDuringCreationPreservesOutcomeButDoesNotConfirmBooking() throws Exception {
+        google.beforeSpace=()->jdbc.update("update recruitment.company_google_connections set status='DISCONNECTED',refresh_cipher=null,version=version+1 where company_id=?",company);
+        pick().andExpect(status().isConflict());
+        assertEquals(0,confirmations());
+        assertEquals("READY",jdbc.queryForObject("select status from recruitment.meet_room_provisions where slot_id=?",String.class,slot));
+    }
+    @Test void noConnectionOrInvalidGrantDoesNotFallbackToSharedAccount() throws Exception {
+        jdbc.update("update recruitment.company_google_connections set status='DISCONNECTED',refresh_cipher=null where company_id=?",company);
+        pick().andExpect(status().isConflict());assertEquals(0,google.spaces.get());
+        seedCompany(company,"google-company","refresh-company");
+        google.tokenStatus=400;google.tokenBody="{\"error\":\"invalid_grant\"}";
+        pick().andExpect(status().isServiceUnavailable());assertEquals(0,google.spaces.get());
+        assertEquals("RECONNECT_REQUIRED",jdbc.queryForObject("select status from recruitment.company_google_connections where company_id=?",String.class,company));
+    }
     static final GoogleMeetStub google;
     static { try { google = new GoogleMeetStub(); } catch (Exception ex) { throw new ExceptionInInitializerError(ex); } }
     @TestConfiguration static class GoogleBoundary {
-        @Bean @Primary GoogleMeetTokenClient stubToken(Clock clock) {
-            return new GoogleMeetTokenClient(google.client(), "/token", "id", "secret", "refresh", clock);
-        }
+        @Bean @Primary GoogleOAuthClient stubOAuth() { return new GoogleOAuthClient(google.client(),google.client()); }
         @Bean @Primary GoogleMeetApi stubApi() { return new GoogleMeetApi(google.client(300)); }
     }
     @MockBean IdentityCandidateClient identities;
     @Autowired GoogleMeetRoomClient meet;
-    @Autowired GoogleMeetTokenClient tokenClient;
+    @Autowired CompanyGoogleConnectionService connections;
     @Autowired MeetRoomProvisioningStore store;
     @Autowired PlatformTransactionManager manager;
     @Autowired InterviewLifecycleService lifecycle;
@@ -46,7 +78,9 @@ class GoogleMeetSchedulingTest extends ApplicationIntegrationSupport {
         google.tokens.set(0); google.spaces.set(0); google.spaceStatus = 200; google.tokenStatus = 200;
         google.spaceBody = "{\"name\":\"spaces/test-space\",\"meetingUri\":\"https://meet.google.com/abc-defg-hij\"}";
         google.tokenBody = "{\"access_token\":\"test-access\",\"expires_in\":3600}";
-        google.beforeSpace = () -> {}; tokenClient.invalidate();
+        google.beforeSpace = () -> {}; google.tokenResponder=null;
+        jdbc.update("update recruitment.google_oauth_settings set enabled=true,client_id='id',secret_cipher=?,revision=1,credential_generation=1 where id=1",crypto.encrypt("secret","platform-google-oauth"));
+        seedCompany(company,"google-company","refresh-company");
         when(identities.get(any())).thenAnswer(a -> new CandidateIdentity(a.getArgument(0), "Candidate", "candidate@test.local"));
         UUID app = apply(); round = UUID.randomUUID();
         jdbc.update("update recruitment.applications set status='INTERVIEW' where id=?", app);
@@ -104,7 +138,7 @@ class GoogleMeetSchedulingTest extends ApplicationIntegrationSupport {
         }
         assertEquals(0, confirmations()); assertEquals(1, google.spaces.get());
         // A cached READY room is usable even if OAuth subsequently becomes unavailable.
-        google.tokenStatus = 400; tokenClient.invalidate();
+        google.tokenStatus = 400; 
         pick().andExpect(status().isOk()); assertEquals(1, google.spaces.get());
     }
     @Test void unknownOutcomeBlocksRepeatedCreationAndConfirmation() throws Exception {
@@ -137,9 +171,9 @@ class GoogleMeetSchedulingTest extends ApplicationIntegrationSupport {
         var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
         google.beforeSpace = () -> { entered.countDown(); try { release.await(5, TimeUnit.SECONDS); } catch (InterruptedException ex) { Thread.currentThread().interrupt(); } };
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var first = executor.submit(() -> meet.create(slot, "Technical", NOW, NOW.plusSeconds(1800)));
+            var first = executor.submit(() -> meet.create(company,slot, "Technical", NOW, NOW.plusSeconds(1800)));
             assertTrue(entered.await(5, TimeUnit.SECONDS));
-            assertThrows(MeetRoomProvisioningStore.Unavailable.class, () -> meet.create(slot, "Technical", NOW, NOW.plusSeconds(1800)));
+            assertThrows(MeetRoomProvisioningStore.Unavailable.class, () -> meet.create(company,slot, "Technical", NOW, NOW.plusSeconds(1800)));
             release.countDown(); assertEquals("https://meet.google.com/abc-defg-hij", first.get(5, TimeUnit.SECONDS));
             assertEquals(1, google.spaces.get());
         } finally { release.countDown(); }
@@ -158,7 +192,7 @@ class GoogleMeetSchedulingTest extends ApplicationIntegrationSupport {
         pick().andExpect(status().isConflict()); assertEquals(1, google.spaces.get());
     }
     @Test void staleCreatingClaimDoesNotTriggerGoogleCall() throws Exception {
-        store.claim(slot);
+        store.claim(slot,connections.snapshot(company));
         jdbc.update("update recruitment.meet_room_provisions set updated_at=clock_timestamp()-interval '121 seconds' where slot_id=?", slot);
         pick().andExpect(status().isServiceUnavailable());
         assertEquals(0, google.spaces.get()); assertEquals(0, confirmations());

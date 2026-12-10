@@ -43,8 +43,9 @@ public class GoogleOAuthClient {
         try {
             JsonNode node=tokenClient.post().uri("/token").contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .body(out->out.write(form.getBytes(StandardCharsets.UTF_8))).exchange((req,res)->{
+                    boolean successful=res.getStatusCode().is2xxSuccessful();
                     JsonNode body=JSON.readValue(res.getBody());
-                    if(!res.getStatusCode().is2xxSuccessful())throw new OAuthFailure("invalid_grant".equals(body.path("error").asText()));
+                    if(!successful)throw new OAuthFailure("invalid_grant".equals(body.path("error").asText()));
                     return body;
                 });
             String access=node.path("access_token").asText("");

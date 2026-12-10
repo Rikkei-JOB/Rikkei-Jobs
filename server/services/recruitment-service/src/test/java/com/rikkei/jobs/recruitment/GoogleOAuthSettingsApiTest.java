@@ -44,4 +44,15 @@ class GoogleOAuthSettingsApiTest extends ApplicationIntegrationSupport {
                 .andExpect(status().isForbidden());
         }
     }
+    @Test void requestDtosDoNotExposeSecretsToSpringDebugLogging() throws Exception {
+        var logger=(ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger("org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor");
+        var old=logger.getLevel();var appender=new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();logger.addAppender(appender);logger.setLevel(ch.qos.logback.classic.Level.DEBUG);
+        try{
+            mvc.perform(put(URL).header("Authorization",admin()).contentType("application/json").content(updateBody(0,"id","sensitive-debug-marker"))).andExpect(status().isOk());
+            String output=appender.list.stream().map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage).collect(java.util.stream.Collectors.joining("\n"));
+            assertFalse(output.contains("sensitive-debug-marker"));
+            assertFalse(new com.rikkei.jobs.recruitment.service.CompanyGoogleConnectionService.CompleteRequest("private-code-marker","state").toString().contains("private-code-marker"));
+        }finally{logger.setLevel(old);logger.detachAppender(appender);appender.stop();}
+    }
 }

@@ -19,14 +19,14 @@ class MeetRoomClientTest {
         });server.start();
         try {
             var client=new HttpMeetRoomClient(RestClient.builder(),"http://127.0.0.1:"+server.getAddress().getPort(),"key",2000,5000);
-            assertEquals("https://meet.test/room",client.create(slot,"Round",Instant.EPOCH,Instant.EPOCH.plusSeconds(1800)));
+            assertEquals("https://meet.test/room",client.create(UUID.randomUUID(),slot,"Round",Instant.EPOCH,Instant.EPOCH.plusSeconds(1800)));
         } finally {server.stop(0);}
     }
     @Test void rejectsMissingUnsafeUrlAndUpstreamFailure() throws Exception {
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/meet/rooms",e->{byte[] b="{\"roomUrl\":\"javascript:bad\"}".getBytes(); e.getResponseHeaders().add("Content-Type","application/json");e.sendResponseHeaders(200,b.length);e.getResponseBody().write(b);e.close();});server.start();
         var client=new HttpMeetRoomClient(RestClient.builder(),"http://127.0.0.1:"+server.getAddress().getPort(),"key",100,100);
-        try {assertThrows(RecruitmentDependencyException.class,()->client.create(UUID.randomUUID(),"Round",Instant.EPOCH,Instant.EPOCH.plusSeconds(1800)));}finally{server.stop(0);}
-        assertThrows(RecruitmentDependencyException.class,()->client.create(UUID.randomUUID(),"Round",Instant.EPOCH,Instant.EPOCH.plusSeconds(1800)));
+        try {assertThrows(RecruitmentDependencyException.class,()->client.create(UUID.randomUUID(),UUID.randomUUID(),"Round",Instant.EPOCH,Instant.EPOCH.plusSeconds(1800)));}finally{server.stop(0);}
+        assertThrows(RecruitmentDependencyException.class,()->client.create(UUID.randomUUID(),UUID.randomUUID(),"Round",Instant.EPOCH,Instant.EPOCH.plusSeconds(1800)));
     }
 }

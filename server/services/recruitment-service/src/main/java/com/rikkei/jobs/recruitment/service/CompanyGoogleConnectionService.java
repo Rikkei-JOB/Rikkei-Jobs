@@ -20,7 +20,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class CompanyGoogleConnectionService {
     public record AuthorizeRequest(@Min(0) long expectedVersion,@NotNull Mode mode,boolean confirmReplace) {}
     public enum Mode { CONNECT, RECONNECT, REPLACE }
-    public record CompleteRequest(@NotBlank @Size(max=8192) String code,@NotBlank @Size(max=128) String state) {}
+    public record CompleteRequest(@NotBlank @Size(max=8192) String code,@NotBlank @Size(max=128) String state) {
+        @Override public String toString(){return "Google OAuth completion [redacted]";}
+    }
     public record DisconnectRequest(@Min(0) long expectedVersion,boolean confirm) {}
     public record ConnectionView(String status,String email,long version,String connectedAt,String updatedAt) {}
     public record AuthorizationView(String authorizationUrl,String state,String expiresAt) {}
