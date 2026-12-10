@@ -1,0 +1,45 @@
+# AI-03 - request mau (IntelliJ HTTP Client hoac VS Code REST Client).
+# Chay truoc: docker compose --env-file .env up -d --build (AI_PROVIDER=mock la du).
+# Lay token: dang nhap thu lms-sv-001 tren web roi copy accessToken. Lay jobId tu request 1.
+
+@gw = http://localhost:8080/api/v1
+@token = THAY-BANG-TOKEN-CUA-lms-sv-001
+@jobId = THAY-BANG-ID-JD
+@practiceId = THAY-BANG-ID-PHIEN
+@questionId = THAY-BANG-ID-CAU-HOI
+
+### 1. Tin dang tuyen (lay id)
+GET {{gw}}/public/jobs?size=5
+
+### 2. Bat dau luyen -> 201, 5 cau (3 TECH, 2 BEHAVIOR). Goi lai khi phien chua xong -> tra lai phien cu
+POST {{gw}}/me/interview-practices
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"jobId": "{{jobId}}"}
+
+### 3. Tra loi mot cau -> diem 0-10, nhan xet, goi y
+POST {{gw}}/me/interview-practices/{{practiceId}}/questions/{{questionId}}/answer
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"answer": "Em dung Spring Boot dung API, viet test va do thoi gian phan hoi truoc sau khi toi uu truy van."}
+
+### 4. Cau tra loi trong -> 400 VALIDATION_ERROR, khong goi AI (ai_logs khong them dong)
+POST {{gw}}/me/interview-practices/{{practiceId}}/questions/{{questionId}}/answer
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"answer": "   "}
+
+### 5. Ket thuc (can tra loi du 5 cau) -> DONE, diem trung binh, tom tat
+POST {{gw}}/me/interview-practices/{{practiceId}}/finish
+Authorization: Bearer {{token}}
+
+### 6. Lich su
+GET {{gw}}/me/interview-practices
+Authorization: Bearer {{token}}
+
+### 7. Chi tiet mot phien: du cau hoi, cau tra loi, diem
+GET {{gw}}/me/interview-practices/{{practiceId}}
+Authorization: Bearer {{token}}

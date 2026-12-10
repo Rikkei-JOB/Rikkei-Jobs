@@ -53,7 +53,7 @@ spring:
           filters: [StripPrefix=2]
         - id: ai
           uri: ${AI_SERVICE_URL:http://localhost:8088}
-          predicates: ["Path=/api/v1/ai/**,/api/v1/me/job-recommendations,/api/v1/admin/ai-config,/api/v1/admin/ai-config/**,/api/v1/admin/ai-logs,/api/v1/admin/ai-usage/**,/api/v1/cvs/*/ai-write,/api/v1/cvs/*/ai-drafts,/api/v1/ai-drafts/**"]
+          predicates: ["Path=/api/v1/ai/**,/api/v1/me/job-recommendations,/api/v1/admin/ai-config,/api/v1/admin/ai-config/**,/api/v1/admin/ai-logs,/api/v1/admin/ai-usage/**,/api/v1/cvs/*/ai-write,/api/v1/cvs/*/ai-drafts,/api/v1/ai-drafts/**,/api/v1/me/interview-practices,/api/v1/me/interview-practices/**"]
           filters: [StripPrefix=2]
 
 management:

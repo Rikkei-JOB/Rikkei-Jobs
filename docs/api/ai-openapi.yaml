@@ -3,11 +3,11 @@ info:
   title: Rikkei Jobs - ai-service
   version: 1.0.0
   description: >-
-    AI-01 gợi ý việc làm từ hồ sơ năng lực; AI-02 viết CV từ dữ liệu đã xác thực; AI-05 kiểm soát AI (cấu hình, nhật ký, hạn mức). Mọi lời gọi mô hình đi qua AiService:
+    AI-01 gợi ý việc làm từ hồ sơ năng lực; AI-02 viết CV từ dữ liệu đã xác thực; AI-03 luyện phỏng vấn theo JD; AI-05 kiểm soát AI (cấu hình, nhật ký, hạn mức). Mọi lời gọi mô hình đi qua AiService:
     che email/số điện thoại/CCCD trước khi gửi, kiểm bật/tắt và hạn mức lượt/ngày, ghi ai_logs.
     Theo docs/conventions.md - thành công trả thẳng DTO, lỗi là { code, message, errors? }. Đường dẫn qua gateway
     (gateway bỏ /api/v1; ai-service phục vụ /ai/**, /me/job-recommendations, /admin/ai-config, /admin/ai-logs, /admin/ai-usage/**,
-    /cvs/*/ai-write, /cvs/*/ai-drafts, /ai-drafts/**).
+    /cvs/*/ai-write, /cvs/*/ai-drafts, /ai-drafts/**, /me/interview-practices/**).
 servers:
   - url: http://localhost:8080/api/v1
     description: Qua gateway
@@ -16,6 +16,8 @@ tags:
     description: Gợi ý việc làm phù hợp (AI-01), vai trò CANDIDATE
   - name: cv
     description: AI viết CV (AI-02), vai trò CANDIDATE
+  - name: practice
+    description: Luyện phỏng vấn theo JD (AI-03), vai trò CANDIDATE
   - name: admin
     description: Quản trị AI (AI-05), vai trò ADMIN
   - name: status
@@ -167,6 +169,121 @@ paths:
         '403': { description: FORBIDDEN - không phải CANDIDATE, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { description: NOT_FOUND - không có bản nháp, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '409': { description: CONFLICT - bản nháp đã dùng hoặc đã bỏ, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /me/interview-practices:
+    post:
+      tags: [practice]
+      summary: Bắt đầu luyện phỏng vấn theo JD
+      description: |
+        Vai trò CANDIDATE. Đọc JD (company-service GET /public/jobs/{id}?track=false, không tính lượt xem) và điểm kỹ năng của ứng viên với JD
+        (GET /jobs/{id}/match/me, chuyển tiếp token), rồi AI sinh 5 câu: 3 TECH (mỗi câu một kỹ năng JD, ưu tiên kỹ năng
+        ứng viên còn yếu) và 2 BEHAVIOR. Mô hình phải trả JSON {"questions":[{"type","question"}]} đúng 5 phần tử, 3 TECH + 2 BEHAVIOR;
+        sai thì hỏi lại 1 lần (tính thêm 1 lượt AI), vẫn sai thì 503 AI_BAD_FORMAT và không lưu gì.
+        Đang có phiên IN_PROGRESS với JD này thì trả lại phiên đó, không gọi AI.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [jobId], properties: { jobId: { type: string, format: uuid } } }
+      responses:
+        '201':
+          description: Phiên luyện kèm 5 câu hỏi (TECH trước), chưa có câu trả lời
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Practice' }
+              example:
+                id: 3a1d6e0c-5b7f-4f7e-9d2a-1c2b3d4e5f60
+                jobId: 7b2e1f3a-1111-4c55-9a51-0c8e3c9c1a01
+                jobTitle: Backend Java Developer
+                status: IN_PROGRESS
+                overallScore: null
+                summary: null
+                createdAt: '2026-12-10T02:00:00Z'
+                questions:
+                  - { id: 9c0e7a51-0000-4c0e-9a51-0c8e3c9c1a10, order: 1, type: TECH, question: 'Kể một lần bạn dùng Java để giải quyết một vấn đề cụ thể: vấn đề là gì, bạn làm thế nào?', answer: null, score: null, feedback: null, suggestion: null }
+        '400': { description: 'VALIDATION_ERROR - thiếu jobId', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'FORBIDDEN - không phải CANDIDATE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: 'NOT_FOUND - không có JD hoặc JD không còn tuyển', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: 'RATE_LIMITED - hết lượt AI trong ngày', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: 'AI_BAD_FORMAT (2 lần trả sai JSON), AI_DISABLED, AI_UNAVAILABLE hoặc EXTERNAL_UNAVAILABLE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    get:
+      tags: [practice]
+      summary: Lịch sử luyện phỏng vấn
+      description: Vai trò CANDIDATE. Chỉ phiên của mình, mới nhất trước; questions rỗng (xem chi tiết ở GET /me/interview-practices/{id}).
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Mọi phiên
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Practice' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'FORBIDDEN - không phải CANDIDATE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /me/interview-practices/{id}:
+    get:
+      tags: [practice]
+      summary: Chi tiết một phiên
+      description: Vai trò CANDIDATE. Đủ 5 câu hỏi, câu trả lời, điểm, nhận xét, gợi ý.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Phiên kèm câu hỏi
+          content: { application/json: { schema: { $ref: '#/components/schemas/Practice' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'FORBIDDEN - không phải CANDIDATE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: 'NOT_FOUND - không có phiên hoặc phiên của người khác', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /me/interview-practices/{id}/questions/{questionId}/answer:
+    post:
+      tags: [practice]
+      summary: Trả lời một câu và nhận điểm
+      description: |
+        Vai trò CANDIDATE. AI chấm 0–10 theo 3 tiêu chí đúng, đủ, rõ ràng, kèm nhận xét và gợi ý câu trả lời tốt hơn.
+        Mô hình phải trả JSON {"score": số nguyên 0–10, "feedback", "suggestion"}; sai thì hỏi lại 1 lần, vẫn sai thì 503 AI_BAD_FORMAT
+        và câu hỏi vẫn chưa trả lời. Câu trả lời trống hoặc toàn dấu cách → 400, không gọi AI. Mỗi câu chỉ chấm một lần.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: questionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [answer], properties: { answer: { type: string, minLength: 1, maxLength: 4000 } } }
+            example: { answer: 'Em dùng Spring Boot dựng API, viết test và đo thời gian phản hồi trước sau khi tối ưu truy vấn.' }
+      responses:
+        '200':
+          description: Câu hỏi đã có answer, score, feedback, suggestion
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PracticeQuestion' }
+              example: { id: 9c0e7a51-0000-4c0e-9a51-0c8e3c9c1a10, order: 1, type: TECH, question: 'Kể một lần bạn dùng Java...', answer: 'Em dùng Spring Boot dựng API...', score: 5, feedback: 'Trả lời đúng hướng nhưng còn thiếu ví dụ cụ thể.', suggestion: 'Trả lời theo khung STAR...' }
+        '400': { description: 'VALIDATION_ERROR - câu trả lời trống hoặc quá 4000 ký tự', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'FORBIDDEN - không phải CANDIDATE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: 'NOT_FOUND - không có phiên hoặc câu hỏi', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: 'CONFLICT - câu đã chấm hoặc phiên đã kết thúc', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: 'RATE_LIMITED - hết lượt AI trong ngày', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: 'AI_BAD_FORMAT, AI_DISABLED hoặc AI_UNAVAILABLE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /me/interview-practices/{id}/finish:
+    post:
+      tags: [practice]
+      summary: Kết thúc phiên
+      description: Vai trò CANDIDATE. overallScore = trung bình điểm 5 câu, làm tròn 1 chữ số thập phân; AI tóm tắt 2 dòng "Điểm mạnh:" / "Điểm yếu:". Sau đó phiên chỉ đọc.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Phiên, status = DONE
+          content: { application/json: { schema: { $ref: '#/components/schemas/Practice' } } }
+        '400': { description: 'BAD_REQUEST - còn câu chưa trả lời', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'FORBIDDEN - không phải CANDIDATE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: 'NOT_FOUND - không có phiên', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: 'CONFLICT - phiên đã kết thúc', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: 'RATE_LIMITED - hết lượt AI trong ngày', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: 'AI_DISABLED hoặc AI_UNAVAILABLE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /admin/ai-config:
     get:
       tags: [admin]
@@ -408,6 +525,30 @@ components:
               value: { type: string, description: Đúng đoạn chữ trong output, FE tô vàng }
         status: { type: string, enum: [DRAFT, ACCEPTED, DISCARDED] }
         createdAt: { type: string, format: date-time }
+    Practice:
+      type: object
+      required: [id, jobId, jobTitle, status, createdAt, questions]
+      properties:
+        id: { type: string, format: uuid }
+        jobId: { type: string, format: uuid }
+        jobTitle: { type: string, description: Chép lại lúc tạo phiên }
+        status: { type: string, enum: [IN_PROGRESS, DONE] }
+        overallScore: { type: number, nullable: true, minimum: 0, maximum: 10, description: Có khi DONE }
+        summary: { type: string, nullable: true, description: 'Có khi DONE: "Điểm mạnh: ..." xuống dòng "Điểm yếu: ..."' }
+        createdAt: { type: string, format: date-time }
+        questions: { type: array, items: { $ref: '#/components/schemas/PracticeQuestion' }, description: Rỗng ở danh sách lịch sử }
+    PracticeQuestion:
+      type: object
+      required: [id, order, type, question]
+      properties:
+        id: { type: string, format: uuid }
+        order: { type: integer, minimum: 1, maximum: 5 }
+        type: { type: string, enum: [TECH, BEHAVIOR] }
+        question: { type: string }
+        answer: { type: string, nullable: true }
+        score: { type: integer, nullable: true, minimum: 0, maximum: 10 }
+        feedback: { type: string, nullable: true }
+        suggestion: { type: string, nullable: true, description: Gợi ý câu trả lời tốt hơn }
     JobRecommendation:
       type: object
       required: [jobId, title, score, metSkills, missingSkills, explanation, aiGenerated]
