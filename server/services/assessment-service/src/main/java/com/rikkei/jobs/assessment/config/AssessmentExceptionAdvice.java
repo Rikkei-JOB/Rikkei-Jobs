@@ -1,6 +1,7 @@
 package com.rikkei.jobs.assessment.config;
 
 import com.rikkei.jobs.common.dto.response.ErrorResponse;
+import java.util.Map;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
@@ -22,5 +23,13 @@ public class AssessmentExceptionAdvice {
     public ResponseEntity<ErrorResponse> handleValidation(EvaluationValidationException ex) {
         return ResponseEntity.badRequest()
                 .body(ErrorResponse.of("VALIDATION_ERROR", ex.getMessage(), ex.getErrors()));
+    }
+
+    @ExceptionHandler(SelfAssessmentTooSoonException.class)
+    public ResponseEntity<TooSoonErrorResponse> handleTooSoon(SelfAssessmentTooSoonException ex) {
+        AssessmentErrorCode code = AssessmentErrorCode.SELF_ASSESSMENT_TOO_SOON;
+        String iso = ex.getNextAllowedAt().toString();
+        return ResponseEntity.status(code.status())
+                .body(new TooSoonErrorResponse(code.name(), ex.getMessage(), Map.of("nextAllowedAt", iso), iso));
     }
 }

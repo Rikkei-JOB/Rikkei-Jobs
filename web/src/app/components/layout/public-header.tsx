@@ -37,7 +37,7 @@ const CANDIDATE_NAV: (NavLink | NavGroup)[] = [
   { label: "Ứng tuyển", items: candidateItems(["/candidate/applications", "/candidate/invitations", "/candidate/interviews"]) },
   // UT-03: lịch sử doanh nghiệp xem thông tin liên hệ nằm cùng nhóm hồ sơ (như khung ứng viên cũ).
   { label: "Hồ sơ", items: candidateItems(["/candidate/profile", "/candidate/cvs", "/candidate/contact-access-logs"]) },
-  { label: "Phát triển", items: candidateItems(["/candidate/gap-analysis", "/candidate/roadmap", "/candidate/assistant"]) },
+  { label: "Phát triển", items: candidateItems(["/candidate/gap-analysis", "/candidate/self-assessment", "/candidate/skill-comparison", "/candidate/roadmap", "/candidate/assistant"]) },
 ];
 
 const isGroup = (entry: NavLink | NavGroup): entry is NavGroup => "items" in entry;

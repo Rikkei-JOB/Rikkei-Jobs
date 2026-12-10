@@ -232,6 +232,8 @@ services:
       SERVER_PORT: "8087"
       # Ghi bằng chứng mentor (DG-01) và nhật ký mẫu phiếu (NT-12) sang profile-service; mặc định localhost không tới được trong container.
       PROFILE_SERVICE_URL: ${DOCKER_ASSESSMENT_PROFILE_URL:-http://profile-service:8082}
+      # Gọi learning-service để lấy mục tiêu của ứng viên (DG-02); mặc định localhost không tới được trong container.
+      LEARNING_SERVICE_URL: ${DOCKER_ASSESSMENT_LEARNING_URL:-http://learning-service:8084}
 
   ai-service:
     <<: *backend
