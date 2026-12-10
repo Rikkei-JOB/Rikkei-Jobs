@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
@@ -47,10 +48,13 @@ class InternalSelfScoresAuthApiTest {
         UUID user = UUID.randomUUID();
         mvc.perform(post(path(user)).contentType(MediaType.APPLICATION_JSON).content(body())
                 .header("Authorization", bearer(user, Role.CANDIDATE)).header("X-Internal-Key", "wrong"))
-            .andExpect(status().isUnauthorized());
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+            .andExpect(jsonPath("$.message").isNotEmpty());
         mvc.perform(post(path(user)).contentType(MediaType.APPLICATION_JSON).content(body())
                 .header("Authorization", bearer(user, Role.CANDIDATE)))
-            .andExpect(status().isUnauthorized());
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
         assertThat(evidences.findAllByUserId(user)).isEmpty();
     }
 

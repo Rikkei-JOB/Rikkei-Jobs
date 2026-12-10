@@ -268,8 +268,16 @@ public class SkillProfileService {
         Set<UUID> selected = request.stream().map(SelfSkillRequest::skillId).collect(Collectors.toSet());
         Instant now = clock.instant();
         List<SkillEvidence> old = evidences.findAllByUserId(userId);
+        Map<UUID, SkillScore> existing = scores.findAllByIdUserId(userId).stream()
+            .collect(Collectors.toMap(s -> s.getId().getSkillId(), Function.identity()));
+        // "Đã khai từ trước" = có bằng chứng SELF hoặc còn self_score sót trong skill_scores (kể cả khi
+        // bằng chứng SELF đã bị xoá). Nếu không gộp self_score, một kỹ năng đã tắt còn điểm tự khai cũ sẽ
+        // bị guard NT-12 chặn, khiến ứng viên không gửi được dù chỉ chấm các kỹ năng khác (mergeSelfSkills
+        // mang kỹ năng đó theo vì self_score != null).
         Set<UUID> previousSelf = old.stream().filter(e -> e.getSource() == EvidenceSource.SELF)
-            .map(SkillEvidence::getSkillId).collect(Collectors.toSet());
+            .map(SkillEvidence::getSkillId).collect(Collectors.toCollection(HashSet::new));
+        existing.values().stream().filter(s -> s.getSelfScore() != null)
+            .forEach(s -> previousSelf.add(s.getId().getSkillId()));
         // NT-12: kỹ năng đã tắt chỉ được giữ nếu ứng viên đã khai từ trước, không chọn mới được.
         for (SelfSkillRequest item : request) {
             if (!catalogue.get(item.skillId()).isActive() && !previousSelf.contains(item.skillId()))
@@ -279,8 +287,6 @@ public class SkillProfileService {
             .map(SkillEvidence::getSkillId).collect(Collectors.toSet());
         evidences.deleteAll(old.stream().filter(e -> e.getSource() == EvidenceSource.SELF).toList());
         evidences.flush(); // Remove old canonical refs before inserting their replacements.
-        Map<UUID, SkillScore> existing = scores.findAllByIdUserId(userId).stream()
-            .collect(Collectors.toMap(s -> s.getId().getSkillId(), Function.identity()));
         List<SkillScore> changed = new ArrayList<>();
         for (SkillScore score : existing.values()) {
             UUID skillId = score.getId().getSkillId();

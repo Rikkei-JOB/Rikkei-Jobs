@@ -71,6 +71,21 @@ class MergeSelfSkillsServiceTest {
         assertThat(self(java)).isEqualByComparingTo("70");
     }
 
+    @Test void mergeKeepsLegacySelfScoreEvenWhenSkillDisabled() {
+        UUID dsa = skill("DSA");
+        // Kỹ năng DSA chỉ còn self_score sót (không có bằng chứng SELF) và đã bị admin tắt.
+        jdbc.update("insert into profile.skill_scores(user_id,skill_id,self_score,updated_at) values (?,?,40,CURRENT_TIMESTAMP)", user, dsa);
+        jdbc.update("update profile.skills set active=false where id=?", dsa);
+        try {
+            // Gửi tự đánh giá chỉ chấm kỹ năng khác: không bị guard NT-12 chặn, giữ nguyên self_score của DSA.
+            service.mergeSelfSkills(user, List.of(req(java, "70")));
+            assertThat(self(dsa)).isEqualByComparingTo("40");
+            assertThat(self(java)).isEqualByComparingTo("70");
+        } finally {
+            jdbc.update("update profile.skills set active=true where id=?", dsa);
+        }
+    }
+
     @Test void concurrentMergeAndPutKeepEvidenceAndScoreConsistent() throws Exception {
         try (var executor = Executors.newFixedThreadPool(2)) {
             var start = new CountDownLatch(1);
