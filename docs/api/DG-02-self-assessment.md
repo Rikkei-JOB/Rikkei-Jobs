@@ -362,11 +362,11 @@ Các lớp kiểm thử tự động trong repo:
 
 | Hạng mục | Kết quả | Ghi chú |
 | --- | --- | --- |
-| Chạy thật `DG-02.http` và `dg02-demo-reset.sql` (ba ứng viên mẫu, ca 409) | (chưa điền) | |
-| `mvn -f server/pom.xml clean test` | (chưa điền) | |
-| `npm run type-check`, `npm run lint`, `npm run build` | (chưa điền) | |
-| Playwright e2e (`dg02-self-assessment`, `dg02-skill-comparison`, `candidate-topbar`, `hs02-profile`) | (chưa điền) | |
-| Ảnh màn hình `docs/api/screenshots/DG-02/` | (chưa điền) | |
+| Chạy thật `DG-02.http` và `dg02-demo-reset.sql` (ba ứng viên mẫu, ca 409) | Đạt (2026-12-10) | Đã chạy với ba ứng viên mẫu và ca 409 (đã tự đánh giá trong 7 ngày). |
+| `mvn -f server/pom.xml clean test` | Đạt (1.833 test, 0 lỗi, 1 bỏ qua, 2026-12-10) | common-core 14, api-gateway 54, identity 278, profile 263 (1 bỏ qua), company 471, internship 5, assessment 198, learning 151, recruitment 320, ai 79. Chạy với `TESTCONTAINERS_RYUK_DISABLED=true`, recruitment trỏ DB `rikkei_jobs_test` và pool 2. Lưu ý: không đặt pool 2 cho assessment-service vì `concurrentFirstSubmitsLetExactlyOneThrough` cần nhiều hơn 2 kết nối (nếu đặt sẽ hết kết nối, đỏ giả); nên chạy assessment/learning/ai và recruitment thành hai lượt. |
+| `npm run type-check`, `npm run lint`, `npm run build` | Đạt (2026-12-10) | type-check và build thành công; lint 0 lỗi, 1 cảnh báo cũ ở `commitlint.config.mjs` (không thuộc DG-02). |
+| Playwright e2e (`dg02-self-assessment`, `dg02-skill-comparison`, `candidate-topbar`, `hs02-profile`) | Đạt (28/28 test, 2026-12-10) | Chromium, dev server tự khởi động. |
+| Ảnh màn hình `docs/api/screenshots/DG-02/` | Đạt | Hai ảnh PNG đã có và đã commit. |
 
 ## 11. Checklist nộp PR
 
