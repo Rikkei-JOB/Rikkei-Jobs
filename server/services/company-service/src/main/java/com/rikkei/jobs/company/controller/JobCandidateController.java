@@ -11,8 +11,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,6 +55,36 @@ public class JobCandidateController {
         @RequestParam(name = "size", defaultValue = "20") int size,
         @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         return sourcing.search(actor.getUserId(), jobId, minScore, skillIds, q, page, size, authorization);
+    }
+
+    @GetMapping(value = "/candidates/export",
+        produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    @PreAuthorize(Roles.HR)
+    @Operation(summary = "Xuất danh sách ứng viên ra Excel (NT-08)",
+        description = "Vai trò: HR. Cùng bộ lọc minScore, skillIds, q và thứ tự với GET /jobs/{jobId}/candidates; "
+            + "tối đa 1.000 dòng đầu. Cột: STT, họ tên, giới thiệu, chương trình, lớp, điểm khớp, dưới mức tối thiểu, "
+            + "kỹ năng đạt/thiếu, quan tâm, đã mời, đã ứng tuyển. Không bao giờ có email hay số điện thoại. "
+            + "Header X-Export-Rows: số dòng; X-Export-Truncated: true khi còn ứng viên sau dòng cuối. "
+            + "404 khi JD không thuộc công ty mình.")
+    public ResponseEntity<byte[]> export(@AuthenticationPrincipal AuthPrincipal actor,
+        @PathVariable UUID jobId,
+        @RequestParam(name = "minScore", required = false) Integer minScore,
+        @RequestParam(name = "skillIds", required = false) List<UUID> skillIds,
+        @RequestParam(name = "q", required = false) String q,
+        @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        CandidateSourcingService.CandidateExport file =
+            sourcing.exportCandidates(actor.getUserId(), jobId, minScore, skillIds, q, authorization);
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment().filename(file.fileName()).build().toString())
+            .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+            .header("X-Export-Rows", String.valueOf(file.rows()))
+            .header("X-Export-Truncated", String.valueOf(file.truncated()))
+            .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                "Content-Disposition, X-Export-Rows, X-Export-Truncated")
+            .body(file.content());
     }
 
     @PostMapping("/invite/{candidateId}")

@@ -56,6 +56,20 @@
             <groupId>com.rikkei.jobs</groupId>
             <artifactId>common-core</artifactId>
         </dependency>
+        <!-- NT-08: token giả, quét lộ liên hệ dùng chung cho test bảo mật. -->
+        <dependency>
+            <groupId>com.rikkei.jobs</groupId>
+            <artifactId>common-core</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <!-- NT-08: HR xuất danh sách ứng viên ra Excel (.xlsx). -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>5.4.1</version>
+        </dependency>
         <dependency>
             <groupId>com.rikkei.jobs</groupId>
             <artifactId>common-observability</artifactId>

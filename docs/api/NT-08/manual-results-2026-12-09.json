@@ -1,0 +1,25 @@
+{
+    "date":  "2026-12-09",
+    "webHeaders":  {
+                       "status":  200,
+                       "CSP":  null,
+                       "FrameOptions":  null,
+                       "ReferrerPolicy":  null
+                   },
+    "accountLock":  {
+                        "case":  "BUG-07",
+                        "before":  200,
+                        "lock":  200,
+                        "oldTokenAfterLock":  200,
+                        "expectedAfterLock":  401
+                    },
+    "excel":  {
+                  "rows":  1000,
+                  "formulaCells":  0,
+                  "contactMatches":  0,
+                  "file":  "ung-vien-nt16-job-1.xlsx",
+                  "totalSheetRows":  1002
+              },
+    "C4":  "Passed, confirmed by user",
+    "H10":  "Passed, confirmed by user"
+}
