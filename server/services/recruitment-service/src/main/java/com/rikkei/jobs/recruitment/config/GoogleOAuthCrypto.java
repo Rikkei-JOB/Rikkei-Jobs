@@ -22,7 +22,7 @@ public final class GoogleOAuthCrypto {
         activeId = id;
         try {
             if (!id.matches("[A-Za-z0-9_-]{1,40}")) throw new IllegalArgumentException();
-            Map<String,String> old = new ObjectMapper().readValue(previousKeys, new TypeReference<>() {});
+            Map<String,String> old = new ObjectMapper().readValue(previousKeys.isBlank()?"{}":previousKeys, new TypeReference<>() {});
             for (var entry : old.entrySet()) keys.put(entry.getKey(), decode(entry.getValue()));
             if (!key.isBlank()) keys.put(id, decode(key));
         } catch (Exception ex) { throw new IllegalArgumentException("Invalid Google OAuth encryption key configuration"); }

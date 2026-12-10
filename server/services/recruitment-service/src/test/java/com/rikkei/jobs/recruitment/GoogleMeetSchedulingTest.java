@@ -25,6 +25,45 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "app.recruitment.google-oauth.encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "app.recruitment.google-oauth.key-id=test"})
 @Import(GoogleMeetSchedulingTest.GoogleBoundary.class)
 class GoogleMeetSchedulingTest extends ApplicationIntegrationSupport {
+    @Test void fullOAuthAndBookingFlowUsesTwoCompanyAccountsOverRealHttp() throws Exception {
+        UUID other=UUID.randomUUID();
+        google.tokenResponder=form->{
+            String suffix=form.contains("code=code-b")||form.contains("refresh-b")?"b":"a";
+            return "{\"access_token\":\"approved-"+suffix+"\",\"refresh_token\":\"refresh-"+suffix+"\",\"expires_in\":3600,\"scope\":\"openid email https://www.googleapis.com/auth/meetings.space.created\"}";
+        };
+        google.server.createContext("/v1/userinfo",exchange->{
+            String suffix="Bearer approved-b".equals(exchange.getRequestHeaders().getFirst("Authorization"))?"b":"a";
+            byte[] body=("{\"sub\":\"google-consent-"+suffix+"\",\"email\":\"recruiting-"+suffix+"@example.test\",\"email_verified\":true}").getBytes();
+            exchange.getResponseHeaders().add("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);
+            exchange.getResponseBody().write(body);exchange.close();
+        });
+        try {
+            UUID[] companies={company,other};
+            for(int i=0;i<companies.length;i++){
+                String auth=token(UUID.randomUUID(),Role.HR,companies[i]);
+                String root="/recruitment/companies/me/integrations/google";
+                String begin=mvc.perform(post(root+"/authorize").header("Authorization",auth).contentType("application/json")
+                    .content("{\"expectedVersion\":"+(i==0?1:0)+",\"mode\":\""+(i==0?"REPLACE":"CONNECT")+"\",\"confirmReplace\":true}"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                String state=json.readTree(begin).get("state").asText();
+                mvc.perform(post(root+"/complete").header("Authorization",auth).contentType("application/json")
+                    .content(json.writeValueAsString(Map.of("code",i==0?"code-a":"code-b","state",state))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.email").value(i==0?"recruiting-a@example.test":"recruiting-b@example.test"));
+            }
+            pick().andExpect(status().isOk());assertEquals("Bearer approved-a",google.authorization);
+            assertEquals(2,confirmations());
+            company=other;user=UUID.randomUUID();job=UUID.randomUUID();
+            when(jobs.getContext(job)).thenReturn(context("APPROVED",NOW.plusSeconds(3600),false));
+            UUID app=apply();round=UUID.randomUUID();jdbc.update("update recruitment.applications set status='INTERVIEW' where id=?",app);
+            jdbc.update("insert into recruitment.interview_rounds(id,application_id,round_no,name,interviewer_email,result,created_at) values(?,?,1,'Technical','hr-b@test.local','PENDING',?)",round,app,Timestamp.from(NOW));
+            String proposal=mvc.perform(post("/recruitment/rounds/{r}/slots",round).header("Authorization",token(UUID.randomUUID(),Role.HR,company))
+                .contentType("application/json").content("[{\"startAt\":\"2030-01-01T03:00:00Z\",\"endAt\":\"2030-01-01T03:30:00Z\"}]"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+            slot=UUID.fromString(json.readTree(proposal).get("slots").get(0).get("id").asText());
+            pick().andExpect(status().isOk());assertEquals("Bearer approved-b",google.authorization);
+            assertEquals(2,google.spaces.get());assertEquals(4,google.tokens.get());assertEquals(4,confirmations());
+        } finally {google.server.removeContext("/v1/userinfo");}
+    }
     @Autowired com.rikkei.jobs.recruitment.config.GoogleOAuthCrypto crypto;
     void seedCompany(UUID owner,String subject,String refresh) {
         UUID connection=UUID.randomUUID();
@@ -138,7 +177,7 @@ class GoogleMeetSchedulingTest extends ApplicationIntegrationSupport {
         }
         assertEquals(0, confirmations()); assertEquals(1, google.spaces.get());
         // A cached READY room is usable even if OAuth subsequently becomes unavailable.
-        google.tokenStatus = 400; 
+        google.tokenStatus = 400;
         pick().andExpect(status().isOk()); assertEquals(1, google.spaces.get());
     }
     @Test void unknownOutcomeBlocksRepeatedCreationAndConfirmation() throws Exception {

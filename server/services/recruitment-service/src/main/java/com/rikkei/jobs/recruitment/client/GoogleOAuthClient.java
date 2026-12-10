@@ -14,7 +14,8 @@ import org.springframework.web.client.RestClient;
 
 @Component
 public class GoogleOAuthClient {
-    public record TokenResult(String accessToken,String refreshToken,long expiresIn) {
+    public record TokenResult(String accessToken,String refreshToken,long expiresIn,String scope) {
+        public TokenResult(String accessToken,String refreshToken,long expiresIn){this(accessToken,refreshToken,expiresIn,null);}
         @Override public String toString(){return "OAuth token result [redacted]";}
     }
     public record GoogleIdentity(String sub,String email,boolean verified) {}
@@ -50,7 +51,7 @@ public class GoogleOAuthClient {
                 });
             String access=node.path("access_token").asText("");
             if(access.isBlank() || !node.path("expires_in").isIntegralNumber() || node.path("expires_in").asLong()<=0)throw new OAuthFailure(false);
-            return new TokenResult(access,node.path("refresh_token").asText(null),node.path("expires_in").asLong());
+            return new TokenResult(access,node.path("refresh_token").asText(null),node.path("expires_in").asLong(),node.path("scope").asText(null));
         } catch(OAuthFailure ex){throw ex;} catch(Exception ex){throw new OAuthFailure(false);}
     }
     public GoogleIdentity userInfo(String accessToken) {

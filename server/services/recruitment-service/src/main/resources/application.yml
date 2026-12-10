@@ -41,10 +41,10 @@ app:
     pm-service-key: ${LMS_SERVICE_KEY:dev-key}
     meet-base-url: ${RIKKEI_MEET_URL:http://localhost:9000}
     meet-provider: ${MEET_PROVIDER:mock}
-    google-meet:
-      client-id: ${GOOGLE_MEET_CLIENT_ID:}
-      client-secret: ${GOOGLE_MEET_CLIENT_SECRET:}
-      refresh-token: ${GOOGLE_MEET_REFRESH_TOKEN:}
+    google-oauth:
+      encryption-key: ${GOOGLE_OAUTH_ENCRYPTION_KEY:}
+      key-id: ${GOOGLE_OAUTH_KEY_ID:primary}
+      previous-keys: ${GOOGLE_OAUTH_PREVIOUS_KEYS:}
     meet-service-key: ${RIKKEI_MEET_SERVICE_KEY:${LMS_SERVICE_KEY:}}
     meet-connect-timeout-ms: ${MEET_CONNECT_TIMEOUT_MS:2000}
     meet-read-timeout-ms: ${MEET_READ_TIMEOUT_MS:5000}

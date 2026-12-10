@@ -47,7 +47,7 @@ public class GoogleOAuthSettingsService {
         boolean hasSecret=row.get("secret_cipher")!=null;
         return new SettingsView(Boolean.TRUE.equals(row.get("enabled")),(String)row.get("client_id"),hasSecret,
             crypto.configured() && hasSecret && row.get("client_id")!=null,redirectUri,
-            ((Number)row.get("revision")).longValue(),((Number)row.get("credential_generation")).longValue(),String.valueOf(row.get("updated_at")));
+            ((Number)row.get("revision")).longValue(),((Number)row.get("credential_generation")).longValue(),timestamp(row.get("updated_at")));
     }
     @Transactional
     public SettingsView update(AuthPrincipal actor,UpdateSettings request) {
@@ -84,5 +84,9 @@ public class GoogleOAuthSettingsService {
     }
     public static com.rikkei.jobs.recruitment.config.RecruitmentDependencyException notConfigured(){
         return new com.rikkei.jobs.recruitment.config.RecruitmentDependencyException(409,"GOOGLE_NOT_CONFIGURED","Google OAuth chưa sẵn sàng. Vui lòng liên hệ Admin.");
+    }
+    static String timestamp(Object value){
+        if(value==null)return null;
+        return (value instanceof java.time.OffsetDateTime time?time.toInstant():((java.sql.Timestamp)value).toInstant()).toString();
     }
 }

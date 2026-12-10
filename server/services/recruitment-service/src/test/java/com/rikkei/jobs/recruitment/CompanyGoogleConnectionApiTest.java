@@ -13,6 +13,31 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties={"app.recruitment.google-oauth.encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "app.recruitment.google-oauth.key-id=test"})
 class CompanyGoogleConnectionApiTest extends ApplicationIntegrationSupport {
+    @org.springframework.beans.factory.annotation.Autowired javax.sql.DataSource testDataSource;
+    @Test void concurrentFirstConnectionsCannotOverwriteEachOther() throws Exception {
+        String authA=hr(),authB=token(UUID.randomUUID(),Role.HR,company);
+        String stateA=authorize(authA,0,"CONNECT"),stateB=authorize(authB,0,"CONNECT");
+        try(var blocker=testDataSource.getConnection();var executor=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            blocker.setAutoCommit(false);
+            try {
+                blocker.createStatement().execute("lock table recruitment.company_google_connections in share mode");
+                var first=executor.submit(()->complete(authA,stateA).andReturn().getResponse().getStatus());
+                var second=executor.submit(()->complete(authB,stateB).andReturn().getResponse().getStatus());
+                long deadline=System.nanoTime()+java.time.Duration.ofSeconds(5).toNanos();
+                int waiting=0;
+                while(System.nanoTime()<deadline){
+                    waiting=jdbc.queryForObject("select count(*) from pg_locks where relation='recruitment.company_google_connections'::regclass and mode='RowExclusiveLock' and not granted",Integer.class);
+                    if(waiting==2)break;
+                    Thread.sleep(10);
+                }
+                assertEquals(2,waiting,"Both initial inserts must have observed no connection row");
+                blocker.commit();
+                var statuses=new ArrayList<>(List.of(first.get(5,java.util.concurrent.TimeUnit.SECONDS),second.get(5,java.util.concurrent.TimeUnit.SECONDS)));
+                Collections.sort(statuses);assertEquals(List.of(200,409),statuses);
+                assertEquals(1,jdbc.queryForObject("select version from recruitment.company_google_connections where company_id=?",Integer.class,company));
+            } finally {blocker.rollback();}
+        }
+    }
     static final String ROOT="/recruitment/companies/me/integrations/google";
     @MockBean GoogleOAuthClient google;
     UUID hrId=UUID.randomUUID();
@@ -23,7 +48,7 @@ class CompanyGoogleConnectionApiTest extends ApplicationIntegrationSupport {
         jdbc.update("update recruitment.google_oauth_settings set enabled=false,client_id=null,secret_cipher=null,revision=0,credential_generation=0 where id=1");
         mvc.perform(put("/recruitment/admin/integrations/google-oauth").header("Authorization",token(UUID.randomUUID(),Role.ADMIN,null))
             .contentType("application/json").content("{\"expectedRevision\":0,\"enabled\":true,\"clientId\":\"test-client\",\"clientSecret\":\"test-secret\"}")).andExpect(status().isOk());
-        when(google.exchange(any(),any(),any(),any())).thenReturn(new GoogleOAuthClient.TokenResult("access","private-refresh",3600));
+        when(google.exchange(any(),any(),any(),any())).thenReturn(new GoogleOAuthClient.TokenResult("access","private-refresh",3600,"openid email https://www.googleapis.com/auth/meetings.space.created"));
         when(google.userInfo(any())).thenReturn(new GoogleOAuthClient.GoogleIdentity("google-a","recruiting-a@example.test",true));
     }
     String authorize(String auth,long version,String mode) throws Exception {
@@ -40,6 +65,7 @@ class CompanyGoogleConnectionApiTest extends ApplicationIntegrationSupport {
     @Test void connectsOnlyOwnCompanyAndNeverReturnsCredentials() throws Exception {
         String state=authorize(hr(),0,"CONNECT"); String response=complete(hr(),state).andExpect(status().isOk())
             .andExpect(jsonPath("$.email").value("recruiting-a@example.test")).andExpect(jsonPath("$.version").value(1))
+            .andExpect(jsonPath("$.connectedAt").value("2030-01-01T00:00:00Z"))
             .andReturn().getResponse().getContentAsString();
         assertFalse(response.contains("private-refresh"));
         assertFalse(jdbc.queryForObject("select refresh_cipher from recruitment.company_google_connections where company_id=?",String.class,company).contains("private-refresh"));
@@ -95,5 +121,18 @@ class CompanyGoogleConnectionApiTest extends ApplicationIntegrationSupport {
         when(google.userInfo(any())).thenReturn(new GoogleOAuthClient.GoogleIdentity("google-a","a@example.test",false));
         complete(hr(),authorize(hr(),0,"CONNECT")).andExpect(status().isServiceUnavailable());
         assertEquals(0,jdbc.queryForObject("select count(*) from recruitment.company_google_connections where status='CONNECTED'",Integer.class));
+    }
+    @Test void refusesPartialMeetPermission() throws Exception {
+        when(google.exchange(any(),any(),any(),any())).thenReturn(new GoogleOAuthClient.TokenResult("access","refresh",3600,"openid email"));
+        complete(hr(),authorize(hr(),0,"CONNECT")).andExpect(status().isServiceUnavailable());
+        assertEquals(0,jdbc.queryForObject("select count(*) from recruitment.company_google_connections where status='CONNECTED'",Integer.class));
+    }
+    @Test void platformDisableDoesNotPreventLocalDisconnect() throws Exception {
+        complete(hr(),authorize(hr(),0,"CONNECT")).andExpect(status().isOk());
+        jdbc.update("update recruitment.google_oauth_settings set enabled=false where id=1");
+        mvc.perform(get(ROOT).header("Authorization",hr())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("PLATFORM_DISABLED")).andExpect(jsonPath("$.canDisconnect").value(true));
+        mvc.perform(delete(ROOT).header("Authorization",hr()).contentType("application/json").content("{\"expectedVersion\":1,\"confirm\":true}")).andExpect(status().isNoContent());
+        mvc.perform(get(ROOT).header("Authorization",hr())).andExpect(status().isOk()).andExpect(jsonPath("$.canDisconnect").value(false));
     }
 }

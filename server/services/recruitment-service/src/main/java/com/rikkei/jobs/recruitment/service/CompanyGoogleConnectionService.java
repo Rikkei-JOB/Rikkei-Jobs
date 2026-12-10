@@ -24,7 +24,7 @@ public class CompanyGoogleConnectionService {
         @Override public String toString(){return "Google OAuth completion [redacted]";}
     }
     public record DisconnectRequest(@Min(0) long expectedVersion,boolean confirm) {}
-    public record ConnectionView(String status,String email,long version,String connectedAt,String updatedAt) {}
+    public record ConnectionView(String status,String email,long version,String connectedAt,String updatedAt,boolean canDisconnect) {}
     public record AuthorizationView(String authorizationUrl,String state,String expiresAt) {}
     public record Snapshot(UUID companyId,UUID connectionId,String googleSub,String refreshToken,long version,
                            GoogleOAuthSettingsService.Credentials settings) {
@@ -60,7 +60,8 @@ public class CompanyGoogleConnectionService {
         else if(row.isPresent() && !"DISCONNECTED".equals(row.get().get("status"))
             && ((Number)row.get().get("config_generation")).longValue()!=platform.credentialGeneration())state="RECONNECT_REQUIRED";
         return new ConnectionView(state,row.map(r->(String)r.get("email")).orElse(null),version(row),
-            row.map(r->Objects.toString(r.get("connected_at"),null)).orElse(null),row.map(r->Objects.toString(r.get("updated_at"),null)).orElse(null));
+            row.map(r->GoogleOAuthSettingsService.timestamp(r.get("connected_at"))).orElse(null),row.map(r->GoogleOAuthSettingsService.timestamp(r.get("updated_at"))).orElse(null),
+            row.isPresent()&&!"DISCONNECTED".equals(row.get().get("status")));
     }
     public AuthorizationView authorize(AuthPrincipal actor,AuthorizeRequest request){
         UUID company=hr(actor);var config=settings.credentials();
@@ -102,6 +103,8 @@ public class CompanyGoogleConnectionService {
             var config=settings.credentials();
             var tokens=google.exchange(request.code(),crypto.decrypt((String)attempt.get("verifier_cipher"),"attempt:"+company+":"+hash),config.redirectUri(),config);
             if(tokens.refreshToken()==null||tokens.refreshToken().isBlank())throw new GoogleOAuthClient.OAuthFailure(false);
+            if(tokens.scope()==null||!Arrays.asList(tokens.scope().split("\\s+")).contains("https://www.googleapis.com/auth/meetings.space.created"))
+                throw new GoogleOAuthClient.OAuthFailure(false);
             var identity=google.userInfo(tokens.accessToken());if(!identity.verified())throw new GoogleOAuthClient.OAuthFailure(false);
             hr(actor);
             tx.executeWithoutResult(status->{
@@ -109,14 +112,16 @@ public class CompanyGoogleConnectionService {
                 if(settings.credentials().revision()!=((Number)attempt.get("config_revision")).longValue())throw new ConflictException("Cấu hình Google đã thay đổi.");
                 var previous=row(company,true);long expected=((Number)attempt.get("expected_version")).longValue();expected(version(previous),expected);
                 UUID connection=UUID.randomUUID();String encrypted=crypto.encrypt(tokens.refreshToken(),aad(company,connection));
-                jdbc.update("""
+                int saved=jdbc.update("""
                     insert into recruitment.company_google_connections(company_id,connection_id,google_sub,email,refresh_cipher,status,version,config_generation,connected_at,updated_at)
                     values(?,?,?,?,?,'CONNECTED',?,?,?,?)
                     on conflict(company_id) do update set connection_id=excluded.connection_id,google_sub=excluded.google_sub,email=excluded.email,
                     refresh_cipher=excluded.refresh_cipher,status='CONNECTED',version=excluded.version,config_generation=excluded.config_generation,
                     connected_at=excluded.connected_at,updated_at=excluded.updated_at
+                    where company_google_connections.version=?
                     """,company,connection,identity.sub(),identity.email(),encrypted,expected+1,config.generation(),
-                    java.sql.Timestamp.from(clock.instant()),java.sql.Timestamp.from(clock.instant()));
+                    java.sql.Timestamp.from(clock.instant()),java.sql.Timestamp.from(clock.instant()),expected);
+                if(saved!=1)throw new ConflictException("Kết nối đã thay đổi. Vui lòng tải lại.");
                 jdbc.update("update recruitment.google_oauth_attempts set status='SUCCEEDED',verifier_cipher='' where state_hash=?",hash);
                 settings.audit(actor.getUserId(),company,"CONNECTED",expected+1);
             });

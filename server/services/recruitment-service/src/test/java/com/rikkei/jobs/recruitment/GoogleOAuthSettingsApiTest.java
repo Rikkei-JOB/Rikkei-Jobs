@@ -22,6 +22,7 @@ class GoogleOAuthSettingsApiTest extends ApplicationIntegrationSupport {
         String response=mvc.perform(put(URL).header("Authorization",admin()).contentType("application/json")
             .content(updateBody(0,"client","private-client-secret"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.secretConfigured").value(true)).andExpect(jsonPath("$.revision").value(1))
+            .andExpect(jsonPath("$.updatedAt").value("2030-01-01T00:00:00Z"))
             .andReturn().getResponse().getContentAsString();
         assertFalse(response.contains("private-client-secret"));
         String cipher=jdbc.queryForObject("select secret_cipher from recruitment.google_oauth_settings where id=1",String.class);

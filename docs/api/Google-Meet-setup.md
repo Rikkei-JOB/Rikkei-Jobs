@@ -1,5 +1,7 @@
 # Google Meet — tài khoản tuyển dụng chung
 
+> Legacy: mô hình tài khoản chung toàn hệ thống đã được thay bằng [Google Meet theo công ty](Company-Google-Meet.md). Backend hiện dùng cấu hình OAuth do Admin lưu và credential từng công ty do HR cấp quyền; không dùng global refresh token trong tài liệu này. Giữ phần dưới để đối chiếu triển khai cũ, không thực hiện bước bật global provider trên phiên bản mới.
+
 Phương án 3 dùng Google Meet REST API để tạo phòng. Ứng dụng vẫn quản lý giờ phỏng vấn, email/ICS, nhắc 24 giờ/1 giờ, đổi/hủy lịch và phân quyền. Một tài khoản Google tổ chức phòng cho toàn bộ HR; người tham gia dùng tài khoản riêng, không chia sẻ mật khẩu tài khoản tuyển dụng.
 
 ## Cấu hình
