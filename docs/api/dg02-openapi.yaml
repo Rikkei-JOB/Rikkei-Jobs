@@ -1,0 +1,1029 @@
+openapi: 3.0.3
+info:
+  title: Rikkei Jobs - DG-02 tự đánh giá
+  version: 1.0.0
+  description: >-
+    DG-02 tự đánh giá kỹ năng của ứng viên và so sánh với điểm đo đã xác minh.
+    Quy tắc chính: điểm tự chấm là số nguyên 0–100; một lần gửi phải khớp đúng và đủ tập kỹ năng khả dụng của khung
+    (không thiếu, không thừa, không trùng); mỗi ứng viên chỉ gửi tối đa 1 lần trong cửa sổ trượt 7 ngày;
+    điểm tự chấm được ghi gộp vào skill_scores.self_score (kèm bằng chứng SELF) qua endpoint nội bộ của profile-service,
+    không bao giờ làm thay đổi verified_score.
+    Theo docs/conventions.md: thành công trả thẳng DTO (không bọc), lỗi theo dạng { code, message, errors? } tiếng Việt.
+    Các đường dẫn ứng viên và mẫu phiếu đi qua api-gateway (gateway bỏ tiền tố /api/v1, chuyển tới assessment-service cổng 8087);
+    riêng /internal/profiles/{userId}/self-scores chỉ gọi thẳng profile-service cổng 8082, không có route ở gateway.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Qua api-gateway (gateway bỏ /api/v1; assessment-service phục vụ ở cổng 8087)
+tags:
+  - name: self-assessment
+    description: Tự đánh giá kỹ năng của ứng viên (DG-02), vai trò CANDIDATE
+  - name: skill-comparison
+    description: So sánh điểm tự đánh giá với điểm đo đã xác minh (DG-02), vai trò CANDIDATE
+  - name: evaluation-template
+    description: Trường targetPositionCode trên mẫu phiếu đánh giá (DG-01, NT-12, DG-02)
+  - name: internal
+    description: API nội bộ giữa các service, KHÔNG qua gateway (gọi thẳng profile-service cổng 8082)
+security:
+  - bearerAuth: []
+paths:
+  /me/self-assessment/template:
+    get:
+      tags: [self-assessment]
+      operationId: getSelfAssessmentTemplate
+      summary: Lấy khung tự đánh giá của ứng viên
+      description: |
+        Vai trò: `CANDIDATE`. Chọn mẫu phiếu đang bật (`active = true`) có `targetPositionCode` khớp (không phân biệt hoa thường)
+        với mã vị trí mục tiêu hiện tại của ứng viên trong `learning-service` (nếu nhiều mẫu khớp thì lấy mẫu có `id` nhỏ nhất).
+        Khi ứng viên chưa chọn mục tiêu, mục tiêu là `JOB`, `learning-service` không phản hồi, hoặc không có mẫu đang bật nào khớp mã vị trí,
+        hệ thống dùng khung mặc định `"Phỏng vấn kỹ thuật chung"` (`a1000000-0000-0000-0000-000000000002`, `isDefault = true`).
+        Tiêu chí của mẫu được xếp theo `sortOrder` rồi `id`; tiêu chí trùng mã kỹ năng được gộp thành một phần tử trong `skills`
+        (nối `description` bằng `"; "`), kỹ năng không có hoặc đã tắt (`active = false`) trong danh mục `profile-service` bị loại bỏ.
+        `nextAllowedAt` là `null` khi ứng viên được phép gửi ngay.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Khung tự đánh giá kèm danh sách kỹ năng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfAssessmentTemplate'
+              examples:
+                theoViTriMucTieu:
+                  summary: Ứng viên có vị trí mục tiêu khớp mẫu phiếu và được gửi ngay
+                  value:
+                    templateId: a1000000-0000-0000-0000-000000000001
+                    name: Java Backend – Thực tập
+                    isDefault: false
+                    target:
+                      type: POSITION
+                      name: Java Backend Fresher
+                    nextAllowedAt: null
+                    skills:
+                      - skillId: 00000000-0000-0000-0001-000000000001
+                        code: JAVA
+                        name: Java
+                        description: Nắm vững Java và viết mã đúng, rõ ràng
+                      - skillId: 00000000-0000-0000-0001-000000000002
+                        code: SPRING_BOOT
+                        name: Spring Boot
+                        description: Xây dựng được chức năng với Spring Boot
+                      - skillId: 00000000-0000-0000-0001-000000000003
+                        code: SQL
+                        name: SQL
+                        description: Viết truy vấn SQL và thiết kế bảng hợp lý
+                      - skillId: 00000000-0000-0000-0001-000000000004
+                        code: GIT
+                        name: Git
+                        description: Dùng Git đúng quy trình (nhánh, commit, pull request)
+                      - skillId: 00000000-0000-0000-0001-000000000019
+                        code: TEAMWORK
+                        name: Làm việc nhóm
+                        description: Phối hợp và chia sẻ công việc trong nhóm
+                khungMacDinh:
+                  summary: Chưa chọn mục tiêu nghề nghiệp, dùng khung mặc định
+                  value:
+                    templateId: a1000000-0000-0000-0000-000000000002
+                    name: Phỏng vấn kỹ thuật chung
+                    isDefault: true
+                    target: null
+                    nextAllowedAt: '2026-12-17T02:00:00Z'
+                    skills:
+                      - skillId: 00000000-0000-0000-0001-000000000013
+                        code: OOP
+                        name: Lập trình hướng đối tượng
+                        description: Hiểu và vận dụng lập trình hướng đối tượng
+                      - skillId: 00000000-0000-0000-0001-000000000014
+                        code: DSA
+                        name: Cấu trúc dữ liệu và giải thuật
+                        description: Cấu trúc dữ liệu và giải thuật, giải quyết bài toán
+                      - skillId: 00000000-0000-0000-0001-000000000003
+                        code: SQL
+                        name: SQL
+                        description: Nắm kiến thức cơ sở dữ liệu và SQL
+                      - skillId: 00000000-0000-0000-0001-000000000018
+                        code: COMMUNICATION
+                        name: Giao tiếp
+                        description: Trình bày ý tưởng rõ ràng, trả lời đúng trọng tâm
+                      - skillId: 00000000-0000-0000-0001-000000000019
+                        code: TEAMWORK
+                        name: Làm việc nhóm
+                        description: Thái độ và khả năng làm việc nhóm
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND - không có khung mặc định đang bật hoặc khung không còn kỹ năng khả dụng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                khongCoKhungMacDinh:
+                  summary: Mẫu mặc định không tồn tại hoặc đã tắt
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy khung tự đánh giá mặc định.
+                khongConKyNang:
+                  summary: Mọi kỹ năng của khung đều không còn khả dụng
+                  value:
+                    code: NOT_FOUND
+                    message: Khung đánh giá không còn kỹ năng khả dụng.
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+
+  /me/self-assessments:
+    post:
+      tags: [self-assessment]
+      operationId: submitSelfAssessment
+      summary: Gửi bản tự đánh giá kỹ năng
+      description: |
+        Vai trò: `CANDIDATE`. Khoá theo người dùng (`self_assessment_locks`), kiểm tra cửa sổ trượt 7 ngày kể từ `submittedAt` gần nhất.
+        Tập `skillId` trong `scores` phải khớp đúng tập kỹ năng khả dụng của mẫu `templateId` (đủ, không thừa, không trùng);
+        điểm mỗi kỹ năng là số nguyên `0..100`, `note` tuỳ chọn tối đa 1000 ký tự (chuỗi chỉ gồm khoảng trắng được lưu thành `null`).
+        Sau khi lưu `self_assessments` và `self_assessment_scores`, hệ thống gọi `POST /internal/profiles/{userId}/self-scores`
+        của `profile-service` để gộp điểm vào `skill_scores.self_score`; nếu `profile-service` lỗi thì rollback toàn bộ giao dịch ở `assessment-service`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitSelfAssessmentRequest'
+            example:
+              templateId: a1000000-0000-0000-0000-000000000001
+              scores:
+                - skillId: 00000000-0000-0000-0001-000000000001
+                  score: 85
+                  note: Đã hoàn thành học phần Java Core và bài tập lớn
+                - skillId: 00000000-0000-0000-0001-000000000002
+                  score: 60
+                - skillId: 00000000-0000-0000-0001-000000000003
+                  score: 85
+                - skillId: 00000000-0000-0000-0001-000000000004
+                  score: 80
+                - skillId: 00000000-0000-0000-0001-000000000019
+                  score: 75
+      responses:
+        '201':
+          description: Đã lưu bản tự đánh giá; trả id, templateId, submittedAt và nextAllowedAt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfAssessmentCreated'
+              example:
+                id: c1000000-0000-0000-0000-000000000001
+                templateId: a1000000-0000-0000-0000-000000000001
+                submittedAt: '2026-12-10T02:00:00Z'
+                nextAllowedAt: '2026-12-17T02:00:00Z'
+        '400':
+          description: VALIDATION_ERROR (điểm không hợp lệ, thiếu/thừa/trùng kỹ năng) hoặc BAD_REQUEST (mẫu đã ngừng sử dụng, JSON sai định dạng)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                lechTapKyNang:
+                  summary: Thiếu hoặc thừa kỹ năng so với khung
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Danh sách điểm phải khớp đúng các kỹ năng của mẫu.
+                    errors:
+                      scores: 'Thiếu kỹ năng: [TEAMWORK].'
+                trungKyNang:
+                  summary: Trùng skillId trong danh sách scores
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Danh sách điểm không hợp lệ.
+                    errors:
+                      scores: 'Kỹ năng bị trùng: [JAVA]'
+                diemKhongNguyen:
+                  summary: Điểm ngoài khoảng 0–100 hoặc không phải số nguyên
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Dữ liệu không hợp lệ
+                    errors:
+                      scores[0].score: Điểm phải là số nguyên
+                mauNgungSuDung:
+                  summary: Mẫu phiếu có active = false
+                  value:
+                    code: BAD_REQUEST
+                    message: Mẫu đánh giá đã ngừng sử dụng.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND - không tìm thấy mẫu đánh giá hoặc mẫu không còn kỹ năng khả dụng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: NOT_FOUND
+                message: Không tìm thấy mẫu đánh giá.
+        '409':
+          description: >-
+            SELF_ASSESSMENT_TOO_SOON - chưa đủ 7 ngày kể từ lần gửi gần nhất;
+            trường nextAllowedAt xuất hiện ở cả cấp ngoài lẫn trong errors.nextAllowedAt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TooSoonError'
+              example:
+                code: SELF_ASSESSMENT_TOO_SOON
+                message: Mỗi 7 ngày chỉ được tự đánh giá một lần.
+                errors:
+                  nextAllowedAt: '2026-12-17T02:00:00Z'
+                nextAllowedAt: '2026-12-17T02:00:00Z'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+
+  /me/skill-comparison:
+    get:
+      tags: [skill-comparison]
+      operationId: compareOwnSkills
+      summary: So sánh điểm tự đánh giá với điểm đo đã xác minh
+      description: |
+        Vai trò: `CANDIDATE` (chủ sở hữu luôn lấy từ claim `sub` trong JWT).
+        Đọc danh sách kỹ năng của ứng viên từ `GET /profiles/me/skills` của `profile-service` (xếp theo nhóm rồi mã kỹ năng),
+        chỉ giữ các kỹ năng đã có `selfScore` khác `null` (từ tự đánh giá DG-02 hoặc tự khai HS-02); chưa có kỹ năng tự chấm nào thì trả `[]`.
+        Với mỗi kỹ năng: `gap = self - measured` tính chính xác bằng `BigDecimal` không làm tròn (tối đa 6 chữ số thập phân).
+        Khi `|gap| > 15`: `gap > 0` là `OVER`, `gap < 0` là `UNDER`; khi `|gap| <= 15` (kể cả đúng bằng `15` hoặc `-15`) là `MATCH`.
+        Khi `measured` là `null` thì `gap` và `flag` đều là `null`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách các dòng so sánh kỹ năng (mảng rỗng nếu chưa có kỹ năng tự chấm)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SkillComparisonItem'
+              example:
+                - skill:
+                    id: 00000000-0000-0000-0001-000000000001
+                    code: JAVA
+                    name: Java
+                  measured: 82.058824
+                  self: 85
+                  gap: 2.941176
+                  flag: MATCH
+                - skill:
+                    id: 00000000-0000-0000-0001-000000000002
+                    code: SPRING_BOOT
+                    name: Spring Boot
+                  measured: 79.545455
+                  self: 60
+                  gap: -19.545455
+                  flag: UNDER
+                - skill:
+                    id: 00000000-0000-0000-0001-000000000003
+                    code: SQL
+                    name: SQL
+                  measured: 65
+                  self: 85
+                  gap: 20
+                  flag: OVER
+                - skill:
+                    id: 00000000-0000-0000-0001-000000000019
+                    code: TEAMWORK
+                    name: Làm việc nhóm
+                  measured: null
+                  self: 75
+                  gap: null
+                  flag: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+
+  /internal/profiles/{userId}/self-scores:
+    post:
+      tags: [internal]
+      operationId: mergeInternalSelfScores
+      summary: Ghi gộp điểm tự khai của ứng viên (nội bộ profile-service)
+      description: |
+        **KHÔNG qua gateway**: `api-gateway` không mở `/internal/**`, chỉ gọi thẳng `profile-service` ở `http://localhost:8082`.
+        Yêu cầu đồng thời **cả hai** cơ chế xác thực:
+        1. Header `Authorization: Bearer <JWT>` hợp lệ của chính ứng viên có vai trò `CANDIDATE` và claim `sub` trùng `userId` trên đường dẫn.
+        2. Header `X-Internal-Key` khớp hằng thời gian (`MessageDigest.isEqual`) với `app.profile.internal-service-key` (`INTERNAL_SERVICE_KEY`, mặc định `dev-internal-key`); nếu khoá cấu hình trên server rỗng/chỉ khoảng trắng hoặc header thiếu/sai thì từ chối với `401 UNAUTHORIZED`.
+
+        Body là **mảng JSON không rỗng** các phần tử `InternalSelfScoreItem`. Thao tác gộp giữ nguyên các kỹ năng tự khai hiện có ngoài danh sách gửi lên,
+        ghi đè hoặc thêm mới `skill_scores.self_score` và bằng chứng nguồn `SELF` (`verified = false`), không bao giờ thay đổi `verified_score` hay bằng chứng nguồn khác.
+        Phản hồi `200` trả danh sách `SkillProfileView` (cùng cấu trúc `GET /profiles/me/skills`, xem `docs/api/hs01-openapi.yaml`).
+      servers:
+        - url: http://localhost:8082
+          description: Gọi thẳng profile-service (không qua gateway)
+      security:
+        - bearerAuth: []
+          internalKey: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: UUID nội bộ của ứng viên (phải trùng với claim sub trong JWT)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              items:
+                $ref: '#/components/schemas/InternalSelfScoreItem'
+            example:
+              - skillId: 00000000-0000-0000-0001-000000000001
+                score: 85
+              - skillId: 00000000-0000-0000-0001-000000000003
+                score: 75
+      responses:
+        '200':
+          description: Hồ sơ kỹ năng của ứng viên sau khi gộp điểm tự khai (mảng SkillProfileView, xem docs/api/hs01-openapi.yaml)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SkillProfileView'
+              example:
+                - skill:
+                    id: 00000000-0000-0000-0001-000000000001
+                    code: JAVA
+                    name: Java
+                    group: Backend
+                    active: true
+                  verifiedScore: 82.058824
+                  selfScore: 85
+                  level: GOOD
+                  evidences:
+                    - id: 00000000-0000-0000-0009-000000000001
+                      source: SELF
+                      title: Tự khai
+                      score: 85
+                      recordedAt: '2026-12-10T02:00:00Z'
+                      verified: false
+        '400':
+          description: BAD_REQUEST - mảng rỗng, chứa phần tử null, thiếu skillId/score, điểm ngoài 0–100 hoặc quá 6 chữ số thập phân, kỹ năng trùng/không tồn tại/đã ngừng sử dụng, hoặc userId không phải UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                mangRongHoacNull:
+                  summary: Mảng rỗng hoặc có phần tử null
+                  value:
+                    code: BAD_REQUEST
+                    message: Danh sách điểm tự khai không được rỗng hoặc chứa giá trị null.
+                kyNangTrungHoacKhongTonTai:
+                  summary: Kỹ năng không có trong danh mục hoặc bị lặp trong mảng
+                  value:
+                    code: BAD_REQUEST
+                    message: Kỹ năng không tồn tại hoặc bị lặp trong danh sách.
+                diemSaiDinhDang:
+                  summary: Điểm ngoài 0–100, quá 6 chữ số thập phân hoặc thiếu trường bắt buộc
+                  value:
+                    code: BAD_REQUEST
+                    message: Dữ liệu yêu cầu không đúng định dạng hoặc giá trị không hợp lệ.
+        '401':
+          description: UNAUTHORIZED - thiếu/sai JWT, hoặc khoá dịch vụ nội bộ X-Internal-Key thiếu, sai hay cấu hình rỗng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                saiKhoaNoiBo:
+                  summary: Thiếu/sai X-Internal-Key hoặc khoá nội bộ trên server cấu hình rỗng
+                  value:
+                    code: UNAUTHORIZED
+                    message: Khoá dịch vụ nội bộ không hợp lệ.
+                thieuJwt:
+                  summary: Thiếu hoặc sai Authorization Bearer JWT
+                  value:
+                    code: UNAUTHORIZED
+                    message: Bạn cần đăng nhập hoặc cung cấp Token hợp lệ để truy cập tài nguyên này.
+        '403':
+          description: FORBIDDEN - vai trò trong JWT không phải CANDIDATE, userId trên đường dẫn khác chủ JWT, hoặc token có mustChangePassword=true
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                khacChuSoHuu:
+                  summary: userId trong path khác claim sub của JWT
+                  value:
+                    code: FORBIDDEN
+                    message: Không được ghi điểm tự khai cho người dùng khác.
+                saiVaiTro:
+                  summary: Vai trò không phải CANDIDATE
+                  value:
+                    code: FORBIDDEN
+                    message: Bạn không có quyền thực hiện thao tác này.
+
+  /evaluation-templates:
+    get:
+      tags: [evaluation-template]
+      operationId: listActiveEvaluationTemplates
+      summary: Danh sách mẫu phiếu đánh giá đang bật (bổ sung trường targetPositionCode)
+      description: |
+        Vai trò: `MENTOR` hoặc `ADMIN`. DG-02 bổ sung trường `targetPositionCode` (chuỗi hoặc `null`) vào từng phần tử trả về.
+        Các tham số lọc (`position`, `context`) và các trường khác của mẫu phiếu xem tài liệu DG-01/NT-12.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: position
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: context
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [INTERNSHIP, INTERVIEW]
+      responses:
+        '200':
+          description: Danh sách mẫu phiếu đang bật kèm trường targetPositionCode
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EvaluationTemplate'
+              example:
+                - id: a1000000-0000-0000-0000-000000000001
+                  name: Java Backend – Thực tập
+                  position: Java Backend
+                  targetPositionCode: JAVA_BACKEND_FRESHER
+                  context: INTERNSHIP
+                  active: true
+                - id: a1000000-0000-0000-0000-000000000002
+                  name: Phỏng vấn kỹ thuật chung
+                  position: null
+                  targetPositionCode: null
+                  context: INTERVIEW
+                  active: true
+        '400':
+          description: BAD_REQUEST - tham số context không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: BAD_REQUEST
+                message: Tham số 'context' có giá trị 'OTHER' không đúng định dạng.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/evaluation-templates:
+    get:
+      tags: [evaluation-template]
+      operationId: adminListEvaluationTemplates
+      summary: ADMIN xem mọi mẫu phiếu đánh giá (bổ sung trường targetPositionCode)
+      description: |
+        Vai trò: `ADMIN`. Trả mọi mẫu phiếu (gồm cả mẫu đã tắt) kèm `targetPositionCode` và `inUse`
+        (`inUse = true` khi mẫu đã có phiếu đánh giá DG-01 hoặc bản tự đánh giá DG-02).
+        Các trường khác xem tài liệu DG-01/NT-12.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách mẫu phiếu quản trị kèm targetPositionCode
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EvaluationTemplate'
+              example:
+                - id: a1000000-0000-0000-0000-000000000003
+                  name: Frontend ReactJS – Thực tập
+                  position: Frontend ReactJS
+                  targetPositionCode: FRONTEND_REACT_FRESHER
+                  context: INTERNSHIP
+                  active: true
+                  inUse: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [evaluation-template]
+      operationId: adminCreateEvaluationTemplate
+      summary: ADMIN tạo mẫu phiếu đánh giá (bổ sung trường targetPositionCode)
+      description: |
+        Vai trò: `ADMIN`. Trường `targetPositionCode` tuỳ chọn (`[A-Za-z0-9_]{0,100}`): bỏ qua, gửi `null` hoặc chuỗi rỗng đều lưu `null`;
+        khi có giá trị sẽ được cắt khoảng trắng và chuyển chữ in hoa. Các trường khác và quy tắc ghi nhật ký thay đổi xem tài liệu DG-01/NT-12.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminEvaluationTemplateRequest'
+            example:
+              name: Tester – Thực tập
+              targetPositionCode: TESTER
+      responses:
+        '201':
+          description: Mẫu phiếu vừa tạo kèm targetPositionCode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationTemplate'
+              example:
+                id: a1000000-0000-0000-0000-000000000004
+                name: Tester – Thực tập
+                position: Tester
+                targetPositionCode: TESTER
+                context: INTERNSHIP
+                active: true
+                inUse: false
+        '400':
+          description: VALIDATION_ERROR - targetPositionCode sai mẫu ký tự hoặc dữ liệu mẫu phiếu không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: VALIDATION_ERROR
+                message: Dữ liệu không hợp lệ
+                errors:
+                  targetPositionCode: Mã vị trí không hợp lệ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: CONFLICT - trùng tên mẫu phiếu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: CONFLICT
+                message: Đã có mẫu phiếu tên "Tester – Thực tập".
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+
+  /admin/evaluation-templates/{id}:
+    put:
+      tags: [evaluation-template]
+      operationId: adminUpdateEvaluationTemplate
+      summary: ADMIN cập nhật mẫu phiếu đánh giá (giữ targetPositionCode cũ nếu không gửi)
+      description: |
+        Vai trò: `ADMIN`. Khi request không gửi trường `targetPositionCode` (hoặc gửi `null`) thì hệ thống **giữ nguyên giá trị `targetPositionCode` cũ**;
+        gửi chuỗi rỗng `""` để xoá về `null`; gửi mã hợp lệ (`[A-Za-z0-9_]{1,100}`) để cập nhật (tự cắt khoảng trắng và chuyển chữ in hoa).
+        Các trường khác và quy tắc khoá tiêu chí khi `inUse = true` xem tài liệu DG-01/NT-12.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminEvaluationTemplateRequest'
+            example:
+              name: Java Backend – Thực tập
+              targetPositionCode: JAVA_BACKEND_FRESHER
+      responses:
+        '200':
+          description: Mẫu phiếu sau khi cập nhật
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationTemplate'
+              example:
+                id: a1000000-0000-0000-0000-000000000001
+                name: Java Backend – Thực tập
+                position: Java Backend
+                targetPositionCode: JAVA_BACKEND_FRESHER
+                context: INTERNSHIP
+                active: true
+                inUse: true
+        '400':
+          description: VALIDATION_ERROR - targetPositionCode không hợp lệ hoặc dữ liệu sai
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: VALIDATION_ERROR
+                message: Dữ liệu không hợp lệ
+                errors:
+                  targetPositionCode: Mã vị trí không hợp lệ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND - không tìm thấy mẫu phiếu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: NOT_FOUND
+                message: Không tìm thấy mẫu phiếu.
+        '409':
+          description: CONFLICT - trùng tên hoặc đổi tiêu chí/bối cảnh của mẫu đã được sử dụng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: CONFLICT
+                message: Mẫu phiếu đã được dùng để chấm nên không đổi được bối cảnh đánh giá.
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        JWT HS256 do identity-service cấp; mọi service dùng chung JWT_SECRET.
+        Token có mustChangePassword=true bị bộ lọc JWT từ chối với 403 MUST_CHANGE_PASSWORD trước khi vào controller.
+    internalKey:
+      type: apiKey
+      in: header
+      name: X-Internal-Key
+      description: >-
+        Khoá dịch vụ nội bộ (INTERNAL_SERVICE_KEY / app.profile.internal-service-key, mặc định dev-internal-key).
+        Chỉ dùng cho giao tiếp nội bộ giữa các service, không bao giờ đưa ra frontend.
+
+  responses:
+    Unauthorized:
+      description: UNAUTHORIZED - thiếu hoặc sai Bearer token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: UNAUTHORIZED
+            message: Bạn cần đăng nhập hoặc cung cấp Token hợp lệ để truy cập tài nguyên này.
+    Forbidden:
+      description: FORBIDDEN (vai trò không được phép gọi endpoint này) hoặc MUST_CHANGE_PASSWORD
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: FORBIDDEN
+            message: Bạn không có quyền thực hiện thao tác này.
+    ExternalUnavailable:
+      description: EXTERNAL_UNAVAILABLE - dịch vụ liên quan (profile-service) không phản hồi hoặc trả dữ liệu lỗi
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: EXTERNAL_UNAVAILABLE
+            message: Hệ thống hồ sơ kỹ năng tạm thời không phản hồi, vui lòng thử lại.
+
+  schemas:
+    SelfAssessmentTarget:
+      type: object
+      nullable: true
+      description: Mục tiêu nghề nghiệp hiện tại của ứng viên dùng để chọn khung tự đánh giá; null khi chưa chọn mục tiêu hoặc không đọc được learning-service
+      required: [type, name]
+      properties:
+        type:
+          type: string
+          enum: [POSITION, JOB]
+          description: Loại mục tiêu nghề nghiệp trong learning-service
+          example: POSITION
+        name:
+          type: string
+          nullable: true
+          description: Tên vị trí mục tiêu hoặc tiêu đề JD (null nếu JD đã lưu không còn hợp lệ)
+          example: Java Backend Fresher
+
+    SelfAssessmentSkillItem:
+      type: object
+      description: Một kỹ năng khả dụng trong khung tự đánh giá sau khi đã gộp tiêu chí trùng mã kỹ năng
+      required: [skillId, code, name, description]
+      properties:
+        skillId:
+          type: string
+          format: uuid
+          description: ID kỹ năng trong danh mục của profile-service
+        code:
+          type: string
+          example: JAVA
+        name:
+          type: string
+          example: Java
+        description:
+          type: string
+          description: Mô tả tiêu chí của kỹ năng trong mẫu phiếu (nếu nhiều tiêu chí cùng mã kỹ năng thì nối bằng "; ")
+          example: Nắm vững Java và viết mã đúng, rõ ràng
+
+    SelfAssessmentTemplate:
+      type: object
+      description: Khung tự đánh giá kỹ năng trả về cho ứng viên kèm mục tiêu hiện tại và thời điểm được gửi tiếp theo
+      required: [templateId, name, isDefault, target, nextAllowedAt, skills]
+      properties:
+        templateId:
+          type: string
+          format: uuid
+          description: ID mẫu phiếu đánh giá được chọn làm khung
+        name:
+          type: string
+          description: Tên mẫu phiếu đánh giá
+          example: Java Backend – Thực tập
+        isDefault:
+          type: boolean
+          description: true khi rơi về khung mặc định ("Phỏng vấn kỹ thuật chung") do chưa có mục tiêu hoặc không có mẫu đang bật khớp mã vị trí mục tiêu
+        target:
+          $ref: '#/components/schemas/SelfAssessmentTarget'
+        nextAllowedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Thời điểm sớm nhất được gửi lại (submittedAt gần nhất + 7 ngày, ISO 8601 UTC); null khi được phép gửi ngay
+        skills:
+          type: array
+          minItems: 1
+          description: Danh sách kỹ năng khả dụng của khung
+          items:
+            $ref: '#/components/schemas/SelfAssessmentSkillItem'
+
+    SelfAssessmentScoreInput:
+      type: object
+      description: Điểm tự đánh giá và ghi chú tuỳ chọn cho một kỹ năng trong khung
+      required: [skillId, score]
+      properties:
+        skillId:
+          type: string
+          format: uuid
+          description: ID kỹ năng thuộc khung tự đánh giá
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Điểm tự đánh giá là số nguyên từ 0 đến 100
+          example: 85
+        note:
+          type: string
+          maxLength: 1000
+          nullable: true
+          description: Ghi chú tuỳ chọn tối đa 1000 ký tự (chuỗi rỗng hoặc chỉ khoảng trắng được chuẩn hoá thành null)
+
+    SubmitSelfAssessmentRequest:
+      type: object
+      description: Yêu cầu gửi bản tự đánh giá kỹ năng; danh sách scores phải khớp đúng và đủ các kỹ năng của khung templateId
+      required: [templateId, scores]
+      properties:
+        templateId:
+          type: string
+          format: uuid
+          description: ID mẫu phiếu đánh giá đang bật dùng để tự đánh giá
+        scores:
+          type: array
+          minItems: 1
+          description: Danh sách điểm cho từng kỹ năng của khung (không thiếu, không thừa, không trùng skillId)
+          items:
+            $ref: '#/components/schemas/SelfAssessmentScoreInput'
+
+    SelfAssessmentCreated:
+      type: object
+      description: Phản hồi khi lưu bản tự đánh giá kỹ năng thành công
+      required: [id, templateId, submittedAt, nextAllowedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: ID bản tự đánh giá vừa tạo
+        templateId:
+          type: string
+          format: uuid
+          description: ID mẫu phiếu đánh giá đã sử dụng
+        submittedAt:
+          type: string
+          format: date-time
+          description: Thời điểm gửi bản tự đánh giá (ISO 8601 UTC)
+        nextAllowedAt:
+          type: string
+          format: date-time
+          description: Thời điểm sớm nhất được gửi lần tiếp theo (submittedAt + 7 ngày, ISO 8601 UTC)
+
+    TooSoonError:
+      type: object
+      description: >-
+        Phản hồi lỗi 409 SELF_ASSESSMENT_TOO_SOON khi ứng viên gửi lại trước khi đủ 7 ngày.
+        Trường nextAllowedAt được lặp ở cả cấp ngoài lẫn bên trong errors.nextAllowedAt để cả client đọc trực tiếp
+        lẫn client chuẩn hoá lỗi chỉ giữ trường errors đều lấy được thời điểm mở khoá.
+      required: [code, message, errors, nextAllowedAt]
+      properties:
+        code:
+          type: string
+          enum: [SELF_ASSESSMENT_TOO_SOON]
+          example: SELF_ASSESSMENT_TOO_SOON
+        message:
+          type: string
+          example: Mỗi 7 ngày chỉ được tự đánh giá một lần.
+        errors:
+          type: object
+          required: [nextAllowedAt]
+          description: Map chi tiết lỗi chứa khoá nextAllowedAt trùng với trường nextAllowedAt ở cấp ngoài
+          properties:
+            nextAllowedAt:
+              type: string
+              format: date-time
+              description: Thời điểm sớm nhất được gửi lại (ISO 8601 UTC, lặp lại giá trị ở cấp ngoài)
+              example: '2026-12-17T02:00:00Z'
+        nextAllowedAt:
+          type: string
+          format: date-time
+          description: Thời điểm sớm nhất được gửi lại (ISO 8601 UTC, lặp ở cả cấp ngoài và trong errors.nextAllowedAt)
+          example: '2026-12-17T02:00:00Z'
+
+    SkillRef:
+      type: object
+      description: Thông tin định danh rút gọn của một kỹ năng
+      required: [id, code, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: SQL
+        name:
+          type: string
+          example: SQL
+
+    ComparisonFlag:
+      type: string
+      nullable: true
+      enum: [OVER, UNDER, MATCH, null]
+      description: >-
+        Nhãn so sánh giữa điểm tự chấm và điểm đo với ngưỡng 15:
+        OVER khi gap > 15; UNDER khi gap < -15; MATCH khi |gap| <= 15 (đúng 15 hoặc -15 vẫn là MATCH);
+        null khi chưa có điểm đo (measured = null).
+
+    SkillComparisonItem:
+      type: object
+      description: >-
+        Một dòng so sánh giữa điểm tự đánh giá (self) và điểm đo đã xác minh (measured) của một kỹ năng.
+        Quy tắc: gap = self - measured tính bằng BigDecimal không làm tròn, tối đa 6 chữ số thập phân.
+        Khi |gap| > 15 thì flag là OVER (gap > 0) hoặc UNDER (gap < 0); đúng bằng 15 (hoặc -15) và mọi |gap| <= 15 là MATCH.
+        Khi measured là null thì cả gap và flag đều là null.
+      required: [skill, measured, self, gap, flag]
+      properties:
+        skill:
+          $ref: '#/components/schemas/SkillRef'
+        measured:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+          description: Điểm đo đã xác minh (verifiedScore từ profile-service), tối đa 6 chữ số thập phân; null khi chưa có dữ liệu đo
+        self:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Điểm tự chấm hiện tại (selfScore từ profile-service), tối đa 6 chữ số thập phân
+        gap:
+          type: number
+          minimum: -100
+          maximum: 100
+          nullable: true
+          description: Độ lệch self - measured (tối đa 6 chữ số thập phân); null khi measured là null
+        flag:
+          $ref: '#/components/schemas/ComparisonFlag'
+
+    InternalSelfScoreItem:
+      type: object
+      description: Phần tử điểm tự khai gửi tới endpoint nội bộ POST /internal/profiles/{userId}/self-scores của profile-service
+      required: [skillId, score]
+      properties:
+        skillId:
+          type: string
+          format: uuid
+          description: ID kỹ năng trong danh mục của profile-service
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Điểm tự khai từ 0 đến 100, tối đa 6 chữ số thập phân (assessment-service luôn gửi số nguyên 0–100)
+          example: 85
+
+    SkillProfileView:
+      type: object
+      description: >-
+        Hồ sơ một kỹ năng của ứng viên do profile-service trả về (cùng kiểu với GET /profiles/me/skills;
+        định nghĩa chi tiết xem schema SkillProfile tại docs/api/hs01-openapi.yaml, có bổ sung skill.active và evidences[].id ở NT-12).
+      required: [skill, verifiedScore, selfScore, level, evidences]
+      properties:
+        skill:
+          type: object
+          description: Thông tin kỹ năng từ danh mục (xem docs/api/hs01-openapi.yaml)
+        verifiedScore:
+          type: number
+          nullable: true
+        selfScore:
+          type: number
+          nullable: true
+        level:
+          type: string
+          nullable: true
+        evidences:
+          type: array
+          items:
+            type: object
+
+    EvaluationTemplate:
+      type: object
+      description: >-
+        Mẫu phiếu đánh giá rút gọn cho GET /evaluation-templates và /admin/evaluation-templates để mô tả trường mới targetPositionCode
+        (các trường khác xem tài liệu DG-01/NT-12).
+      required: [id, name, context, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Frontend ReactJS – Thực tập
+        position:
+          type: string
+          nullable: true
+          example: Frontend ReactJS
+        targetPositionCode:
+          type: string
+          nullable: true
+          maxLength: 100
+          pattern: '^[A-Za-z0-9_]{1,100}$'
+          description: >-
+            Mã vị trí mục tiêu gắn với mẫu phiếu (ví dụ JAVA_BACKEND_FRESHER, FRONTEND_REACT_FRESHER, TESTER, FULLSTACK)
+            để khớp không phân biệt hoa thường với vị trí mục tiêu trong learning-service; null khi mẫu không ràng buộc vị trí.
+          example: FRONTEND_REACT_FRESHER
+        context:
+          type: string
+          enum: [INTERNSHIP, INTERVIEW]
+        active:
+          type: boolean
+        inUse:
+          type: boolean
+          description: Chỉ có ở /admin/evaluation-templates (true khi đã có phiếu đánh giá DG-01 hoặc bản tự đánh giá DG-02 dùng mẫu này)
+
+    AdminEvaluationTemplateRequest:
+      type: object
+      description: >-
+        Body rút gọn khi ADMIN tạo hoặc cập nhật mẫu phiếu tại /admin/evaluation-templates (các trường khác xem tài liệu DG-01/NT-12).
+        Khi cập nhật (PUT), nếu request admin không gửi targetPositionCode (hoặc gửi null) thì giữ nguyên giá trị cũ;
+        gửi chuỗi rỗng "" để xoá về null; khi gửi mã hợp lệ ([A-Za-z0-9_]{1,100}) hệ thống cắt khoảng trắng và chuyển chữ in hoa.
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        targetPositionCode:
+          type: string
+          nullable: true
+          maxLength: 100
+          pattern: '^[A-Za-z0-9_]{0,100}$'
+          description: >-
+            Mã vị trí mục tiêu gắn với mẫu phiếu. Khi PUT không gửi trường này (hoặc gửi null) thì giữ nguyên giá trị cũ;
+            gửi "" để xoá về null.
+          example: JAVA_BACKEND_FRESHER
+
+    ErrorResponse:
+      type: object
+      description: Định dạng lỗi chuẩn của dịch vụ; trường errors chỉ xuất hiện khi có chi tiết bổ sung
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Dữ liệu không hợp lệ
+        errors:
+          type: object
+          additionalProperties:
+            type: string
+          nullable: true
