@@ -13,6 +13,7 @@ import com.rikkei.jobs.assessment.entity.EvaluationTemplate;
 import com.rikkei.jobs.assessment.repository.EvaluationCriterionRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationTemplateRepository;
+import com.rikkei.jobs.assessment.repository.SelfAssessmentRepository;
 import com.rikkei.jobs.common.config.exception.ConflictException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import java.math.BigDecimal;
@@ -40,14 +41,17 @@ public class AdminTemplateService {
     private final EvaluationTemplateRepository templates;
     private final EvaluationCriterionRepository criteria;
     private final EvaluationRepository evaluations;
+    private final SelfAssessmentRepository selfAssessments;
     private final ChangeLogClient changeLog;
 
     /** @Lazy như các service khác: test không có DB (AssessmentPingControllerTest) vẫn dựng được context. */
     public AdminTemplateService(@Lazy EvaluationTemplateRepository templates, @Lazy EvaluationCriterionRepository criteria,
-                                @Lazy EvaluationRepository evaluations, ChangeLogClient changeLog) {
+                                @Lazy EvaluationRepository evaluations, @Lazy SelfAssessmentRepository selfAssessments,
+                                ChangeLogClient changeLog) {
         this.templates = templates;
         this.criteria = criteria;
         this.evaluations = evaluations;
+        this.selfAssessments = selfAssessments;
         this.changeLog = changeLog;
     }
 
@@ -81,6 +85,7 @@ public class AdminTemplateService {
         EvaluationTemplate template = new EvaluationTemplate();
         template.setName(name);
         template.setPosition(blankToNull(request.position()));
+        template.setTargetPositionCode(normalizePositionCode(request.targetPositionCode()));
         template.setContext(request.context());
         template.setActive(request.active() == null || request.active());
         template = templates.saveAndFlush(template);
@@ -89,6 +94,7 @@ public class AdminTemplateService {
         List<Change> changes = new ArrayList<>();
         changes.add(new Change("name", null, template.getName()));
         changes.add(new Change("position", null, template.getPosition()));
+        changes.add(new Change("targetPositionCode", null, template.getTargetPositionCode()));
         changes.add(new Change("context", null, template.getContext().name()));
         changes.add(new Change("active", null, String.valueOf(template.isActive())));
         changes.add(new Change("criteria", null, summary(saved)));
@@ -104,7 +110,7 @@ public class AdminTemplateService {
             throw new ConflictException("Đã có mẫu phiếu tên \"" + name + "\".");
         }
         validateCriteria(request.criteria());
-        boolean inUse = evaluations.existsByTemplateId(id);
+        boolean inUse = inUse(id);
         List<EvaluationCriterion> current = sorted(criteria.findByTemplateId(id));
         boolean criteriaChanged = !summary(current).equals(summaryOf(request.criteria()));
         if (inUse && criteriaChanged) {
@@ -117,13 +123,18 @@ public class AdminTemplateService {
 
         boolean active = request.active() == null ? template.isActive() : request.active();
         String position = blankToNull(request.position());
+        String targetPositionCode = request.targetPositionCode() == null
+                ? template.getTargetPositionCode()
+                : normalizePositionCode(request.targetPositionCode());
         List<Change> changes = new ArrayList<>();
         changes.add(new Change("name", template.getName(), name));
         changes.add(new Change("position", template.getPosition(), position));
+        changes.add(new Change("targetPositionCode", template.getTargetPositionCode(), targetPositionCode));
         changes.add(new Change("context", template.getContext().name(), request.context().name()));
         changes.add(new Change("active", String.valueOf(template.isActive()), String.valueOf(active)));
         template.setName(name);
         template.setPosition(position);
+        template.setTargetPositionCode(targetPositionCode);
         template.setContext(request.context());
         template.setActive(active);
         templates.save(template);
@@ -144,7 +155,7 @@ public class AdminTemplateService {
     @Transactional
     public DeleteTemplateResult delete(UUID id, String reason, String bearer) {
         EvaluationTemplate template = find(id);
-        if (evaluations.existsByTemplateId(id)) {
+        if (inUse(id)) {
             if (template.isActive()) {
                 template.setActive(false);
                 templates.save(template);
@@ -219,13 +230,21 @@ public class AdminTemplateService {
         return changes.stream().filter(c -> !Objects.equals(c.oldValue(), c.newValue())).toList();
     }
 
+    private boolean inUse(UUID id) {
+        return evaluations.existsByTemplateId(id) || selfAssessments.existsByTemplateId(id);
+    }
+
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.strip();
     }
 
+    private static String normalizePositionCode(String value) {
+        return value == null || value.isBlank() ? null : value.strip().toUpperCase(Locale.ROOT);
+    }
+
     private AdminTemplateView view(EvaluationTemplate t, List<EvaluationCriterion> rows) {
-        return new AdminTemplateView(t.getId(), t.getName(), t.getPosition(), t.getContext(), t.isActive(),
-                evaluations.existsByTemplateId(t.getId()),
+        return new AdminTemplateView(t.getId(), t.getName(), t.getPosition(), t.getTargetPositionCode(),
+                t.getContext(), t.isActive(), inUse(t.getId()),
                 sorted(rows).stream().map(c -> new AdminCriterionView(c.getId(), c.getSkillCode(), c.getDescription(),
                         c.getWeight(), c.getSortOrder())).toList());
     }

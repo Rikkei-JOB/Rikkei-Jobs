@@ -17,6 +17,7 @@ public class TemplateResponse {
     private UUID id;
     private String name;
     private String position;
+    private String targetPositionCode;
     private EvaluationContext context;
     private boolean active;
     private List<CriterionResponse> criteria;

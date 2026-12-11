@@ -19,9 +19,10 @@ public final class AdminTemplateDtos {
 
     public record AdminCriterionView(UUID id, String skillCode, String description, BigDecimal weight, int sortOrder) { }
 
-    /** inUse: đã có phiếu dùng mẫu này, nên không đổi được tiêu chí và bối cảnh; xoá thì chỉ tắt. */
-    public record AdminTemplateView(UUID id, String name, String position, EvaluationContext context, boolean active,
-                                    boolean inUse, List<AdminCriterionView> criteria) { }
+    /** inUse: đã có phiếu hoặc bản tự đánh giá dùng mẫu này, nên không đổi được tiêu chí và bối cảnh; xoá thì chỉ tắt. */
+    public record AdminTemplateView(UUID id, String name, String position, String targetPositionCode,
+                                    EvaluationContext context, boolean active, boolean inUse,
+                                    List<AdminCriterionView> criteria) { }
 
     public record CriterionRequest(
             @NotBlank(message = "Chọn kỹ năng cho tiêu chí")
@@ -35,6 +36,7 @@ public final class AdminTemplateDtos {
     public record TemplateRequest(
             @NotBlank(message = "Nhập tên mẫu phiếu") @Size(max = 255, message = "Tên tối đa 255 ký tự") String name,
             @Size(max = 255, message = "Vị trí tối đa 255 ký tự") String position,
+            @Pattern(regexp = "[A-Za-z0-9_]{0,100}", message = "Mã vị trí không hợp lệ") String targetPositionCode,
             @NotNull(message = "Chọn bối cảnh đánh giá") EvaluationContext context,
             Boolean active,
             @NotEmpty(message = "Mẫu phiếu cần ít nhất 1 tiêu chí")

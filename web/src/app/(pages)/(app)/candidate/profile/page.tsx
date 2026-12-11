@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { CandidateSkills } from "@/app/components/skills/candidate-skills"
 import { PersonalProfile } from "@/app/components/profile/personal-profile"
 import { Educations } from "@/app/components/profile/educations"
@@ -17,6 +18,12 @@ export default function CandidateProfilePage() {
     <div className="ptit-page candidate-brand max-w-6xl">
       <TaskBanner eyebrow="Hồ sơ năng lực cá nhân" title="Hồ sơ của tôi" illustration="applications"
         description="Hồ sơ đầy đủ giúp nhà tuyển dụng IT thấy kỹ năng đã xác thực từ LMS, dự án thực tế và quá trình đào tạo của bạn." />
+      <p className="text-sm">
+        Muốn so điểm tự đánh giá với kết quả đo?{" "}
+        <Link href="/candidate/self-assessment" className="font-semibold text-primary hover:underline">
+          Tự đánh giá kỹ năng
+        </Link>
+      </p>
       <PersonalProfile />
       <Educations />
       <Certificates />

@@ -180,6 +180,10 @@ services:
       LMS_PM_URL: ${DOCKER_LMS_PM_URL:-http://mock:9000}
       LMS_SERVICE_KEY: ${LMS_SERVICE_KEY:-dev-key}
       RIKKEI_MEET_URL: ${DOCKER_RIKKEI_MEET_URL:-http://mock:9000}
+      MEET_PROVIDER: ${MEET_PROVIDER:-mock}
+      GOOGLE_OAUTH_ENCRYPTION_KEY: ${GOOGLE_OAUTH_ENCRYPTION_KEY:-}
+      GOOGLE_OAUTH_KEY_ID: ${GOOGLE_OAUTH_KEY_ID:-primary}
+      GOOGLE_OAUTH_PREVIOUS_KEYS: ${GOOGLE_OAUTH_PREVIOUS_KEYS:-}
       RIKKEI_MEET_SERVICE_KEY: ${RIKKEI_MEET_SERVICE_KEY:-${LMS_SERVICE_KEY:-dev-key}}
       INTERVIEW_JOBS_ENABLED: ${INTERVIEW_JOBS_ENABLED:-true}
       MEET_CONNECT_TIMEOUT_MS: ${MEET_CONNECT_TIMEOUT_MS:-2000}
@@ -232,6 +236,8 @@ services:
       SERVER_PORT: "8087"
       # Ghi bằng chứng mentor (DG-01) và nhật ký mẫu phiếu (NT-12) sang profile-service; mặc định localhost không tới được trong container.
       PROFILE_SERVICE_URL: ${DOCKER_ASSESSMENT_PROFILE_URL:-http://profile-service:8082}
+      # Gọi learning-service để lấy mục tiêu của ứng viên (DG-02); mặc định localhost không tới được trong container.
+      LEARNING_SERVICE_URL: ${DOCKER_ASSESSMENT_LEARNING_URL:-http://learning-service:8084}
 
   ai-service:
     <<: *backend
