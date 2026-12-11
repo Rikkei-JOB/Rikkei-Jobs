@@ -39,6 +39,10 @@ class LearningRouteIntegrationTest {
         assertThat(get("/api/v1/me/gap-analysis?jobId=abc").statusCode()).isEqualTo(200);
         assertThat(received.get()).isEqualTo(new Received("GET", "/me/gap-analysis", "jobId=abc", "Bearer candidate-token", ""));
     }
+    @Test void routesCourseSuggestionsAndForwardsToken() throws Exception {
+        assertThat(get("/api/v1/me/course-suggestions").statusCode()).isEqualTo(200);
+        assertThat(received.get()).isEqualTo(new Received("GET", "/me/course-suggestions", null, "Bearer candidate-token", ""));
+    }
     @Test void forwardsPutBodyOfMeTarget() throws Exception {
         String body = "{\"positionId\":\"p-1\"}";
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/me/target"))
@@ -54,7 +58,7 @@ class LearningRouteIntegrationTest {
     }
     // Đường na ná không được chuyển tiếp: gateway tự trả 404 và stub không nhận request nào.
     @Test void lookalikePathsAreNotForwarded() throws Exception {
-        for (String path : new String[]{"/api/v1/me/targets", "/api/v1/target-positions-x"}) {
+        for (String path : new String[]{"/api/v1/me/targets", "/api/v1/target-positions-x", "/api/v1/me/course-suggestion", "/api/v1/me/course-suggestions-x"}) {
             assertThat(get(path).statusCode()).isEqualTo(404);
             assertThat(received.get()).isNull();
         }
