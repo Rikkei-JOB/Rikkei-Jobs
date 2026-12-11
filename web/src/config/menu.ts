@@ -26,6 +26,7 @@ import {
   UserSearch,
   Users,
   MailOpen,
+  Mic,
   type LucideIcon,
 } from "lucide-react";
 import type { Role } from "@/interface/auth";
@@ -51,6 +52,7 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Lời mời", href: "/candidate/invitations", icon: MailOpen },
     { label: "Phỏng vấn", href: "/candidate/interviews", icon: CalendarDays },
     { label: "Phân tích kỹ năng", href: "/candidate/gap-analysis", icon: Target },
+    { label: "Luyện phỏng vấn", href: "/candidate/interview-practice", icon: Mic },
     { label: "Tự đánh giá", href: "/candidate/self-assessment", icon: ClipboardCheck },
     { label: "So sánh năng lực", href: "/candidate/skill-comparison", icon: Scale },
     { label: "Lộ trình", href: "/candidate/roadmap", icon: Map },
