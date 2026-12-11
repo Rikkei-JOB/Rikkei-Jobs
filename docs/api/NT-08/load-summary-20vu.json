@@ -1,0 +1,28 @@
+{
+  "vus": 20,
+  "duration": "60s",
+  "requests": 464,
+  "rps": 7,
+  "avgMs": 2706.2,
+  "medMs": 1874.2,
+  "p90Ms": 6835.5,
+  "p95Ms": 7480.7,
+  "p99Ms": 9102,
+  "maxMs": 10867.8,
+  "failedRequests": 31,
+  "checkErrors": 31,
+  "checks": {
+    "status 200": {
+      "pass": 432,
+      "fail": 31
+    },
+    "có items": {
+      "pass": 432,
+      "fail": 31
+    },
+    "không lộ email/SĐT": {
+      "pass": 463,
+      "fail": 0
+    }
+  }
+}

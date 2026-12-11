@@ -1,0 +1,66 @@
+[
+    {
+        "suite":  "com.rikkei.jobs.common.security.Nt08JwtAttackTest",
+        "tests":  10,
+        "failures":  0,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:31:45.4033532+07:00"
+    },
+    {
+        "suite":  "com.rikkei.jobs.ai.nt08.Nt08AiSecurityTest",
+        "tests":  12,
+        "failures":  0,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:35:30.6584566+07:00"
+    },
+    {
+        "suite":  "com.rikkei.jobs.assessment.nt08.Nt08AssessmentSecurityTest",
+        "tests":  14,
+        "failures":  0,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:33:20.9131967+07:00"
+    },
+    {
+        "suite":  "com.rikkei.jobs.company.nt08.Nt08CompanySecurityTest",
+        "tests":  20,
+        "failures":  0,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:32:59.7406618+07:00"
+    },
+    {
+        "suite":  "com.rikkei.jobs.identity.nt08.Nt08IdentitySecurityTest",
+        "tests":  14,
+        "failures":  0,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:32:05.0112179+07:00"
+    },
+    {
+        "suite":  "com.rikkei.jobs.learning.nt08.Nt08LearningSecurityTest",
+        "tests":  12,
+        "failures":  0,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:33:44.2429016+07:00"
+    },
+    {
+        "suite":  "com.rikkei.jobs.profile.nt08.Nt08ProfileSecurityTest",
+        "tests":  19,
+        "failures":  0,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:32:32.5360869+07:00"
+    },
+    {
+        "suite":  "com.rikkei.jobs.recruitment.Nt08RecruitmentSecurityTest",
+        "tests":  21,
+        "failures":  0,
+        "errors":  0,
+        "skipped":  0,
+        "recordedAt":  "2026-12-09T09:34:49.4881271+07:00"
+    }
+]

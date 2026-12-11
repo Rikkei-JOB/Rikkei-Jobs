@@ -68,6 +68,10 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
     /** NT-16: size tối đa của một trang tìm ứng viên. */
     private static final int MAX_PAGE_SIZE = 50;
     private static final int MAX_QUERY_LENGTH = 100;
+    /** NT-08: trần số dòng một lần xuất Excel (đủ cho 1.000 hồ sơ của NT-16). */
+    static final int MAX_EXPORT_ROWS = 1000;
+    /** Số người mỗi lượt khi xuất: MAX_EXPORT_ROWS phải chia hết cho số này. */
+    static final int EXPORT_BATCH = 100;
 
     private final PublicCandidateClient publicCandidates;
     private final CandidateIndexService candidateIndex;
@@ -82,6 +86,7 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
     private final CompanyService companies;
     private final AppProperties properties;
     private final Clock clock;
+    private final CandidateExcelExporter excel;
 
     /**
      * Không gắn @Transactional: đồng bộ bản sao gọi HTTP sang profile-service và tự mở transaction cho từng lô ghi.
@@ -90,13 +95,7 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
     public CandidateSearchResponse search(UUID hrUserId, UUID jobId, Integer minScore, List<UUID> skillIds,
         String query, int page, int size, String authorization) {
         validatePaging(page, size);
-        if (minScore != null && (minScore < 0 || minScore > 100)) {
-            throw new BadRequestException("minScore phải từ 0 đến 100.");
-        }
-        String q = query == null ? null : query.strip();
-        if (q != null && q.length() > MAX_QUERY_LENGTH) {
-            throw new BadRequestException("Từ khoá tìm tối đa " + MAX_QUERY_LENGTH + " ký tự.");
-        }
+        String q = validFilters(minScore, query);
         Job job = ownJob(hrUserId, jobId);
         List<JobSkill> required = jobSkills.findByJobId(job.getId());
         if (required.isEmpty()) {
@@ -106,6 +105,35 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
         return build(job, required,
             new CandidateIndexRepository.Filter(job.getId(), minScore, skillThresholds(skillIds, required), q, false),
             page, size, authorization);
+    }
+
+    /**
+     * Cùng bộ lọc và thứ tự với {@link #search}, đọc theo lượt {@link #EXPORT_BATCH} người. Mỗi lượt hỏi recruitment một
+     * lần cho cả lượt: một lần cho cả 1.000 người thì recruitment (đang tra từng người, BUG-12) vượt timeout 5 giây;
+     * lượt 50 như màn tìm thì tốn 20 lần gọi.
+     */
+    @Override
+    public CandidateExport exportCandidates(UUID hrUserId, UUID jobId, Integer minScore, List<UUID> skillIds,
+        String query, String authorization) {
+        String q = validFilters(minScore, query);
+        Job job = ownJob(hrUserId, jobId);
+        List<JobSkill> required = jobSkills.findByJobId(job.getId());
+        List<CandidateCardResponse> rows = new java.util.ArrayList<>();
+        long total = 0;
+        if (!required.isEmpty()) {
+            CandidateIndexRepository.Filter filter = new CandidateIndexRepository.Filter(job.getId(), minScore,
+                skillThresholds(skillIds, required), q, false);
+            for (int page = 1; rows.size() < MAX_EXPORT_ROWS; page++) {
+                CandidateSearchResponse batch = build(job, required, filter, page, EXPORT_BATCH, authorization);
+                total = batch.total();
+                rows.addAll(batch.items());
+                if (batch.items().size() < EXPORT_BATCH || rows.size() >= total) {
+                    break;
+                }
+            }
+        }
+        return new CandidateExport("ung-vien-" + job.getId() + ".xlsx", excel.export(job.getTitle(), rows),
+            rows.size(), total > rows.size());
     }
 
     @Override
@@ -304,6 +332,18 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
         return matches.stream()
             .map(m -> new SkillMatchResponse(m.skill(), m.required(), m.minScore(), m.candidateScore()))
             .toList();
+    }
+
+    /** Kiểm minScore và từ khoá như màn tìm; trả từ khoá đã cắt khoảng trắng. */
+    private static String validFilters(Integer minScore, String query) {
+        if (minScore != null && (minScore < 0 || minScore > 100)) {
+            throw new BadRequestException("minScore phải từ 0 đến 100.");
+        }
+        String q = query == null ? null : query.strip();
+        if (q != null && q.length() > MAX_QUERY_LENGTH) {
+            throw new BadRequestException("Từ khoá tìm tối đa " + MAX_QUERY_LENGTH + " ký tự.");
+        }
+        return q;
     }
 
     private static void validatePaging(int page, int size) {
