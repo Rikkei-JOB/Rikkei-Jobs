@@ -35,6 +35,9 @@ public class ProfileSecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.POST, "/internal/internships/progress").permitAll()
+                        // DT-02: job hằng đêm của learning-service không có JWT; mở đúng đường này để khoá nội bộ
+                        // (X-Internal-Key) là lớp bảo vệ duy nhất. KHÔNG mở cả /internal/**.
+                        .requestMatchers(HttpMethod.POST, "/internal/profiles/*/lms-course-evidence").permitAll()
                         .requestMatchers(HttpMethod.GET, "/profile/public/*").permitAll()
                         // Danh mục kỹ năng không nhạy cảm; bảng việc làm công khai cần tên kỹ năng cho khách.
                         .requestMatchers(HttpMethod.GET, "/skills").permitAll()
