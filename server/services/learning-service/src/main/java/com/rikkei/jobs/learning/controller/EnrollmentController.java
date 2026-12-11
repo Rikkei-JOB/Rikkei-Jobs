@@ -4,6 +4,7 @@ import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Roles;
 import com.rikkei.jobs.learning.dto.request.EnrollRequest;
 import com.rikkei.jobs.learning.dto.response.EnrollmentResponse;
+import com.rikkei.jobs.learning.service.EnrollmentRefreshService;
 import com.rikkei.jobs.learning.service.EnrollmentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class EnrollmentController {
 
     private final EnrollmentService enrollmentService;
+    private final EnrollmentRefreshService refreshService;
 
     @Operation(
             summary = "Ghi danh một khoá học bổ sung",
@@ -59,5 +61,20 @@ public class EnrollmentController {
     @PreAuthorize(Roles.CANDIDATE)
     public List<EnrollmentResponse> list(@AuthenticationPrincipal AuthPrincipal principal) {
         return enrollmentService.list(principal.getUserId());
+    }
+
+    @Operation(
+            summary = "Làm mới tiến độ khoá học của tôi từ LMS",
+            description = "Vai trò: CANDIDATE. Đồng bộ tiến độ các ghi danh đang mở từ LMS; khi khoá hoàn thành "
+                    + "có điểm hợp lệ thì ghi bằng chứng sang profile-service (ghi bù nếu lần trước lỗi).")
+    @ApiResponse(responseCode = "200", description = "Danh sách ghi danh sau khi làm mới (có thể rỗng)")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải ứng viên")
+    @ApiResponse(responseCode = "404", description = "NOT_FOUND: tài khoản chưa liên kết LMS")
+    @ApiResponse(responseCode = "503", description = "EXTERNAL_UNAVAILABLE: không kết nối được LMS hoặc identity-service")
+    @PostMapping("/me/enrollments/refresh")
+    @PreAuthorize(Roles.CANDIDATE)
+    public List<EnrollmentResponse> refresh(@AuthenticationPrincipal AuthPrincipal principal) {
+        return refreshService.refresh(principal.getUserId());
     }
 }
