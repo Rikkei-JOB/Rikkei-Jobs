@@ -27,6 +27,15 @@ app:
     base-url: ${COMPANY_SERVICE_URL:http://localhost:8085}
   internal:
     service-key: ${INTERNAL_SERVICE_KEY:dev-internal-key}
+  lms:
+    base-url: ${LMS_BASE_URL:http://localhost:9000}
+    service-key: ${LMS_SERVICE_KEY:dev-key}
+  identity:
+    base-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+  learning:
+    course-evidence-weight: ${LEARNING_COURSE_EVIDENCE_WEIGHT:1.0}
+    refresh-enabled: ${LEARNING_REFRESH_ENABLED:true}
+    refresh-cron: "${LEARNING_REFRESH_CRON:0 0 2 * * *}"
   jwt:
     # Must equal identity-service's JWT_SECRET: tokens are issued there and only verified here.
     secret: ${JWT_SECRET:your_super_secret_jwt_key_at_least_256_bits_long_rikkei_jobs}

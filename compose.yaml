@@ -210,6 +210,9 @@ services:
       SERVER_PORT: "8084"
       PROFILE_SERVICE_URL: http://profile-service:8082
       COMPANY_SERVICE_URL: http://company-service:8085
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+      LMS_BASE_URL: http://mock:9000
+      LMS_SERVICE_KEY: ${LMS_SERVICE_KEY:-dev-key}
 
   internship-service:
     <<: *backend
