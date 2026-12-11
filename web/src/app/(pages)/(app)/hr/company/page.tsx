@@ -44,6 +44,9 @@ export default function HrCompanyPage() {
         description="Giới thiệu doanh nghiệp để ứng viên hiểu hơn về nơi làm việc. Hồ sơ đầy đủ giúp tin tuyển dụng đáng tin cậy hơn."
         illustration="company"
       />
+      <Link href="/hr/company/google" className="mb-6 inline-flex min-h-11 items-center text-sm font-medium text-primary underline">
+        Kết nối Google Meet doanh nghiệp
+      </Link>
 
       {isPending ? <p className="text-xs text-muted-foreground">Đang tải...</p> : null}
 

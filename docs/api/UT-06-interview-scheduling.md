@@ -12,6 +12,12 @@ Migration V14 thêm token cùng metadata người tạo/huỷ, thời gian, lý 
 
 ## Chạy và cấu hình
 
+### Google Meet bằng tài khoản tuyển dụng chung (09/12/2026)
+
+Đặt `MEET_PROVIDER=google` và cấu hình OAuth cho một tài khoản tuyển dụng chung theo [hướng dẫn Google Meet](Google-Meet-setup.md). Mặc định `mock` giữ nguyên luồng phát triển hiện có; provider sai hoặc thiếu credential Google không được fallback. Google tạo phòng khi ứng viên xác nhận khung, không tạo Google Calendar event.
+
+Email/ICS, nhắc24h/1h, phân quyền và kiểm tra trùng lịch không đổi. API pick vẫn trả lịch SCHEDULED cùng meetUrl hoặc lỗi503 và rollback lịch. Google không có idempotency key như mock: bảng `meet_room_provisions` lưu kết quả theo slot độc lập với lịch; READY tái sử dụng sau rollback, UNKNOWN chặn tạo lại đến khi vận hành đối soát. Huỷ lịch không revoke URL; xem runbook và điều kiện kiểm chứng tài khoản thật trong hướng dẫn.
+
 UT-06 mở rộng UT-02 trong recruitment-service, dùng PostgreSQL/Flyway V6/V7, mock Rikkei Meet và SMTP chung của repo. Yêu cầu JDK21, Maven3.9+, Node24 và dependency `mock/`, `web/`.
 
 ```powershell

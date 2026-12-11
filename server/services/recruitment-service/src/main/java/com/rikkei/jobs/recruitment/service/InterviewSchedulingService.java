@@ -155,7 +155,7 @@ public class InterviewSchedulingService {
             """,Boolean.class,c.application().getUserId(),InterviewResourceLock.email(c.round().getInterviewerEmail()),Timestamp.from(slot.getEndAt()),Timestamp.from(slot.getStartAt())));
         if(conflict) throw new ConflictException("Ứng viên hoặc người phỏng vấn đã có lịch trong khung giờ này.");
         var candidate=identities.get(c.application().getUserId());
-        String url=meet.create(slotId,c.round().getName(),slot.getStartAt(),slot.getEndAt());
+        String url=meet.create(c.application().getCompanyId(),slotId,c.round().getName(),slot.getStartAt(),slot.getEndAt());
         if(!slot.getStartAt().isAfter(clock.instant())) throw new ConflictException("Khung giờ đã bắt đầu.");
         var s=new InterviewSchedule();s.setId(UUID.randomUUID());s.setRoundId(roundId);s.setSlotId(slotId);s.setMeetUrl(url);s.setStatus("SCHEDULED");s.setCandidateId(c.application().getUserId());s.setCandidateEmail(InterviewResourceLock.email(candidate.email()));s.setInterviewerEmail(InterviewResourceLock.email(c.round().getInterviewerEmail()));s.setCreatedAt(clock.instant());s.setReminder1hSuppressed(!slot.getStartAt().isAfter(clock.instant().plusSeconds(3600)));schedules.saveAndFlush(s);
         for(var other:slots.findByRoundIdOrderByStartAtAsc(roundId)) {if("OPEN".equals(other.getStatus())) {other.setStatus(other.getId().equals(slotId)?"PICKED":"CANCELLED");slots.save(other);}}
