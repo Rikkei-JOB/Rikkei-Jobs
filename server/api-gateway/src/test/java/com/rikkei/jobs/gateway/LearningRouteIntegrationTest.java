@@ -31,6 +31,13 @@ class LearningRouteIntegrationTest {
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 
+    private HttpResponse<String> post(String pathAndQuery, String body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + pathAndQuery))
+            .timeout(Duration.ofSeconds(10)).header("Authorization", "Bearer candidate-token").header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     @Test void routesTargetPositionsMeTargetAndGapAnalysis() throws Exception {
         assertThat(get("/api/v1/target-positions").statusCode()).isEqualTo(200);
         assertThat(received.get()).isEqualTo(new Received("GET", "/target-positions", null, "Bearer candidate-token", ""));
@@ -42,6 +49,17 @@ class LearningRouteIntegrationTest {
     @Test void routesCourseSuggestionsAndForwardsToken() throws Exception {
         assertThat(get("/api/v1/me/course-suggestions").statusCode()).isEqualTo(200);
         assertThat(received.get()).isEqualTo(new Received("GET", "/me/course-suggestions", null, "Bearer candidate-token", ""));
+    }
+    @Test void routesEnrollmentsAndForwardsToken() throws Exception {
+        String body = "{\"lmsCourseId\":\"LMS-C-SPRING-01\",\"skillId\":\"s-1\"}";
+        assertThat(post("/api/v1/me/enrollments", body).statusCode()).isEqualTo(200);
+        assertThat(received.get()).isEqualTo(new Received("POST", "/me/enrollments", null, "Bearer candidate-token", body));
+        assertThat(get("/api/v1/me/enrollments").statusCode()).isEqualTo(200);
+        assertThat(received.get()).isEqualTo(new Received("GET", "/me/enrollments", null, "Bearer candidate-token", ""));
+    }
+    @Test void routesEnrollmentsSubpathRefresh() throws Exception {
+        assertThat(post("/api/v1/me/enrollments/refresh", "").statusCode()).isEqualTo(200);
+        assertThat(received.get().path()).isEqualTo("/me/enrollments/refresh");
     }
     @Test void forwardsPutBodyOfMeTarget() throws Exception {
         String body = "{\"positionId\":\"p-1\"}";
@@ -58,7 +76,7 @@ class LearningRouteIntegrationTest {
     }
     // Đường na ná không được chuyển tiếp: gateway tự trả 404 và stub không nhận request nào.
     @Test void lookalikePathsAreNotForwarded() throws Exception {
-        for (String path : new String[]{"/api/v1/me/targets", "/api/v1/target-positions-x", "/api/v1/me/course-suggestion", "/api/v1/me/course-suggestions-x"}) {
+        for (String path : new String[]{"/api/v1/me/targets", "/api/v1/target-positions-x", "/api/v1/me/course-suggestion", "/api/v1/me/course-suggestions-x", "/api/v1/me/enrollment", "/api/v1/me/enrollments-x"}) {
             assertThat(get(path).statusCode()).isEqualTo(404);
             assertThat(received.get()).isNull();
         }
