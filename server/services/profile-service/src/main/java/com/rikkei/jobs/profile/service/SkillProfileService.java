@@ -1,5 +1,7 @@
 package com.rikkei.jobs.profile.service;
 
+import com.rikkei.jobs.profile.dto.LmsCourseEvidenceRequest;
+import com.rikkei.jobs.profile.dto.LmsCourseEvidenceResult;
 import com.rikkei.jobs.profile.dto.SkillProfileView;
 import com.rikkei.jobs.profile.dto.SkillProfileView.EvidenceView;
 import com.rikkei.jobs.profile.dto.SkillProfileView.SkillInfo;
@@ -110,6 +112,60 @@ public class SkillProfileService {
         }
         evidences.saveAll(created);
         return recomputeFromEvidences(userId);
+    }
+
+    /**
+     * DT-02: ghi bằng chứng khoá học LMS đã hoàn thành rồi tính lại điểm kỹ năng.
+     * Khoá (userId, skillId, LMS, sourceRef) đã có thì cập nhật tại chỗ (giữ id vì data_reports.evidence_id tham chiếu).
+     */
+    @Transactional
+    public LmsCourseEvidenceResult importLmsCourseEvidence(UUID userId, LmsCourseEvidenceRequest request) {
+        requireUser(userId);
+        if (request == null) {
+            throw new BadRequestException("Bằng chứng khoá học không được để trống.");
+        }
+        if (request.sourceRef() == null || request.sourceRef().isBlank() || !request.sourceRef().startsWith("DT02:")) {
+            throw new BadRequestException("sourceRef của bằng chứng khoá học phải bắt đầu bằng DT02:.");
+        }
+        if (request.title() == null || request.title().isBlank()) {
+            throw new BadRequestException("Tiêu đề bằng chứng khoá học không được để trống.");
+        }
+        if (request.score() == null || request.score().compareTo(BigDecimal.ZERO) < 0
+                || request.score().compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new BadRequestException("Điểm bằng chứng khoá học phải nằm trong khoảng 0 đến 100.");
+        }
+        if (request.weight() == null || request.weight().signum() <= 0) {
+            throw new BadRequestException("Trọng số bằng chứng khoá học phải lớn hơn 0.");
+        }
+        if (request.recordedAt() == null) {
+            throw new BadRequestException("Thời điểm ghi nhận bằng chứng khoá học không được để trống.");
+        }
+        if (request.skillId() == null || !skills.existsById(request.skillId())) {
+            throw new BadRequestException("Kỹ năng không tồn tại: " + request.skillId());
+        }
+        lockProfile(userId);
+        SkillEvidence evidence = evidences.findAllByUserId(userId).stream()
+                .filter(e -> e.getSource() == EvidenceSource.LMS
+                        && request.skillId().equals(e.getSkillId())
+                        && request.sourceRef().equals(e.getSourceRef()))
+                .findFirst().orElseGet(SkillEvidence::new);
+        evidence.setUserId(userId);
+        evidence.setSkillId(request.skillId());
+        evidence.setSource(EvidenceSource.LMS);
+        evidence.setSourceRef(request.sourceRef());
+        evidence.setTitle(request.title());
+        evidence.setScore(request.score());
+        evidence.setWeight(request.weight());
+        evidence.setRecordedAt(request.recordedAt());
+        evidence.setVerified(true);
+        evidence.setExternalRecordId(null);
+        evidences.save(evidence);
+        BigDecimal verified = recomputeFromEvidences(userId).stream()
+                .filter(view -> request.skillId().equals(view.skill().id()))
+                .map(SkillProfileView::verifiedScore)
+                .filter(Objects::nonNull)
+                .findFirst().orElse(null);
+        return new LmsCourseEvidenceResult(request.sourceRef(), verified);
     }
 
     private Set<EvidenceKey> applyRecords(UUID userId, List<VerifiedSkillRecord> records,
