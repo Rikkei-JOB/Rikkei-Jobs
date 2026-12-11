@@ -90,8 +90,9 @@ public class EnrollmentRefreshServiceImpl implements EnrollmentRefreshService {
         if (applyRemote(enrollment, remote)) {
             enrollmentRepository.save(enrollment);
         }
+        // Chỉ ghi bằng chứng khi điểm LMS của lần sync này hợp lệ (không dựa vào điểm cũ trên dòng).
         if (enrollment.getStatus() == EnrollmentStatus.COMPLETED
-                && enrollment.getScore() != null
+                && CourseScore.fromLms(remote.score()).isPresent()
                 && enrollment.getEvidenceSyncedAt() == null) {
             writeEvidence(userId, enrollment);
         }
