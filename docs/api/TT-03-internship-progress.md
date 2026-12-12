@@ -71,7 +71,7 @@ Mở `/candidate/profile`, `/profile/{userId}`, `/p/{token}` để xem thẻ và
 
 ## Kiểm chứng đã chạy
 
-Backend: Java 21, Maven 3.9.9, PostgreSQL 16 qua Testcontainers cho thống kê và recruitment; H2 cho các suite API hiện có. Toàn bộ suite của gateway, identity, profile, company, assessment, recruitment đã được chạy. Có một kiểm thử profile được đánh dấu skip sẵn; không có failure/error ở báo cáo cuối. Kiểm thử HTTP mới chạy service client qua HTTP thật với response lỗi/sai cấu trúc, bảo đảm nhận xét UNAVAILABLE thay vì làm hỏng cả detail.
+Backend: Java 21, Maven 3.9.9, PostgreSQL 16 qua Testcontainers cho thống kê và recruitment; H2 cho các suite API hiện có. Toàn bộ suite của gateway, identity, profile, company, assessment, recruitment đã được chạy. Kết quả sáu module: **1.833 test, 0 failure, 0 error, 1 skip có sẵn**. Đã package thành công toàn bộ sáu module; production build frontend cũng qua. Kiểm thử HTTP mới chạy service client qua HTTP thật với response lỗi/sai cấu trúc, bảo đảm nhận xét UNAVAILABLE thay vì làm hỏng cả detail.
 
 ```powershell
 mvn -f server/pom.xml -pl services/identity-service,services/profile-service,services/company-service,services/assessment-service,services/recruitment-service,api-gateway -am test
