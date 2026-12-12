@@ -306,16 +306,34 @@ class EnrollmentServiceTest {
     }
 
     @Test
-    void enroll_saveViPhamUnique_doiThanhAlreadyEnrolled() {
+    void enroll_saveViPhamUnique_dongChuaCo_thanhAlreadyEnrolled() {
         stubMappingFound();
         when(enrollmentRepository.existsByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(false);
         when(lmsIdentityClient.lmsUserId(USER_ID)).thenReturn(LMS_USER);
         when(lmsCourseClient.enroll(LMS_USER, COURSE)).thenReturn(lmsEnrollment(Instant.now()));
         when(enrollmentRepository.save(any(Enrollment.class))).thenThrow(new DataIntegrityViolationException("uq"));
+        when(enrollmentRepository.findByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.enroll(USER_ID, request()))
                 .isInstanceOfSatisfying(LearningException.class,
                         e -> assertThat(e.getCode()).isEqualTo(LearningErrorCode.ALREADY_ENROLLED));
+    }
+
+    @Test
+    void enroll_saveViPhamUnique_dongDaCo_traDongDoKhong409() {
+        stubMappingFound();
+        when(enrollmentRepository.existsByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(false);
+        when(lmsIdentityClient.lmsUserId(USER_ID)).thenReturn(LMS_USER);
+        when(lmsCourseClient.enroll(LMS_USER, COURSE)).thenReturn(lmsEnrollment(Instant.now()));
+        when(enrollmentRepository.save(any(Enrollment.class))).thenThrow(new DataIntegrityViolationException("uq"));
+        Enrollment existing = enrollment(COURSE, REST_API, Instant.parse("2026-12-01T00:00:00Z"));
+        when(enrollmentRepository.findByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(Optional.of(existing));
+
+        // Request kia vừa tạo dòng; nhất quán với reconcile, trả dòng đã có thay vì 409.
+        EnrollmentResponse response = service.enroll(USER_ID, request());
+
+        assertThat(response.lmsCourseId()).isEqualTo(COURSE);
+        assertThat(response.courseName()).isEqualTo(COURSE_NAME);
     }
 
     // ------------------------------------------------------------------ list

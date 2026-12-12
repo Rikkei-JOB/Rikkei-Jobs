@@ -148,6 +148,28 @@ class EnrollmentApiTest {
     }
 
     @Test
+    void lmsBaoDaGhiDanhNhungLietKeKhoa_hoiPhuc201() throws Exception {
+        UUID userId = newUserId();
+        // LMS đã có ghi danh (409) mà bảng ta chưa có: hồi phục bằng cách lấy lại từ danh sách ghi danh LMS.
+        when(lmsCourseClient.enroll(LMS_USER, SPRING))
+                .thenThrow(new LearningException(LearningErrorCode.ALREADY_ENROLLED));
+        when(lmsCourseClient.enrollments(LMS_USER)).thenReturn(List.of(
+                new LmsEnrollment(LMS_USER, SPRING, 100, new java.math.BigDecimal("8"), "COMPLETED", Instant.now())));
+
+        doPost(userId, body(SPRING, REST_API))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.progress").value(100))
+                .andExpect(jsonPath("$.lmsCourseId").value(SPRING))
+                .andExpect(jsonPath("$.evidenceSynced").value(false));
+
+        List<Enrollment> rows = enrollmentRepository.findByUserIdOrderByEnrolledAtDesc(userId);
+        org.junit.jupiter.api.Assertions.assertEquals(1, rows.size());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                0, rows.get(0).getScore().compareTo(new java.math.BigDecimal("80.00")));
+    }
+
+    @Test
     void lmsKhongCoKhoaLa404VaKhongLuuDong() throws Exception {
         UUID userId = newUserId();
         when(lmsCourseClient.enroll(LMS_USER, SPRING))

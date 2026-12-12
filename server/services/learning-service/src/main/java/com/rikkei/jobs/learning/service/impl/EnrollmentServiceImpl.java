@@ -77,14 +77,15 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         enrollment.setScore(null);
         enrollment.setEnrolledAt(lms.enrolledAt() != null ? lms.enrolledAt() : Instant.now());
 
-        Enrollment saved;
         try {
-            saved = enrollmentRepository.save(enrollment);
+            return mapper.toResponse(enrollmentRepository.save(enrollment), mapping.getCourseName());
         } catch (DataIntegrityViolationException e) {
-            // Hai request đồng thời cùng khoá: ràng buộc duy nhất của DB chặn bản thứ hai.
-            throw new LearningException(LearningErrorCode.ALREADY_ENROLLED);
+            // Hai request đồng thời cùng khoá: ràng buộc duy nhất của DB chặn bản thứ hai. Trả dòng mà
+            // request kia vừa tạo (nhất quán với reconcileFromLms) thay vì 409; chỉ 409 nếu thật sự không có.
+            return enrollmentRepository.findByUserIdAndLmsCourseId(userId, request.lmsCourseId())
+                    .map(found -> mapper.toResponse(found, mapping.getCourseName()))
+                    .orElseThrow(() -> new LearningException(LearningErrorCode.ALREADY_ENROLLED));
         }
-        return mapper.toResponse(saved, mapping.getCourseName());
     }
 
     @Override
@@ -147,12 +148,14 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         enrollment.setScore(CourseScore.fromLms(remote.score()).orElse(null));
         enrollment.setEnrolledAt(remote.enrolledAt() != null ? remote.enrolledAt() : Instant.now());
         if (status == EnrollmentStatus.COMPLETED) {
+            // LMS không trả thời điểm hoàn thành nên dùng thời điểm hồi phục: chỉ là mốc xấp xỉ.
             enrollment.setCompletedAt(Instant.now());
         }
-        log.info("Hồi phục ghi danh {} từ LMS cho khoá {} (local chưa có khi LMS trả 409)",
-                enrollment.getId(), request.lmsCourseId());
         try {
-            return mapper.toResponse(enrollmentRepository.save(enrollment), mapping.getCourseName());
+            Enrollment saved = enrollmentRepository.save(enrollment);
+            log.info("Hồi phục ghi danh {} từ LMS cho khoá {} (local chưa có khi LMS trả 409)",
+                    saved.getId(), request.lmsCourseId());
+            return mapper.toResponse(saved, mapping.getCourseName());
         } catch (DataIntegrityViolationException e) {
             // Một request khác vừa tạo dòng: dùng lại dòng đã có thay vì báo lỗi.
             return enrollmentRepository.findByUserIdAndLmsCourseId(userId, request.lmsCourseId())
