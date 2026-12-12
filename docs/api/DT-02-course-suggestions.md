@@ -34,7 +34,7 @@ Schema `learning`, migration `V3__course_enrollments.sql` (hai bảng) và `V4__
 | Bảng | Cột chính | Ghi chú |
 | --- | --- | --- |
 | `skill_course_mappings` | `id`, `skill_id`, `lms_course_id`, `course_name`, `lesson_hint` (NOT NULL), `level_from`, `level_to` | Khoá duy nhất `(skill_id, lms_course_id)`. `level_from`/`level_to` là mã bậc `BASIC`..`EXCELLENT`, CHECK hợp lệ và `level_from` ≤ `level_to`. `skill_id` là id danh mục của profile-service, không có khoá ngoại chéo service. `course_name` chỉ là tên dự phòng khi mock không trả lời |
-| `enrollments` | `id`, `user_id`, `lms_course_id`, `skill_id`, `status` (`ENROLLED` / `IN_PROGRESS` / `COMPLETED`), `progress` (0..100), `score` (`NUMERIC(5,2)`, 0..100 hoặc NULL), `enrolled_at`, `completed_at`, **`evidence_synced_at`** | Khoá duy nhất `(user_id, lms_course_id)`, khớp mock (mock cũng trả 409 theo cặp người dùng + khoá). `score` lưu thang 100 (đã nhân 10 từ mock). `evidence_synced_at` trống nghĩa là bằng chứng còn nợ, dùng để ghi bù |
+| `enrollments` | `id`, `user_id`, `lms_course_id`, `skill_id`, `status` (`ENROLLED` / `IN_PROGRESS` / `COMPLETED`), `progress` (0..100), `score` (`NUMERIC(5,2)`, 0..100 hoặc NULL), `enrolled_at`, `completed_at`, **`evidence_synced_at`** | Khoá duy nhất `(user_id, lms_course_id)`, khớp mock (mock cũng trả 409 theo cặp người dùng + khoá). `score` lưu thang 100 (đã nhân 10 từ mock). `evidence_synced_at` đặt = đã xử lý (ghi bằng chứng xong HOẶC `COMPLETED` không có điểm hợp lệ để ghi), trống = chưa xử lý/còn nợ (dùng để ghi bù) |
 
 Không có khoá ngoại giữa `enrollments` và `skill_course_mappings`; cặp `(lms_course_id, skill_id)` được kiểm ở tầng service khi ghi danh.
 
@@ -59,7 +59,8 @@ Quy tắc cần nhớ:
 - Tên khoá (`name`) lấy từ mock LMS. Khoá có trong mapping nhưng mock không có thì **bị bỏ** khỏi gợi ý (không hiện khoá không ghi danh được). Trùng `courseId` trên mock thì giữ khoá đầu; nhiều ghi danh cùng khoá thì lấy bản mới nhất.
 - Không gọi LMS khi không có khoá nào khớp bậc. LMS lỗi thì 503, **không bao giờ trả danh sách rỗng giả**.
 - Ứng viên chưa liên kết LMS (identity 404) thành 404, không phải 503.
-- `POST /me/enrollments`: kiểm mapping, kiểm trùng ở bảng ta (409 **trước** khi gọi mock), lấy `lmsUserId` qua identity-service, gọi mock `POST /lms/enrollments`, và **chỉ sau khi** mock trả 201 mới ghi `enrollments` (`ENROLLED`, tiến độ 0). Mock 409 thành 409 `ALREADY_ENROLLED`; mock 404 thành 404; lỗi mạng, timeout, 5xx thành 503 và không ghi dòng nào. Lời gọi ngoài không nằm trong transaction.
+- `POST /me/enrollments`: kiểm mapping, kiểm trùng ở bảng ta (409 **trước** khi gọi mock), lấy `lmsUserId` qua identity-service, gọi mock `POST /lms/enrollments`, và **chỉ sau khi** mock trả 201 mới ghi `enrollments` (`ENROLLED`, tiến độ 0). Mock 404 thành 404; lỗi mạng, timeout, 5xx thành 503 và không ghi dòng nào. Lời gọi ngoài không nằm trong transaction.
+  - **Mock 409 (LMS đã có mà bảng ta chưa có — lệch dữ liệu): tự hồi phục.** Thay vì trả 409 cho người dùng (họ sẽ kẹt mãi, không bao giờ ghi danh được), lấy lại ghi danh từ `GET /lms/enrollments/{lmsUserId}`, tìm đúng khoá rồi tạo dòng local phản chiếu trạng thái/tiến độ/điểm/`enrolled_at` của LMS (đặt `completed_at` nếu đã `COMPLETED`), trả 201. Nếu một request song song vừa tạo dòng thì dùng lại dòng đó. Chỉ khi LMS **không** liệt kê khoá đó (mâu thuẫn hiếm) mới giữ 409 `ALREADY_ENROLLED`.
 - `POST /me/enrollments/refresh`: gọi `GET /lms/enrollments/{lmsUserId}` một lần rồi cập nhật các ghi danh **đã có** ở bảng ta (xem quy tắc đồng bộ ở mục 4). Ghi danh có ở ta mà mock không trả (ví dụ sau `/mock/reset`) thì giữ nguyên.
 - `GET /me/enrollments` **chịu được LMS lỗi**: không gọi LMS, tên khoá lấy từ `course_name` dự phòng của mapping, không trả 503.
 
@@ -98,9 +99,9 @@ Biên: 39,99 → `BASIC`, 40 → `FAIR`, 69,99 → `FAIR`, 70 → `GOOD`, 84,99 
 
 - Trạng thái và tiến độ lấy từ mock. Dòng đã `COMPLETED` **không bị hạ** trạng thái hay tiến độ ở các lần đồng bộ sau.
 - `completed_at` đặt bằng thời điểm refresh/job **lần đầu thấy** `COMPLETED` (mock không có trường này).
-- Chỉ ghi bằng chứng khi điểm LMS của **lần đồng bộ đó** hợp lệ (0–10). Điểm cũ còn trên dòng không đủ. `COMPLETED` mà điểm null hoặc ngoài khoảng: giữ `COMPLETED`, không ghi bằng chứng, để trống `evidence_synced_at` để lần sau thử lại.
+- Chỉ ghi bằng chứng khi điểm LMS của **lần đồng bộ đó** hợp lệ (0–10). Điểm cũ còn trên dòng không đủ. `COMPLETED` mà điểm null hoặc ngoài khoảng: giữ `COMPLETED`, **không** ghi bằng chứng, nhưng **đặt `evidence_synced_at`** để đánh dấu đã xử lý (không có bằng chứng nào có thể ghi). Dòng rời khỏi tập "còn mở" nên không gọi LMS lặp vô ích mỗi lần đồng bộ và giao diện không kẹt ở trạng thái "thử lại sau". `evidenceSynced` khi liệt kê là `true` (đã xử lý xong). Khác hẳn với trường hợp profile-service lỗi dưới đây (điểm hợp lệ, có bằng chứng cần ghi nhưng ghi hụt → để trống để thử lại).
 - Khoá không còn trên LMS thì giữ nguyên.
-- Khoá đã đồng bộ bằng chứng (`evidence_synced_at` đã đặt) **không được xét lại**: điểm LMS đổi sau đó không đẩy sang profile.
+- Khoá đã xử lý xong (`evidence_synced_at` đã đặt — dù do ghi bằng chứng thành công hay do không có điểm hợp lệ) **không được xét lại**: dòng rời tập "còn mở", nên cả `score` lưu ở local lẫn bằng chứng ở profile đều **đóng băng**. Điểm LMS đổi sau đó **không** đẩy sang profile và **không** cập nhật `score` local (phương án (a) đã chọn, xem lưu ý "Điểm khoá có thể làm điểm kỹ năng giảm" dưới đây).
 - Profile-service lỗi: vẫn lưu `COMPLETED`, **không** đặt `evidence_synced_at`, trả 200 với `evidenceSynced: false`; lần refresh hoặc job sau ghi bù đúng một lần.
 - LMS lỗi khi refresh thì 503, không đổi gì.
 
@@ -173,7 +174,7 @@ Lần chạy trước (C1 / DOCKER, `LMS-C-DOCKER-01`, mock `score 7`): dừng p
 
 ## 7. Lưu ý
 
-- **409 hai nơi.** `ALREADY_ENROLLED` có thể do bảng của ta (trả trước khi gọi mock) hoặc do mock (LMS đã có mà ta chưa có; không lưu thêm).
+- **409 hai nơi.** `ALREADY_ENROLLED` do bảng của ta (trả trước khi gọi mock). Còn 409 từ mock (LMS đã có mà ta chưa có) được tự hồi phục thành 201 (xem mục 3); chỉ giữ 409 khi LMS cũng không liệt kê khoá đó.
 - **503 không lưu gì.** Mock lỗi khi ghi danh thì không có dòng nào được ghi; khi refresh thì không đổi gì.
 - **Profile lỗi thì ghi bù.** Trạng thái `COMPLETED` vẫn được lưu, `evidenceSynced: false`, lần refresh hoặc job sau ghi bù. Giao diện báo "Chưa cập nhật chỉ số, thử lại sau".
 - **`completed_at`** đặt lần đầu thấy `COMPLETED` (thời điểm refresh hoặc job), không phải thời điểm hoàn thành thật ở LMS.
@@ -181,7 +182,7 @@ Lần chạy trước (C1 / DOCKER, `LMS-C-DOCKER-01`, mock `score 7`): dừng p
 - **Điểm khoá có thể làm điểm kỹ năng giảm** (phương án (a) đã chọn): bằng chứng ghi đúng điểm khoá, điểm kỹ năng là trung bình có trọng số nên khoá điểm thấp hơn điểm hiện có sẽ kéo điểm xuống. Không đặt ngưỡng tối thiểu. Ví dụ nghiệm thu dùng điểm khoá đủ cao nên chỉ số tăng.
 - **Một khoá phủ hai kỹ năng** (`LMS-C-JAVA-02`, `LMS-C-SPRING-01`, `LMS-C-REACT-01`, `LMS-C-DOCKER-01`): ghi danh một lần và bằng chứng chỉ áp cho kỹ năng đã chọn; kỹ năng còn lại vẫn thiếu (xem ví dụ 3).
 - **Điểm mock thang 0–10**, client giữ thô, nhân 10 khi đồng bộ. Điểm ngoài 0–10 không ghi bằng chứng.
-- **Ghi danh LMS có nhưng DB ta lỗi** (cửa sổ rất hẹp): refresh chỉ cập nhật ghi danh đã có ở bảng ta, trường hợp này ghi log ERROR để xử lý tay.
+- **Ghi danh LMS có nhưng DB ta chưa có** (lệch dữ liệu, cửa sổ hẹp): lần ghi danh sau tự hồi phục khi mock trả 409 (xem mục 3). Riêng `refresh` thì vẫn chỉ cập nhật ghi danh **đã có** ở bảng ta, không tự tạo dòng từ LMS.
 - **Bằng chứng sau nightly-sync.** `NightlySyncJob` (NT-05) có thể thêm bằng chứng IOC làm đổi điểm live, nên chỉ số trước/sau của ứng viên mẫu phụ thuộc dữ liệu đã tích luỹ (xem lưu ý ở ví dụ 1).
 - Hệ quả của việc xoá dữ liệu: xoá `learning.enrollments` và `learning.candidate_targets` **không** xoá bằng chứng ở profile-service, nên điểm kỹ năng vẫn còn.
 

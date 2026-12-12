@@ -232,9 +232,67 @@ class EnrollmentServiceTest {
         verify(enrollmentRepository, never()).save(any());
     }
 
+    // ---- LMS trả 409 (đã ghi danh) nhưng bảng local lệch: tự hồi phục thay vì kẹt 409 ----
+
+    private void stub409OnEnroll() {
+        stubMappingFound();
+        when(enrollmentRepository.existsByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(false);
+        when(lmsIdentityClient.lmsUserId(USER_ID)).thenReturn(LMS_USER);
+        when(lmsCourseClient.enroll(LMS_USER, COURSE))
+                .thenThrow(new LearningException(LearningErrorCode.ALREADY_ENROLLED));
+    }
+
     @Test
-    void enroll_lmsBaoDaGhiDanh_lanNguyenVaKhongLuu() {
-        assertLmsEnrollFailurePropagates(new LearningException(LearningErrorCode.ALREADY_ENROLLED));
+    void enroll_lms409_localChuaCo_hoiPhucTuDanhSachLms() {
+        Instant lmsTime = Instant.parse("2026-12-01T03:00:00Z");
+        stub409OnEnroll();
+        when(enrollmentRepository.findByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(Optional.empty());
+        when(lmsCourseClient.enrollments(LMS_USER)).thenReturn(List.of(
+                new LmsEnrollment(LMS_USER, "C-OTHER", 10, null, "IN_PROGRESS", lmsTime),
+                new LmsEnrollment(LMS_USER, COURSE, 100, new BigDecimal("8"), "COMPLETED", lmsTime)));
+        stubSaveEcho();
+
+        EnrollmentResponse response = service.enroll(USER_ID, request());
+
+        ArgumentCaptor<Enrollment> captor = ArgumentCaptor.forClass(Enrollment.class);
+        verify(enrollmentRepository).save(captor.capture());
+        Enrollment saved = captor.getValue();
+        assertThat(saved.getUserId()).isEqualTo(USER_ID);
+        assertThat(saved.getLmsCourseId()).isEqualTo(COURSE);
+        assertThat(saved.getSkillId()).isEqualTo(REST_API);
+        assertThat(saved.getStatus()).isEqualTo(EnrollmentStatus.COMPLETED);
+        assertThat(saved.getProgress()).isEqualTo(100);
+        assertThat(saved.getScore()).isEqualByComparingTo("80.00");
+        assertThat(saved.getEnrolledAt()).isEqualTo(lmsTime);
+        assertThat(saved.getCompletedAt()).isNotNull();
+        assertThat(response.lmsCourseId()).isEqualTo(COURSE);
+        assertThat(response.courseName()).isEqualTo(COURSE_NAME);
+    }
+
+    @Test
+    void enroll_lms409_localDaCo_traDongLocalKhongGoiDanhSach() {
+        stub409OnEnroll();
+        Enrollment existing = enrollment(COURSE, REST_API, Instant.parse("2026-12-01T00:00:00Z"));
+        when(enrollmentRepository.findByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(Optional.of(existing));
+
+        EnrollmentResponse response = service.enroll(USER_ID, request());
+
+        assertThat(response.lmsCourseId()).isEqualTo(COURSE);
+        verify(enrollmentRepository, never()).save(any());
+        verify(lmsCourseClient, never()).enrollments(any());
+    }
+
+    @Test
+    void enroll_lms409_lmsKhongLietKeKhoa_giuNguyen409() {
+        stub409OnEnroll();
+        when(enrollmentRepository.findByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(Optional.empty());
+        when(lmsCourseClient.enrollments(LMS_USER)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.enroll(USER_ID, request()))
+                .isInstanceOfSatisfying(LearningException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(LearningErrorCode.ALREADY_ENROLLED));
+
+        verify(enrollmentRepository, never()).save(any());
     }
 
     @Test

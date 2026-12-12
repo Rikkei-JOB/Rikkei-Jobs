@@ -109,6 +109,36 @@ class CourseSuggestionServiceTest {
         assertThat(response.items().get(1).level()).isEqualTo(SkillLevel.FAIR);
     }
 
+    @Test
+    void currentNullDuocCoiLaBasicKhongNem500() {
+        // current null (hiếm, do dữ liệu khảo thí thiếu): coi như BASIC, vẫn trả khoá, không ném 500.
+        GapItemResponse item = new GapItemResponse(
+                new SkillRefResponse(SKILL_X, "A", "Tên A"), true, 60, null, BigDecimal.valueOf(60),
+                GapPriority.HIGH);
+        when(gapService.analyze(userId, AUTH, null))
+                .thenReturn(new GapAnalysisResponse(target, 0, List.of(item)));
+        when(mappingRepo.findBySkillIdIn(anyCollection()))
+                .thenReturn(List.of(mapping(SKILL_X, "C1", SkillLevel.BASIC, SkillLevel.FAIR)));
+        when(lmsClient.courses()).thenReturn(List.of(lmsCourse("C1", "Một")));
+
+        CourseSuggestionResponse response = service.suggestions(userId, AUTH);
+
+        assertThat(response.items().get(0).level()).isEqualTo(SkillLevel.BASIC);
+        assertThat(response.items().get(0).courses())
+                .extracting(CourseOptionResponse::lmsCourseId).containsExactly("C1");
+    }
+
+    @Test
+    void currentNgoaiKhoangTrenCoiLaExcellentKhongNem500() {
+        // current > 100 (bất thường): coi như EXCELLENT, không ném 500.
+        stubGap(gapItem(SKILL_X, "A", "150"));
+        when(mappingRepo.findBySkillIdIn(anyCollection())).thenReturn(List.of());
+
+        CourseSuggestionResponse response = service.suggestions(userId, AUTH);
+
+        assertThat(response.items().get(0).level()).isEqualTo(SkillLevel.EXCELLENT);
+    }
+
     // ---- Nội dung khoá ----
 
     @Test

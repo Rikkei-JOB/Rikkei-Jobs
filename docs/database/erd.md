@@ -185,7 +185,7 @@ erDiagram
         NUMERIC score "5,2, thang 100, nullable"
         TIMESTAMPTZ enrolled_at
         TIMESTAMPTZ completed_at "nullable"
-        TIMESTAMPTZ evidence_synced_at "nullable; trống nghĩa là còn nợ bằng chứng"
+        TIMESTAMPTZ evidence_synced_at "nullable; đặt = đã xử lý (ghi bằng chứng xong HOẶC không có điểm hợp lệ để ghi); trống = chưa xử lý"
     }
 
     uploaded_files {

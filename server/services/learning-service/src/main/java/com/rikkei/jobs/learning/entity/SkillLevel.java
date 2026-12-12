@@ -39,4 +39,19 @@ public enum SkillLevel {
         }
         return EXCELLENT;
     }
+
+    /**
+     * Phân bậc khoan dung cho điểm đến từ phân tích khoảng thiếu: điểm null hoặc dưới 0 coi là
+     * {@link #BASIC}, điểm trên 100 coi là {@link #EXCELLENT}, còn lại theo {@link #fromScore}.
+     * Dùng cho gợi ý khoá học để một điểm bất thường không làm hỏng cả phản hồi (tránh 500).
+     */
+    public static SkillLevel fromScoreLenient(BigDecimal score) {
+        if (score == null || score.signum() < 0) {
+            return BASIC;
+        }
+        if (score.compareTo(MAX_SCORE) > 0) {
+            return EXCELLENT;
+        }
+        return fromScore(score);
+    }
 }

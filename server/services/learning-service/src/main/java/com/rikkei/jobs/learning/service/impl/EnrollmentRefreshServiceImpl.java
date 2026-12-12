@@ -91,10 +91,18 @@ public class EnrollmentRefreshServiceImpl implements EnrollmentRefreshService {
             enrollmentRepository.save(enrollment);
         }
         // Chỉ ghi bằng chứng khi điểm LMS của lần sync này hợp lệ (không dựa vào điểm cũ trên dòng).
-        if (enrollment.getStatus() == EnrollmentStatus.COMPLETED
-                && CourseScore.fromLms(remote.score()).isPresent()
-                && enrollment.getEvidenceSyncedAt() == null) {
-            writeEvidence(userId, enrollment);
+        if (enrollment.getStatus() == EnrollmentStatus.COMPLETED && enrollment.getEvidenceSyncedAt() == null) {
+            if (CourseScore.fromLms(remote.score()).isPresent()) {
+                writeEvidence(userId, enrollment);
+            } else {
+                // COMPLETED nhưng điểm LMS lần này không hợp lệ (null hoặc ngoài 0..10): không có gì để ghi.
+                // Đánh dấu đã xử lý để dòng rời tập "còn mở", tránh gọi LMS lặp vô ích ở mỗi lần đồng bộ
+                // và tránh giao diện hiện "thử lại sau" mãi khi không có bằng chứng nào có thể ghi.
+                log.info("Ghi danh {} đã COMPLETED nhưng điểm LMS {} không hợp lệ: không ghi bằng chứng, đánh dấu đã xử lý",
+                        enrollment.getId(), remote.score());
+                enrollment.setEvidenceSyncedAt(Instant.now());
+                enrollmentRepository.save(enrollment);
+            }
         }
     }
 

@@ -177,7 +177,7 @@ class EnrollmentRefreshServiceTest {
     }
 
     @Test
-    void hoanThanhNhungDiemNullKhongGhiBangChung() {
+    void hoanThanhNhungDiemNullDanhDauDaXuLyKhongGhiBangChung() {
         Enrollment e = enrollment(SPRING, EnrollmentStatus.ENROLLED, 0, null);
         open(e);
         remote(remote(SPRING, "COMPLETED", 100, null));
@@ -185,12 +185,13 @@ class EnrollmentRefreshServiceTest {
         service.sync(userId);
 
         assertThat(e.getStatus()).isEqualTo(EnrollmentStatus.COMPLETED);
-        assertThat(e.getEvidenceSyncedAt()).isNull();
+        // Không có điểm hợp lệ để ghi: đánh dấu đã xử lý để dòng rời tập "còn mở", không gọi profile.
+        assertThat(e.getEvidenceSyncedAt()).isNotNull();
         verifyNoInteractions(profileEvidenceClient);
     }
 
     @Test
-    void diemNgoaiKhoangKhongGhiBangChungVaKhongGhiDeDiem() {
+    void diemNgoaiKhoangKhiHoanThanhDanhDauDaXuLyKhongGhiBangChung() {
         for (String bad : new String[] {"10.01", "-1"}) {
             Enrollment e = enrollment(SPRING, EnrollmentStatus.ENROLLED, 0, null);
             open(e);
@@ -199,7 +200,8 @@ class EnrollmentRefreshServiceTest {
             service.sync(userId);
 
             assertThat(e.getScore()).as("điểm %s", bad).isNull();
-            assertThat(e.getEvidenceSyncedAt()).isNull();
+            // COMPLETED nhưng điểm ngoài 0..10: không ghi điểm, vẫn đánh dấu đã xử lý.
+            assertThat(e.getEvidenceSyncedAt()).as("điểm %s", bad).isNotNull();
         }
         verifyNoInteractions(profileEvidenceClient);
     }

@@ -58,7 +58,8 @@ public class CourseSuggestionServiceImpl implements CourseSuggestionService {
         List<List<SkillCourseMapping>> matched = new ArrayList<>(gapItems.size());
         boolean anyMatch = false;
         for (GapItemResponse item : gapItems) {
-            SkillLevel level = SkillLevel.fromScore(item.current());
+            // Khoan dung với điểm bất thường từ phân tích khoảng thiếu để không trả 500 cho cả trang gợi ý.
+            SkillLevel level = SkillLevel.fromScoreLenient(item.current());
             levels.add(level);
             List<SkillCourseMapping> fit = mappingsBySkill.getOrDefault(item.skill().id(), List.of()).stream()
                     .filter(m -> m.getLevelFrom().ordinal() <= level.ordinal()

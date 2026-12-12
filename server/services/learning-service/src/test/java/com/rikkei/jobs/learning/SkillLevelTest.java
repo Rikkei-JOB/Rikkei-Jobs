@@ -31,6 +31,27 @@ class SkillLevelTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "0,BASIC", "39.99,BASIC",
+        "40,FAIR", "69.99,FAIR",
+        "70,GOOD", "84.99,GOOD",
+        "85,EXCELLENT", "100,EXCELLENT"
+    })
+    void fromScoreLenientMapsNhuFromScoreTrongKhoang(String score, SkillLevel expected) {
+        assertThat(SkillLevel.fromScoreLenient(new BigDecimal(score))).isEqualTo(expected);
+    }
+
+    @Test
+    void fromScoreLenientKhoanDungVoiDiemBatThuong() {
+        // null hoặc dưới 0 coi là BASIC; trên 100 coi là EXCELLENT; không ném để tránh 500.
+        assertThat(SkillLevel.fromScoreLenient(null)).isEqualTo(SkillLevel.BASIC);
+        assertThat(SkillLevel.fromScoreLenient(new BigDecimal("-0.01"))).isEqualTo(SkillLevel.BASIC);
+        assertThat(SkillLevel.fromScoreLenient(new BigDecimal("-100"))).isEqualTo(SkillLevel.BASIC);
+        assertThat(SkillLevel.fromScoreLenient(new BigDecimal("100.01"))).isEqualTo(SkillLevel.EXCELLENT);
+        assertThat(SkillLevel.fromScoreLenient(new BigDecimal("1000"))).isEqualTo(SkillLevel.EXCELLENT);
+    }
+
     @Test
     void levelsAreDeclaredInAscendingOrder() {
         assertThat(SkillLevel.BASIC.ordinal()).isLessThan(SkillLevel.FAIR.ordinal());
