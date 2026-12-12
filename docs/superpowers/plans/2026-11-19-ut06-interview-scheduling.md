@@ -46,7 +46,7 @@
 | Email | `J/service/{InterviewReminderJob,InterviewNotificationWorker,InterviewMailSender,InterviewCalendarWriter}.java`, `J/service/impl/SmtpInterviewMailSender.java` |
 | Integration | `J/service/InterviewRoundService.java`, `J/service/impl/ApplicationTransitionServiceImpl.java`, `R/src/main/resources/application.yml` |
 | FE | `web/src/interface/interview.ts`, `web/src/services/interview.service.ts`, `web/src/app/components/interviews/*`, `web/src/app/components/recruitment/interview-rounds.tsx`, candidate/HR interview routes, `web/src/config/menu.ts` |
-| Docs/QA | `docs/api/{UT-06-interview-scheduling.md,UT-06.http,ut06-openapi.yaml}`, `docs/screenshots/UT-06/ut06-*`, `web/e2e/ut06-interviews.spec.ts` |
+| Docs/QA | `docs/api/{UT-06-interview-scheduling.md,UT-06.http,ut06-openapi.yaml}`, `docs/api/screenshots/ut06-*`, `web/e2e/ut06-interviews.spec.ts` |
 
 DTO chính (UUID và Instant trên Java; string trên TypeScript):
 
@@ -148,7 +148,7 @@ DTO chính (UUID và Instant trên Java; string trên TypeScript):
 
 ## Task 8: Kiểm chứng tích hợp, tài liệu và PR
 
-**Files:** `docs/api/{UT-06-interview-scheduling.md,UT-06.http,ut06-openapi.yaml}`, `docs/screenshots/UT-06/ut06-*`, `README.md`, `mock/README.md`, `docs/mock-contract.md`.
+**Files:** `docs/api/{UT-06-interview-scheduling.md,UT-06.http,ut06-openapi.yaml}`, `docs/api/screenshots/ut06-*`, `README.md`, `mock/README.md`, `docs/mock-contract.md`.
 
 **Interfaces:** toàn bộ API qua gateway `/api/v1/recruitment`, mock Meet và SMTP/Mailpit theo cấu hình hiện tại. Không thay provider hoặc giả lập thành công email chưa gửi.
 
