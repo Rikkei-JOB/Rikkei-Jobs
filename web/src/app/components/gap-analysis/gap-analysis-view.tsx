@@ -85,9 +85,22 @@ export function GapAnalysisView() {
     }
 
     const { readiness, items } = analysis.data
+    // Chỉ hiện khi đã lưu mục tiêu và không ở chế độ xem thử ?jobId=.
+    const suggestionsLink =
+      !preview && target.data ? (
+        <Button
+          variant="outline"
+          size="sm"
+          render={<Link href="/candidate/course-suggestions" />}
+          nativeButton={false}
+        >
+          Xem khoá học gợi ý
+        </Button>
+      ) : null
     return (
       <div className="space-y-4">
         <ReadinessBar value={readiness} />
+        {items.length === 0 ? suggestionsLink : null}
         {items.length === 0 ? (
           <div role="status" className="rounded-xl border bg-card p-6 text-sm">
             {readiness >= 100
@@ -96,7 +109,10 @@ export function GapAnalysisView() {
           </div>
         ) : (
           <section className="space-y-2">
-            <h2 className="text-base font-semibold">Kỹ năng còn thiếu</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">Kỹ năng còn thiếu</h2>
+              {suggestionsLink}
+            </div>
             <GapTable items={items} />
           </section>
         )}
