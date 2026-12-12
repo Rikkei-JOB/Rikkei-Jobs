@@ -41,7 +41,7 @@ test("shows IOC source fields, score and accepted task count", async ({ page }) 
 test("pending internship is visible with no final score", async ({ page }) => {
   await fixtures(page, [{ ...period, finalScore: null }]); await page.goto("/candidate/profile");
   const block = page.getByRole("region", { name: "Thực tập IOC" });
-  await expect(block.getByText("Chưa có", { exact: true })).toBeVisible();
+  await expect(block.getByText("Đang thực tập", { exact: true })).toBeVisible();
   await expect(block.getByText(period.topicName, { exact: true })).toBeVisible();
 });
 test("empty internship response has a dedicated empty state", async ({ page }) => {

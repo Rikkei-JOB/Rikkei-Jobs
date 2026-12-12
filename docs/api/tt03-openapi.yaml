@@ -1,0 +1,987 @@
+openapi: 3.0.3
+info:
+  title: TT-03 Internship progress
+  version: 1.0.0
+  description: Điểm thang 10; thiếu finalScore => Đang thực tập. Nghiệm thu theo acceptedAt,
+    tuần thứ Hai Asia/Ho_Chi_Minh, có tuần 0. Task phân trang không đổi summary. Nhận
+    xét SUBMITTED đúng mapping UUID/PM; assessment lỗi => UNAVAILABLE, không giả thành
+    rỗng. Chưa sync HR => NOT_SYNCED/progress=null.
+servers:
+- url: http://localhost:8080/api/v1
+paths:
+  /profiles/me/internships:
+    get:
+      operationId: myInternships
+      summary: Danh sách kỳ của chính chủ; CANDIDATE
+      security:
+      - bearerAuth: []
+      parameters: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Card'
+          headers:
+            Cache-Control:
+              description: no-store cho endpoint token
+              schema:
+                type: string
+        '400':
+          description: Tham số không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Thiếu hoặc sai JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Sai vai trò
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Không tồn tại hoặc không có quyền
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /profiles/{userId}/internships:
+    get:
+      operationId: profileInternships
+      summary: Chính chủ hoặc hồ sơ PUBLIC có consent
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Card'
+          headers:
+            Cache-Control:
+              description: no-store cho endpoint token
+              schema:
+                type: string
+        '400':
+          description: Tham số không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Thiếu hoặc sai JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Sai vai trò
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Không tồn tại hoặc không có quyền
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /profiles/{userId}/internships/{id}:
+    get:
+      operationId: internshipDetail
+      summary: Task nghiệm thu, thống kê toàn kỳ và nhận xét; kỳ phải thuộc userId
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          headers:
+            Cache-Control:
+              description: no-store cho endpoint token
+              schema:
+                type: string
+        '400':
+          description: Tham số không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Thiếu hoặc sai JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Sai vai trò
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Không tồn tại hoặc không có quyền
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /companies/me/interns/{userId}:
+    get:
+      operationId: companyInternDetail
+      summary: 'HR: chỉ placement PLACED thuộc công ty từ JWT, sai công ty luôn 404'
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyDetail'
+          headers:
+            Cache-Control:
+              description: no-store cho endpoint token
+              schema:
+                type: string
+        '400':
+          description: Tham số không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Thiếu hoặc sai JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Sai vai trò
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Không tồn tại hoặc không có quyền
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /profile/public/{token}:
+    get:
+      operationId: publicProfile
+      summary: Token hợp lệ, rút PUBLIC trả visible=false và danh sách rỗng
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicProfile'
+          headers:
+            Cache-Control:
+              description: no-store cho endpoint token
+              schema:
+                type: string
+        '400':
+          description: Tham số không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Không tồn tại hoặc không có quyền
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /profile/public/{token}/internships/{id}:
+    get:
+      operationId: publicInternshipDetail
+      summary: PUBLIC + consent + Portfolio IOC visible; không trả email hoặc ID chủ
+        hồ sơ
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicDetail'
+          headers:
+            Cache-Control:
+              description: no-store cho endpoint token
+              schema:
+                type: string
+        '400':
+          description: Tham số không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Không tồn tại hoặc không có quyền
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /internal/internships/feedback:
+    post:
+      operationId: internalInternshipFeedback
+      summary: Chỉ service nội bộ; không đi qua gateway
+      servers:
+      - url: http://localhost:8087
+      security:
+      - internalKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - userId
+              - pmBatchId
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                pmBatchId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Feedback'
+        '400':
+          description: Validation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Thiếu/sai key hoặc key cấu hình rỗng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /internal/internships/detail:
+    post:
+      operationId: internalInternshipDetail
+      summary: Chỉ service nội bộ; không đi qua gateway
+      servers:
+      - url: http://localhost:8082
+      security:
+      - internalKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - userId
+              - batchId
+              - page
+              - size
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                batchId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                page:
+                  type: integer
+                  minimum: 1
+                size:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalDetail'
+        '400':
+          description: Validation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Thiếu/sai key hoặc key cấu hình rỗng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /internal/users/mentor-names:
+    post:
+      operationId: internalMentorNames
+      summary: Chỉ service nội bộ; không đi qua gateway
+      servers:
+      - url: http://localhost:8081
+      security:
+      - internalKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items:
+                type: string
+                format: email
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - email
+                  - fullName
+                  properties:
+                    email:
+                      type: string
+                    fullName:
+                      type: string
+        '400':
+          description: Validation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Thiếu/sai key hoặc key cấu hình rỗng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    internalKey:
+      type: apiKey
+      in: header
+      name: X-Internal-Key
+  schemas:
+    Error:
+      type: object
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    Summary:
+      type: object
+      required:
+      - acceptedTaskCount
+      - provisionalScore
+      properties:
+        acceptedTaskCount:
+          type: integer
+          format: int64
+          minimum: 0
+        provisionalScore:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10
+    Week:
+      type: object
+      required:
+      - weekStart
+      - acceptedTaskCount
+      properties:
+        weekStart:
+          type: string
+          format: date
+        acceptedTaskCount:
+          type: integer
+          minimum: 0
+    Task:
+      type: object
+      required:
+      - id
+      - title
+      - acceptedScore
+      - acceptedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        acceptedScore:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10
+        acceptedAt:
+          type: string
+          format: date-time
+    TaskPage:
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - size
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+    MentorComment:
+      type: object
+      required:
+      - mentorName
+      - overallComment
+      - submittedAt
+      properties:
+        mentorName:
+          type: string
+        overallComment:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+    Feedback:
+      type: object
+      required:
+      - status
+      - items
+      properties:
+        status:
+          type: string
+          enum:
+          - AVAILABLE
+          - UNLINKED
+          - UNAVAILABLE
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MentorComment'
+    Detail:
+      type: object
+      required:
+      - id
+      - batchId
+      - batchName
+      - groupName
+      - topicName
+      - startDate
+      - endDate
+      - finalScore
+      - status
+      - verifiedSource
+      - syncedAt
+      - summary
+      - weeklyAcceptedTasks
+      - tasks
+      - mentorFeedback
+      - mentorEmail
+      properties:
+        id:
+          type: string
+          format: uuid
+        batchId:
+          type: string
+        batchName:
+          type: string
+          nullable: true
+        groupName:
+          type: string
+          nullable: true
+        topicName:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        endDate:
+          type: string
+          format: date
+          nullable: true
+        finalScore:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10
+        status:
+          type: string
+          enum:
+          - IN_PROGRESS
+          - COMPLETED
+        verifiedSource:
+          type: string
+          enum:
+          - lms-pm
+        syncedAt:
+          type: string
+          format: date-time
+        summary:
+          $ref: '#/components/schemas/Summary'
+        weeklyAcceptedTasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Week'
+        tasks:
+          $ref: '#/components/schemas/TaskPage'
+        mentorFeedback:
+          $ref: '#/components/schemas/Feedback'
+        mentorEmail:
+          type: string
+          nullable: true
+    PublicDetail:
+      type: object
+      required:
+      - id
+      - batchId
+      - batchName
+      - groupName
+      - topicName
+      - startDate
+      - endDate
+      - finalScore
+      - status
+      - verifiedSource
+      - syncedAt
+      - summary
+      - weeklyAcceptedTasks
+      - tasks
+      - mentorFeedback
+      - mentorName
+      properties:
+        id:
+          type: string
+          format: uuid
+        batchId:
+          type: string
+        batchName:
+          type: string
+          nullable: true
+        groupName:
+          type: string
+          nullable: true
+        topicName:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        endDate:
+          type: string
+          format: date
+          nullable: true
+        finalScore:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10
+        status:
+          type: string
+          enum:
+          - IN_PROGRESS
+          - COMPLETED
+        verifiedSource:
+          type: string
+          enum:
+          - lms-pm
+        syncedAt:
+          type: string
+          format: date-time
+        summary:
+          $ref: '#/components/schemas/Summary'
+        weeklyAcceptedTasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Week'
+        tasks:
+          $ref: '#/components/schemas/TaskPage'
+        mentorFeedback:
+          $ref: '#/components/schemas/Feedback'
+        mentorName:
+          type: string
+      description: 'Projection token: che email/số điện thoại định dạng phổ biến trong
+        text tự do; không sửa dữ liệu nguồn.'
+    Card:
+      type: object
+      required:
+      - id
+      - batchId
+      - batchName
+      - groupName
+      - topicName
+      - startDate
+      - endDate
+      - finalScore
+      - status
+      - verifiedSource
+      - syncedAt
+      - mentorEmail
+      - acceptedTaskCount
+      - provisionalScore
+      properties:
+        id:
+          type: string
+          format: uuid
+        batchId:
+          type: string
+        batchName:
+          type: string
+          nullable: true
+        groupName:
+          type: string
+          nullable: true
+        topicName:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        endDate:
+          type: string
+          format: date
+          nullable: true
+        finalScore:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10
+        status:
+          type: string
+          enum:
+          - IN_PROGRESS
+          - COMPLETED
+        verifiedSource:
+          type: string
+          enum:
+          - lms-pm
+        syncedAt:
+          type: string
+          format: date-time
+        mentorEmail:
+          type: string
+          nullable: true
+        acceptedTaskCount:
+          type: integer
+        provisionalScore:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10
+    PublicCard:
+      type: object
+      required:
+      - id
+      - batchId
+      - batchName
+      - groupName
+      - topicName
+      - startDate
+      - endDate
+      - finalScore
+      - status
+      - verifiedSource
+      - syncedAt
+      - mentorName
+      - acceptedTaskCount
+      properties:
+        id:
+          type: string
+          format: uuid
+        batchId:
+          type: string
+        batchName:
+          type: string
+          nullable: true
+        groupName:
+          type: string
+          nullable: true
+        topicName:
+          type: string
+          nullable: true
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        endDate:
+          type: string
+          format: date
+          nullable: true
+        finalScore:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10
+        status:
+          type: string
+          enum:
+          - IN_PROGRESS
+          - COMPLETED
+        verifiedSource:
+          type: string
+          enum:
+          - lms-pm
+        syncedAt:
+          type: string
+          format: date-time
+        mentorName:
+          type: string
+        acceptedTaskCount:
+          type: integer
+    CompanyDetail:
+      type: object
+      required:
+      - placementId
+      - userId
+      - fullName
+      - jobTitle
+      - batchId
+      - progressStatus
+      - progress
+      properties:
+        placementId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        jobTitle:
+          type: string
+        batchId:
+          type: string
+        progressStatus:
+          type: string
+          enum:
+          - AVAILABLE
+          - NOT_SYNCED
+          - UNAVAILABLE
+        progress:
+          allOf:
+          - $ref: '#/components/schemas/Detail'
+          nullable: true
+          type: object
+    InternalDetail:
+      type: object
+      required:
+      - available
+      - detail
+      properties:
+        available:
+          type: boolean
+        detail:
+          allOf:
+          - $ref: '#/components/schemas/Detail'
+          nullable: true
+          type: object
+    PublicProfile:
+      type: object
+      required:
+      - visible
+      - fullName
+      - headline
+      - program
+      - courseName
+      - skills
+      - internships
+      - iocInternships
+      properties:
+        visible:
+          type: boolean
+        fullName:
+          type: string
+          nullable: true
+        headline:
+          type: string
+          nullable: true
+        program:
+          type: string
+          nullable: true
+        courseName:
+          type: string
+          nullable: true
+        skills:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - group
+            - level
+            - verifiedScore
+            properties:
+              name:
+                type: string
+              group:
+                type: string
+              level:
+                type: string
+                nullable: true
+              verifiedScore:
+                type: number
+        internships:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - role
+            - techStack
+            - period
+            - description
+            properties:
+              name:
+                type: string
+              role:
+                type: string
+                nullable: true
+              techStack:
+                type: array
+                items:
+                  type: string
+              period:
+                type: string
+                nullable: true
+              description:
+                type: string
+                nullable: true
+        iocInternships:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicCard'

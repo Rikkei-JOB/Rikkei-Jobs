@@ -15,18 +15,16 @@ import org.springframework.transaction.annotation.*;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class InternshipService {
     private final InternshipRepository internships;
-    private final InternshipTaskRepository tasks;
+    private final InternshipStatisticsService statistics;
     private final CandidateProfileRepository profiles;
     public List<InternshipResponse> mine(UUID owner) {
         var list = internships.findAllByUserId(owner);
         if (list.isEmpty()) return List.of();
-        var counts = tasks.findAllByInternshipIdIn(list.stream().map(Internship::getId).toList()).stream()
-            .filter(t -> t.getAcceptedAt()!=null)
-            .collect(Collectors.groupingBy(InternshipTask::getInternshipId,Collectors.counting()));
+        var counts = statistics.summary(list.stream().map(Internship::getId).toList());
         return list.stream().sorted(Comparator.comparing(Internship::getStartDate,
                 Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Internship::getId))
             .map(i -> new InternshipResponse(i.getId(),i.getBatchId(),i.getBatchName(),i.getGroupName(),i.getTopicName(),
-                i.getMentorEmail(),i.getStartDate(),i.getEndDate(),i.getFinalScore(),counts.getOrDefault(i.getId(),0L),i.getSyncedAt())).toList();
+                i.getMentorEmail(),i.getStartDate(),i.getEndDate(),i.getFinalScore(),counts.getOrDefault(i.getId(),new com.rikkei.jobs.profile.dto.InternshipDetailResponse.Summary(0,null)).acceptedTaskCount(),i.getSyncedAt(),counts.getOrDefault(i.getId(),new com.rikkei.jobs.profile.dto.InternshipDetailResponse.Summary(0,null)).provisionalScore())).toList();
     }
     public List<InternshipResponse> ofUser(UUID owner,UUID viewer) {
         if (viewer==null || (!owner.equals(viewer) && !profiles.isPublic(owner)))

@@ -1,5 +1,7 @@
 # Rikkei Jobs Platform
 
+TT-03 hiển thị thẻ IOC, task nghiệm thu, điểm, nhận xét mentor trên hồ sơ/cổng HR; biểu đồ tuần và phân quyền công ty. Xem [cách chạy, seed, OpenAPI và ảnh nghiệm thu](docs/api/TT-03-internship-progress.md).
+
 TT-01 bổ sung khối Thực tập IOC, đồng bộ kỳ/task PM sang Portfolio và bằng chứng kỹ năng tại `/candidate/profile`. Kỳ chưa chốt điểm vẫn hiển thị. Xem [API, quy tắc đồng bộ và kiểm chứng TT-01](docs/api/TT-01-internships.md).
 
 UT-03 bổ sung bảo vệ email/phone ứng viên tại backend, HR xin/xem liên hệ có nhật ký, STAFF duyệt/tra cứu và lịch sử công ty cho ứng viên. Xem [API, dữ liệu demo và kiểm chứng UT-03](docs/api/UT-03-contact-privacy.md).

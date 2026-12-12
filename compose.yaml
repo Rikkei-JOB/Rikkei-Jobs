@@ -123,6 +123,7 @@ services:
     environment:
       <<: *backend-env
       SERVER_PORT: "8082"
+      ASSESSMENT_SERVICE_URL: http://assessment-service:8087
       PROFILE_DEMO_DATA_ENABLED: ${PROFILE_DEMO_DATA_ENABLED:-false}
       PROFILE_FILES_DIR: /app/data/profile-files
       IDENTITY_SERVICE_URL: http://identity-service:8081
@@ -237,6 +238,7 @@ services:
     environment:
       <<: *backend-env
       SERVER_PORT: "8087"
+      IDENTITY_SERVICE_URL: http://identity-service:8081
       # Ghi bằng chứng mentor (DG-01) và nhật ký mẫu phiếu (NT-12) sang profile-service; mặc định localhost không tới được trong container.
       PROFILE_SERVICE_URL: ${DOCKER_ASSESSMENT_PROFILE_URL:-http://profile-service:8082}
       # Gọi learning-service để lấy mục tiêu của ứng viên (DG-02); mặc định localhost không tới được trong container.

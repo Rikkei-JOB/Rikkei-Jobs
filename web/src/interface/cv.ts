@@ -37,6 +37,7 @@ export interface CvAiDraft {
 }
 
 export interface PublicProfile {
+  iocInternships?: import("./internship-detail").InternshipCard[];
   visible: boolean; fullName: string | null; headline: string | null; program: string | null; courseName: string | null;
   skills: { name: string; group: string; level: string | null; verifiedScore: number }[];
   internships: { name: string; role: string | null; techStack: string[]; period: string | null; description: string | null }[];

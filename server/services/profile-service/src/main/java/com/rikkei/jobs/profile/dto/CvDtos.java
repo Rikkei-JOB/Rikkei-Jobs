@@ -48,8 +48,8 @@ public final class CvDtos {
 
     /** Trang /p/{token}: chỉ dữ liệu đã xác thực, không có email/điện thoại. */
     public record PublicProfile(boolean visible, String fullName, String headline, String program,
-        String courseName, List<PublicSkill> skills, List<PublicInternship> internships) {
-        public static PublicProfile hidden() { return new PublicProfile(false, null, null, null, null, List.of(), List.of()); }
+        String courseName, List<PublicSkill> skills, List<PublicInternship> internships, List<PublicInternshipDetailResponse.Card> iocInternships) {
+        public static PublicProfile hidden() { return new PublicProfile(false, null, null, null, null, List.of(), List.of(), List.of()); }
     }
 
     public record PublicSkill(String name, String group, String level, BigDecimal verifiedScore) { }

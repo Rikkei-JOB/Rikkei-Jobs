@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { BadgeCheck, Lock } from "lucide-react";
 import { cvService } from "@/services/cv.service";
 import { ApiError } from "@/services/api";
+import { IocInternshipCards } from "@/app/components/internships/ioc-internship-cards";
 import type { PublicProfile } from "@/interface/cv";
 import { BADGE, CHIP, META, TONE } from "@/app/components/profile/display";
 
@@ -42,8 +43,12 @@ export default function PublicCvProfilePage() {
             </li>)}
           </ul>}
         </section>
+        <section aria-label="Thực tập IOC" className="rounded-xl border border-border bg-card p-4 md:p-6">
+          <h2 className="mb-4 text-xl font-semibold text-heading">Thực tập IOC</h2>
+          {data.iocInternships?.length ? <IocInternshipCards items={data.iocInternships} source={id=>({kind:"public",token,id})}/> : <p className={META}>Chưa có kỳ thực tập IOC được công khai.</p>}
+        </section>
         <section className="rounded-2xl border bg-white p-6">
-          <h2 className="mb-3 text-lg font-semibold text-[#18233A]">Thực tập tại Rikkei</h2>
+          <h2 className="mb-3 text-lg font-semibold text-[#18233A]">Dự án thực tập tại Rikkei</h2>
           {data.internships.length === 0 ? <p className={META}>Chưa có kỳ thực tập.</p> : <ul className="space-y-4">
             {data.internships.map((p, i) => <li key={`${p.name}:${i}`}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">

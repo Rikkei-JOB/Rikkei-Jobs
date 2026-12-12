@@ -99,3 +99,8 @@ Script `mock/send-evaluation-links.js <batchId>` (hoặc `npm run evaluation-lin
 - Một client dùng chung (ví dụ `ExternalApiClient`) tự gắn `X-Service-Key`, timeout 5 giây, thử lại 2 lần khi lỗi mạng. Các module NT-01, HS-02, NT-05, TT-01, TT-02, DT-02, UT-06 đều gọi qua client này.
 - Đổi lỗi: mock trả 404 → lỗi nghiệp vụ tương ứng (vé sai → 401); mock tắt hoặc quá thời gian → backend trả `503 {"code":"EXTERNAL_UNAVAILABLE"}`. Không để lộ lỗi 500 ra ngoài.
 - Không chép dữ liệu mock vào backend. Backend luôn lấy qua HTTP; dữ liệu lưu lại (ví dụ `external_records` của NT-05) là kết quả đồng bộ, không phải seed gõ tay.
+
+
+### TT-03: fixture tiến độ
+
+Không đổi endpoint hoặc payload PM. Mock hỗ trợ `MOCK_DATA_FILE` để nạp snapshot riêng và giữ cùng nguồn khi `/mock/reload`; baseline `mock/data.json` không đổi. Fixture TT-03 thêm kỳ `IOC-JB-2026-12` của `lms-sv-003`, gồm task nghiệm thu thiếu điểm/điểm 0 và task chưa nghiệm thu. Chi tiết: `scripts/tt03/fixtures.json`.

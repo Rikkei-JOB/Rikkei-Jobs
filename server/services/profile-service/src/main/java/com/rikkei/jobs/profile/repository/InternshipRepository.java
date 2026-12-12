@@ -4,5 +4,6 @@ import java.util.*;
 import org.springframework.data.jpa.repository.JpaRepository;
 public interface InternshipRepository extends JpaRepository<Internship, UUID> {
     List<Internship> findAllByUserId(UUID userId);
+    Optional<Internship> findByUserIdAndBatchId(UUID userId,String batchId);
     List<Internship> findAllByUserIdIn(Collection<UUID> userIds);
 }

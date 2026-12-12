@@ -8,15 +8,12 @@ import { Alert } from "@/app/components/ui/alert";
 import type { Internship } from "@/interface/internship";
 import { internshipService } from "@/services/internship.service";
 import { getErrorMessage } from "@/services/api";
+import { IocInternshipCards } from "@/app/components/internships/ioc-internship-cards";
+import { useAuthStore } from "@/hooks/use-auth-store";
 import { META, SECONDARY_CTA } from "./display";
 
-function date(value: string | null) {
-  if (!value) return "Chưa có";
-  const [year, month, day] = value.split("-");
-  return `${day}/${month}/${year}`;
-}
-
 export function IocInternships({ userId }: { userId?: string }) {
+  const ownerId = useAuthStore(s => s.user?.id);
   const [items, setItems] = useState<Internship[] | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -51,26 +48,9 @@ export function IocInternships({ userId }: { userId?: string }) {
           <GraduationCap className="size-7" aria-hidden />
           <p className="text-sm font-medium">{userId ? "Ứng viên chưa có thông tin thực tập IOC" : "Bạn chưa có thông tin thực tập IOC"}</p>
         </div> : null}
-        {items && items.length > 0 ? <ul className="space-y-4">{items.map(item => <li key={item.id} className="min-w-0 rounded-xl border border-border p-4">
-          <h3 className="break-words text-lg leading-[26px] font-semibold text-heading">{item.batchName ?? item.batchId}</h3>
-          <dl className="mt-3 grid min-w-0 gap-x-6 gap-y-3 text-sm leading-[22px] sm:grid-cols-2">
-            <Field label="Nhóm" value={item.groupName ?? "Chưa có"} />
-            <Field label="Đề tài" value={item.topicName ?? "Chưa có"} />
-            <Field label="Mentor" value={item.mentorEmail ?? "Chưa có"} />
-            <Field label="Thời gian" value={`${date(item.startDate)} – ${date(item.endDate)}`} />
-            <Field label="Điểm cuối kỳ" value={item.finalScore === null ? "Chưa có" : `${item.finalScore.toLocaleString("vi-VN")} / 10`} />
-            <Field label="Task" value={`${item.acceptedTaskCount} task đã nghiệm thu`} />
-          </dl>
-        </li>)}</ul> : null}
+        {!error && items && items.length > 0 ? <IocInternshipCards items={items} source={id => ({kind:"profile", userId:userId??ownerId??"", id})}/> : null}
         {latest ? <p className={META}>Đồng bộ gần nhất: {new Date(latest).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</p> : null}
       </CardContent>
     </Card>
   </section>;
-}
-
-function Field({ label, value }: { label: string; value: string }) {
-  return <div className="min-w-0">
-    <dt className={META}>{label}</dt>
-    <dd className="mt-1 text-[var(--body)] [overflow-wrap:anywhere]">{value}</dd>
-  </div>;
 }
