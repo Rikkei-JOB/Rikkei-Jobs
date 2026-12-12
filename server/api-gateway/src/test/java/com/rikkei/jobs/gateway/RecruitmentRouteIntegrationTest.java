@@ -23,6 +23,14 @@ class RecruitmentRouteIntegrationTest {
         registry.add("RECRUITMENT_SERVICE_URL", () -> "http://localhost:" + recruitment.getAddress().getPort());
     }
     @AfterAll static void stop() { recruitment.stop(0); }
+    @Test void routesInternDetailBeforeCompanyWildcard() throws Exception {
+        var request=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v1/companies/me/interns/72000000-0000-0000-0000-000000000001?page=2"))
+            .timeout(Duration.ofSeconds(10)).header("Authorization","Bearer hr-token").GET().build();
+        var response=HttpClient.newHttpClient().send(request,HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(received.get().path()).isEqualTo("/companies/me/interns/72000000-0000-0000-0000-000000000001");
+        assertThat(received.get().query()).isEqualTo("page=2");
+    }
     @Test void routesPublicBoardBeforeCompanyWildcard() throws Exception {
         for (String suffix : new String[]{"/board?q=nguyen&limit=30", "/board/matches/refresh?limit=100"}) {
             var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/jobs/job-id" + suffix))

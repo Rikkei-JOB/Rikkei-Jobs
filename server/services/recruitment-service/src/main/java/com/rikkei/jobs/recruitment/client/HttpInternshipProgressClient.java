@@ -29,6 +29,13 @@ public class HttpInternshipProgressClient implements InternshipProgressClient {
             return mapped;
         } catch(RestClientException e) {throw invalid();}
     }
+    public Detail detail(UUID userId,String batchId,int page,int size){
+        try {
+            var result=client.post().uri("/internal/internships/detail").body(Map.of("userId",userId,"batchId",batchId,"page",page,"size",size)).retrieve().body(Detail.class);
+            if(result==null || (result.available() && (result.detail()==null || !batchId.equals(result.detail().path("batchId").asText()))) || (!result.available() && result.detail()!=null))throw invalid();
+            return result;
+        }catch(RestClientException ex){throw invalid();}
+    }
     private RecruitmentDependencyException invalid() {
         return new RecruitmentDependencyException(503,"EXTERNAL_UNAVAILABLE","Không tải được tiến độ IOC");
     }
