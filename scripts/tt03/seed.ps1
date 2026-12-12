@@ -54,4 +54,3 @@ if($evaluation.status-eq'DRAFT'){Call POST "/evaluations/$evaluationId/submit" $
 $state=@{candidate1=@{token=$c1.accessToken;user=$c1.user};candidate3=@{token=$c3.accessToken;user=$c3.user};publicUrl=$cv.publicUrl;userId=$profile.userId;evaluationId=$evaluationId}
 $state | ConvertTo-Json -Depth 15 | Set-Content (Join-Path $runtime 'sessions.json') -Encoding utf8
 Write-Output "TT-03 ready: candidate1 3 tasks / mean 8.50 / final 8.5; candidate3 3 accepted / mean 3.50 / final null. Public: $($cv.publicUrl)"
-

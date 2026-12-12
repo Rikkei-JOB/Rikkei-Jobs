@@ -5,4 +5,3 @@ services:
       MOCK_DATA_FILE: /data/tt03-mock.json
     volumes:
       - ./.runtime/tt03/mock-data.json:/data/tt03-mock.json:ro
-

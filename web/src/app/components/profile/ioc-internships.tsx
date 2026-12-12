@@ -54,4 +54,3 @@ export function IocInternships({ userId }: { userId?: string }) {
     </Card>
   </section>;
 }
-

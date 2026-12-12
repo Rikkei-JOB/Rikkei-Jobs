@@ -1,5 +1,7 @@
 package com.rikkei.jobs.profile.dto;
 
+import static com.rikkei.jobs.profile.util.PublicContactRedactor.redact;
+
 import com.rikkei.jobs.common.dto.response.PageResponse;
 import com.rikkei.jobs.profile.dto.InternshipDetailResponse.*;
 import java.math.BigDecimal;
@@ -24,6 +26,34 @@ public record PublicInternshipDetailResponse(
     List<WeeklyAcceptedTasks> weeklyAcceptedTasks,
     PageResponse<AcceptedTask> tasks,
     MentorFeedback mentorFeedback) {
+  public PublicInternshipDetailResponse {
+    batchId = redact(batchId);
+    batchName = redact(batchName);
+    groupName = redact(groupName);
+    topicName = redact(topicName);
+    mentorName = redact(mentorName);
+    tasks =
+        new PageResponse<>(
+            tasks.items().stream()
+                .map(
+                    t ->
+                        new AcceptedTask(
+                            t.id(), redact(t.title()), t.acceptedScore(), t.acceptedAt()))
+                .toList(),
+            tasks.total(),
+            tasks.page(),
+            tasks.size());
+    mentorFeedback =
+        new MentorFeedback(
+            mentorFeedback.status(),
+            mentorFeedback.items().stream()
+                .map(
+                    c ->
+                        new MentorComment(
+                            redact(c.mentorName()), redact(c.overallComment()), c.submittedAt()))
+                .toList());
+  }
+
   public static PublicInternshipDetailResponse from(InternshipDetailResponse d, String mentorName) {
     return new PublicInternshipDetailResponse(
         d.id(),
@@ -57,5 +87,13 @@ public record PublicInternshipDetailResponse(
       long acceptedTaskCount,
       String status,
       String verifiedSource,
-      Instant syncedAt) {}
+      Instant syncedAt) {
+    public Card {
+      batchId = redact(batchId);
+      batchName = redact(batchName);
+      groupName = redact(groupName);
+      topicName = redact(topicName);
+      mentorName = redact(mentorName);
+    }
+  }
 }

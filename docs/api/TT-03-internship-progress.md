@@ -67,7 +67,7 @@ Danh sách kỳ TT-01 bổ sung status, verifiedSource và provisionalScore. Ngu
 
 HR detail phân biệt NOT_SYNCED (chưa có snapshot) và UNAVAILABLE (profile lỗi), không biến lỗi thành 0 task. Assessment lỗi chỉ làm phần nhận xét UNAVAILABLE; task/điểm vẫn xem được. Chỉ lấy overallComment của phiếu SUBMITTED, INTERNSHIP, đúng user và đợt; không đưa bản nháp/điểm tiêu chí ra TT-03.
 
-Mở `/candidate/profile`, `/profile/{userId}`, `/p/{token}` để xem thẻ và hộp task; HR mở `/hr/interns` rồi chọn ứng viên để xem `/hr/interns/{userId}`. Biểu đồ có số liệu dạng bảng mở rộng cho bàn phím/trình đọc màn hình. Trang token dùng tên mentor, không dùng email làm fallback.
+Mở `/candidate/profile`, `/profile/{userId}`, `/p/{token}` để xem thẻ và hộp task; HR mở `/hr/interns` rồi chọn ứng viên để xem `/hr/interns/{userId}`. Biểu đồ có số liệu dạng bảng mở rộng cho bàn phím/trình đọc màn hình. Trang token dùng tên mentor, không dùng email làm fallback. Projection IOC công khai che email và số điện thoại định dạng phổ biến trong tên task, nhận xét và metadata tự do; giữ nguyên nội dung ở nguồn/hồ sơ đăng nhập. Nhận xét chỉ có tab/xuống dòng bị bỏ qua, không làm ẩn các nhận xét hợp lệ khác.
 
 ## Kiểm chứng đã chạy
 
@@ -109,4 +109,3 @@ Live test chỉ bật khi TT03_LIVE=1, đọc JWT runtime từ seed; không gọ
 ![Đợt đang thực tập trên mobile](../screenshots/TT-03/hr-pending-360.png)
 
 Các bản tablet/mobile và hộp task cá nhân nằm trong [thư mục TT-03](../screenshots/TT-03/).
-

@@ -7,7 +7,7 @@ export type InternshipSource =
   | { kind: "profile"; userId: string; id: string }
   | { kind: "public"; token: string; id: string }
   | { kind: "company"; userId: string };
-export interface InternshipDetail extends InternshipCard {
+export interface InternshipDetail extends Omit<InternshipCard, "acceptedTaskCount"> {
   status: "IN_PROGRESS" | "COMPLETED";
   verifiedSource: "lms-pm";
   summary: { acceptedTaskCount: number; provisionalScore: number | null };

@@ -39,16 +39,22 @@ public class InternshipFeedbackService {
             pmBatchId);
     if (mapping.isEmpty()) return new InternshipFeedbackResponse("UNLINKED", List.of());
     var rows =
-        jdbc.query(
-            "SELECT mentor_id,overall_comment,submitted_at FROM assessment.evaluations WHERE"
-                + " user_id=? AND batch_id=? AND context='INTERNSHIP' AND status='SUBMITTED' AND"
-                + " overall_comment IS NOT NULL AND TRIM(overall_comment)<>'' ORDER BY submitted_at"
-                + " DESC,id",
-            (rs, n) ->
-                new Row(
-                    rs.getObject(1, UUID.class), rs.getString(2), rs.getTimestamp(3).toInstant()),
-            userId,
-            mapping.getFirst());
+        jdbc
+            .query(
+                "SELECT mentor_id,overall_comment,submitted_at FROM assessment.evaluations WHERE"
+                    + " user_id=? AND batch_id=? AND context='INTERNSHIP' AND status='SUBMITTED'"
+                    + " AND overall_comment IS NOT NULL AND TRIM(overall_comment)<>'' ORDER BY"
+                    + " submitted_at DESC,id",
+                (rs, n) ->
+                    new Row(
+                        rs.getObject(1, UUID.class),
+                        rs.getString(2),
+                        rs.getTimestamp(3).toInstant()),
+                userId,
+                mapping.getFirst())
+            .stream()
+            .filter(row -> !row.comment().isBlank())
+            .toList();
     Map<UUID, String> names = new HashMap<>();
     var ids = rows.stream().map(Row::mentorId).distinct().toList();
     for (int offset = 0; offset < ids.size(); offset += 100) {

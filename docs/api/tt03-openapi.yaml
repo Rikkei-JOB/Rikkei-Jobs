@@ -734,6 +734,8 @@ components:
           $ref: '#/components/schemas/Feedback'
         mentorName:
           type: string
+      description: 'Projection token: che email/số điện thoại định dạng phổ biến trong
+        text tự do; không sửa dữ liệu nguồn.'
     Card:
       type: object
       required:

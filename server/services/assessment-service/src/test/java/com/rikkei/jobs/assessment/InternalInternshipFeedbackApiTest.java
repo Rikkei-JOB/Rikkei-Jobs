@@ -64,6 +64,7 @@ class InternalInternshipFeedbackApiTest {
     row(UUID.randomUUID(), batch, "SUBMITTED", "INTERNSHIP", "Other user", 3);
     row(user, UUID.randomUUID(), "SUBMITTED", "INTERNSHIP", "Other batch", 3);
     row(user, batch, "SUBMITTED", "INTERNSHIP", " ", 4);
+    row(user, batch, "SUBMITTED", "INTERNSHIP", "\t\n", 4);
     mvc.perform(
             post("/internal/internships/feedback")
                 .header("X-Internal-Key", "tt03-key")
