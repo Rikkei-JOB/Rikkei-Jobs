@@ -1,5 +1,6 @@
 "use client"
 
+import { useRef } from "react"
 import { Button } from "@/app/components/ui/button"
 import { EnrollmentState } from "@/app/components/course-suggestions/enrollment-state"
 import { LevelRange } from "@/app/components/course-suggestions/level-range"
@@ -22,6 +23,9 @@ interface SuggestionItemCardProps {
 export function SuggestionItemCard({ item }: SuggestionItemCardProps) {
   const enroll = useEnroll()
   const enrollments = useEnrollments()
+  // Chặn đồng bộ ngay trong handler: hai lần bấm trong cùng một nhịp (trước khi React cập nhật
+  // trạng thái khoá nút) chỉ gửi đúng một request ghi danh.
+  const submittingRef = useRef<string | null>(null)
 
   // Khoá đang được ghi danh (hoặc vừa ghi danh thành công) bởi thẻ này.
   const enrolledCourseId = enroll.variables?.lmsCourseId
@@ -47,9 +51,14 @@ export function SuggestionItemCard({ item }: SuggestionItemCardProps) {
               className="w-full sm:w-auto"
               aria-label={`Ghi danh khoá ${course.name}`}
               disabled={locked}
-              onClick={() =>
-                enroll.mutate({ lmsCourseId: course.lmsCourseId, skillId: item.skill.id })
-              }
+              onClick={() => {
+                if (submittingRef.current !== null) return
+                submittingRef.current = course.lmsCourseId
+                enroll.mutate(
+                  { lmsCourseId: course.lmsCourseId, skillId: item.skill.id },
+                  { onSettled: () => { submittingRef.current = null } },
+                )
+              }}
             >
               Ghi danh
             </Button>
