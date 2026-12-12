@@ -26,6 +26,7 @@ import {
   UserSearch,
   Users,
   MailOpen,
+  Mic,
   type LucideIcon,
 } from "lucide-react";
 import type { Role } from "@/interface/auth";
@@ -52,6 +53,9 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Phỏng vấn", href: "/candidate/interviews", icon: CalendarDays },
     { label: "Phân tích kỹ năng", href: "/candidate/gap-analysis", icon: Target },
     { label: "Khoá học gợi ý", href: "/candidate/course-suggestions", icon: GraduationCap },
+    { label: "Luyện phỏng vấn", href: "/candidate/interview-practice", icon: Mic },
+    { label: "Tự đánh giá", href: "/candidate/self-assessment", icon: ClipboardCheck },
+    { label: "So sánh năng lực", href: "/candidate/skill-comparison", icon: Scale },
     { label: "Lộ trình", href: "/candidate/roadmap", icon: Map },
     { label: "Trợ lý AI", href: "/candidate/assistant", icon: Bot },
   ],
@@ -92,6 +96,7 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Mẫu phiếu đánh giá", href: "/admin/evaluation-templates", icon: ClipboardList },
     { label: "Báo dữ liệu sai", href: "/admin/data-reports", icon: FileWarning },
     { label: "Lịch sử thay đổi", href: "/admin/change-logs", icon: History },
+    { label: "Google OAuth", href: "/admin/google-oauth", icon: SlidersHorizontal },
     { label: "Cấu hình AI", href: "/admin/ai-config", icon: SlidersHorizontal },
     { label: "Nhật ký AI", href: "/admin/ai-logs", icon: ScrollText },
   ],
@@ -128,6 +133,7 @@ export const ROLE_NAV_GROUPS: Partial<Record<Role, NavGroup[]>> = {
     { label: "Kiểm duyệt", items: pick("ADMIN", "/admin/jobs", "/admin/applications") },
     { label: "Danh mục", items: pick("ADMIN", "/admin/skills", "/admin/score-weights", "/admin/evaluation-templates") },
     { label: "Dữ liệu", items: pick("ADMIN", "/admin/data-reports", "/admin/change-logs") },
+    { label: "Tích hợp", items: pick("ADMIN", "/admin/google-oauth") },
     { label: "Trợ lý AI", items: pick("ADMIN", "/admin/ai-config", "/admin/ai-logs") },
   ],
 };

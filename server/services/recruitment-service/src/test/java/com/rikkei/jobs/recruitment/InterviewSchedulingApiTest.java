@@ -26,7 +26,7 @@ class InterviewSchedulingApiTest extends InterviewIntegrationSupport {
         assertEquals(1,jdbc.queryForObject("select count(*) from recruitment.interview_slots where status='CANCELLED'",Integer.class));
         UUID cancelled=jdbc.queryForObject("select id from recruitment.interview_slots where status='CANCELLED'",UUID.class);
         pick(cancelled).andExpect(status().isConflict());
-        verify(meet,times(1)).create(any(),any(),any(),any());
+        verify(meet,times(1)).create(any(),any(),any(),any(),any());
     }
     @Test void enforcesOwnershipRolesAndSlotMembership() throws Exception {
         UUID slot=propose(3600);
@@ -37,7 +37,7 @@ class InterviewSchedulingApiTest extends InterviewIntegrationSupport {
     }
     @Test void upstreamFailureLeavesProposalOpen() throws Exception {
         UUID slot=propose(3600);
-        when(meet.create(any(),any(),any(),any())).thenThrow(new RecruitmentDependencyException(503,"MEET_UNAVAILABLE","Meet unavailable"));
+        when(meet.create(any(),any(),any(),any(),any())).thenThrow(new RecruitmentDependencyException(503,"MEET_UNAVAILABLE","Meet unavailable"));
         pick(slot).andExpect(status().isServiceUnavailable());
         assertEquals(0,count("interview_schedules"));
         assertEquals("OPEN",jdbc.queryForObject("select status from recruitment.interview_slots where id=?",String.class,slot));

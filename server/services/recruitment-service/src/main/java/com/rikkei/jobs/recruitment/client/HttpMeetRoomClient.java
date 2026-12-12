@@ -4,11 +4,13 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 @Component
+@ConditionalOnProperty(name="app.recruitment.meet-provider", havingValue="mock", matchIfMissing=true)
 public class HttpMeetRoomClient implements MeetRoomClient {
     private final RestClient client;
     private final String key;
@@ -21,7 +23,7 @@ public class HttpMeetRoomClient implements MeetRoomClient {
         var factory=new SimpleClientHttpRequestFactory();factory.setConnectTimeout(connect);factory.setReadTimeout(read);
         this.client=builder.clone().baseUrl(base).requestFactory(factory).build();this.key=key;
     }
-    public String create(UUID slotId,String title,Instant startAt,Instant endAt) {
+    public String create(UUID companyId,UUID slotId,String title,Instant startAt,Instant endAt) {
         try {
             if(key.isBlank()) throw new IllegalStateException("Missing Meet key");
             var room=client.post().uri("/meet/rooms").header("X-Service-Key",key).header("Idempotency-Key",slotId.toString())

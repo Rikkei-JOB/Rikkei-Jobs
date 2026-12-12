@@ -1,6 +1,7 @@
 package com.rikkei.jobs.assessment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -19,9 +20,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rikkei.jobs.assessment.client.ChangeLogClient;
 import com.rikkei.jobs.assessment.config.ExternalUnavailableException;
+import com.rikkei.jobs.assessment.entity.SelfAssessment;
 import com.rikkei.jobs.assessment.repository.EvaluationTemplateRepository;
+import com.rikkei.jobs.assessment.repository.SelfAssessmentRepository;
 import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
 import com.rikkei.jobs.common.config.security.principle.Role;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -53,6 +59,7 @@ class AdminTemplateApiTest {
     @Autowired JwtUtils jwt;
     @Autowired ObjectMapper json;
     @Autowired EvaluationTemplateRepository templates;
+    @Autowired SelfAssessmentRepository selfAssessments;
     @MockBean ChangeLogClient changeLog;
 
     @BeforeEach
@@ -146,6 +153,111 @@ class AdminTemplateApiTest {
             call(request, role, Map.of()).andExpect(status().isForbidden());
         }
         mvc.perform(get("/admin/evaluation-templates")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void targetPositionCodeIsKeptWhenOmittedClearedWhenBlankAndSetWhenGiven() throws Exception {
+        Map<String, Object> createBody = new HashMap<>(
+                template("DG02 Mã vị trí", "INTERNSHIP", criterion("TESTING", "Kiểm thử", 1)));
+        createBody.put("targetPositionCode", "tester");
+        JsonNode created = body(call(post("/admin/evaluation-templates"), Role.ADMIN, createBody)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.targetPositionCode").value("TESTER")));
+        String id = created.path("id").asText();
+
+        ArgumentCaptor<List<ChangeLogClient.Change>> captor = ArgumentCaptor.forClass(List.class);
+        verify(changeLog).record(eq(id), anyString(), captor.capture(), anyString());
+        assertThat(captor.getValue())
+                .contains(new ChangeLogClient.Change("targetPositionCode", null, "TESTER"));
+
+        // Không gửi targetPositionCode -> giữ nguyên giá trị cũ, không ghi change-log cho trường này.
+        reset(changeLog);
+        call(put("/admin/evaluation-templates/" + id), Role.ADMIN,
+                template("DG02 Mã vị trí", "INTERNSHIP", criterion("TESTING", "Kiểm thử", 1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetPositionCode").value("TESTER"));
+        verify(changeLog).record(eq(id), anyString(), captor.capture(), anyString());
+        assertThat(captor.getValue()).noneMatch(c -> "targetPositionCode".equals(c.field()));
+
+        // Gửi chuỗi rỗng -> xoá mã vị trí về null.
+        reset(changeLog);
+        Map<String, Object> clearBody = new HashMap<>(
+                template("DG02 Mã vị trí", "INTERNSHIP", criterion("TESTING", "Kiểm thử", 1)));
+        clearBody.put("targetPositionCode", "");
+        call(put("/admin/evaluation-templates/" + id), Role.ADMIN, clearBody)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetPositionCode").value(nullValue()));
+        verify(changeLog).record(eq(id), anyString(), captor.capture(), anyString());
+        assertThat(captor.getValue())
+                .contains(new ChangeLogClient.Change("targetPositionCode", "TESTER", null));
+
+        // Gửi giá trị mới -> chuẩn hoá chữ hoa và ghi change-log.
+        reset(changeLog);
+        Map<String, Object> setBody = new HashMap<>(
+                template("DG02 Mã vị trí", "INTERNSHIP", criterion("TESTING", "Kiểm thử", 1)));
+        setBody.put("targetPositionCode", "fullstack");
+        call(put("/admin/evaluation-templates/" + id), Role.ADMIN, setBody)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetPositionCode").value("FULLSTACK"));
+        verify(changeLog).record(eq(id), anyString(), captor.capture(), anyString());
+        assertThat(captor.getValue())
+                .contains(new ChangeLogClient.Change("targetPositionCode", null, "FULLSTACK"));
+
+        call(get("/admin/evaluation-templates/" + id), Role.ADMIN, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetPositionCode").value("FULLSTACK"));
+    }
+
+    @Test
+    void invalidTargetPositionCodeIs400() throws Exception {
+        Map<String, Object> badChars = new HashMap<>(
+                template("DG02 Mã sai", "INTERNSHIP", criterion("JAVA", "Java", 1)));
+        badChars.put("targetPositionCode", "abc-1");
+        call(post("/admin/evaluation-templates"), Role.ADMIN, badChars)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        Map<String, Object> tooLong = new HashMap<>(
+                template("DG02 Mã sai", "INTERNSHIP", criterion("JAVA", "Java", 1)));
+        tooLong.put("targetPositionCode", "A".repeat(101));
+        call(post("/admin/evaluation-templates"), Role.ADMIN, tooLong)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        assertThat(templates.findAll()).noneMatch(t -> t.getName().equals("DG02 Mã sai"));
+    }
+
+    @Test
+    void templateUsedOnlyBySelfAssessmentIsDeactivatedNotDeleted() throws Exception {
+        JsonNode created = body(call(post("/admin/evaluation-templates"), Role.ADMIN,
+                template("DG02 Tự đánh giá dùng", "INTERNSHIP", criterion("JAVA", "Java", 1)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.inUse").value(false)));
+        String id = created.path("id").asText();
+        UUID templateId = UUID.fromString(id);
+
+        SelfAssessment assessment = new SelfAssessment();
+        assessment.setUserId(UUID.randomUUID());
+        assessment.setTemplateId(templateId);
+        assessment.setSubmittedAt(Instant.now());
+        selfAssessments.saveAndFlush(assessment);
+
+        call(get("/admin/evaluation-templates/" + id), Role.ADMIN, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inUse").value(true));
+
+        call(put("/admin/evaluation-templates/" + id), Role.ADMIN,
+                template("DG02 Tự đánh giá dùng", "INTERNSHIP", criterion("SQL", "SQL", 1)))
+                .andExpect(status().isConflict());
+        call(put("/admin/evaluation-templates/" + id), Role.ADMIN,
+                template("DG02 Tự đánh giá dùng", "INTERVIEW", criterion("JAVA", "Java", 1)))
+                .andExpect(status().isConflict());
+
+        call(delete("/admin/evaluation-templates/" + id), Role.ADMIN, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted").value(false))
+                .andExpect(jsonPath("$.deactivated").value(true));
     }
 
     private static Map<String, Object> template(String name, String context, Map<?, ?>... criteria) {

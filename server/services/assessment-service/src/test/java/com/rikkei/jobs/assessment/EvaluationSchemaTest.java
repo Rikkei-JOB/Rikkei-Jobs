@@ -45,16 +45,21 @@ class EvaluationSchemaTest {
     @Autowired TestEntityManager em;
 
     @Test
-    void seedsTwoActiveTemplates() {
+    void seedsPositionTemplates() {
         assertThat(templates.findByActiveTrueAndContext(EvaluationContext.INTERNSHIP))
-            .extracting(EvaluationTemplate::getName).containsExactly("Java Backend – Thực tập");
+            .extracting(EvaluationTemplate::getName)
+            .containsExactlyInAnyOrder(
+                "Java Backend – Thực tập",
+                "Frontend ReactJS – Thực tập",
+                "Tester – Thực tập",
+                "Fullstack – Thực tập");
         assertThat(templates.findByActiveTrueAndContext(EvaluationContext.INTERVIEW))
             .extracting(EvaluationTemplate::getName).containsExactly("Phỏng vấn kỹ thuật chung");
     }
 
     @Test
     void javaBackendTemplateHasFiveCriteriaWithCatalogSkillCodes() {
-        EvaluationTemplate t = templates.findByActiveTrueAndContext(EvaluationContext.INTERNSHIP).get(0);
+        EvaluationTemplate t = templates.findById(UUID.fromString("a1000000-0000-0000-0000-000000000001")).orElseThrow();
         List<EvaluationCriterion> list = criteria.findByTemplateId(t.getId());
         assertThat(list).hasSize(5);
         assertThat(list).extracting(EvaluationCriterion::getSkillCode)
@@ -65,7 +70,7 @@ class EvaluationSchemaTest {
 
     @Test
     void savesAndReadsBackEvaluationWithScore() {
-        EvaluationTemplate t = templates.findByActiveTrueAndContext(EvaluationContext.INTERNSHIP).get(0);
+        EvaluationTemplate t = templates.findById(UUID.fromString("a1000000-0000-0000-0000-000000000001")).orElseThrow();
         EvaluationCriterion c = criteria.findByTemplateId(t.getId()).get(0);
 
         Evaluation e = new Evaluation();

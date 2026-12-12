@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
-/** Lấy danh sách JD xếp theo điểm khớp (DN-06) từ company-service, chuyển tiếp token của ứng viên. */
+/** Đọc JD và điểm khớp (DN-06) từ company-service, chuyển tiếp token của ứng viên. */
 @Slf4j
 @Component
 public class CompanyMatchClient {
@@ -38,6 +38,10 @@ public class CompanyMatchClient {
                            List<SkillMatch> missing, String fingerprint) {
     }
 
+    /** Nội dung JD gửi cho AI-03; level là tên enum của company-service. */
+    public record JobInfo(UUID id, String title, String position, String level, String description, String requirements) {
+    }
+
     private record Match(List<SkillMatch> met, List<SkillMatch> missing) {
     }
 
@@ -53,17 +57,34 @@ public class CompanyMatchClient {
 
     /** Tên mọi kỹ năng một JD yêu cầu (AI-02). */
     public List<String> jobSkills(UUID jobId, String authorization) {
+        return skillMatches(jobId, authorization).stream().map(SkillMatch::skill).toList();
+    }
+
+    /** Mọi kỹ năng JD yêu cầu kèm điểm của ứng viên (đạt trước, chưa đạt sau). */
+    public List<SkillMatch> skillMatches(UUID jobId, String authorization) {
         try {
             Match match = restClient.get()
                     .uri("/jobs/{id}/match/me", jobId)
                     .header(HttpHeaders.AUTHORIZATION, authorization)
                     .retrieve()
                     .body(Match.class);
-            return Stream.concat(match.met().stream(), match.missing().stream()).map(SkillMatch::skill).toList();
+            return Stream.concat(match.met().stream(), match.missing().stream()).toList();
         } catch (HttpClientErrorException.NotFound e) {
             throw new ResourceNotFoundException("Không tìm thấy tin tuyển dụng.");
         } catch (Exception e) {
             log.error("Không gọi được company-service /jobs/{}/match/me: {}", jobId, e.getMessage());
+            throw new ExternalUnavailableException(UNAVAILABLE);
+        }
+    }
+
+    /** JD đang tuyển (AI-03); JD chưa duyệt hoặc đã đóng trả 404. track=false: luyện phỏng vấn không tính là lượt xem JD. */
+    public JobInfo job(UUID jobId) {
+        try {
+            return restClient.get().uri("/public/jobs/{id}?track=false", jobId).retrieve().body(JobInfo.class);
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new ResourceNotFoundException("Không tìm thấy tin tuyển dụng.");
+        } catch (Exception e) {
+            log.error("Không gọi được company-service /public/jobs/{}: {}", jobId, e.getMessage());
             throw new ExternalUnavailableException(UNAVAILABLE);
         }
     }

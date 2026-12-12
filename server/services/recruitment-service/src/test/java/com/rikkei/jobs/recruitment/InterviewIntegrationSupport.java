@@ -17,7 +17,7 @@ abstract class InterviewIntegrationSupport extends ApplicationIntegrationSupport
     UUID roundId,applicationId;
     @BeforeEach void setupInterview() throws Exception {
         when(identities.get(any())).thenAnswer(a->new CandidateIdentity(a.getArgument(0),"Candidate","candidate@test.local"));
-        when(meet.create(any(),any(),any(),any())).thenReturn("https://meet.test/room");
+        when(meet.create(any(),any(),any(),any(),any())).thenReturn("https://meet.test/room");
         applicationId=apply();
         jdbc.update("update recruitment.applications set status='INTERVIEW' where id=?",applicationId);
         roundId=UUID.randomUUID();
