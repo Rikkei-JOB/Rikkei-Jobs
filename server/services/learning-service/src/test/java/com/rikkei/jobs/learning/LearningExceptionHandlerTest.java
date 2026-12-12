@@ -41,6 +41,14 @@ class LearningExceptionHandlerTest {
                 .andExpect(jsonPath("$.message").value(LearningErrorCode.EXTERNAL_UNAVAILABLE.defaultMessage()));
     }
 
+    @Test
+    void returns409WhenAlreadyEnrolledThrown() throws Exception {
+        mvc.perform(get("/already-enrolled"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ALREADY_ENROLLED"))
+                .andExpect(jsonPath("$.message").value("Bạn đã ghi danh khoá học này"));
+    }
+
     @RestController
     static class ThrowingController {
 
@@ -53,6 +61,11 @@ class LearningExceptionHandlerTest {
         @GetMapping("/boom-default")
         String boomDefault() {
             throw new LearningException(LearningErrorCode.EXTERNAL_UNAVAILABLE);
+        }
+
+        @GetMapping("/already-enrolled")
+        String alreadyEnrolled() {
+            throw new LearningException(LearningErrorCode.ALREADY_ENROLLED);
         }
     }
 }

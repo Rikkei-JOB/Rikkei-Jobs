@@ -1,0 +1,207 @@
+# DT-02 - request mau goi y khoa hoc, ghi danh va cap nhat tien do (IntelliJ HTTP Client hoac VS Code REST Client).
+# Xem docs/api/dt02-openapi.yaml. Chay tu tren xuong duoi.
+# Chay truoc: Postgres, mock (9000), identity (profile dev), profile-service (profile dev + PROFILE_DEMO_DATA_ENABLED=true),
+# company-service (profile dev), learning-service, gateway (8080).
+# BAT BUOC: INTERNAL_SERVICE_KEY=dev-internal-key cho company, profile VA learning
+#   (neu khong API tra 503 EXTERNAL_UNAVAILABLE; learning dung khoa nay de ghi bang chung sang profile-service).
+# learning-service can LMS_BASE_URL (mac dinh http://localhost:9000) va LMS_SERVICE_KEY=dev-key.
+# Tai khoan mau: lms-sv-001 (C1), hr1@rikkeijobs.test / Test@123.
+# CHAY LAI TU DAU thi truoc tien xoa du lieu o Postgres va dat lai mock, de cac ket qua mong doi dung:
+#   delete from learning.enrollments;
+#   delete from learning.candidate_targets;
+#   POST http://localhost:9000/mock/reset  (header X-Service-Key: dev-key)  -- xem request 0 ben duoi
+# Con so mong doi (diem, current, gap) chua duoc dien: "dien sau khi chay that (T10)".
+
+@gw = http://localhost:8080/api/v1
+@mock = http://localhost:9000
+@mockKey = dev-key
+@posJava = 00000000-0000-0000-0004-000000000001
+# Id ky nang (danh muc profile-service): OOP, REST_API, DOCKER
+@skillOop = 00000000-0000-0000-0001-000000000013
+@skillRest = 00000000-0000-0000-0001-000000000005
+@skillDocker = 00000000-0000-0000-0001-000000000011
+@lmsUser = lms-sv-001
+
+############################## 0. Dat lai mock ##############################
+
+### 0. Xoa du lieu trong bo nho cua mock -> 200
+POST {{mock}}/mock/reset
+X-Service-Key: {{mockKey}}
+
+############################## 1. Token ##############################
+
+### 1a. Xin ve SSO cho lms-sv-001 (chi dev) -> 200 {ticket, issuedAt}
+# @name c1Ticket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-sv-001" }
+
+### 1b. Doi ve lay token ung vien C1 (trong 60 giay, dung mot lan) -> 200 {accessToken, user}
+# @name c1Sso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{c1Ticket.response.body.ticket}}" }
+
+### 1c. hr1 (Cong ty A) -> 200 {accessToken, ...}
+# @name hr1Login
+POST {{gw}}/auth/login
+Content-Type: application/json
+
+{ "email": "hr1@rikkeijobs.test", "password": "Test@123" }
+
+############################## 2. Dat muc tieu ##############################
+
+### 2.1 Goi y khi chua chon muc tieu (C1) -> 404 TARGET_NOT_SET
+GET {{gw}}/me/course-suggestions
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.2 Chon vi tri Java Backend Fresher (C1) -> 200 {type:POSITION, id, name:"Java Backend Fresher"}
+PUT {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "positionId": "{{posJava}}" }
+
+############################## 3. Nghiem thu 1 - goi y dung bang ##############################
+
+### 3.1 Goi y khoa hoc (C1) -> 200
+# Mong doi (design muc 6): OOP -> LMS-C-JAVA-02; REST_API -> LMS-C-SPRING-01; DOCKER -> LMS-C-DOCKER-01;
+# TESTING -> courses []. enrollment la null o moi khoa.
+# Con so current/required/gap: dien sau khi chay that (T10).
+GET {{gw}}/me/course-suggestions
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 3.2 Danh sach ghi danh khi chua ghi danh (C1) -> 200 []
+GET {{gw}}/me/enrollments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+############################## 4. Nghiem thu 2 - ghi danh lan hai 409 ##############################
+
+### 4.1 Ghi danh LMS-C-SPRING-01 cho REST_API (C1) -> 201 {status:ENROLLED, progress:0, score:null, evidenceSynced:false}
+# id va enrolledAt: dien sau khi chay that (T10).
+POST {{gw}}/me/enrollments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "lmsCourseId": "LMS-C-SPRING-01", "skillId": "{{skillRest}}" }
+
+### 4.2 Ghi danh lan hai cung khoa (C1) -> 409 ALREADY_ENROLLED (khong goi mock)
+POST {{gw}}/me/enrollments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "lmsCourseId": "LMS-C-SPRING-01", "skillId": "{{skillRest}}" }
+
+### 4.3 Goi y sau khi ghi danh (C1) -> 200, khoa LMS-C-SPRING-01 co enrollment {status:ENROLLED, progress:0}
+GET {{gw}}/me/course-suggestions
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 4.4 Loi: khoa khong khop ky nang -> 404 NOT_FOUND
+POST {{gw}}/me/enrollments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "lmsCourseId": "LMS-C-SPRING-01", "skillId": "{{skillOop}}" }
+
+### 4.5 Loi: thieu lmsCourseId -> 400 VALIDATION_ERROR
+POST {{gw}}/me/enrollments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "skillId": "{{skillRest}}" }
+
+### 4.6 Loi: skillId khong phai UUID -> 400 BAD_REQUEST
+POST {{gw}}/me/enrollments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "lmsCourseId": "LMS-C-SPRING-01", "skillId": "khong-phai-uuid" }
+
+### 4.7 Loi: HR khong phai ung vien -> 403 FORBIDDEN
+GET {{gw}}/me/enrollments
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+
+### 4.8 Loi: khong co Authorization -> 401
+GET {{gw}}/me/enrollments
+
+############################## 5. Nghiem thu 3 - chi so tang sau khi hoan thanh ##############################
+
+### 5.0 Gap-analysis truoc khi hoan thanh (C1) -> 200, ghi lai current va gap cua REST_API
+# Mong doi: current 0.00, gap 60.00 theo design muc 6 (xac nhan khi chay that, T10).
+GET {{gw}}/me/gap-analysis
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 5.1 Mock danh dau khoa hoan thanh -> 200
+PATCH {{mock}}/mock/enrollments
+X-Service-Key: {{mockKey}}
+Content-Type: application/json
+
+{ "lmsUserId": "{{lmsUser}}", "courseId": "LMS-C-SPRING-01", "status": "COMPLETED", "progress": 100, "score": 8 }
+
+### 5.2 Lam moi tien do (C1) -> 200, ghi danh LMS-C-SPRING-01 COMPLETED, progress 100, score 80, evidenceSynced true
+# Diem 8 (thang 10) luu 80.00 (thang 100). completedAt: dien sau khi chay that (T10).
+POST {{gw}}/me/enrollments/refresh
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 5.3 Gap-analysis sau khi hoan thanh (C1) -> 200, current cua REST_API tang, gap giam
+# current/gap moi: dien sau khi chay that (T10).
+GET {{gw}}/me/gap-analysis
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 5.4 Lam moi lan hai (C1) -> 200, khong sinh them bang chung (sourceRef on dinh), current khong doi
+POST {{gw}}/me/enrollments/refresh
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+############################## 6. Nghiem thu 4 - mock tat -> 503 ##############################
+
+# TAT mock (dung tien trinh node o cong 9000) hoac tro LMS_BASE_URL cua learning-service sang dia chi sai roi khoi dong lai learning.
+### 6.1 Ghi danh khi LMS tat (C1) -> 503 EXTERNAL_UNAVAILABLE, bang learning.enrollments khong co dong moi
+POST {{gw}}/me/enrollments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "lmsCourseId": "LMS-C-DOCKER-01", "skillId": "{{skillDocker}}" }
+
+### 6.2 Lam moi khi LMS tat (C1) -> 503 EXTERNAL_UNAVAILABLE, khong doi gi
+POST {{gw}}/me/enrollments/refresh
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 6.3 Danh sach ghi danh khi LMS tat (C1) -> 200, courseName lay tu du lieu du phong (khong 503)
+GET {{gw}}/me/enrollments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+# BAT LAI mock (cd mock; npm start) truoc khi chay muc 7.
+
+############################## 7. Nghiem thu 5 - profile-service loi -> evidenceSynced false ##############################
+
+# Chuan bi: ghi danh them mot khoa moi (mock da bat lai), danh dau COMPLETED, roi DUNG profile-service truoc khi refresh.
+### 7.1 Ghi danh LMS-C-DOCKER-01 cho DOCKER (C1) -> 201
+POST {{gw}}/me/enrollments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "lmsCourseId": "LMS-C-DOCKER-01", "skillId": "{{skillDocker}}" }
+
+### 7.2 Mock danh dau hoan thanh -> 200
+PATCH {{mock}}/mock/enrollments
+X-Service-Key: {{mockKey}}
+Content-Type: application/json
+
+{ "lmsUserId": "{{lmsUser}}", "courseId": "LMS-C-DOCKER-01", "status": "COMPLETED", "progress": 100, "score": 7 }
+
+# DUNG profile-service (cong 8082), giu nguyen cac service con lai.
+### 7.3 Lam moi khi profile-service tat (C1) -> 200, ban ghi LMS-C-DOCKER-01 COMPLETED nhung evidenceSynced false
+POST {{gw}}/me/enrollments/refresh
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+# BAT LAI profile-service roi chay tiep.
+### 7.4 Lam moi sau khi profile-service chay lai (C1) -> 200, LMS-C-DOCKER-01 evidenceSynced true (ghi bu)
+POST {{gw}}/me/enrollments/refresh
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 7.5 Gap-analysis (C1) -> 200, current cua DOCKER tang theo bang chung vua ghi bu
+# Con so: dien sau khi chay that (T10).
+GET {{gw}}/me/gap-analysis
+Authorization: Bearer {{c1Sso.response.body.accessToken}}

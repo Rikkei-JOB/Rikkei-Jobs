@@ -170,6 +170,29 @@ erDiagram
         TIMESTAMPTZ computed_at
     }
 
+    skill_course_mappings {
+        UUID id PK
+        UUID skill_id UK "skills.id của profile-service, không FK; UNIQUE (skill_id, lms_course_id)"
+        VARCHAR lms_course_id UK "100, mã khoá học bên LMS"
+        VARCHAR course_name "255, tên dự phòng khi mock không trả lời"
+        VARCHAR lesson_hint "500"
+        VARCHAR level_from "BASIC | FAIR | GOOD | EXCELLENT"
+        VARCHAR level_to "cùng tập giá trị, level_from <= level_to theo thứ tự bậc"
+    }
+
+    enrollments {
+        UUID id PK
+        UUID user_id UK "identity users.id, không FK; UNIQUE (user_id, lms_course_id)"
+        VARCHAR lms_course_id UK "100"
+        UUID skill_id "skills.id của profile-service, không FK"
+        VARCHAR status "ENROLLED | IN_PROGRESS | COMPLETED"
+        INT progress "0..100, mặc định 0"
+        NUMERIC score "5,2, thang 100, nullable"
+        TIMESTAMPTZ enrolled_at
+        TIMESTAMPTZ completed_at "nullable"
+        TIMESTAMPTZ evidence_synced_at "nullable; chỉ đặt khi đã ghi bằng chứng; trống = còn nợ bằng chứng (gồm cả COMPLETED chưa có điểm hợp lệ), lần sau thử lại"
+    }
+
     uploaded_files {
         UUID id PK
         UUID user_id "identity UUID"
@@ -466,10 +489,14 @@ erDiagram
 | assessment-service | `assessment` | `UPDATE` gắn `JAVA_BACKEND_FRESHER` cho mẫu Java Backend – Thực tập; seed 3 mẫu bối cảnh `INTERNSHIP` kèm tiêu chí: Frontend ReactJS – Thực tập (`FRONTEND_REACT_FRESHER`), Tester – Thực tập (`TESTER`), Fullstack – Thực tập (`FULLSTACK`) | `V5__seed_position_templates.sql` | DG-02 |
 | learning-service | `learning` | `target_positions`, `position_skills`, `candidate_targets`, `gap_results` | `V1__gap_analysis.sql` | DT-01 |
 | learning-service | `learning` | seed 4 vị trí mẫu và kỹ năng yêu cầu của từng vị trí | `V2__seed_positions.sql` | DT-01 |
+| learning-service | `learning` | `skill_course_mappings` (ánh xạ kỹ năng - khoá học LMS, `UNIQUE (skill_id, lms_course_id)`), `enrollments` (ghi danh khoá học, `UNIQUE (user_id, lms_course_id)`) và chỉ mục `idx_enrollments_status (status)` | `V3__course_enrollments.sql` | DT-02 |
+| learning-service | `learning` | seed 10 ánh xạ kỹ năng - khoá học LMS | `V4__seed_course_mappings.sql` | DT-02 |
 
 Bảng `job_views` thuộc schema `company` (DN-04 ghi mỗi lần mở `GET /public/jobs/{id}` với `track=true`, phục vụ thống kê UT-05; `user_id` không đặt khoá ngoại chéo schema và nhận `NULL` với khách).
 
-Bảng `gap_results` (schema `learning`) là ảnh chụp kết quả mỗi lần phân tích: xoá rồi chèn lại theo `(user_id, target_type, target_id)`, lưu cả kỹ năng đã đạt (`gap = 0`) để dựng lại readiness; DT-02 và DT-03 sẽ đọc bảng này. `candidate_targets` mỗi ứng viên một dòng, đổi mục tiêu là ghi đè; `user_id`, `job_id` và các cột `*_id` của `gap_results` chỉ lưu id, không có khoá ngoại chéo service.
+Bảng `gap_results` (schema `learning`) là ảnh chụp kết quả mỗi lần phân tích: xoá rồi chèn lại theo `(user_id, target_type, target_id)`, lưu cả kỹ năng đã đạt (`gap = 0`) để dựng lại readiness; DT-02 lấy kết quả khoảng thiếu qua `GapAnalysisService.analyze` (không đọc trực tiếp bảng `gap_results`) và DT-03 sẽ đọc bảng này. `candidate_targets` mỗi ứng viên một dòng, đổi mục tiêu là ghi đè; `user_id`, `job_id` và các cột `*_id` của `gap_results` chỉ lưu id, không có khoá ngoại chéo service.
+
+Bảng `enrollments` (schema `learning`, DT-02) có khoá duy nhất `(user_id, lms_course_id)`: mỗi ứng viên ghi danh một khoá đúng một lần, kể cả khi khác `skill_id`. `evidence_synced_at` trống nghĩa là còn nợ bằng chứng (đã `COMPLETED` nhưng chưa ghi sang profile-service, lần đồng bộ sau ghi bù). `score` lưu thang 100 (điểm LMS thang 10 nhân 10). `skill_course_mappings` có `UNIQUE (skill_id, lms_course_id)`, `level_from` ≤ `level_to` theo thứ tự bậc và `course_name` chỉ là tên dự phòng khi LMS không trả lời. `user_id`, `skill_id` chỉ lưu id, không có khoá ngoại chéo service; `lms_course_id` là mã khoá học bên LMS.
 
 Bảng `self_assessment_locks` (schema `assessment`) giữ tối đa một dòng mỗi ứng viên (`user_id`), dùng để khoá mức dòng trong transaction nhằm tuần tự hoá các lần gửi tự đánh giá đồng thời và bảo đảm cửa sổ trượt 7 ngày (DG-02). Các cột `user_id` (trỏ `users.id` của identity-service) và `skill_id` trong `self_assessment_scores` (trỏ `skills.id` của profile-service) chỉ lưu id tham chiếu, không đặt khoá ngoại chéo service.
 

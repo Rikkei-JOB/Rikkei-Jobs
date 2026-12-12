@@ -36,7 +36,7 @@ spring:
           filters: [StripPrefix=2]
         - id: learning
           uri: ${LEARNING_SERVICE_URL:http://localhost:8084}
-          predicates: ["Path=/api/v1/learning/**,/api/v1/target-positions,/api/v1/me/target,/api/v1/me/gap-analysis"]
+          predicates: ["Path=/api/v1/learning/**,/api/v1/target-positions,/api/v1/me/target,/api/v1/me/gap-analysis,/api/v1/me/course-suggestions,/api/v1/me/enrollments,/api/v1/me/enrollments/**"]
           filters: [StripPrefix=2]
         - id: recruitment-board
           uri: ${RECRUITMENT_SERVICE_URL:http://localhost:8083}
