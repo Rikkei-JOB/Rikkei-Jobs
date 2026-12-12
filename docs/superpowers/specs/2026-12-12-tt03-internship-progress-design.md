@@ -1,6 +1,6 @@
 # TT-03 — Chi tiết kết quả thực tập IOC
 
-Ngày: 2026-12-12. Trạng thái: đã chọn phương án mở rộng TT-01/TT-02; bản thiết kế chờ người dùng duyệt. Nhánh feature/TT-03-internship-progress; PR dự kiến vào test, tiêu đề bắt đầu [TT-03].
+Ngày: 2026-12-12. Trạng thái: người dùng đã duyệt toàn bộ bản thiết kế, gồm các đề xuất kỹ thuật và phạm vi công khai nhận xét, trong chat. Nhánh feature/TT-03-internship-progress; PR dự kiến vào test, tiêu đề bắt đầu [TT-03].
 
 ## Mục tiêu và phạm vi
 
