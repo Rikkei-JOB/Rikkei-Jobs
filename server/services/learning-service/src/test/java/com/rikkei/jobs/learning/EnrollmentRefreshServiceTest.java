@@ -207,6 +207,28 @@ class EnrollmentRefreshServiceTest {
     }
 
     @Test
+    void haiLanSyncLienTiep_diemNullRoiHopLe_ghiBangChungONuaSau() {
+        Enrollment e = enrollment(SPRING, EnrollmentStatus.ENROLLED, 0, null);
+        open(e);
+        // Lần 1: COMPLETED nhưng điểm null (LMS chấm chậm); lần 2: điểm đã hợp lệ.
+        when(lmsCourseClient.enrollments(LMS_USER)).thenReturn(
+                List.of(remote(SPRING, "COMPLETED", 100, null)),
+                List.of(remote(SPRING, "COMPLETED", 100, new BigDecimal("8"))));
+
+        service.sync(userId);
+        assertThat(e.getStatus()).isEqualTo(EnrollmentStatus.COMPLETED);
+        assertThat(e.getEvidenceSyncedAt()).as("sau lần 1 chưa ghi, giữ dòng mở").isNull();
+        verifyNoInteractions(profileEvidenceClient);
+
+        service.sync(userId);
+        assertThat(e.getEvidenceSyncedAt()).as("sau lần 2 đã ghi bằng chứng").isNotNull();
+        assertThat(e.getScore()).isEqualByComparingTo("80.00");
+        ArgumentCaptor<CourseEvidence> captor = ArgumentCaptor.forClass(CourseEvidence.class);
+        verify(profileEvidenceClient).write(org.mockito.ArgumentMatchers.eq(userId), captor.capture());
+        assertThat(captor.getValue().score()).isEqualByComparingTo("80.00");
+    }
+
+    @Test
     void diemNgoaiKhoangKhongGhiDeDiemCoSan() {
         for (String bad : new String[] {"10.01", "-1"}) {
             Enrollment e = enrollment(SPRING, EnrollmentStatus.IN_PROGRESS, 30, new BigDecimal("50.00"));
