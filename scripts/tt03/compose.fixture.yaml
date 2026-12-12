@@ -1,0 +1,8 @@
+# Run from repository root with compose.yaml as the first file.
+services:
+  mock:
+    environment:
+      MOCK_DATA_FILE: /data/tt03-mock.json
+    volumes:
+      - ./.runtime/tt03/mock-data.json:/data/tt03-mock.json:ro
+

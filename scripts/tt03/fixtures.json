@@ -1,0 +1,44 @@
+{
+  "internships": {
+    "lms-sv-003": [
+      {
+        "batchId": "IOC-JB-2026-12",
+        "batchName": "IOC Java Backend 12/2026",
+        "groupName": "Nhóm 3",
+        "topicCode": "JAVA_BACKEND",
+        "topicName": "Cổng quản lý tuyển dụng",
+        "mentorEmail": "mentor1@rikkeijobs.test",
+        "startDate": "2026-12-01",
+        "endDate": "2027-02-28",
+        "finalScore": null,
+        "tasks": [
+          {
+            "taskId": "TT03-API",
+            "title": "API quản lý hồ sơ",
+            "acceptedScore": 7,
+            "acceptedAt": "2026-12-03T17:00:00+07:00"
+          },
+          {
+            "taskId": "TT03-REVIEW",
+            "title": "Rà soát quyền truy cập",
+            "acceptedScore": null,
+            "acceptedAt": "2026-12-06T18:00:00Z"
+          },
+          {
+            "taskId": "TT03-ZERO",
+            "title": "Bổ sung kiểm thử tích hợp",
+            "acceptedScore": 0,
+            "acceptedAt": "2026-12-08T17:00:00+07:00"
+          },
+          {
+            "taskId": "TT03-PENDING",
+            "title": "Task chưa nghiệm thu",
+            "acceptedScore": 10,
+            "acceptedAt": null
+          }
+        ]
+      }
+    ]
+  }
+}
+

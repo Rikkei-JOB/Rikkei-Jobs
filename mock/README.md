@@ -236,3 +236,8 @@ Suite tự chạy mock ở các cổng tạm, kiểm tra HTTP thực cho JD/CV v
 ## UT-06: Meet idempotency
 
 `POST /meet/rooms` nhận tuỳ chọn header `Idempotency-Key` (1–100 ký tự chữ/số/`_`/`-`). Cùng key và title/startAt/endAt tương đương trả200 cùng phòng; key đã dùng với payload khác trả409 `IDEMPOTENCY_CONFLICT`. Không có key giữ hành vi tạo phòng mới201. Backend UT-06 dùng slotId làm key. Dữ liệu key theo vòng đời tiến trình và được xoá cùng phòng khi `/mock/reset`; không bảo đảm qua restart. Response vẫn dùng `roomUrl`, backend ánh xạ sang `meetUrl`.
+
+
+### Fixture riêng TT-03
+
+Biến môi trường `MOCK_DATA_FILE` cho phép nạp file JSON riêng thay cho `data.json`; `/mock/reload` tiếp tục đọc file đó. Chạy `scripts/tt03/seed.ps1 -PrepareMockOnly` để tạo `.runtime/tt03/mock-data.json`, giữ fixture TT-01 gốc. Xem `docs/api/TT-03-internship-progress.md` và Compose overlay tại `scripts/tt03/compose.fixture.yaml`.

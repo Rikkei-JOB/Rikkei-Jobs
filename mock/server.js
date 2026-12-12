@@ -7,7 +7,7 @@ const { mountJdCv } = require('./jd-cv');
 
 const PORT = process.env.PORT || 9000;
 const SERVICE_KEY = process.env.SERVICE_KEY || 'dev-key';
-const DATA_FILE = path.join(__dirname, 'data.json');
+const DATA_FILE = process.env.MOCK_DATA_FILE || path.join(__dirname, 'data.json');
 
 let db = {};                  // dữ liệu cố định từ data.json
 const tickets = new Map();    // ticket -> { lmsUserId, issuedAt }
