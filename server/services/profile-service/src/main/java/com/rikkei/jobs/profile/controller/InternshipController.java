@@ -13,6 +13,10 @@ import org.springframework.web.bind.annotation.*;
 public class InternshipController {
     private final InternshipService service;
     private final SyncService sync;
+    private final com.rikkei.jobs.profile.service.InternshipDetailService details;
+    @GetMapping("/{userId}/internships/{id}") @PreAuthorize(Roles.AUTHENTICATED)
+    public com.rikkei.jobs.profile.dto.InternshipDetailResponse detail(@AuthenticationPrincipal AuthPrincipal p,@PathVariable UUID userId,@PathVariable UUID id,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size){return details.ofUser(userId,id,p.getUserId(),page,size);}
+
     @GetMapping("/me/internships") @PreAuthorize(Roles.CANDIDATE)
     public List<InternshipResponse> mine(@AuthenticationPrincipal AuthPrincipal principal) {
         sync.syncInBackgroundIfStale(principal.getUserId());

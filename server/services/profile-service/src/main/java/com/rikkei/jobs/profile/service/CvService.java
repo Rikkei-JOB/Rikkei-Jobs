@@ -32,6 +32,7 @@ public class CvService {
     private static final TypeReference<List<UUID>> ID_LIST = new TypeReference<>() { };
 
     private final CvRepository cvs;
+    private final InternshipDetailService internshipDetails;
     private final CvSectionRepository sections;
     private final CvTextRepository texts;
     private final CandidateProfileRepository profiles;
@@ -45,11 +46,11 @@ public class CvService {
     private final Clock clock;
     private final String webBaseUrl;
 
-    public CvService(CvRepository cvs, CvSectionRepository sections, CvTextRepository texts, CandidateProfileRepository profiles,
+    public CvService(InternshipDetailService internshipDetails, CvRepository cvs, CvSectionRepository sections, CvTextRepository texts, CandidateProfileRepository profiles,
         SkillProfileService skills, EducationRepository educations, CertificateRepository certificates, LanguageRepository languages,
         PortfolioProjectRepository projects, SkillProfileStateRepository states, ObjectMapper json,
         @Qualifier("skillProfileClock") Clock clock, @Value("${app.profile.web-base-url}") String webBaseUrl) {
-        this.cvs = cvs; this.sections = sections; this.texts = texts; this.profiles = profiles; this.skills = skills;
+        this.internshipDetails=internshipDetails; this.cvs = cvs; this.sections = sections; this.texts = texts; this.profiles = profiles; this.skills = skills;
         this.educations = educations; this.certificates = certificates; this.languages = languages; this.projects = projects;
         this.states = states; this.json = json; this.clock = clock;
         this.webBaseUrl = webBaseUrl.endsWith("/") ? webBaseUrl.substring(0, webBaseUrl.length() - 1) : webBaseUrl;
@@ -176,7 +177,7 @@ public class CvService {
             .map(p -> new PublicInternship(p.getName(), p.getRole(), tags(p), period(p.getStartDate(), p.getEndDate()), p.getDescription()))
             .toList();
         return new PublicProfile(true, profile.getFullName(), profile.getHeadline(), profile.getProgram(),
-            profile.getCourseName(), verified, internships);
+            profile.getCourseName(), verified, internships, internshipDetails.publicCards(owner));
     }
 
     private CvDetail detail(Cv cv) {

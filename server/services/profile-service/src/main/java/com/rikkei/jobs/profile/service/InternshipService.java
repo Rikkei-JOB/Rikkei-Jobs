@@ -24,7 +24,7 @@ public class InternshipService {
         return list.stream().sorted(Comparator.comparing(Internship::getStartDate,
                 Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Internship::getId))
             .map(i -> new InternshipResponse(i.getId(),i.getBatchId(),i.getBatchName(),i.getGroupName(),i.getTopicName(),
-                i.getMentorEmail(),i.getStartDate(),i.getEndDate(),i.getFinalScore(),counts.getOrDefault(i.getId(),new com.rikkei.jobs.profile.dto.InternshipDetailResponse.Summary(0,null)).acceptedTaskCount(),i.getSyncedAt())).toList();
+                i.getMentorEmail(),i.getStartDate(),i.getEndDate(),i.getFinalScore(),counts.getOrDefault(i.getId(),new com.rikkei.jobs.profile.dto.InternshipDetailResponse.Summary(0,null)).acceptedTaskCount(),i.getSyncedAt(),counts.getOrDefault(i.getId(),new com.rikkei.jobs.profile.dto.InternshipDetailResponse.Summary(0,null)).provisionalScore())).toList();
     }
     public List<InternshipResponse> ofUser(UUID owner,UUID viewer) {
         if (viewer==null || (!owner.equals(viewer) && !profiles.isPublic(owner)))

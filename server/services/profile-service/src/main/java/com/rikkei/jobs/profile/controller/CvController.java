@@ -23,6 +23,10 @@ import org.springframework.web.bind.annotation.*;
 public class CvController {
     private static final String NO_STORE = "private, no-store";
     private final CvService service;
+    private final com.rikkei.jobs.profile.service.InternshipDetailService internships;
+    @GetMapping("/public/{token}/internships/{id}")
+    public ResponseEntity<com.rikkei.jobs.profile.dto.PublicInternshipDetailResponse> internship(@PathVariable String token,@PathVariable UUID id,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size){return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL,"no-store").body(internships.publicDetail(token,id,page,size));}
+
     private final CvPdfRenderer renderer;
     private final ProfileFileService files;
 

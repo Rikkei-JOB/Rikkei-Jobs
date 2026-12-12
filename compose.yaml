@@ -123,6 +123,7 @@ services:
     environment:
       <<: *backend-env
       SERVER_PORT: "8082"
+      ASSESSMENT_SERVICE_URL: http://assessment-service:8087
       PROFILE_DEMO_DATA_ENABLED: ${PROFILE_DEMO_DATA_ENABLED:-false}
       PROFILE_FILES_DIR: /app/data/profile-files
       IDENTITY_SERVICE_URL: http://identity-service:8081
