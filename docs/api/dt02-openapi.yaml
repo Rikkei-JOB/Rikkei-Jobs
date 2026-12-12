@@ -1,0 +1,294 @@
+openapi: 3.0.3
+info:
+  title: Rikkei Jobs - learning-service (DT-02)
+  version: 1.0.0
+  description: >-
+    DT-02 gợi ý khoá học bổ sung cho các kỹ năng còn thiếu (dựa trên phân tích khoảng thiếu của DT-01),
+    ghi danh khoá học trên LMS và theo dõi tiến độ. Khi khoá hoàn thành có điểm hợp lệ, learning-service ghi bằng
+    chứng sang profile-service (nguồn LMS, đã xác thực) để điểm kỹ năng được tính lại.
+    Theo docs/conventions.md - thành công trả thẳng DTO, lỗi là { code, message, errors? }. Đường dẫn qua gateway
+    (gateway bỏ /api/v1; learning-service phục vụ /me/course-suggestions và /me/enrollments).
+    Mọi endpoint chỉ cho vai trò CANDIDATE; người gọi lấy từ JWT, không nhận userId hay lmsUserId từ client.
+    Các ví dụ chỉ minh hoạ cấu trúc; con số thật xem docs/api/DT-02.http sau khi chạy thật.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Qua gateway
+tags:
+  - name: course-suggestions
+    description: Gợi ý khoá học cho kỹ năng còn thiếu (DT-02), vai trò CANDIDATE
+  - name: enrollments
+    description: Ghi danh khoá học và theo dõi tiến độ (DT-02), vai trò CANDIDATE
+security:
+  - bearerAuth: []
+paths:
+  /me/course-suggestions:
+    get:
+      tags: [course-suggestions]
+      operationId: getCourseSuggestions
+      summary: Gợi ý khoá học cho các kỹ năng còn thiếu của tôi
+      description: |
+        Vai trò CANDIDATE. Dựa trên mục tiêu đã lưu (DT-01), với mỗi kỹ năng còn thiếu trả các khoá LMS phù hợp bậc
+        hiện tại của ứng viên, kèm trạng thái ghi danh nếu đã ghi danh (`enrollment` là null khi chưa ghi danh).
+        `items` giữ thứ tự của DT-01 (khoảng thiếu giảm dần); kỹ năng không có khoá phù hợp vẫn có mặt với `courses` rỗng.
+      responses:
+        '200':
+          description: Danh sách gợi ý khoá học theo kỹ năng thiếu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseSuggestion' }
+              example:
+                target: { type: POSITION, id: 00000000-0000-0000-0004-000000000001, name: Java Backend Fresher }
+                items:
+                  - skill: { id: 00000000-0000-0000-0001-000000000013, code: OOP, name: Lập trình hướng đối tượng }
+                    current: 0.00
+                    required: 60
+                    gap: 60.00
+                    level: BASIC
+                    courses:
+                      - lmsCourseId: LMS-C-JAVA-02
+                        name: Java nâng cao
+                        lessonHint: Ôn kế thừa, đa hình và interface trước khi học phần Stream.
+                        levelFrom: BASIC
+                        levelTo: GOOD
+                        enrollment: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: TARGET_NOT_SET (chưa chọn mục tiêu) hoặc NOT_FOUND (không tìm thấy mục tiêu, ví dụ JD đã bị gỡ)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                targetNotSet:
+                  value: { code: TARGET_NOT_SET, message: Bạn chưa chọn mục tiêu nghề nghiệp }
+                notFound:
+                  value: { code: NOT_FOUND, message: Không tìm thấy JD }
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+  /me/enrollments:
+    post:
+      tags: [enrollments]
+      operationId: enrollCourse
+      summary: Ghi danh một khoá học bổ sung
+      description: |
+        Vai trò CANDIDATE. Ghi danh khoá học LMS gắn với một kỹ năng còn thiếu; cặp (lmsCourseId, skillId) phải có
+        trong bảng ánh xạ kỹ năng - khoá học. Đã ghi danh khoá này (kể cả khi LMS báo đã có) thì 409 ALREADY_ENROLLED.
+        Chỉ lưu sau khi LMS ghi danh thành công; LMS hoặc identity-service lỗi thì 503 và không lưu gì.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnrollRequest' }
+            example: { lmsCourseId: LMS-C-SPRING-01, skillId: 00000000-0000-0000-0001-000000000005 }
+      responses:
+        '201':
+          description: Ghi danh thành công (status ENROLLED, progress 0)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Enrollment' }
+        '400':
+          description: VALIDATION_ERROR (thiếu lmsCourseId hoặc skillId, lmsCourseId dài hơn 100 ký tự) hoặc BAD_REQUEST (skillId không phải UUID, body không đọc được)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                validation:
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Dữ liệu không hợp lệ
+                    errors: { lmsCourseId: Mã khoá học không được để trống }
+                badRequest:
+                  value: { code: BAD_REQUEST, message: Dữ liệu yêu cầu không đúng định dạng hoặc giá trị không hợp lệ. }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND - khoá học không phù hợp với kỹ năng đã chọn, hoặc không có trên LMS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: NOT_FOUND, message: Khoá học không phù hợp với kỹ năng đã chọn }
+        '409':
+          description: ALREADY_ENROLLED - đã ghi danh khoá học này
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: ALREADY_ENROLLED, message: Bạn đã ghi danh khoá học này }
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+    get:
+      tags: [enrollments]
+      operationId: listEnrollments
+      summary: Danh sách khoá học tôi đã ghi danh
+      description: |
+        Vai trò CANDIDATE. Trả các ghi danh của tôi, mới nhất trước (không phân trang, có thể rỗng).
+        Khi LMS không phản hồi thì vẫn trả 200 và tên khoá học lấy từ dữ liệu dự phòng (bảng ánh xạ), không báo 503.
+      responses:
+        '200':
+          description: Danh sách ghi danh (có thể rỗng)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Enrollment' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /me/enrollments/refresh:
+    post:
+      tags: [enrollments]
+      operationId: refreshEnrollments
+      summary: Làm mới tiến độ khoá học của tôi từ LMS
+      description: |
+        Vai trò CANDIDATE, không có body. Đồng bộ tiến độ các ghi danh đang mở từ LMS (status, progress, score).
+        Ghi danh đã COMPLETED không bị hạ trạng thái hay tiến độ. Chỉ ghi bằng chứng sang profile-service khi khoá
+        COMPLETED và điểm LMS của lần đồng bộ đó nằm trong 0-10 (lưu thang 100); ghi bù nếu lần trước lỗi, gọi lại không
+        sinh thêm bằng chứng (sourceRef ổn định). Profile-service lỗi thì vẫn 200: trạng thái hoàn thành được giữ,
+        ghi danh đó có `evidenceSynced: false` và lần sau (hoặc job hằng ngày) ghi bù. Ghi danh LMS không trả về thì
+        giữ nguyên. 404 khi tài khoản chưa liên kết LMS; 503 khi LMS hoặc identity-service lỗi (không đổi gì).
+      responses:
+        '200':
+          description: Danh sách ghi danh sau khi làm mới (có thể rỗng), mới nhất trước
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Enrollment' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND - tài khoản chưa liên kết LMS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    Unauthorized:
+      description: UNAUTHORIZED - thiếu hoặc sai token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: FORBIDDEN (không phải CANDIDATE) hoặc MUST_CHANGE_PASSWORD
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ExternalUnavailable:
+      description: EXTERNAL_UNAVAILABLE - không kết nối được dịch vụ liên quan (LMS, identity-service, company-service hoặc profile-service tuỳ endpoint)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: EXTERNAL_UNAVAILABLE, message: 'Không kết nối được dịch vụ liên quan, vui lòng thử lại' }
+  schemas:
+    SkillLevel:
+      type: string
+      description: Bậc năng lực theo điểm thang 100 - BASIC dưới 40, FAIR từ 40 đến dưới 70, GOOD từ 70 đến dưới 85, EXCELLENT từ 85 đến 100
+      enum: [BASIC, FAIR, GOOD, EXCELLENT]
+    EnrollmentStatus:
+      type: string
+      description: Trạng thái ghi danh (ENROLLED đã ghi danh, IN_PROGRESS đang học, COMPLETED đã hoàn thành)
+      enum: [ENROLLED, IN_PROGRESS, COMPLETED]
+    EnrollRequest:
+      type: object
+      required: [lmsCourseId, skillId]
+      properties:
+        lmsCourseId: { type: string, maxLength: 100, description: Mã khoá học trên LMS, không được trống, example: LMS-C-SPRING-01 }
+        skillId: { type: string, format: uuid, description: Id kỹ năng, phải khớp ánh xạ với khoá học }
+    Target:
+      type: object
+      description: Mục tiêu đã lưu của ứng viên (DT-01)
+      required: [type, id]
+      properties:
+        type: { type: string, enum: [POSITION, JOB] }
+        id: { type: string, format: uuid }
+        name:
+          type: string
+          nullable: true
+          description: Tên vị trí, hoặc tiêu đề JD; null khi mục tiêu là JD không còn hợp lệ
+    SkillRef:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, example: OOP }
+        name: { type: string, description: Tên hiển thị lấy từ danh mục kỹ năng của profile-service }
+    EnrollmentSummary:
+      type: object
+      description: Tóm tắt ghi danh nằm trong một khoá gợi ý
+      required: [skillId, status, progress, enrolledAt]
+      properties:
+        skillId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/EnrollmentStatus' }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        score: { type: number, nullable: true, description: Điểm thang 100; null khi chưa có }
+        enrolledAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time, nullable: true }
+    CourseOption:
+      type: object
+      description: Một khoá học gợi ý cho kỹ năng, kèm khoảng bậc khoá giúp nâng
+      required: [lmsCourseId, name, lessonHint, levelFrom, levelTo]
+      properties:
+        lmsCourseId: { type: string, example: LMS-C-JAVA-02 }
+        name: { type: string, description: Tên khoá học }
+        lessonHint: { type: string, description: Gợi ý bài học cần ôn }
+        levelFrom: { $ref: '#/components/schemas/SkillLevel' }
+        levelTo: { $ref: '#/components/schemas/SkillLevel' }
+        enrollment:
+          nullable: true
+          description: Null khi ứng viên chưa ghi danh khoá này
+          allOf:
+            - $ref: '#/components/schemas/EnrollmentSummary'
+    CourseSuggestionItem:
+      type: object
+      description: Gợi ý khoá học cho một kỹ năng còn thiếu
+      required: [skill, current, required, gap, level, courses]
+      properties:
+        skill: { $ref: '#/components/schemas/SkillRef' }
+        current: { type: number, description: Điểm đã xác thực hiện tại }
+        required: { type: integer, description: Mức điểm yêu cầu của kỹ năng }
+        gap: { type: number, description: Điểm còn thiếu }
+        level: { $ref: '#/components/schemas/SkillLevel' }
+        courses:
+          type: array
+          description: Khoá gợi ý theo bậc hiện tại; rỗng khi không có khoá phù hợp
+          items: { $ref: '#/components/schemas/CourseOption' }
+    CourseSuggestion:
+      type: object
+      required: [target, items]
+      properties:
+        target: { $ref: '#/components/schemas/Target' }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CourseSuggestionItem' }
+    Enrollment:
+      type: object
+      description: Ghi danh khoá học của ứng viên
+      required: [id, lmsCourseId, courseName, skillId, status, progress, enrolledAt, evidenceSynced]
+      properties:
+        id: { type: string, format: uuid }
+        lmsCourseId: { type: string }
+        courseName: { type: string, description: Tên khoá từ LMS; khi LMS không phản hồi thì lấy tên dự phòng }
+        skillId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/EnrollmentStatus' }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        score: { type: number, nullable: true, description: Điểm thang 100; null khi chưa có }
+        enrolledAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time, nullable: true }
+        evidenceSynced: { type: boolean, description: Bằng chứng học tập đã được ghi sang profile-service hay chưa (false khi còn nợ) }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        errors: { type: object, additionalProperties: { type: string }, nullable: true }
