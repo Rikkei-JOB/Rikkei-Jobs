@@ -725,6 +725,30 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /companies/provinces:
+    get:
+      tags: [company]
+      summary: Danh mục 34 tỉnh/thành (mọi vai trò đã đăng nhập)
+      description: Danh mục tĩnh theo thứ tự cố định, tên ngắn không có tiền tố "Tỉnh"/"Thành phố". Dùng làm nguồn chọn tỉnh/thành cho chi nhánh và JD.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Province' }
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /companies/{id}:
     put:
       tags: [company]
@@ -1951,6 +1975,12 @@ components:
       name: X-Internal-Key
       description: Khoá dịch vụ nội bộ INTERNAL_SERVICE_KEY (mặc định dev-internal-key), chỉ cho /internal/**. Không bao giờ đưa ra frontend.
   schemas:
+    Province:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, pattern: '^[A-Z]+(_[A-Z]+)*$', example: HA_NOI }
+        name: { type: string, example: Hà Nội }
     CompanyStatus:
       type: string
       enum: [ACTIVE, LOCKED]
