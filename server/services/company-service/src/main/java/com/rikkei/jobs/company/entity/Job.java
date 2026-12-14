@@ -50,6 +50,8 @@ public class Job {
 
     private Integer quantity;
 
+    /** Đủ rộng để chứa tên nhiều tỉnh ghép lại (UI-02 M3). */
+    @Column(length = 600)
     private String city;
 
     private String address;
