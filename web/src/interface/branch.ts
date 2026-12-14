@@ -4,7 +4,10 @@ export type BranchStatus = "ACTIVE" | "INACTIVE";
 export interface Branch {
   id: string;
   name: string;
+  /** Tên tỉnh/thành do backend gán; với chi nhánh cũ là chữ nhập tay trước đây. */
   city: string;
+  /** Mã tỉnh/thành; null là chi nhánh cũ chưa xác định tỉnh. */
+  provinceCode: string | null;
   address: string;
   status: BranchStatus;
   createdAt: string;
@@ -14,6 +17,6 @@ export interface Branch {
 /** Body POST /companies/me/branches và PUT /companies/me/branches/{id}. */
 export interface BranchPayload {
   name: string;
-  city: string;
+  provinceCode: string;
   address: string;
 }

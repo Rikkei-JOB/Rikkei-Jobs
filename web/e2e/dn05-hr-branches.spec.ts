@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 type BranchStatus = "ACTIVE" | "INACTIVE";
 
@@ -6,6 +6,7 @@ interface MockBranch {
   id: string;
   name: string;
   city: string;
+  provinceCode: string | null;
   address: string;
   status: BranchStatus;
   createdAt: string;
@@ -14,7 +15,7 @@ interface MockBranch {
 
 interface BranchBody {
   name: string;
-  city: string;
+  provinceCode: string;
   address: string;
 }
 
@@ -34,6 +35,24 @@ const cors = {
 };
 
 const defaultTimestamp = "2026-11-25T02:00:00Z";
+
+/** Danh mục tỉnh/thành giả lập cho GET /companies/provinces. */
+const provinces = [
+  { code: "HA_NOI", name: "Hà Nội" },
+  { code: "DA_NANG", name: "Đà Nẵng" },
+  { code: "HO_CHI_MINH", name: "Hồ Chí Minh" },
+];
+
+/** Tên tỉnh theo mã (backend tự đặt `city` từ mã tỉnh). */
+const provinceName = (code: string) => provinces.find((p) => p.code === code)?.name ?? code;
+
+/** Chọn tỉnh/thành trong ô Combobox: mở ô, gõ tên (hoặc để trống để xem đủ danh sách), bấm mục có tên đó. */
+async function chooseProvince(dialog: Locator, name: string, query = name) {
+  const input = dialog.locator("#branch-province");
+  await input.click();
+  if (query) await input.fill(query);
+  await dialog.page().getByRole("option", { name, exact: true }).click();
+}
 
 /** Giả lập phiên đăng nhập HR và các API /api/v1/** cho tab Chi nhánh tại /hr/company. */
 async function fixture(page: Page, initialBranches: MockBranch[] = []) {
@@ -69,6 +88,8 @@ async function fixture(page: Page, initialBranches: MockBranch[] = []) {
     putRequests: [] as { id: string; body: BranchBody }[],
     patchRequests: [] as { id: string; body: StatusBody }[],
     postError: null as MockErrorResponse | null,
+    // Bật để GET /companies/provinces trả 500 (kiểm lỗi tải danh sách).
+    provincesFail: false,
   };
 
   await page.addInitScript(
@@ -99,6 +120,12 @@ async function fixture(page: Page, initialBranches: MockBranch[] = []) {
       return json({ items: [], total: 0, page: 1, size: 100 });
     }
 
+    if (method === "GET" && pathname.endsWith("/companies/provinces")) {
+      return state.provincesFail
+        ? json({ code: "INTERNAL_ERROR", message: "Lỗi hệ thống" }, 500)
+        : json(provinces);
+    }
+
     if (pathname.endsWith("/companies/me/branches")) {
       if (method === "GET") {
         state.getCount += 1;
@@ -116,7 +143,8 @@ async function fixture(page: Page, initialBranches: MockBranch[] = []) {
         const created: MockBranch = {
           id: `branch-${state.branches.length + 1}`,
           name: body.name,
-          city: body.city,
+          city: provinceName(body.provinceCode),
+          provinceCode: body.provinceCode,
           address: body.address,
           status: "ACTIVE",
           createdAt: now,
@@ -153,7 +181,8 @@ async function fixture(page: Page, initialBranches: MockBranch[] = []) {
         return json({ code: "NOT_FOUND", message: "Không tìm thấy chi nhánh" }, 404);
       }
       target.name = body.name;
-      target.city = body.city;
+      target.city = provinceName(body.provinceCode);
+      target.provinceCode = body.provinceCode;
       target.address = body.address;
       target.updatedAt = "2026-12-08T04:00:00Z";
       return json(target);
@@ -201,13 +230,13 @@ test("adds a branch with trimmed values", async ({ page }) => {
   await expect(dialog).toBeVisible();
 
   await dialog.getByLabel("Tên chi nhánh").fill("  Hà Nội  ");
-  await dialog.getByLabel("Thành phố").fill(" Hà Nội");
+  await chooseProvince(dialog, "Hà Nội");
   await dialog.getByLabel("Địa chỉ").fill(" 1 Phố X ");
   await dialog.getByRole("button", { name: "Thêm chi nhánh", exact: true }).click();
 
   await expect(dialog).toHaveCount(0);
   expect(state.postBodies).toEqual([
-    { name: "Hà Nội", city: "Hà Nội", address: "1 Phố X" },
+    { name: "Hà Nội", provinceCode: "HA_NOI", address: "1 Phố X" },
   ]);
 
   const row = page.getByRole("listitem").filter({ hasText: "Hà Nội · 1 Phố X" });
@@ -228,7 +257,7 @@ test("client validation blocks empty and whitespace-only", async ({ page }) => {
   await dialog.getByRole("button", { name: "Thêm chi nhánh", exact: true }).click();
 
   await expect(dialog.locator("#branch-name-error")).toHaveText("Vui lòng nhập tên chi nhánh");
-  await expect(dialog.locator("#branch-city-error")).toHaveText("Vui lòng nhập thành phố");
+  await expect(dialog.locator("#branch-province-error")).toHaveText("Vui lòng chọn tỉnh/thành");
   await expect(dialog.locator("#branch-address-error")).toHaveText("Vui lòng nhập địa chỉ");
   expect(state.postBodies).toEqual([]);
 
@@ -238,15 +267,14 @@ test("client validation blocks empty and whitespace-only", async ({ page }) => {
 
   await page.getByRole("button", { name: "Thêm chi nhánh", exact: true }).click();
   await dialog.getByLabel("Tên chi nhánh").fill("    ");
-  await dialog.getByLabel("Thành phố").fill("   ");
   await dialog.getByLabel("Địa chỉ").fill("   ");
   await dialog.getByRole("button", { name: "Thêm chi nhánh", exact: true }).click();
 
   await expect(dialog.locator("#branch-name-error")).toHaveText("Vui lòng nhập tên chi nhánh");
-  await expect(dialog.locator("#branch-city-error")).toHaveText("Vui lòng nhập thành phố");
+  await expect(dialog.locator("#branch-province-error")).toHaveText("Vui lòng chọn tỉnh/thành");
   await expect(dialog.locator("#branch-address-error")).toHaveText("Vui lòng nhập địa chỉ");
 
-  await dialog.getByLabel("Thành phố").fill("Hà Nội");
+  await chooseProvince(dialog, "Hà Nội");
   await dialog.getByLabel("Địa chỉ").fill("1 Phố X");
   await dialog.getByRole("button", { name: "Thêm chi nhánh", exact: true }).click();
 
@@ -262,7 +290,7 @@ test("server errors land on the right field", async ({ page }) => {
   await page.getByRole("button", { name: "Thêm chi nhánh", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Thêm chi nhánh" });
   await dialog.getByLabel("Tên chi nhánh").fill("Trụ sở Hà Nội");
-  await dialog.getByLabel("Thành phố").fill("Hà Nội");
+  await chooseProvince(dialog, "Hà Nội");
   await dialog.getByLabel("Địa chỉ").fill("Tầng 5, Toà nhà Sông Đà");
 
   // 409 CONFLICT -> lỗi hiện ngay dưới ô "Tên chi nhánh".
@@ -274,21 +302,21 @@ test("server errors land on the right field", async ({ page }) => {
 
   await expect(dialog.locator("#branch-name-error")).toHaveText("Tên chi nhánh đã tồn tại");
   await expect(dialog.getByLabel("Tên chi nhánh")).toHaveAttribute("aria-describedby", "branch-name-error");
-  await expect(dialog.locator("#branch-city-error")).toHaveCount(0);
+  await expect(dialog.locator("#branch-province-error")).toHaveCount(0);
 
-  // 400 VALIDATION_ERROR -> lỗi hiện ngay dưới ô "Thành phố".
+  // 400 VALIDATION_ERROR -> lỗi hiện ngay dưới ô "Tỉnh/Thành phố".
   state.postError = {
     status: 400,
     body: {
       code: "VALIDATION_ERROR",
       message: "Dữ liệu không hợp lệ",
-      errors: { city: "Thành phố tối đa 100 ký tự" },
+      errors: { provinceCode: "Tỉnh/thành không hợp lệ" },
     },
   };
   await dialog.getByRole("button", { name: "Thêm chi nhánh", exact: true }).click();
 
-  await expect(dialog.locator("#branch-city-error")).toHaveText("Thành phố tối đa 100 ký tự");
-  await expect(dialog.getByLabel("Thành phố")).toHaveAttribute("aria-describedby", "branch-city-error");
+  await expect(dialog.locator("#branch-province-error")).toHaveText("Tỉnh/thành không hợp lệ");
+  await expect(dialog.locator("#branch-province")).toHaveAttribute("aria-describedby", "branch-province-error");
   await expect(dialog.locator("#branch-name-error")).toHaveCount(0);
 });
 
@@ -298,6 +326,7 @@ test("edits a branch", async ({ page }) => {
       id: "branch-1",
       name: "Trụ sở Hà Nội",
       city: "Hà Nội",
+      provinceCode: "HA_NOI",
       address: "Tầng 5, Toà nhà Sông Đà",
       status: "ACTIVE",
       createdAt: defaultTimestamp,
@@ -312,6 +341,7 @@ test("edits a branch", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Sửa chi nhánh" });
   await expect(dialog).toBeVisible();
 
+  await chooseProvince(dialog, "Đà Nẵng");
   await dialog.getByLabel("Địa chỉ").fill("Tầng 12, Toà nhà Keangnam");
   await dialog.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
 
@@ -321,12 +351,12 @@ test("edits a branch", async ({ page }) => {
       id: "branch-1",
       body: {
         name: "Trụ sở Hà Nội",
-        city: "Hà Nội",
+        provinceCode: "DA_NANG",
         address: "Tầng 12, Toà nhà Keangnam",
       },
     },
   ]);
-  await expect(page.getByText("Hà Nội · Tầng 12, Toà nhà Keangnam", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đà Nẵng · Tầng 12, Toà nhà Keangnam", { exact: true })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Đã lưu chi nhánh" })).toBeVisible();
 });
 
@@ -336,6 +366,7 @@ test("deactivates after confirm and reactivates", async ({ page }) => {
       id: "branch-1",
       name: "Chi nhánh Đà Nẵng",
       city: "Đà Nẵng",
+      provinceCode: "DA_NANG",
       address: "81 Quang Trung",
       status: "ACTIVE",
       createdAt: defaultTimestamp,
@@ -380,4 +411,102 @@ test("profile save bar is hidden on the branches tab", async ({ page }) => {
 
   await page.getByRole("tab", { name: "Giới thiệu", exact: true }).click();
   await expect(page.getByRole("button", { name: "Lưu thay đổi", exact: true })).toBeVisible();
+});
+
+test("province search ignores accents and case", async ({ page }) => {
+  await fixture(page);
+  await page.goto("/hr/company");
+  await page.getByRole("tab", { name: "Chi nhánh", exact: true }).click();
+
+  await page.getByRole("button", { name: "Thêm chi nhánh", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Thêm chi nhánh" });
+  const input = dialog.locator("#branch-province");
+
+  // Gõ không dấu, không phân biệt hoa thường: chỉ còn "Đà Nẵng".
+  await input.click();
+  await input.fill("da nang");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("option", { name: "Đà Nẵng", exact: true })).toBeVisible();
+
+  // Không khớp tỉnh nào: hiện thông báo rỗng.
+  await input.fill("xyz");
+  await expect(page.getByText("Không tìm thấy tỉnh/thành", { exact: true })).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(0);
+});
+
+test("legacy branch without province is flagged and requires a province", async ({ page }) => {
+  const state = await fixture(page, [
+    {
+      id: "branch-1",
+      name: "Chi nhánh Bình Dương",
+      city: "Bình Dương",
+      provinceCode: null,
+      address: "12 Đại lộ Bình Dương",
+      status: "ACTIVE",
+      createdAt: defaultTimestamp,
+      updatedAt: defaultTimestamp,
+    },
+  ]);
+
+  await page.goto("/hr/company");
+  await page.getByRole("tab", { name: "Chi nhánh", exact: true }).click();
+
+  const row = page.getByRole("listitem").filter({ hasText: "Chi nhánh Bình Dương" });
+  await expect(row.getByText("Cần cập nhật tỉnh/thành", { exact: true })).toBeVisible();
+  await expect(row.getByText("Bình Dương · 12 Đại lộ Bình Dương", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sửa chi nhánh Chi nhánh Bình Dương", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Sửa chi nhánh" });
+  await dialog.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+
+  // Chưa chọn tỉnh thì không gửi PUT.
+  await expect(dialog.locator("#branch-province-error")).toHaveText("Vui lòng chọn tỉnh/thành");
+  expect(state.putRequests).toEqual([]);
+
+  await chooseProvince(dialog, "Hồ Chí Minh");
+  await dialog.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  expect(state.putRequests).toEqual([
+    {
+      id: "branch-1",
+      body: {
+        name: "Chi nhánh Bình Dương",
+        provinceCode: "HO_CHI_MINH",
+        address: "12 Đại lộ Bình Dương",
+      },
+    },
+  ]);
+  await expect(row.getByText("Cần cập nhật tỉnh/thành")).toHaveCount(0);
+});
+
+test("province list load failure blocks submit and can retry", async ({ page }) => {
+  const state = await fixture(page);
+  state.provincesFail = true;
+  await page.goto("/hr/company");
+  await page.getByRole("tab", { name: "Chi nhánh", exact: true }).click();
+
+  await page.getByRole("button", { name: "Thêm chi nhánh", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Thêm chi nhánh" });
+  await expect(dialog.getByText("Không tải được danh sách tỉnh/thành", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
+
+  // Không có tỉnh để chọn nên bấm lưu không gửi POST.
+  await dialog.getByLabel("Tên chi nhánh").fill("Trụ sở Hà Nội");
+  await dialog.getByLabel("Địa chỉ").fill("1 Phố X");
+  await dialog.getByRole("button", { name: "Thêm chi nhánh", exact: true }).click();
+  expect(state.postBodies).toEqual([]);
+
+  // Mock trả thành công rồi bấm "Thử lại": chọn được tỉnh và lưu thành công.
+  state.provincesFail = false;
+  await dialog.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(dialog.locator("#branch-province")).toBeVisible();
+
+  await chooseProvince(dialog, "Hà Nội");
+  await dialog.getByRole("button", { name: "Thêm chi nhánh", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  expect(state.postBodies).toEqual([
+    { name: "Trụ sở Hà Nội", provinceCode: "HA_NOI", address: "1 Phố X" },
+  ]);
 });
