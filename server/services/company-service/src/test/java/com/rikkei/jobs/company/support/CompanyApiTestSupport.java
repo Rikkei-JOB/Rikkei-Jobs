@@ -8,8 +8,10 @@ import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.CompanyHr;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
+import com.rikkei.jobs.company.entity.JobProvince;
 import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.repository.CompanyBranchRepository;
+import com.rikkei.jobs.company.repository.JobProvinceRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.repository.JobViewRepository;
@@ -66,6 +68,7 @@ public abstract class CompanyApiTestSupport {
     @Autowired protected CompanyHrRepository companyHrs;
     @Autowired protected JobRepository jobs;
     @Autowired protected JobSkillRepository jobSkills;
+    @Autowired protected JobProvinceRepository jobProvinces;
     @Autowired protected JobViewRepository jobViews;
     @Autowired protected MatchScoreRepository matchScores;
     @Autowired protected CompanyActionRepository companyActions;
@@ -153,6 +156,13 @@ public abstract class CompanyApiTestSupport {
         job.setStatus(status);
         job.setCreatedBy(UUID.randomUUID());
         return jobs.save(job);
+    }
+
+    /** Gắn các tỉnh (theo mã danh mục) cho một JD đã lưu, để JD dựng bằng entity qua được kiểm tra gửi duyệt. */
+    protected void saveJobProvinces(UUID jobId, String... codes) {
+        for (String code : codes) {
+            jobProvinces.save(new JobProvince(jobId, code));
+        }
     }
 
     protected void linkHr(UUID userId, UUID companyId) {

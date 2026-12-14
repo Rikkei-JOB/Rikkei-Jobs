@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,14 +52,17 @@ public final class JobRules {
         return errors;
     }
 
-    public static Map<String, String> submitErrors(Job job, List<JobSkill> skills, LocalDate today) {
+    public static Map<String, String> submitErrors(Job job, List<JobSkill> skills, Collection<String> provinceCodes,
+            LocalDate today) {
         Map<String, String> errors = new LinkedHashMap<>();
         requireText(errors, "title", job.getTitle());
         requireText(errors, "position", job.getPosition());
         requireNotNull(errors, "level", job.getLevel());
         requireNotNull(errors, "type", job.getType());
         requireNotNull(errors, "quantity", job.getQuantity());
-        requireText(errors, "city", job.getCity());
+        if (provinceCodes == null || provinceCodes.isEmpty()) {
+            errors.put("provinceCodes", "Vui lòng chọn ít nhất một tỉnh/thành");
+        }
         requireNotNull(errors, "workMode", job.getWorkMode());
         requireNotNull(errors, "deadline", job.getDeadline());
         requireText(errors, "description", job.getDescription());

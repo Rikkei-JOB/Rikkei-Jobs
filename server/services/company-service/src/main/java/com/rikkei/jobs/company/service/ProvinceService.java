@@ -1,6 +1,7 @@
 package com.rikkei.jobs.company.service;
 
 import com.rikkei.jobs.company.dto.response.ProvinceResponse;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,4 +16,7 @@ public interface ProvinceService {
 
     /** Tên hiển thị của mã tỉnh; mã lạ hoặc null trả rỗng. */
     Optional<String> nameOf(String code);
+
+    /** Các tỉnh có mã trong codes, theo thứ tự danh mục; bỏ mã lạ và mã trùng. */
+    List<ProvinceResponse> resolve(Collection<String> codes);
 }

@@ -35,6 +35,14 @@ class ProvinceServiceTest {
     }
 
     @Test
+    void resolveKeepsCatalogOrderAndSkipsUnknownAndDuplicates() {
+        assertThat(service.resolve(List.of("DA_NANG", "XXX", "HA_NOI", "DA_NANG", "ha_noi")))
+            .extracting(ProvinceResponse::code).containsExactly("HA_NOI", "DA_NANG");
+        assertThat(service.resolve(List.of())).isEmpty();
+        assertThat(service.resolve(null)).isEmpty();
+    }
+
+    @Test
     void validateRejectsDuplicateBlankAndBadCode() {
         assertThatThrownBy(() -> ProvinceServiceImpl.validate(List.of(
                 new ProvinceResponse("HA_NOI", "Hà Nội"), new ProvinceResponse("HA_NOI", "Hà Nội 2"))))

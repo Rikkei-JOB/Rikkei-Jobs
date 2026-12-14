@@ -6,6 +6,7 @@ import com.rikkei.jobs.company.dto.response.ProvinceResponse;
 import com.rikkei.jobs.company.service.ProvinceService;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,5 +76,14 @@ public class ProvinceServiceImpl implements ProvinceService {
     @Override
     public Optional<String> nameOf(String code) {
         return code == null ? Optional.empty() : Optional.ofNullable(namesByCode.get(code));
+    }
+
+    @Override
+    public List<ProvinceResponse> resolve(Collection<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return List.of();
+        }
+        Set<String> wanted = new HashSet<>(codes);
+        return provinces.stream().filter(p -> wanted.contains(p.code())).toList();
     }
 }

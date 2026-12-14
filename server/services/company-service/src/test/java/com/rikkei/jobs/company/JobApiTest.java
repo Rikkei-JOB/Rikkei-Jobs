@@ -112,7 +112,7 @@ class JobApiTest extends CompanyApiTestSupport {
     /** Toàn bộ thông tin đủ điều kiện gửi duyệt (không kèm skills). */
     private static Map<String, Object> fullBody() {
         return body("title", "Lập trình viên Java", "position", "Backend", "level", "JUNIOR", "type", "FULLTIME",
-                "quantity", 2, "city", "Hà Nội", "workMode", "ONSITE", "salaryMin", 10_000_000L,
+                "quantity", 2, "provinceCodes", List.of("HA_NOI"), "workMode", "ONSITE", "salaryMin", 10_000_000L,
                 "salaryMax", 20_000_000L, "description", "Phát triển API", "deadline", today().plusDays(10).toString());
     }
 
@@ -162,6 +162,7 @@ class JobApiTest extends CompanyApiTestSupport {
         }
         Job saved = jobs.save(job);
         jobSkills.save(new JobSkill(saved.getId(), JAVA, true, 60));
+        saveJobProvinces(saved.getId(), "HA_NOI");
         return saved;
     }
 
@@ -272,12 +273,12 @@ class JobApiTest extends CompanyApiTestSupport {
 
     @Test
     void blankStringsBecomeNullAndBlankTitleRejected() throws Exception {
-        postJob(hr1(), body("title", "   ", "city", "Hà Nội"))
+        postJob(hr1(), body("title", "   ", "provinceCodes", List.of("HA_NOI")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.title").exists());
         assertThat(jobs.count()).isZero();
 
-        String id = JSON.readTree(postJob(hr1(), body("title", "  Java  ", "city", "  ", "position", "",
+        String id = JSON.readTree(postJob(hr1(), body("title", "  Java  ", "provinceCodes", List.of(), "position", "",
                         "address", " ", "description", "   ", "requirements", "\t", "benefits", "  Lương tháng 13  "))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.title").value("Java"))
@@ -302,7 +303,7 @@ class JobApiTest extends CompanyApiTestSupport {
     @Test
     void putReplacesGeneralInfoAndSkillsInOneCall() throws Exception {
         Job job = saveJob(a.getId(), JobStatus.DRAFT);
-        Map<String, Object> req = body("title", "Tiêu đề mới", "city", "Hà Nội", "quantity", 3,
+        Map<String, Object> req = body("title", "Tiêu đề mới", "provinceCodes", List.of("HA_NOI"), "quantity", 3,
                 "skills", List.of(skill(SQL, false, 90), skill(JAVA, true, 40)));
         putJob(hr1(), job.getId(), req).andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Tiêu đề mới"))
