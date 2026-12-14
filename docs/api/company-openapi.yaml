@@ -26,7 +26,7 @@ paths:
     get:
       operationId: getJobOfferLocation
       summary: Địa điểm chi nhánh hiện tại cho offer
-      description: X-Internal-Key bắt buộc. Chỉ trả JD và chi nhánh thuộc companyId; không gọi identity-service. JD chưa có chi nhánh trả các field branch null.
+      description: 'X-Internal-Key bắt buộc. Chỉ trả JD và chi nhánh thuộc companyId; không gọi identity-service. Quy tắc (UI-02 M4): (1) JD có chi nhánh gắn trực tiếp (jobs.branch_id) thì trả chi nhánh đó, kể cả INACTIVE; (2) JD không có chi nhánh gắn trực tiếp nhưng có đúng một tỉnh và công ty có đúng một chi nhánh ACTIVE ở tỉnh đó thì trả chi nhánh đó với branchStatus = ACTIVE (chỉ suy ra khi đọc, không ghi vào DB); (3) mọi trường hợp khác (nhiều tỉnh, chưa có tỉnh, không có hoặc có nhiều chi nhánh ACTIVE trong tỉnh) trả các field chi nhánh null. Hình dạng response không đổi.'
       security: []
       parameters:
         - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1927,6 +1927,45 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /internal/jobs/{jobId}/interview-branches:
+    get:
+      operationId: getJobInterviewBranches
+      tags: [internal]
+      summary: Chi nhánh theo tỉnh của JD cho lịch phỏng vấn trực tiếp (recruitment-service, UI-02 M4)
+      description: |
+        KHÔNG qua gateway: gateway không có route /internal/**, chỉ gọi thẳng company-service (http://localhost:8085). Không dùng JWT; bảo vệ bằng
+        header X-Internal-Key so (hằng thời gian) với INTERNAL_SERVICE_KEY, khoá cấu hình rỗng thì từ chối tất cả. Chỉ trả chi nhánh ACTIVE của
+        công ty trong request (companyId) nằm trong các tỉnh của JD; không dùng jobs.branch_id. provinces theo thứ tự danh mục tỉnh; branches
+        sắp theo thứ tự tỉnh rồi theo tên chi nhánh. JD chưa có tỉnh trả provinces và branches đều là mảng rỗng. JD không tồn tại hoặc thuộc
+        công ty khác đều trả 404. Không gọi identity-service, không ghi job_views.
+      servers:
+        - url: http://localhost:8085
+          description: Gọi thẳng company-service (không qua gateway)
+      security: [{ internalKey: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: companyId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Các tỉnh của JD và chi nhánh ACTIVE của công ty trong các tỉnh đó
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InterviewBranches' }
+        '400':
+          description: BAD_REQUEST - jobId hoặc companyId không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: INVALID_SERVICE_KEY - thiếu hoặc sai X-Internal-Key (JWT hợp lệ không thay được khoá)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD hoặc JD thuộc công ty khác
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /internal/jobs/{jobId}/skills:
     get:
       tags: [internal]
@@ -1982,6 +2021,29 @@ components:
       properties:
         code: { type: string, pattern: '^[A-Z]+(_[A-Z]+)*$', example: HA_NOI }
         name: { type: string, example: Hà Nội }
+    InterviewBranchItem:
+      type: object
+      required: [id, name, address, provinceCode, city]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Trụ sở Hà Nội }
+        address: { type: string }
+        provinceCode: { type: string, pattern: '^[A-Z]+(_[A-Z]+)*$', example: HA_NOI }
+        city: { type: string, description: Tên thành phố/tỉnh của chi nhánh (chụp từ chi nhánh) }
+    InterviewBranches:
+      type: object
+      required: [jobId, companyId, provinces, branches]
+      properties:
+        jobId: { type: string, format: uuid }
+        companyId: { type: string, format: uuid }
+        provinces:
+          type: array
+          description: Các tỉnh của JD theo thứ tự danh mục; rỗng nếu JD chưa có tỉnh
+          items: { $ref: '#/components/schemas/Province' }
+        branches:
+          type: array
+          description: Chi nhánh ACTIVE của công ty trong các tỉnh của JD, sắp theo thứ tự tỉnh rồi theo tên
+          items: { $ref: '#/components/schemas/InterviewBranchItem' }
     CompanyStatus:
       type: string
       enum: [ACTIVE, LOCKED]

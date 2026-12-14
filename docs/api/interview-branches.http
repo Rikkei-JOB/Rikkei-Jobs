@@ -1,0 +1,20 @@
+# API nội bộ company-service: chi nhánh theo tỉnh của JD cho lịch phỏng vấn trực tiếp (UI-02 M4).
+# Chạy bằng REST client. Cấp biến từ môi trường riêng, không commit khoá.
+# companyBaseUrl: URL company-service gọi thẳng (http://localhost:8085), /internal/** không qua gateway
+# internalServiceKey: INTERNAL_SERVICE_KEY (mặc định dev: dev-internal-key)
+# jobId, companyId: giá trị fixture ở máy bạn
+#
+# Dữ liệu dev: JD mẫu nhiều tỉnh HA_NOI + DA_NANG của seeder (profile dev) trả hai chi nhánh
+# "Trụ sở Hà Nội" và "Chi nhánh Đà Nẵng". Chi nhánh Hồ Chí Minh đang tạm đóng (INACTIVE)
+# nên không xuất hiện. provinces theo thứ tự danh mục, branches theo tỉnh rồi theo tên.
+
+### Chi nhánh ACTIVE trong các tỉnh của JD (200)
+GET {{companyBaseUrl}}/internal/jobs/{{jobId}}/interview-branches?companyId={{companyId}}
+X-Internal-Key: {{internalServiceKey}}
+
+### companyId của công ty khác phải trả 404 NOT_FOUND, không lộ chi nhánh
+GET {{companyBaseUrl}}/internal/jobs/{{jobId}}/interview-branches?companyId=00000000-0000-0000-0000-000000000000
+X-Internal-Key: {{internalServiceKey}}
+
+### Thiếu X-Internal-Key phải trả 401 INVALID_SERVICE_KEY
+GET {{companyBaseUrl}}/internal/jobs/{{jobId}}/interview-branches?companyId={{companyId}}
