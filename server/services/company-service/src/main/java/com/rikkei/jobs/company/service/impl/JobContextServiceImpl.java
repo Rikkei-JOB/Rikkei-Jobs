@@ -7,6 +7,7 @@ import com.rikkei.jobs.company.client.IdentityClient;
 import com.rikkei.jobs.company.client.IdentityUserStatus;
 import com.rikkei.jobs.company.dto.response.JobApplicationContextResponse;
 import com.rikkei.jobs.company.dto.response.JobSkillsResponse;
+import com.rikkei.jobs.company.entity.BranchStatus;
 import com.rikkei.jobs.company.entity.Company;
 import com.rikkei.jobs.company.entity.CompanyHr;
 import com.rikkei.jobs.company.entity.CompanyStatus;
@@ -14,6 +15,7 @@ import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.repository.CompanyHrRepository;
 import com.rikkei.jobs.company.repository.CompanyRepository;
+import com.rikkei.jobs.company.repository.JobProvinceRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.service.JobContextService;
@@ -41,6 +43,7 @@ public class JobContextServiceImpl implements JobContextService {
     private final CompanyHrRepository companyHrs;
     private final IdentityClient identity;
     private final CompanyBranchRepository branches;
+    private final JobProvinceRepository jobProvinces;
 
     @Override
     @Transactional(readOnly = true)
@@ -48,6 +51,18 @@ public class JobContextServiceImpl implements JobContextService {
         var job = jobs.findById(jobId).filter(j -> j.getCompanyId().equals(companyId))
             .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
         if (job.getBranchId() == null) {
+            // Không gắn chi nhánh trực tiếp: chỉ suy ra khi JD có đúng một tỉnh và công ty có đúng một
+            // chi nhánh ACTIVE ở tỉnh đó. Suy ra chỉ để đọc, không ghi gì vào DB.
+            var provinces = jobProvinces.findByJobId(jobId);
+            if (provinces.size() == 1) {
+                var candidates = branches.findByCompanyIdAndStatusAndProvinceCode(
+                    companyId, BranchStatus.ACTIVE, provinces.get(0).getProvinceCode());
+                if (candidates.size() == 1) {
+                    var inferred = candidates.get(0);
+                    return new JobOfferLocationResponse(jobId, companyId, inferred.getId(),
+                        inferred.getName(), inferred.getAddress(), inferred.getCity(), BranchStatus.ACTIVE.name());
+                }
+            }
             return new JobOfferLocationResponse(jobId, companyId, null, null, null, null, null);
         }
         var branch = branches.findByIdAndCompanyId(job.getBranchId(), companyId)

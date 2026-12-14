@@ -179,4 +179,17 @@ public abstract class CompanyApiTestSupport {
         branch.setStatus(status);
         return companyBranches.save(branch);
     }
+
+    /** Như trên nhưng có thêm mã tỉnh/thành của chi nhánh (null = chưa gán tỉnh). */
+    protected CompanyBranch saveBranch(UUID companyId, String name, String city, String address,
+                                       BranchStatus status, String provinceCode) {
+        CompanyBranch branch = new CompanyBranch();
+        branch.setCompanyId(companyId);
+        branch.setName(name);
+        branch.setCity(city);
+        branch.setAddress(address);
+        branch.setStatus(status);
+        branch.setProvinceCode(provinceCode);
+        return companyBranches.save(branch);
+    }
 }

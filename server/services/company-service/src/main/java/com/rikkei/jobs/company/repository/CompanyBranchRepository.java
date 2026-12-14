@@ -21,6 +21,9 @@ public interface CompanyBranchRepository extends JpaRepository<CompanyBranch, UU
     /** Lấy một chi nhánh theo id nhưng chỉ khi thuộc đúng công ty (nếu không thì rỗng → 404). */
     Optional<CompanyBranch> findByIdAndCompanyId(UUID id, UUID companyId);
 
+    /** Chi nhánh của công ty theo trạng thái và mã tỉnh/thành (dùng để suy ra nơi làm việc của JD một tỉnh). */
+    List<CompanyBranch> findByCompanyIdAndStatusAndProvinceCode(UUID companyId, BranchStatus status, String provinceCode);
+
     /** Có chi nhánh nào cùng tên viết thường trong công ty chưa (kiểm tra trùng khi tạo). */
     boolean existsByCompanyIdAndNameLower(UUID companyId, String nameLower);
 
