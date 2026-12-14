@@ -1,0 +1,75 @@
+/* Khung soạn thảo: dùng cùng token viền/focus/lỗi với Textarea. */
+.rich-text-editor {
+  --ck-border-radius: 0.5rem;
+  --ck-color-focus-border: var(--ring);
+  --ck-color-base-border: var(--input);
+  width: 100%;
+}
+
+.rich-text-editor .ck.ck-editor__main > .ck-editor__editable {
+  min-height: var(--rich-text-min-height, 160px);
+  padding: 0.5rem 0.875rem;
+  font-size: 0.875rem;
+  color: var(--foreground);
+  background: #fff;
+}
+
+.rich-text-editor .ck.ck-editor__editable:not(.ck-editor__nested-editable).ck-focused {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 20%, transparent);
+}
+
+.rich-text-editor:hover .ck.ck-editor__main > .ck-editor__editable:not(.ck-focused) {
+  border-color: #94a3b8;
+}
+
+/* Trạng thái lỗi giống aria-invalid của Textarea. */
+.rich-text-editor[data-invalid="true"] .ck.ck-editor__main > .ck-editor__editable,
+.rich-text-editor[data-invalid="true"] .ck.ck-editor__editable.ck-focused {
+  border-color: var(--destructive);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--destructive) 20%, transparent);
+}
+
+.rich-text-editor--disabled {
+  opacity: 0.6;
+}
+
+.rich-text-editor--disabled .ck.ck-editor__main > .ck-editor__editable {
+  background: color-mix(in srgb, var(--muted) 60%, transparent);
+  cursor: not-allowed;
+}
+
+/* Kiểu nội dung (dùng cho cả vùng soạn và màn xem). */
+.rich-text-content p,
+.rich-text-editor .ck-content p {
+  margin: 0 0 0.5rem;
+}
+
+.rich-text-content p:last-child,
+.rich-text-editor .ck-content p:last-child {
+  margin-bottom: 0;
+}
+
+.rich-text-content ul,
+.rich-text-content ol,
+.rich-text-editor .ck-content ul,
+.rich-text-editor .ck-content ol {
+  margin: 0 0 0.5rem;
+  padding-left: 1.5rem;
+}
+
+.rich-text-content ul,
+.rich-text-editor .ck-content ul {
+  list-style: disc;
+}
+
+.rich-text-content ol,
+.rich-text-editor .ck-content ol {
+  list-style: decimal;
+}
+
+.rich-text-content a,
+.rich-text-editor .ck-content a {
+  color: var(--ring);
+  text-decoration: underline;
+}
