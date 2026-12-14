@@ -1,0 +1,36 @@
+/* Bổ sung kiểu cho ProvinceSelect; phần danh sách dùng lại class ui-select-* của SelectMenu. */
+@layer components {
+  .province-select-field {
+    position: relative; display: flex; align-items: center; width: 100%; min-height: 40px;
+    border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #051a53;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .province-select-field:hover { border-color: #94a3b8; }
+  .province-select-field:focus-within { border-color: #b4232d; box-shadow: 0 0 0 3px rgb(180 35 45 / .15); }
+  .province-select-field:has(input[aria-invalid="true"]) { border-color: #dc2626; }
+  .province-select-field:has(input:disabled) { opacity: .55; cursor: not-allowed; background: #f8fafc; }
+  .province-select-input {
+    flex: 1; min-width: 0; min-height: 38px; padding: 0 4px 0 12px; border: 0; background: transparent;
+    font: inherit; font-size: 14px; color: inherit; outline: none; text-overflow: ellipsis;
+  }
+  .province-select-input::placeholder { color: #64748b; }
+  .province-select-chevron, .province-select-clear {
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 38px;
+    border: 0; background: transparent; color: #64748b; cursor: pointer;
+  }
+  .province-select-chevron:last-child { padding-right: 4px; }
+  .province-select-chevron svg { width: 16px; height: 16px; transition: transform .15s ease; }
+  .province-select-chevron[data-popup-open] svg { transform: rotate(180deg); color: #b4232d; }
+  .province-select-clear svg { width: 14px; height: 14px; }
+  .province-select-clear:hover { color: #b4232d; }
+  /* Khoảng 8 mục hiển thị (mỗi mục 40px) rồi cuộn. */
+  .province-select-popup { max-height: min(340px, var(--available-height)); }
+  .province-select-empty { padding: 10px; font-size: 14px; color: #64748b; }
+  .province-select-empty:empty { display: none; }
+  .province-select-error {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 0 12px;
+    border: 1px solid #dc2626; border-radius: 8px; background: #fff; color: #b4232d; font-size: 14px;
+  }
+  .province-select-retry { border: 0; background: transparent; color: #051a53; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { .province-select-field, .province-select-chevron svg { transition: none; } }
+}
