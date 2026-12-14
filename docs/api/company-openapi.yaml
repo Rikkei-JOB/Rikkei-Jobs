@@ -918,7 +918,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Branch' }
         '400':
-          description: VALIDATION_ERROR - thiếu, chỉ khoảng trắng hoặc vượt giới hạn độ dài (errors.name, errors.city, errors.address); BAD_REQUEST - JSON hỏng
+          description: 'VALIDATION_ERROR - thiếu, chỉ khoảng trắng hoặc vượt giới hạn độ dài (errors.name, errors.provinceCode, errors.address); mã tỉnh không có trong danh mục: errors.provinceCode = "Tỉnh/thành không hợp lệ"; BAD_REQUEST - JSON hỏng'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -952,7 +952,7 @@ paths:
       tags: [company]
       summary: HR sửa thông tin chi nhánh của công ty mình
       description: |
-        Vai trò HR. Cập nhật name, city, address của chi nhánh thuộc công ty của HR. Chi nhánh của công ty khác và id không tồn tại cùng trả 404 NOT_FOUND để không lộ id.
+        Vai trò HR. Cập nhật name, provinceCode (city được gán lại theo tên tỉnh), address của chi nhánh thuộc công ty của HR. Chi nhánh của công ty khác và id không tồn tại cùng trả 404 NOT_FOUND để không lộ id.
         Tên chi nhánh phải duy nhất trong cùng công ty (không phân biệt hoa thường). Sửa chi nhánh không lan sang địa điểm đã chụp của các JD hiện có.
       security: [{ bearerAuth: [] }]
       parameters:
@@ -969,7 +969,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Branch' }
         '400':
-          description: VALIDATION_ERROR - errors.name / errors.city / errors.address; BAD_REQUEST - id không phải UUID hoặc JSON hỏng
+          description: 'VALIDATION_ERROR - errors.name / errors.provinceCode / errors.address (mã tỉnh không có trong danh mục: "Tỉnh/thành không hợp lệ"); BAD_REQUEST - id không phải UUID hoặc JSON hỏng'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -2029,11 +2029,11 @@ components:
       enum: [ACTIVE, INACTIVE]
     BranchRequest:
       type: object
-      required: [name, city, address]
-      description: Không có id, companyId, status - companyId lấy từ JWT qua company_hr, status đổi qua endpoint riêng.
+      required: [name, provinceCode, address]
+      description: Không có id, companyId, status - companyId lấy từ JWT qua company_hr, status đổi qua endpoint riêng. Không còn nhận city; backend gán city = tên tỉnh/thành theo provinceCode.
       properties:
         name: { type: string, minLength: 1, maxLength: 255, description: 'Bắt buộc, không rỗng sau khi cắt khoảng trắng; duy nhất trong cùng công ty (không phân biệt hoa thường)' }
-        city: { type: string, minLength: 1, maxLength: 100, description: 'Bắt buộc, không rỗng sau khi cắt khoảng trắng' }
+        provinceCode: { type: string, minLength: 1, maxLength: 50, description: 'Bắt buộc. Mã tỉnh/thành lấy từ GET /companies/provinces, tối đa 50 ký tự; mã không có trong danh mục bị từ chối 400 VALIDATION_ERROR (errors.provinceCode)' }
         address: { type: string, minLength: 1, maxLength: 255, description: 'Bắt buộc, không rỗng sau khi cắt khoảng trắng' }
     BranchStatusRequest:
       type: object
@@ -2046,7 +2046,8 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        city: { type: string }
+        city: { type: string, description: 'Tên tỉnh/thành do hệ thống gán theo provinceCode, client không gửi' }
+        provinceCode: { type: string, nullable: true, description: 'Mã tỉnh/thành; null với chi nhánh cũ chưa xác định tỉnh (frontend hiện "Cần cập nhật tỉnh/thành")' }
         address: { type: string }
         status: { $ref: '#/components/schemas/BranchStatus' }
         createdAt: { type: string, format: date-time }

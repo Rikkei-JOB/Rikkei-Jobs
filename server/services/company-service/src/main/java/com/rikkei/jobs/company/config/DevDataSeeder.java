@@ -125,13 +125,15 @@ public class DevDataSeeder implements ApplicationRunner {
     }
 
     private void seedBranches() {
-        branch(BRANCH_HANOI_ID, "Trụ sở Hà Nội", HANOI_CITY, HANOI_ADDRESS, BranchStatus.ACTIVE);
-        branch(BRANCH_DANANG_ID, "Chi nhánh Đà Nẵng", DANANG_CITY, DANANG_ADDRESS, BranchStatus.ACTIVE);
-        branch(BRANCH_HCM_CLOSED_ID, "Chi nhánh Hồ Chí Minh (tạm đóng)", HCM_CITY, HCM_ADDRESS,
+        branch(BRANCH_HANOI_ID, "Trụ sở Hà Nội", HANOI_CITY, "HA_NOI", HANOI_ADDRESS, BranchStatus.ACTIVE);
+        branch(BRANCH_DANANG_ID, "Chi nhánh Đà Nẵng", DANANG_CITY, "DA_NANG", DANANG_ADDRESS,
+                BranchStatus.ACTIVE);
+        branch(BRANCH_HCM_CLOSED_ID, "Chi nhánh Hồ Chí Minh (tạm đóng)", HCM_CITY, "HO_CHI_MINH", HCM_ADDRESS,
                 BranchStatus.INACTIVE);
     }
 
-    private void branch(UUID id, String name, String city, String address, BranchStatus status) {
+    private void branch(UUID id, String name, String city, String provinceCode, String address,
+            BranchStatus status) {
         if (companyBranchRepository.existsById(id)) {
             return;
         }
@@ -140,6 +142,7 @@ public class DevDataSeeder implements ApplicationRunner {
         branch.setCompanyId(COMPANY_A_ID);
         branch.setName(name);
         branch.setCity(city);
+        branch.setProvinceCode(provinceCode);
         branch.setAddress(address);
         branch.setStatus(status);
         companyBranchRepository.save(branch);

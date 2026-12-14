@@ -110,7 +110,7 @@ Tab thứ ba, nằm **giữa** "Thông tin liên hệ" và "Việc làm đang tu
 - Đang tải: "Đang tải...".
 - Lỗi: `Alert` đỏ với thông báo lỗi chuẩn hoá và nút "Thử lại" (gọi lại truy vấn).
 - Rỗng: "Chưa có chi nhánh nào."
-- Danh sách: mỗi dòng có tên (đậm), nhãn "Đang hoạt động" / "Ngừng hoạt động", dòng phụ `city · address`. Giữ nguyên thứ tự backend trả (ACTIVE trước, rồi theo tên), không lọc phía client.
+- Danh sách: mỗi dòng có tên (đậm), nhãn "Đang hoạt động" / "Ngừng hoạt động", dòng phụ `city · address`; chi nhánh cũ chưa có tỉnh (`provinceCode` null) hiện thêm nhãn "Cần cập nhật tỉnh/thành". Giữ nguyên thứ tự backend trả (ACTIVE trước, rồi theo tên), không lọc phía client.
 
 **Thao tác và thông báo** (thông báo thành công hiện ở dòng `role="status"`):
 
@@ -120,7 +120,9 @@ Tab thứ ba, nằm **giữa** "Thông tin liên hệ" và "Việc làm đang tu
 - Mở lại: nút "Mở lại hoạt động" (chi nhánh INACTIVE) chạy ngay, **không** hỏi xác nhận → "Đã mở lại chi nhánh".
 - Khi đang xử lý một dòng, các nút của dòng đó khoá để không gửi trùng.
 
-**Lỗi:** 409 hiện ngay dưới ô "Tên chi nhánh" ("Tên chi nhánh đã tồn tại"); 400 `VALIDATION_ERROR` hiện đúng ô theo `errors.<trường>`. Kiểm tra ở client trước khi gửi: bắt buộc cả ba trường, tối đa 255 (tên) / 100 (thành phố) / 255 (địa chỉ) ký tự, cắt khoảng trắng đầu/cuối; tên toàn khoảng trắng bị chặn, không gửi request.
+**Lỗi:** 409 hiện ngay dưới ô "Tên chi nhánh" ("Tên chi nhánh đã tồn tại"); 400 `VALIDATION_ERROR` hiện đúng ô theo `errors.<trường>`. Kiểm tra ở client trước khi gửi: bắt buộc cả ba trường, tối đa 255 (tên) / 255 (địa chỉ) ký tự, cắt khoảng trắng đầu/cuối; tên toàn khoảng trắng bị chặn, không gửi request.
+
+**Ô "Tỉnh/Thành phố" (UI-02):** form chi nhánh dùng ô chọn một trong 34 tỉnh/thành (danh mục từ `GET /companies/provinces`) thay cho ô "Thành phố" nhập tay; body gửi `provinceCode` (không còn gửi `city`, backend tự gán `city` = tên tỉnh). Chưa chọn tỉnh → "Vui lòng chọn tỉnh/thành"; mã không có trong danh mục → 400 `VALIDATION_ERROR` với `errors.provinceCode` = "Tỉnh/thành không hợp lệ". Chi nhánh cũ chưa có tỉnh hiện nhãn "Cần cập nhật tỉnh/thành" và HR phải chọn tỉnh khi lưu (sửa).
 
 **Ảnh hưởng tới JD** (chi tiết và quy tắc ở [DN-02-jobs.md](DN-02-jobs.md)): chi nhánh ngừng hoạt động không chọn được cho JD mới; JD đã gắn chi nhánh đó giữ địa điểm đã lưu, nhưng khi HR sửa JD đã duyệt hoặc gửi duyệt thì phải chọn chi nhánh khác. Nếu công ty không còn chi nhánh nào đang hoạt động thì JD không bắt buộc chọn chi nhánh.
 

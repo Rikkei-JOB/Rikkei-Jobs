@@ -110,6 +110,17 @@ Authorization: Bearer {{hr1Login.response.body.accessToken}}
 GET {{gw}}/staff/companies
 Authorization: Bearer {{hr1Login.response.body.accessToken}}
 
+### 4d. Danh muc 34 tinh/thanh de chon cho chi nhanh (UI-02) -> 200 [{ code, name }]; dung code lam provinceCode khi POST|PUT /companies/me/branches
+GET {{gw}}/companies/provinces
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+
+### 4e. Them chi nhanh bang provinceCode (UI-02, khong con gui city) -> 201 { city: ten tinh do he thong gan, provinceCode: "DA_NANG" }
+POST {{gw}}/companies/me/branches
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "Chi nhanh thu nghiem", "provinceCode": "DA_NANG", "address": "So 10 Bach Dang, Hai Chau" }
+
 ############################## 5. Mo khoa hr2 ##############################
 
 ### 5a. Mo khoa -> 200 StaffHrAccount { status: "ACTIVE", lockedReason: null }

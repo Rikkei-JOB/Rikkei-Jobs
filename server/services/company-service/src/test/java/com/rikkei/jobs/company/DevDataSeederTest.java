@@ -68,12 +68,14 @@ class DevDataSeederTest extends CompanyApiTestSupport {
         return UUID.fromString(String.format("00000000-0000-0000-0005-%012d", n));
     }
 
-    private void assertBranch(int n, String name, String city, String address, BranchStatus status) {
+    private void assertBranch(int n, String name, String city, String provinceCode, String address,
+            BranchStatus status) {
         CompanyBranch b = companyBranches.findById(branchId(n)).orElseThrow();
         assertThat(b.getCompanyId()).isEqualTo(A);
         assertThat(b.getName()).isEqualTo(name);
         assertThat(b.getNameLower()).isNotBlank();
         assertThat(b.getCity()).isEqualTo(city);
+        assertThat(b.getProvinceCode()).isEqualTo(provinceCode);
         assertThat(b.getAddress()).isEqualTo(address);
         assertThat(b.getStatus()).isEqualTo(status);
     }
@@ -81,9 +83,11 @@ class DevDataSeederTest extends CompanyApiTestSupport {
     private void assertSeededBranches() {
         assertThat(companyBranches.count()).isEqualTo(3);
         assertThat(companyBranches.findAll()).allMatch(b -> A.equals(b.getCompanyId()));
-        assertBranch(1, "Trụ sở Hà Nội", "Hà Nội", "Số 1 Duy Tân, Cầu Giấy, Hà Nội", BranchStatus.ACTIVE);
-        assertBranch(2, "Chi nhánh Đà Nẵng", "Đà Nẵng", "Số 10 Bạch Đằng, Hải Châu, Đà Nẵng", BranchStatus.ACTIVE);
-        assertBranch(3, "Chi nhánh Hồ Chí Minh (tạm đóng)", "Hồ Chí Minh",
+        assertBranch(1, "Trụ sở Hà Nội", "Hà Nội", "HA_NOI", "Số 1 Duy Tân, Cầu Giấy, Hà Nội",
+                BranchStatus.ACTIVE);
+        assertBranch(2, "Chi nhánh Đà Nẵng", "Đà Nẵng", "DA_NANG", "Số 10 Bạch Đằng, Hải Châu, Đà Nẵng",
+                BranchStatus.ACTIVE);
+        assertBranch(3, "Chi nhánh Hồ Chí Minh (tạm đóng)", "Hồ Chí Minh", "HO_CHI_MINH",
                 "Số 25 Nguyễn Huệ, Quận 1, Hồ Chí Minh", BranchStatus.INACTIVE);
 
         for (Job j : jobs.findAll()) {
