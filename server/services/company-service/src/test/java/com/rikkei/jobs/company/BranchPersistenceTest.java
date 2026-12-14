@@ -84,4 +84,19 @@ class BranchPersistenceTest extends CompanyApiTestSupport {
 
         assertThat(companyBranches.findByIdAndCompanyId(a.getId(), other.getId())).isEmpty();
     }
+
+    @Test
+    void savesAndReadsProvinceCode() {
+        Company c = saveCompany("0200000007", CompanyStatus.ACTIVE);
+        CompanyBranch withProvince = newBranch(c.getId(), "Có tỉnh");
+        withProvince.setProvinceCode("HA_NOI");
+        CompanyBranch withoutProvince = newBranch(c.getId(), "Chưa có tỉnh");
+
+        CompanyBranch savedWith = companyBranches.saveAndFlush(withProvince);
+        CompanyBranch savedWithout = companyBranches.saveAndFlush(withoutProvince);
+
+        assertThat(companyBranches.findById(savedWith.getId()).orElseThrow().getProvinceCode()).isEqualTo("HA_NOI");
+        // Chi nhánh cũ/chưa chọn tỉnh vẫn lưu được với province_code null.
+        assertThat(companyBranches.findById(savedWithout.getId()).orElseThrow().getProvinceCode()).isNull();
+    }
 }

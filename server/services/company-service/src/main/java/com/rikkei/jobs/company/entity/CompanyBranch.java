@@ -41,6 +41,10 @@ public class CompanyBranch {
     @Column(nullable = false)
     private String address;
 
+    /** Mã tỉnh/thành theo danh mục provinces.json; null là chi nhánh cũ chưa xác định được tỉnh. */
+    @Column(name = "province_code", length = 50)
+    private String provinceCode;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private BranchStatus status = BranchStatus.ACTIVE;
