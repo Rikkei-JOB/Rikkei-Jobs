@@ -1,6 +1,11 @@
 package com.rikkei.jobs.company.service.impl;
 
+import com.rikkei.jobs.company.dto.response.InterviewBranchItem;
+import com.rikkei.jobs.company.dto.response.InterviewBranchesResponse;
 import com.rikkei.jobs.company.dto.response.JobOfferLocationResponse;
+import com.rikkei.jobs.company.entity.CompanyBranch;
+import com.rikkei.jobs.company.entity.JobProvince;
+import com.rikkei.jobs.company.service.ProvinceService;
 import com.rikkei.jobs.company.repository.CompanyBranchRepository;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.company.client.IdentityClient;
@@ -22,8 +27,11 @@ import com.rikkei.jobs.company.service.JobContextService;
 import com.rikkei.jobs.company.util.JobRules;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -44,6 +52,7 @@ public class JobContextServiceImpl implements JobContextService {
     private final IdentityClient identity;
     private final CompanyBranchRepository branches;
     private final JobProvinceRepository jobProvinces;
+    private final ProvinceService provinceService;
 
     @Override
     @Transactional(readOnly = true)
@@ -69,6 +78,30 @@ public class JobContextServiceImpl implements JobContextService {
             .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
         return new JobOfferLocationResponse(jobId, companyId, branch.getId(),
             branch.getName(), branch.getAddress(), branch.getCity(), branch.getStatus().name());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public InterviewBranchesResponse interviewBranches(UUID jobId, UUID companyId) {
+        jobs.findById(jobId).filter(j -> j.getCompanyId().equals(companyId))
+            .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+        // Chỉ dựa trên tỉnh của JD (không dùng Job.branchId); tỉnh theo thứ tự danh mục.
+        var provinces = provinceService.resolve(
+            jobProvinces.findByJobId(jobId).stream().map(JobProvince::getProvinceCode).toList());
+        if (provinces.isEmpty()) {
+            return new InterviewBranchesResponse(jobId, companyId, List.of(), List.of());
+        }
+        Map<String, Integer> order = new HashMap<>();
+        for (int i = 0; i < provinces.size(); i++) {
+            order.put(provinces.get(i).code(), i);
+        }
+        var items = branches.findByCompanyIdAndStatusAndProvinceCodeIn(companyId, BranchStatus.ACTIVE, order.keySet())
+            .stream()
+            .sorted(Comparator.<CompanyBranch>comparingInt(b -> order.get(b.getProvinceCode()))
+                .thenComparing(CompanyBranch::getNameLower))
+            .map(b -> new InterviewBranchItem(b.getId(), b.getName(), b.getAddress(), b.getProvinceCode(), b.getCity()))
+            .toList();
+        return new InterviewBranchesResponse(jobId, companyId, provinces, items);
     }
 
     /**

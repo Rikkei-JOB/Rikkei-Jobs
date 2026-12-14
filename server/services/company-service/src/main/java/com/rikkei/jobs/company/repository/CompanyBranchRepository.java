@@ -2,6 +2,7 @@ package com.rikkei.jobs.company.repository;
 
 import com.rikkei.jobs.company.entity.BranchStatus;
 import com.rikkei.jobs.company.entity.CompanyBranch;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,10 @@ public interface CompanyBranchRepository extends JpaRepository<CompanyBranch, UU
 
     /** Chi nhánh của công ty theo trạng thái và mã tỉnh/thành (dùng để suy ra nơi làm việc của JD một tỉnh). */
     List<CompanyBranch> findByCompanyIdAndStatusAndProvinceCode(UUID companyId, BranchStatus status, String provinceCode);
+
+    /** Chi nhánh của công ty theo trạng thái và thuộc một trong các mã tỉnh/thành (chọn nơi phỏng vấn theo JD). */
+    List<CompanyBranch> findByCompanyIdAndStatusAndProvinceCodeIn(UUID companyId, BranchStatus status,
+                                                                  Collection<String> provinceCodes);
 
     /** Có chi nhánh nào cùng tên viết thường trong công ty chưa (kiểm tra trùng khi tạo). */
     boolean existsByCompanyIdAndNameLower(UUID companyId, String nameLower);
