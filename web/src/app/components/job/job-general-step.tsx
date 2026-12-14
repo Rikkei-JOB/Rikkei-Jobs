@@ -1,8 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form"
-import type { Branch } from "@/interface/branch"
+import { ProvinceMultiSelect } from "@/app/components/province/province-multi-select"
 import { SelectMenu } from "@/app/components/ui/select-menu"
 import { FormField } from "@/app/components/auth/form-field"
 import { Input } from "@/app/components/ui/input"
@@ -25,14 +24,11 @@ function formatSalary(value: string): string | null {
 /** Bước 1 — Thông tin chung, một cột theo thứ tự §5.2. Ô có dấu * là bắt buộc khi gửi duyệt. */
 export function JobGeneralStep({
   form,
-  branches,
-  branchesReady,
-  savedBranchName,
+  legacyCity,
 }: {
   form: UseFormReturn<JobFormValues>
-  branches: readonly Branch[]
-  branchesReady: boolean
-  savedBranchName: string | null
+  /** Địa điểm cũ (city) của JD chưa có tỉnh; null với JD mới. */
+  legacyCity: string | null
 }) {
   const {
     register,
@@ -41,29 +37,7 @@ export function JobGeneralStep({
   } = form
   const jobType = useWatch({ control, name: "type" })
   const [salaryMin, salaryMax] = useWatch({ control, name: ["salaryMin", "salaryMax"] })
-  const branchId = useWatch({ control, name: "branchId" }) ?? ""
-
-  const activeBranches = branches.filter((b) => b.status === "ACTIVE")
-  const selectedActive = branchId !== "" && activeBranches.some((b) => b.id === branchId)
-  // Chỉ kết luận "đã ngừng hoạt động" khi danh sách đã tải xong; lúc đang tải hoặc lỗi API thì chưa biết, không gắn nhãn sai.
-  const selectedInactive = branchesReady && branchId !== "" && !selectedActive
-  // JD có chi nhánh nhưng không nằm trong danh sách ACTIVE (đang tải, lỗi, hoặc đã ngừng): vẫn cần một option để hiện tên đã lưu.
-  const selectedUnlisted = branchId !== "" && !selectedActive
-  const selectedBranchLabel = branches.find((b) => b.id === branchId)?.name ?? savedBranchName ?? "Chi nhánh đã chọn"
-  const showBranchField = branches.length > 0 || branchId !== ""
-  const branchOptions = [
-    { value: "", label: "Chưa chọn" },
-    ...activeBranches.map((b) => ({ value: b.id, label: `${b.name} · ${b.city}` })),
-    ...(selectedUnlisted
-      ? [
-          {
-            value: branchId,
-            label: selectedInactive ? `${selectedBranchLabel} (đã ngừng hoạt động)` : selectedBranchLabel,
-            disabled: true,
-          },
-        ]
-      : []),
-  ]
+  const provinceCodes = useWatch({ control, name: "provinceCodes" }) ?? []
 
   const field = (name: GeneralField) => ({
     id: `job-${name}`,
@@ -158,57 +132,33 @@ export function JobGeneralStep({
         </FormField>
       </div>
 
-      {showBranchField ? (
-        <FormField
-          label={activeBranches.length > 0 ? "Chi nhánh *" : "Chi nhánh"}
-          htmlFor="job-branchId"
-          error={errors.branchId?.message}
-        >
-          <Controller
-            name="branchId"
-            control={control}
-            render={({ field: f }) => (
-              <SelectMenu
-                id="job-branchId"
-                aria-invalid={Boolean(errors.branchId)}
-                aria-describedby={errors.branchId ? "job-branchId-error" : undefined}
-                value={f.value ?? ""}
-                onValueChange={(next) => {
-                  f.onChange(next)
-                  if (next === "") return
-                  const branch = activeBranches.find((b) => b.id === next)
-                  if (!branch) return
-                  form.setValue("city", branch.city, { shouldDirty: true, shouldValidate: true })
-                  form.setValue("address", branch.address, { shouldDirty: true, shouldValidate: true })
-                }}
-                onBlur={f.onBlur}
-                className="ui-select-trigger h-7 min-h-7 rounded-md px-2 text-sm md:text-xs"
-                options={branchOptions}
-              />
-            )}
-          />
-          {selectedInactive ? (
-            <p className="text-xs text-amber-700">Chi nhánh này đã ngừng hoạt động. Chọn chi nhánh khác trước khi gửi duyệt.</p>
-          ) : null}
-        </FormField>
-      ) : branchesReady ? (
+      <FormField label="Tỉnh/Thành phố *" htmlFor="job-provinceCodes" error={errors.provinceCodes?.message}>
+        <Controller
+          name="provinceCodes"
+          control={control}
+          render={({ field: f }) => (
+            <ProvinceMultiSelect
+              id="job-provinceCodes"
+              name={f.name}
+              value={f.value ?? []}
+              onValueChange={f.onChange}
+              onBlur={f.onBlur}
+              aria-invalid={Boolean(errors.provinceCodes)}
+              aria-describedby={errors.provinceCodes ? "job-provinceCodes-error" : undefined}
+            />
+          )}
+        />
         <p className="text-xs text-muted-foreground">
-          Công ty chưa có chi nhánh. Thêm chi nhánh ở tab Chi nhánh trong{" "}
-          <Link href="/hr/company" className="text-primary underline underline-offset-2">
-            Hồ sơ công ty
-          </Link>{" "}
-          để chọn địa điểm nhanh.
+          Chọn một hoặc nhiều tỉnh/thành đang tuyển. Chi nhánh cụ thể được chọn khi lên lịch phỏng vấn.
         </p>
-      ) : null}
+        {provinceCodes.length === 0 && legacyCity ? (
+          <p className="text-xs text-amber-700">
+            JD này đang ghi địa điểm cũ: {legacyCity}. Hãy chọn tỉnh/thành để cập nhật.
+          </p>
+        ) : null}
+      </FormField>
 
-      <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-[1fr_1.6fr_0.7fr_1fr]">
-        <FormField label="Thành phố *" htmlFor="job-city" error={error("city")}>
-          <Input placeholder="Ví dụ: Hà Nội" readOnly={branchId !== ""} {...field("city")} />
-          {branchId !== "" ? <p className="text-xs text-muted-foreground">Lấy từ chi nhánh đã chọn.</p> : null}
-        </FormField>
-        <FormField label="Địa chỉ" htmlFor="job-address" error={error("address")}>
-          <Input placeholder="Ví dụ: Tầng 21, 1 Phạm Văn Bạch" readOnly={branchId !== ""} {...field("address")} />
-        </FormField>
+      <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Số lượng *" htmlFor="job-quantity" error={error("quantity")}>
           <Input inputMode="numeric" placeholder="1" {...field("quantity")} />
         </FormField>
