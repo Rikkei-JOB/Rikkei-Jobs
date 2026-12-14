@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { CKEditor } from "@ckeditor/ckeditor5-react";
+import DOMPurify from "dompurify";
 import {
   Bold,
   ClassicEditor,
@@ -145,7 +146,13 @@ export default function CkeditorField({
           onChange={(_event, editor) => {
             if (silentRef.current) return;
             const data = editor.getData();
-            onChangeRef.current(isRichEmpty(data) ? "" : data);
+            // Lọc lại HTML dán từ ngoài (vd href javascript:); effect đồng bộ value sẽ nạp bản sạch vào editor.
+            const clean = DOMPurify.sanitize(data, {
+              ALLOWED_TAGS: ["p", "br", "strong", "em", "ul", "ol", "li", "a"],
+              ALLOWED_ATTR: ["href", "rel"],
+              ALLOWED_URI_REGEXP: /^(?:https?|mailto):/i,
+            });
+            onChangeRef.current(isRichEmpty(clean) ? "" : clean);
           }}
           onBlur={() => onBlurRef.current?.()}
           onAfterDestroy={() => {
