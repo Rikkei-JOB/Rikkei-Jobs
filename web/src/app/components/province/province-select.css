@@ -32,5 +32,22 @@
     border: 1px solid #dc2626; border-radius: 8px; background: #fff; color: #b4232d; font-size: 14px;
   }
   .province-select-retry { border: 0; background: transparent; color: #051a53; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+  /* ProvinceMultiSelect: thẻ tỉnh đã chọn nằm cùng hàng với ô nhập, tự xuống dòng. */
+  .province-multi-field { flex-wrap: wrap; gap: 6px; padding: 4px 4px 4px 8px; }
+  .province-multi-field:has(input:disabled) { opacity: .55; cursor: not-allowed; background: #f8fafc; }
+  .province-multi-field:has(input[aria-invalid="true"]) { border-color: #dc2626; }
+  .province-multi-input { flex: 1 1 120px; padding-left: 4px; }
+  .province-multi-chip {
+    display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 28px; padding: 0 2px 0 10px;
+    border-radius: 999px; background: #eef2ff; color: #051a53; font-size: 13px;
+  }
+  .province-multi-chip[data-highlighted] { background: #dbe4ff; }
+  .province-multi-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .province-multi-chip-remove {
+    display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+    border: 0; border-radius: 999px; background: transparent; color: #64748b; cursor: pointer;
+  }
+  .province-multi-chip-remove:hover { color: #b4232d; background: rgb(180 35 45 / .1); }
+  .province-multi-chip-remove svg { width: 12px; height: 12px; }
   @media (prefers-reduced-motion: reduce) { .province-select-field, .province-select-chevron svg { transition: none; } }
 }
