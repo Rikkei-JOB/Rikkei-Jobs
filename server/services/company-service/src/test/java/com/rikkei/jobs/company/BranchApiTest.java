@@ -97,11 +97,12 @@ class BranchApiTest extends CompanyApiTestSupport {
 
         MvcResult created = postBranch(hr1Token(), Map.of(
                 "name", "Trụ sở Hà Nội",
-                "city", "Hà Nội",
+                "provinceCode", "HA_NOI",
                 "address", "Tầng 21, Toà nhà Handico"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isNotEmpty())
                 .andExpect(jsonPath("$.name").value("Trụ sở Hà Nội"))
+                .andExpect(jsonPath("$.provinceCode").value("HA_NOI"))
                 .andExpect(jsonPath("$.city").value("Hà Nội"))
                 .andExpect(jsonPath("$.address").value("Tầng 21, Toà nhà Handico"))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
@@ -122,7 +123,7 @@ class BranchApiTest extends CompanyApiTestSupport {
                 "companyId", b.getId().toString(),
                 "status", "INACTIVE",
                 "name", "Chi nhánh Đà Nẵng",
-                "city", "Đà Nẵng",
+                "provinceCode", "DA_NANG",
                 "address", "42 Bạch Đằng"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
@@ -140,12 +141,12 @@ class BranchApiTest extends CompanyApiTestSupport {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.errors.name").exists())
-                .andExpect(jsonPath("$.errors.city").exists())
+                .andExpect(jsonPath("$.errors.provinceCode").exists())
                 .andExpect(jsonPath("$.errors.address").exists());
 
         postBranch(hr1Token(), Map.of(
                 "name", "   ",
-                "city", "Hà Nội",
+                "provinceCode", "HA_NOI",
                 "address", "1 Phạm Hùng"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
@@ -154,26 +155,34 @@ class BranchApiTest extends CompanyApiTestSupport {
 
     @Test
     void fieldLengthBoundaries() throws Exception {
-        String city100 = "c".repeat(100);
+        String code50 = "C".repeat(50);
         String address255 = "a".repeat(255);
 
+        // 50 ký tự là hợp lệ về độ dài nhưng không có trong danh mục, nên báo mã tỉnh không hợp lệ.
         postBranch(hr1Token(), Map.of(
-                "name", "Chi nhánh biên độ dài",
-                "city", city100,
+                "name", "Chi nhánh mã tỉnh 50",
+                "provinceCode", code50,
+                "address", address255))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.provinceCode").value("Tỉnh/thành không hợp lệ"));
+
+        postBranch(hr1Token(), Map.of(
+                "name", "Chi nhánh mã tỉnh dài",
+                "provinceCode", "C".repeat(51),
+                "address", "1 Phạm Hùng"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors.provinceCode").exists());
+
+        postBranch(hr1Token(), Map.of(
+                "name", "Chi nhánh địa chỉ 255",
+                "provinceCode", "HA_NOI",
                 "address", address255))
                 .andExpect(status().isCreated());
 
         postBranch(hr1Token(), Map.of(
-                "name", "Chi nhánh thành phố dài",
-                "city", "c".repeat(101),
-                "address", "1 Phạm Hùng"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.errors.city").exists());
-
-        postBranch(hr1Token(), Map.of(
                 "name", "Chi nhánh địa chỉ dài",
-                "city", "Hà Nội",
+                "provinceCode", "HA_NOI",
                 "address", "a".repeat(256)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
@@ -184,13 +193,13 @@ class BranchApiTest extends CompanyApiTestSupport {
     void duplicateNameIs409() throws Exception {
         postBranch(hr1Token(), Map.of(
                 "name", "Chi nhánh Cầu Giấy",
-                "city", "Hà Nội",
+                "provinceCode", "HA_NOI",
                 "address", "Dịch Vọng Hậu"))
                 .andExpect(status().isCreated());
 
         postBranch(hr1Token(), Map.of(
                 "name", "chi nhánh CẦU GIẤY",
-                "city", "Hà Nội",
+                "provinceCode", "HA_NOI",
                 "address", "Xuân Thuỷ"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONFLICT"));
@@ -203,10 +212,10 @@ class BranchApiTest extends CompanyApiTestSupport {
         // Hai chuỗi hiển thị giống hệt nhau nhưng khác byte; sau chuẩn hoá NFC phải bị coi là trùng tên.
         assertThat(decomposed).isNotEqualTo(composed);
 
-        postBranch(hr1Token(), Map.of("name", composed, "city", "Đà Nẵng", "address", "Số 1 Bạch Đằng"))
+        postBranch(hr1Token(), Map.of("name", composed, "provinceCode", "DA_NANG", "address", "Số 1 Bạch Đằng"))
                 .andExpect(status().isCreated());
 
-        postBranch(hr1Token(), Map.of("name", decomposed, "city", "Đà Nẵng", "address", "Số 2 Bạch Đằng"))
+        postBranch(hr1Token(), Map.of("name", decomposed, "provinceCode", "DA_NANG", "address", "Số 2 Bạch Đằng"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONFLICT"));
     }
@@ -217,10 +226,11 @@ class BranchApiTest extends CompanyApiTestSupport {
 
         putBranch(hr1Token(), branch.getId(), Map.of(
                 "name", "Chi nhánh cũ",
-                "city", "Đà Nẵng",
+                "provinceCode", "DA_NANG",
                 "address", "99 Nguyễn Văn Linh"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(branch.getId().toString()))
+                .andExpect(jsonPath("$.provinceCode").value("DA_NANG"))
                 .andExpect(jsonPath("$.city").value("Đà Nẵng"))
                 .andExpect(jsonPath("$.address").value("99 Nguyễn Văn Linh"));
 
@@ -233,7 +243,7 @@ class BranchApiTest extends CompanyApiTestSupport {
     void otherCompanyBranchIs404() throws Exception {
         putBranch(hr1Token(), branchOfB.getId(), Map.of(
                 "name", "Hack",
-                "city", "Hà Nội",
+                "provinceCode", "HA_NOI",
                 "address", "1 Đường Láng"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
@@ -308,9 +318,84 @@ class BranchApiTest extends CompanyApiTestSupport {
 
         postBranch(hr1Token(), Map.of(
                 "name", "Chi nhánh mới",
-                "city", "Hà Nội",
+                "provinceCode", "HA_NOI",
                 "address", "1 Phạm Hùng"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
+    }
+
+    @Test
+    void missingProvinceCodeIs400AndCreatesNothing() throws Exception {
+        postBranch(hr1Token(), Map.of("name", "Chi nhánh cũ", "city", "Hà Nội", "address", "1 Phạm Hùng"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors.provinceCode").exists());
+
+        assertThat(companyBranches.findAll())
+                .noneMatch(x -> a.getId().equals(x.getCompanyId()));
+    }
+
+    @Test
+    void unknownOrWrongCaseProvinceCodeIs400() throws Exception {
+        for (String code : new String[] {"XXX", "ha_noi", " HA_NOI"}) {
+            postBranch(hr1Token(), Map.of("name", "Chi nhánh X", "provinceCode", code, "address", "1 Phạm Hùng"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                    .andExpect(jsonPath("$.errors.provinceCode").value("Tỉnh/thành không hợp lệ"));
+        }
+    }
+
+    @Test
+    void cityInBodyIsIgnored() throws Exception {
+        postBranch(hr1Token(), Map.of(
+                "name", "Chi nhánh bỏ qua city",
+                "provinceCode", "HA_NOI",
+                "city", "Nơi khác",
+                "address", "1 Phạm Hùng"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.provinceCode").value("HA_NOI"))
+                .andExpect(jsonPath("$.city").value("Hà Nội"));
+    }
+
+    @Test
+    void legacyBranchWithoutProvinceReadableButUpdateNeedsProvince() throws Exception {
+        CompanyBranch legacy = saveBranch(a.getId(), "Chi nhánh Bình Dương", "Bình Dương", "1 Đại lộ Bình Dương");
+
+        getBranches(hr1Token())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id=='" + legacy.getId() + "')].provinceCode").value(
+                        org.hamcrest.Matchers.contains((Object) null)))
+                .andExpect(jsonPath("$[?(@.id=='" + legacy.getId() + "')].city").value(
+                        org.hamcrest.Matchers.contains("Bình Dương")));
+
+        putBranch(hr1Token(), legacy.getId(), Map.of("name", "Chi nhánh Bình Dương", "address", "1 Đại lộ Bình Dương"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.provinceCode").exists());
+
+        putBranch(hr1Token(), legacy.getId(), Map.of(
+                "name", "Chi nhánh Bình Dương",
+                "provinceCode", "HO_CHI_MINH",
+                "address", "1 Đại lộ Bình Dương"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provinceCode").value("HO_CHI_MINH"))
+                .andExpect(jsonPath("$.city").value("Hồ Chí Minh"));
+    }
+
+    @Test
+    void updatingBranchProvinceDoesNotChangeSavedJobCity() throws Exception {
+        CompanyBranch branch = saveBranch(a.getId(), "Chi nhánh JD", "Hà Nội", "Địa chỉ cũ");
+        var job = saveJob(a.getId(), com.rikkei.jobs.company.entity.JobStatus.DRAFT);
+        job.setBranchId(branch.getId());
+        job.setCity("Hà Nội");
+        jobs.save(job);
+
+        putBranch(hr1Token(), branch.getId(), Map.of(
+                "name", "Chi nhánh JD",
+                "provinceCode", "DA_NANG",
+                "address", "Địa chỉ mới"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.city").value("Đà Nẵng"));
+
+        assertThat(jobs.findById(job.getId()).orElseThrow().getCity()).isEqualTo("Hà Nội");
     }
 }

@@ -12,6 +12,7 @@ public class BranchMapper {
                 branch.getId(),
                 branch.getName(),
                 branch.getCity(),
+                branch.getProvinceCode(),
                 branch.getAddress(),
                 branch.getStatus(),
                 branch.getCreatedAt(),

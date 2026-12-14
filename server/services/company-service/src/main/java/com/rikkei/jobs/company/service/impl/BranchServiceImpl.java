@@ -4,6 +4,7 @@ import com.rikkei.jobs.common.config.exception.ConflictException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.company.config.exception.CompanyErrorCode;
 import com.rikkei.jobs.company.config.exception.CompanyException;
+import com.rikkei.jobs.company.config.exception.JobValidationException;
 import com.rikkei.jobs.company.dto.request.BranchRequest;
 import com.rikkei.jobs.company.dto.response.BranchResponse;
 import com.rikkei.jobs.company.entity.BranchStatus;
@@ -14,7 +15,9 @@ import com.rikkei.jobs.company.mapper.BranchMapper;
 import com.rikkei.jobs.company.repository.CompanyBranchRepository;
 import com.rikkei.jobs.company.service.BranchService;
 import com.rikkei.jobs.company.service.CompanyService;
+import com.rikkei.jobs.company.service.ProvinceService;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -31,6 +34,7 @@ public class BranchServiceImpl implements BranchService {
     private final CompanyService companyService;
     private final CompanyBranchRepository branchRepository;
     private final BranchMapper branchMapper;
+    private final ProvinceService provinceService;
 
     @Override
     @Transactional(readOnly = true)
@@ -46,6 +50,7 @@ public class BranchServiceImpl implements BranchService {
     @Transactional
     public BranchResponse create(UUID hrUserId, BranchRequest request) {
         Company company = writableCompany(hrUserId);
+        String provinceName = provinceNameOrThrow(request.getProvinceCode());
         String name = request.getName().strip();
         String nameLower = CompanyBranch.normalizeName(name);
         // Kiểm tra trước để trả 409 rõ ràng; ràng buộc UNIQUE (company_id, name_lower) là lưới an toàn khi hai request đua nhau.
@@ -56,7 +61,8 @@ public class BranchServiceImpl implements BranchService {
         CompanyBranch branch = new CompanyBranch();
         branch.setCompanyId(company.getId());
         branch.setName(name);
-        branch.setCity(request.getCity().strip());
+        branch.setProvinceCode(request.getProvinceCode());
+        branch.setCity(provinceName);
         branch.setAddress(request.getAddress().strip());
         branch.setStatus(BranchStatus.ACTIVE);
         return branchMapper.toResponse(saveOrConflict(branch));
@@ -67,6 +73,7 @@ public class BranchServiceImpl implements BranchService {
     public BranchResponse update(UUID hrUserId, UUID branchId, BranchRequest request) {
         Company company = writableCompany(hrUserId);
         CompanyBranch branch = ownBranch(company, branchId);
+        String provinceName = provinceNameOrThrow(request.getProvinceCode());
         String name = request.getName().strip();
         String nameLower = CompanyBranch.normalizeName(name);
         if (branchRepository.existsByCompanyIdAndNameLowerAndIdNot(company.getId(), nameLower, branch.getId())) {
@@ -74,7 +81,8 @@ public class BranchServiceImpl implements BranchService {
         }
 
         branch.setName(name);
-        branch.setCity(request.getCity().strip());
+        branch.setProvinceCode(request.getProvinceCode());
+        branch.setCity(provinceName);
         branch.setAddress(request.getAddress().strip());
         return branchMapper.toResponse(saveOrConflict(branch));
     }
@@ -89,6 +97,12 @@ public class BranchServiceImpl implements BranchService {
         }
         branch.setStatus(status);
         return branchMapper.toResponse(branchRepository.saveAndFlush(branch));
+    }
+
+    /** Mã tỉnh phân biệt hoa thường, không cắt khoảng trắng; mã không có trong danh mục là lỗi theo ô provinceCode. */
+    private String provinceNameOrThrow(String code) {
+        return provinceService.nameOf(code)
+                .orElseThrow(() -> new JobValidationException(Map.of("provinceCode", "Tỉnh/thành không hợp lệ")));
     }
 
     private Company writableCompany(UUID hrUserId) {
