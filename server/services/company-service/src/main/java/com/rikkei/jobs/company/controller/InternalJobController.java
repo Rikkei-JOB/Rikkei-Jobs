@@ -1,5 +1,6 @@
 package com.rikkei.jobs.company.controller;
 
+import com.rikkei.jobs.company.dto.response.InterviewBranchesResponse;
 import com.rikkei.jobs.company.dto.response.JobOfferLocationResponse;
 import org.springframework.web.bind.annotation.RequestParam;
 import com.rikkei.jobs.company.dto.response.JobApplicationContextResponse;
@@ -28,6 +29,21 @@ public class InternalJobController {
     public JobOfferLocationResponse offerLocation(
         @PathVariable("jobId") UUID jobId, @RequestParam("companyId") UUID companyId) {
         return jobContextService.offerLocation(jobId, companyId);
+    }
+
+    @Operation(
+            summary = "Chi nhánh theo tỉnh của JD cho lịch phỏng vấn",
+            description = "Vai trò: dịch vụ nội bộ (header X-Internal-Key), không dùng JWT. "
+                    + "Chỉ trả chi nhánh ACTIVE của công ty trong request thuộc các tỉnh của JD; "
+                    + "JD chưa có tỉnh trả về mảng rỗng.")
+    @ApiResponse(responseCode = "200", description = "Các tỉnh của JD và chi nhánh ACTIVE trong các tỉnh đó")
+    @ApiResponse(responseCode = "400", description = "BAD_REQUEST: jobId hoặc companyId không phải UUID")
+    @ApiResponse(responseCode = "401", description = "INVALID_SERVICE_KEY: thiếu hoặc sai khoá dịch vụ nội bộ")
+    @ApiResponse(responseCode = "404", description = "NOT_FOUND: không có JD hoặc JD thuộc công ty khác")
+    @GetMapping("/{jobId}/interview-branches")
+    public InterviewBranchesResponse interviewBranches(
+            @PathVariable("jobId") UUID jobId, @RequestParam("companyId") UUID companyId) {
+        return jobContextService.interviewBranches(jobId, companyId);
     }
 
     @Operation(
