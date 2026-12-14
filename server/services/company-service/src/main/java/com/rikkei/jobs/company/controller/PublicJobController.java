@@ -60,6 +60,8 @@ public class PublicJobController {
             @RequestParam(required = false) String position,
             @RequestParam(required = false) List<UUID> skillIds,
             @RequestParam(required = false) String city,
+            @Parameter(description = "Mã tỉnh/thành từ GET /companies/provinces; lọc chính xác, kết hợp AND với bộ lọc khác")
+            @RequestParam(required = false) String provinceCode,
             @RequestParam(required = false) JobLevel level,
             @RequestParam(required = false) WorkMode workMode,
             @RequestParam(required = false) JobType type,
@@ -71,7 +73,7 @@ public class PublicJobController {
             @RequestParam(defaultValue = "20") int size,
             @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @AuthenticationPrincipal AuthPrincipal principal) {
-        return publicJobService.search(new JobQuery(q, qSkillIds, position, skillIds, city, level, workMode, type,
+        return publicJobService.search(new JobQuery(q, qSkillIds, position, skillIds, city, provinceCode, level, workMode, type,
                 salaryFrom, salaryTo, companyId, sort, page, size), principal, authorization);
     }
 

@@ -113,6 +113,43 @@ class PublicJobApiTest extends CompanyApiTestSupport {
         mvc.perform(get("/public/jobs").param("q", "100%")).andExpect(jsonPath("$.total").value(0));
     }
 
+    /** Lọc chính xác theo mã tỉnh trong job_provinces; JD không có tỉnh không khớp mã nào. */
+    @Test
+    void filtersByProvinceCode() throws Exception {
+        saveJobProvinces(backend.getId(), "HA_NOI", "DA_NANG");
+        saveJobProvinces(frontend.getId(), "HO_CHI_MINH");
+        Job noProvince = job(active, "Tin chưa gắn tỉnh", JobStatus.APPROVED, today.plusDays(3), null, null);
+        noProvince.setCity("Hà Nội");
+        jobs.save(noProvince);
+
+        mvc.perform(get("/public/jobs").param("provinceCode", "HA_NOI")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].title", contains("Java Backend Developer")));
+        mvc.perform(get("/public/jobs").param("provinceCode", "DA_NANG"))
+                .andExpect(jsonPath("$.items[*].title", contains("Java Backend Developer")));
+        mvc.perform(get("/public/jobs").param("provinceCode", "HO_CHI_MINH"))
+                .andExpect(jsonPath("$.items[*].title", contains("Frontend Engineer")));
+        // Mã lạ hoặc sai hoa thường: danh sách rỗng, không lỗi.
+        mvc.perform(get("/public/jobs").param("provinceCode", "XXX")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/public/jobs").param("provinceCode", "ha_noi")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+
+        // Kết hợp AND với bộ lọc khác.
+        mvc.perform(get("/public/jobs").param("provinceCode", "HA_NOI").param("q", "backend"))
+                .andExpect(jsonPath("$.items[*].title", contains("Java Backend Developer")));
+        mvc.perform(get("/public/jobs").param("provinceCode", "HA_NOI").param("q", "frontend"))
+                .andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/public/jobs").param("provinceCode", "HA_NOI").param("workMode", "HYBRID"))
+                .andExpect(jsonPath("$.items[*].title", contains("Java Backend Developer")));
+        mvc.perform(get("/public/jobs").param("provinceCode", "HA_NOI").param("workMode", "REMOTE"))
+                .andExpect(jsonPath("$.total").value(0));
+
+        // Không gửi provinceCode: như cũ (2 tin seed + tin chưa gắn tỉnh); city khớp một phần vẫn chạy.
+        mvc.perform(get("/public/jobs")).andExpect(jsonPath("$.total").value(3));
+        mvc.perform(get("/public/jobs").param("city", "Hà Nội"))
+                .andExpect(jsonPath("$.items[*].title", containsInAnyOrder("Java Backend Developer", "Tin chưa gắn tỉnh")));
+    }
+
     @Test
     void filtersByPosition() throws Exception {
         mvc.perform(get("/public/jobs").param("position", "backend"))

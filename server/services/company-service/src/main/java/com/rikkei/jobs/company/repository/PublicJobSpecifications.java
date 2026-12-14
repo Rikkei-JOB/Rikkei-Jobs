@@ -3,6 +3,7 @@ package com.rikkei.jobs.company.repository;
 import com.rikkei.jobs.company.entity.Company;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
+import com.rikkei.jobs.company.entity.JobProvince;
 import com.rikkei.jobs.company.entity.JobSkill;
 import com.rikkei.jobs.company.entity.JobStatus;
 import jakarta.persistence.criteria.Expression;
@@ -100,6 +101,20 @@ public final class PublicJobSpecifications {
     /** Thành phố chứa chuỗi đã cho (không phân biệt hoa thường) để "Hồ Chí Minh" khớp "TP. Hồ Chí Minh". */
     public static Specification<Job> cityContains(String pattern) {
         return pattern == null ? null : (root, query, cb) -> cb.like(cb.lower(root.get("city")), pattern, ESCAPE);
+    }
+
+    /** JD có tỉnh/thành đúng mã đã cho trong job_provinces (phân biệt hoa thường); mã lạ cho kết quả rỗng. */
+    public static Specification<Job> inProvince(String provinceCode) {
+        String code = provinceCode == null ? "" : provinceCode.strip();
+        if (code.isEmpty()) {
+            return null;
+        }
+        return (root, query, cb) -> {
+            Subquery<UUID> byProvince = query.subquery(UUID.class);
+            Root<JobProvince> province = byProvince.from(JobProvince.class);
+            byProvince.select(province.get("jobId")).where(cb.equal(province.get("provinceCode"), code));
+            return root.get("id").in(byProvince);
+        };
     }
 
     /** Khoảng lương giao nhau với [from, to]; JD không ghi lương bị loại khi có lọc lương. */
