@@ -1389,8 +1389,8 @@ paths:
         Vai trò HR. Tạo JD nháp (status DRAFT) cho công ty của HR; companyId lấy từ company_hr, createdBy là userId của token.
         Body không quyết định companyId, status, createdBy, reviewed*, rejectReason (trường lạ bị bỏ qua). Lưu nháp chỉ bắt buộc title;
         trường nào có giá trị thì phải đúng (quantity >= 1, lương >= 0, salaryMin <= salaryMax, deadline >= hôm nay theo Asia/Ho_Chi_Minh).
-        Nếu có branchId, chi nhánh phải thuộc công ty của HR và đang ACTIVE; city/address của JD bị ghi đè bằng của chi nhánh (city/address trong body bị bỏ qua).
-        branchId rỗng giữ hành vi cũ (nhận city/address từ body).
+        Địa điểm là provinceCodes (mã từ GET /companies/provinces, lưu nháp được để trống); city của JD do hệ thống ghép từ tên các tỉnh theo thứ tự danh mục,
+        body không còn nhận city, address, branchId (trường lạ bị bỏ qua) và JD mới không gắn chi nhánh.
         Có skills thì company-service gọi GET ${PROFILE_SERVICE_URL}/skills (chuyển tiếp Authorization của HR) để kiểm danh mục trước khi ghi.
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -1405,7 +1405,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/JobResponse' }
         '400':
-          description: 'VALIDATION_ERROR - errors theo field (title, deadline, salaryMax, quantity, skills, "skills[i].minScore", branchId: "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"...); BAD_REQUEST - JSON hỏng, branchId không phải UUID hoặc enum sai giá trị (không có errors)'
+          description: 'VALIDATION_ERROR - errors theo field (title, deadline, salaryMax, quantity, skills, "skills[i].minScore", provinceCodes: "Tỉnh/thành không hợp lệ"...); BAD_REQUEST - JSON hỏng hoặc enum sai giá trị (không có errors)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1469,10 +1469,10 @@ paths:
       tags: [job]
       summary: HR sửa JD
       description: |
-        Vai trò HR. Thay toàn bộ thông tin chung (field không gửi hoặc null bị xoá, trừ title; thiếu branchId là gỡ chi nhánh).
-        Khi branchId có giá trị, chi nhánh phải thuộc công ty của HR và city/address của JD bị ghi đè bằng của chi nhánh; chi nhánh INACTIVE bị từ chối trừ khi giữ nguyên chi nhánh JD đang gắn.
+        Vai trò HR. Thay toàn bộ thông tin chung (field không gửi hoặc null bị xoá, trừ title; provinceCodes thiếu hoặc rỗng là xoá hết tỉnh).
+        provinceCodes thay toàn bộ tỉnh của JD và city được ghép lại. Chi nhánh cũ của JD (dữ liệu chỉ đọc) tự bị gỡ (branchId = null) khi chi nhánh có tỉnh mà tỉnh đó không còn trong provinceCodes mới; chi nhánh chưa rõ tỉnh thì giữ nguyên.
         skills có mặt (kể cả mảng rỗng) thì thay luôn danh sách kỹ năng trong cùng transaction; skills vắng mặt thì giữ nguyên kỹ năng.
-        Sửa được khi DRAFT (giữ DRAFT), REJECTED (giữ REJECTED) và APPROVED: JD APPROVED phải qua đủ kiểm tra gửi duyệt (gồm ràng buộc branchId ACTIVE khi công ty có chi nhánh ACTIVE) rồi chuyển về PENDING (không đạt → 400, JD vẫn APPROVED).
+        Sửa được khi DRAFT (giữ DRAFT), REJECTED (giữ REJECTED) và APPROVED: JD APPROVED phải qua đủ kiểm tra gửi duyệt (gồm ít nhất một tỉnh trong provinceCodes) rồi chuyển về PENDING (không đạt → 400, JD vẫn APPROVED).
         PENDING và CLOSED không sửa được (409 JOB_NOT_EDITABLE).
       security: [{ bearerAuth: [] }]
       parameters:
@@ -1489,7 +1489,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/JobResponse' }
         '400':
-          description: 'VALIDATION_ERROR - dữ liệu sai, hoặc JD APPROVED không đủ điều kiện gửi duyệt lại (errors theo field, gồm errors.branchId: "Vui lòng chọn chi nhánh" hoặc "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"); BAD_REQUEST - JSON hỏng, enum sai, id hoặc branchId không phải UUID'
+          description: 'VALIDATION_ERROR - dữ liệu sai, hoặc JD APPROVED không đủ điều kiện gửi duyệt lại (errors theo field, gồm errors.provinceCodes: "Vui lòng chọn ít nhất một tỉnh/thành" hoặc "Tỉnh/thành không hợp lệ"); BAD_REQUEST - JSON hỏng, enum sai, id không phải UUID'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1525,7 +1525,7 @@ paths:
       description: |
         Vai trò HR. Body là mảng [{skillId, required, minScore}], thay toàn bộ danh sách: tối đa 20, không trùng skillId, minScore nguyên 1-100,
         required không null, mọi skillId có trong danh mục GET /skills của profile-service. Mảng rỗng = xoá hết. Cùng quy tắc trạng thái như PUT /jobs/{id}
-        (APPROVED → PENDING sau khi qua đủ kiểm tra gửi duyệt, gồm ràng buộc branchId ACTIVE khi công ty có chi nhánh ACTIVE). Frontend DN-02 không gọi endpoint này (lưu một lần bằng PUT /jobs/{id} kèm skills).
+        (APPROVED → PENDING sau khi qua đủ kiểm tra gửi duyệt, gồm ít nhất một tỉnh). Frontend DN-02 không gọi endpoint này (lưu một lần bằng PUT /jobs/{id} kèm skills).
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1544,7 +1544,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/JobResponse' }
         '400':
-          description: 'VALIDATION_ERROR - errors.skills (sai cấu trúc, trùng, minScore ngoài 1-100, ngoài danh mục) hoặc JD APPROVED không đủ điều kiện gửi duyệt lại (gồm errors.branchId: "Vui lòng chọn chi nhánh" hoặc "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"; khi lỗi JD vẫn APPROVED)'
+          description: 'VALIDATION_ERROR - errors.skills (sai cấu trúc, trùng, minScore ngoài 1-100, ngoài danh mục) hoặc JD APPROVED không đủ điều kiện gửi duyệt lại (gồm errors.provinceCodes: "Vui lòng chọn ít nhất một tỉnh/thành"; khi lỗi JD vẫn APPROVED)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1579,9 +1579,9 @@ paths:
       summary: HR gửi duyệt JD
       description: |
         Vai trò HR. Không có body. Chỉ từ DRAFT hoặc REJECTED (xoá rejectReason) → PENDING. Kiểm trên dữ liệu đã lưu: đủ title, position, level, type,
-        quantity, city, workMode, deadline, description; deadline >= hôm nay theo Asia/Ho_Chi_Minh; salaryMin <= salaryMax; có ít nhất một kỹ năng
-        required = true; nếu công ty có ít nhất một chi nhánh ACTIVE thì bắt buộc branchId và chi nhánh đã gắn phải còn ACTIVE (công ty chưa có chi nhánh ACTIVE nào thì không bắt buộc).
-        errors liệt kê mọi điều kiện sai cùng lúc (khoá skills cho điều kiện kỹ năng bắt buộc, khoá branchId cho điều kiện chi nhánh).
+        quantity, ít nhất một tỉnh (provinceCodes), workMode, deadline, description; deadline >= hôm nay theo Asia/Ho_Chi_Minh; salaryMin <= salaryMax; có ít nhất một kỹ năng
+        required = true. Không còn ràng buộc chi nhánh.
+        errors liệt kê mọi điều kiện sai cùng lúc (khoá skills cho điều kiện kỹ năng bắt buộc, khoá provinceCodes cho điều kiện tỉnh).
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1592,7 +1592,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/JobResponse' }
         '400':
-          description: 'VALIDATION_ERROR - ví dụ errors = { "skills": "Cần ít nhất một kỹ năng bắt buộc", "deadline": "Không được để trống", "branchId": "Vui lòng chọn chi nhánh" hoặc "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác" }; BAD_REQUEST - id không phải UUID'
+          description: 'VALIDATION_ERROR - ví dụ errors = { "skills": "Cần ít nhất một kỹ năng bắt buộc", "deadline": "Không được để trống", "provinceCodes": "Vui lòng chọn ít nhất một tỉnh/thành" }; BAD_REQUEST - id không phải UUID'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1779,7 +1779,7 @@ paths:
         ACTIVE). q khớp tiêu đề, vị trí hoặc tên công ty; hoặc JD có một trong qSkillIds (frontend đổi từ khoá thành id kỹ năng
         theo GET /skills). position khớp một phần, không phân biệt hoa thường; JD không ghi vị trí bị loại. skillIds: JD có ít nhất
         một kỹ năng trong danh sách (bắt buộc hoặc ưu tiên), kết hợp AND với các bộ lọc khác (DN-04). city khớp một phần, không phân
-        biệt hoa thường. salaryFrom/salaryTo (VND) lọc khoảng lương giao nhau; JD không ghi lương bị loại khi có lọc lương. sort:
+        biệt hoa thường. provinceCode khớp đúng mã tỉnh (mã từ GET /companies/provinces): JD có tỉnh đó trong job_provinces. salaryFrom/salaryTo (VND) lọc khoảng lương giao nhau; JD không ghi lương bị loại khi có lọc lương. sort:
         newest (mặc định, createdAt giảm dần), salary hoặc match. sort=match chỉ có tác dụng với ứng viên đăng nhập (điểm khớp DN-06
         tính từ điểm kỹ năng đã xác minh, giảm dần; hoà điểm thì mới đăng trước); người khác coi như newest. Chỉ xếp tối đa
         app.job-board.match-sort-limit (mặc định 1000) JD mới nhất khớp bộ lọc; total bằng số JD đã xếp. Ứng viên đăng nhập nhận
@@ -1792,6 +1792,7 @@ paths:
         - { name: position, in: query, required: false, schema: { type: string } }
         - { name: skillIds, in: query, required: false, schema: { type: array, items: { type: string, format: uuid } }, style: form, explode: true }
         - { name: city, in: query, required: false, schema: { type: string } }
+        - { name: provinceCode, in: query, required: false, description: 'Mã tỉnh/thành (ví dụ HA_NOI), khớp đúng; lấy từ GET /companies/provinces', schema: { type: string, example: HA_NOI } }
         - { name: level, in: query, required: false, schema: { $ref: '#/components/schemas/JobLevel' } }
         - { name: workMode, in: query, required: false, schema: { $ref: '#/components/schemas/WorkMode' } }
         - { name: type, in: query, required: false, schema: { $ref: '#/components/schemas/JobType' } }
@@ -2185,9 +2186,12 @@ components:
         level: { allOf: [{ $ref: '#/components/schemas/JobLevel' }], nullable: true }
         type: { allOf: [{ $ref: '#/components/schemas/JobType' }], nullable: true }
         quantity: { type: integer, minimum: 1, maximum: 2147483647, nullable: true }
-        city: { type: string, maxLength: 100, nullable: true }
-        address: { type: string, maxLength: 255, nullable: true }
-        branchId: { type: string, format: uuid, nullable: true, description: 'Tuỳ chọn (null = không gắn chi nhánh; PUT thiếu branchId là gỡ chi nhánh). Khi có giá trị, chi nhánh phải thuộc công ty của HR và city/address của JD bị ghi đè bằng giá trị của chi nhánh.' }
+        provinceCodes:
+          type: array
+          nullable: true
+          items: { type: string, maxLength: 50 }
+          example: [HA_NOI, DA_NANG]
+          description: 'Mã tỉnh/thành lấy từ GET /companies/provinces. Lưu nháp được để trống; gửi duyệt (và sửa JD APPROVED) cần ít nhất một. Mã không có trong danh mục là 400 errors.provinceCodes. Thay thế city, address, branchId (đã bỏ khỏi request).'
         workMode: { allOf: [{ $ref: '#/components/schemas/WorkMode' }], nullable: true }
         salaryMin: { type: integer, format: int64, minimum: 0, nullable: true, description: VND }
         salaryMax: { type: integer, format: int64, minimum: 0, nullable: true, description: 'VND; khi có cả hai thì salaryMin <= salaryMax (lỗi ở errors.salaryMax)' }
@@ -2203,7 +2207,7 @@ components:
           items: { $ref: '#/components/schemas/JobSkill' }
     JobResponse:
       type: object
-      description: Mọi cột của jobs trừ created_by, version, kèm branchName tra từ chi nhánh nếu có. Backend không trả tên kỹ năng; frontend ghép với danh mục GET /skills.
+      description: Mọi cột của jobs trừ created_by, version, kèm provinces và branchName tra từ chi nhánh nếu có. Backend không trả tên kỹ năng; frontend ghép với danh mục GET /skills.
       properties:
         id: { type: string, format: uuid }
         companyId: { type: string, format: uuid }
@@ -2212,10 +2216,14 @@ components:
         level: { allOf: [{ $ref: '#/components/schemas/JobLevel' }], nullable: true }
         type: { allOf: [{ $ref: '#/components/schemas/JobType' }], nullable: true }
         quantity: { type: integer, nullable: true }
-        city: { type: string, nullable: true }
-        address: { type: string, nullable: true }
-        branchId: { type: string, format: uuid, nullable: true, description: 'ID chi nhánh gắn với JD; null nếu không gắn chi nhánh' }
-        branchName: { type: string, nullable: true, description: 'Tên chi nhánh tra từ company_branch; null nếu không gắn chi nhánh' }
+        city: { type: string, nullable: true, description: 'Chuỗi hiển thị do hệ thống ghép từ tên các tỉnh theo thứ tự danh mục (ví dụ "Hà Nội, Đà Nẵng"); client không gửi' }
+        address: { type: string, nullable: true, description: 'Dữ liệu cũ, chỉ đọc (JD tạo trước UI-02)' }
+        provinces:
+          type: array
+          description: 'Các tỉnh/thành JD tuyển, theo thứ tự danh mục; [] khi chưa chọn'
+          items: { $ref: '#/components/schemas/Province' }
+        branchId: { type: string, format: uuid, nullable: true, description: 'Dữ liệu cũ, chỉ đọc: chi nhánh JD cũ gắn; tự về null khi sửa JD mà tỉnh mới không chứa tỉnh của chi nhánh' }
+        branchName: { type: string, nullable: true, description: 'Dữ liệu cũ, chỉ đọc: tên chi nhánh tra từ company_branch; null nếu không gắn chi nhánh' }
         workMode: { allOf: [{ $ref: '#/components/schemas/WorkMode' }], nullable: true }
         salaryMin: { type: integer, format: int64, nullable: true }
         salaryMax: { type: integer, format: int64, nullable: true }
