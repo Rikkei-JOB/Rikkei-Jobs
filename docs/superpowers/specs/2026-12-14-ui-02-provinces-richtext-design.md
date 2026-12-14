@@ -45,6 +45,17 @@ Mỗi mục dưới đây là quyết định kỹ thuật tôi chọn, chưa ph
 9. **JD không còn nhập tay `address`.** Một địa chỉ đơn không còn ý nghĩa khi JD nhiều tỉnh. Cột giữ lại, JD cũ vẫn hiển thị địa chỉ cũ.
 10. **Lúc sửa JD cũ**: nếu chi nhánh cũ nằm ngoài các tỉnh vừa chọn thì xoá `branch_id` (giữ nhất quán), ngược lại giữ nguyên.
 
+## Kết luận giấy phép CKEditor (M5)
+
+Tra ngày 2026-12-15. Kết luận: dùng được, tiếp tục với `licenseKey: 'GPL'`.
+
+- Phiên bản cài: `ckeditor5` 49.2.1 và `@ckeditor/ckeditor5-react` 12.0.0 (ghim chính xác). Giấy phép kép: GPL 2+ hoặc thương mại.
+- Khoá `'GPL'` dùng cho bản tự host (npm/ZIP), không cần tài khoản và không giới hạn lượt tải; CDN không nhận khoá này. Trang chỉ nêu ràng buộc là hiện logo "Powered by CKEditor". Gói Free (1.000 lượt tải/tháng, cần đăng ký) không dùng.
+- Các tính năng trong bộ tối thiểu (đoạn văn, đậm, nghiêng, danh sách, liên kết, hoàn tác) là tính năng lõi, không thuộc nhóm trả phí; trang giấy phép chỉ nêu tính năng trả phí là các gói cao cấp (cộng tác thời gian thực, xuất PDF...).
+- Rủi ro: GPL 2+ có thể ràng buộc khi phát hành phần web cho bên ngoài nếu dự án đóng nguồn; trang giấy phép không giải thích cụ thể nghĩa vụ này, cần nhóm/pháp chế xác nhận trước khi phát hành thương mại. Phương án thay: Tiptap (MIT).
+- Khuyến nghị: tiếp tục với bản GPL, nạp bằng `next/dynamic` `ssr: false`, giữ logo mặc định.
+- Nguồn: https://ckeditor.com/docs/ckeditor5/latest/getting-started/licensing/license-and-legal.html ; https://ckeditor.com/docs/ckeditor5/latest/getting-started/licensing/license-key-and-activation.html ; https://ckeditor.com/pricing/
+
 ## 5. Các điểm chạm tài liệu chung và nhóm khác
 
 - ⚠ **`docs/conventions.md`** (mục 2, Quy ước API nội bộ): M4 thêm một endpoint nội bộ và đổi cách suy ra kết quả của `offer-location`. Nếu mục 2 phải sửa thì dừng và hỏi bạn trước, không tự sửa.
