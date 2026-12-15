@@ -20,8 +20,8 @@ public class InterviewRoundRevision {
     @Enumerated(EnumType.STRING) @Column(name = "new_result", nullable = false, length = 10) private InterviewRoundResult newResult;
     @Column(name = "old_score", precision = 5, scale = 2) private BigDecimal oldScore;
     @Column(name = "new_score", precision = 5, scale = 2) private BigDecimal newScore;
-    @Column(name = "old_note", length = 2000) private String oldNote;
-    @Column(name = "new_note", length = 2000) private String newNote;
+    @Column(name = "old_note", length = 50000) private String oldNote;
+    @Column(name = "new_note", length = 50000) private String newNote;
     @Column(length = 1000) private String reason;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
 }
