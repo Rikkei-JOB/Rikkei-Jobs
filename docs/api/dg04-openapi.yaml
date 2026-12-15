@@ -99,7 +99,7 @@ components:
         interviewRoundId: { type: string, format: uuid, nullable: true }
         title: { type: string, description: Tên đợt hoặc tên vòng }
         detail: { type: string, nullable: true, description: Đề tài hoặc vị trí và công ty }
-        dueAt: { type: string, format: date-time, nullable: true }
+        dueAt: { type: string, format: date-time, nullable: true, description: Hạn gửi phiếu. Hết 7 ngày sau khi đợt kết thúc hoặc hết 3 ngày sau ngày phỏng vấn }
         status: { type: string, enum: [TODO, DRAFT, SUBMITTED] }
         evaluationId: { type: string, format: uuid, nullable: true }
         templateId: { type: string, format: uuid, nullable: true, description: null khi mentor phải tự chọn mẫu }

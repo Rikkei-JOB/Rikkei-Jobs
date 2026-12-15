@@ -42,6 +42,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class EvaluationTaskService {
     private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    /** Số ngày mentor được chấm sau khi đợt thực tập kết thúc / sau ngày phỏng vấn. */
+    private static final int INTERNSHIP_DUE_DAYS = 7;
+    private static final int INTERVIEW_DUE_DAYS = 3;
 
     private final EvaluationTaskClient client;
     private final EvaluationService evaluationService;
@@ -127,7 +130,7 @@ public class EvaluationTaskService {
                     .filter(e -> e.getUserId().equals(row.userId()) && batch.id().equals(e.getBatchId()))
                     .findFirst().orElse(null);
             return new Item(EvaluationContext.INTERNSHIP, row.userId(), name(names.get(row.userId())), row.batchId(), null,
-                    row.batchName() == null ? row.batchId() : row.batchName(), row.topicName(), endOfDay(row.endDate()),
+                    row.batchName() == null ? row.batchId() : row.batchName(), row.topicName(), dueAt(row.endDate(), INTERNSHIP_DUE_DAYS),
                     status(form), form == null ? null : form.getId(),
                     form != null ? form.getTemplateId()
                             : defaultTemplate(batch == null ? null : batch.templateId(), activeTemplates));
@@ -145,7 +148,8 @@ public class EvaluationTaskService {
             Evaluation form = formByRound.get(row.roundId());
             return new Item(EvaluationContext.INTERVIEW, row.userId(), name(names.get(row.userId())), null, row.roundId(),
                     "Vòng " + row.roundNo() + " · " + row.roundName(), row.jobTitle() + " · " + row.companyName(),
-                    row.scheduledAt(), status(form), form == null ? null : form.getId(),
+                    dueAt(row.scheduledAt() == null ? null : row.scheduledAt().atZone(ZONE).toLocalDate(), INTERVIEW_DUE_DAYS),
+                    status(form), form == null ? null : form.getId(),
                     form != null ? form.getTemplateId() : defaultTemplate(null, activeTemplates));
         }).toList();
     }
@@ -174,7 +178,8 @@ public class EvaluationTaskService {
         return Objects.requireNonNullElse(user == null ? null : user.fullName(), "Chưa có tên");
     }
 
-    private static Instant endOfDay(LocalDate date) {
-        return date == null ? null : date.plusDays(1).atStartOfDay(ZONE).minusSeconds(1).toInstant();
+    /** Hết ngày thứ {@code days} sau ngày sự kiện, theo giờ Việt Nam. */
+    private static Instant dueAt(LocalDate date, int days) {
+        return date == null ? null : date.plusDays(days + 1L).atStartOfDay(ZONE).minusSeconds(1).toInstant();
     }
 }

@@ -55,7 +55,7 @@ async function fixtures(page: Page) {
       if (url.searchParams.get("context") === "INTERVIEW") {
         return respond({ remaining: 1, items: [{
           context: "INTERVIEW", userId: "u3", candidateName: "Lê Hải Yến", batchId: null, interviewRoundId: round,
-          title: "Vòng 1 · Kỹ thuật", detail: "Java Developer · Rikkei", dueAt: "2026-12-18T02:00:00Z",
+          title: "Vòng 1 · Kỹ thuật", detail: "Java Developer · Rikkei", dueAt: "2026-12-21T16:59:59Z",
           status: "TODO", evaluationId: null, templateId: null,
         }] });
       }
@@ -104,22 +104,52 @@ test("danh sách: tab, lọc theo đợt giữ khi tải lại, số phiếu cò
   await fixtures(page);
   await page.goto("/mentor/evaluations");
   const table = page.getByRole("region", { name: "Danh sách cần đánh giá" });
-  await expect(table.getByRole("row")).toHaveCount(4);
-  await expect(page.getByText("Đã gửi 1/3 phiếu Còn 2 phiếu chưa gửi")).toBeVisible();
+  // Mặc định chỉ hiện việc cần làm, quá hạn lên đầu; chưa lọc đợt thì không có thanh tiến độ.
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(page.getByText("Còn 2 phiếu chưa gửi, 1 quá hạn")).toBeVisible();
+  await expect(table.getByRole("row").nth(1)).toContainText("Quá hạn");
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
 
-  // Hai phiếu đã qua hạn nhưng chỉ phiếu chưa gửi mới bị nhắc.
-  await expect(table.getByText("Quá hạn")).toHaveCount(1);
+  await page.getByRole("button", { name: "Đã gửi (1)" }).click();
+  await expect(page).toHaveURL(/view=sent/);
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByText("Đợt tháng 6")).toBeVisible();
+  await expect(table.getByText("Quá hạn")).toHaveCount(0);
+  await page.getByRole("button", { name: "Cần làm (2)" }).click();
+  await expect(table.getByRole("row")).toHaveCount(3);
 
   await page.getByRole("combobox", { name: "Lọc theo đợt" }).click();
   await page.getByRole("option", { name: "Đợt tháng 12" }).click();
   await expect(page).toHaveURL(/batch=IOC-12/);
   await page.reload();
   await expect(table.getByRole("row")).toHaveCount(2);
-  await expect(page.getByText("Đã gửi 0/1 phiếu Còn 1 phiếu chưa gửi")).toBeVisible();
+  await expect(page.getByText("Đợt này đã gửi 0/1 phiếu")).toBeVisible();
+  await page.getByRole("button", { name: "Đã gửi (0)" }).click();
+  await expect(page.getByText("Chưa có phiếu nào đã gửi.")).toBeVisible();
 
   await page.getByRole("tab", { name: /Phỏng vấn/ }).click();
   await expect(table.getByText("Lê Hải Yến")).toBeVisible();
-  await expect(table.getByText("09:00 18/12/2026")).toBeVisible();
+  await expect(table.getByText("21/12/2026")).toBeVisible();
+});
+
+test("phiếu đã gửi: mới nhất lên đầu, mỗi lần hiện 20 phiếu", async ({ page }) => {
+  await fixtures(page);
+  await page.route("**/mentor/evaluation-tasks?**", (route) => route.request().method() !== "GET" ? route.fallback() : route.fulfill({
+    headers: cors,
+    json: { remaining: 0, items: Array.from({ length: 25 }, (_, index) => ({
+      context: "INTERNSHIP", userId: `u${index}`, candidateName: `Thực tập sinh ${index + 1}`, batchId: "IOC-01", interviewRoundId: null,
+      title: "Đợt tháng 1", detail: null, dueAt: `2026-01-${String(index + 1).padStart(2, "0")}T10:00:00Z`,
+      status: "SUBMITTED", evaluationId: `form-${index}`, templateId: template,
+    })) },
+  }));
+  await page.goto("/mentor/evaluations");
+  await expect(page.getByText("Bạn đã gửi hết phiếu.")).toBeVisible();
+  await page.getByRole("button", { name: "Đã gửi (25)" }).click();
+  const rows = page.getByRole("region", { name: "Danh sách cần đánh giá" }).getByRole("row");
+  await expect(rows).toHaveCount(21);
+  await expect(rows.nth(1)).toContainText("Thực tập sinh 25");
+  await page.getByRole("button", { name: "Xem thêm phiếu (còn 5)" }).click();
+  await expect(rows).toHaveCount(26);
 });
 
 test("vòng chưa có mẫu: mentor chọn mẫu rồi mới mở phiếu", async ({ page }) => {
@@ -199,7 +229,7 @@ test("gửi cần đủ điểm và xác nhận, gửi xong chỉ xem", async ({
   await expect(page.getByRole("button", { name: "Gửi đánh giá" })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Danh sách cần đánh giá" }).click();
-  await expect(page.getByText("Đã gửi 2/3 phiếu Còn 1 phiếu chưa gửi")).toBeVisible();
+  await expect(page.getByText("Còn 1 phiếu chưa gửi")).toBeVisible();
 });
 
 test("rời trang khi chưa lưu: liên kết, nút Back và tải lại đều cảnh báo", async ({ page }) => {

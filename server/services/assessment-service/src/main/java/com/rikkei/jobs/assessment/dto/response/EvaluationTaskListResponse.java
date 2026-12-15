@@ -15,7 +15,7 @@ public record EvaluationTaskListResponse(List<Item> items, long remaining) {
      * @param batchId mã đợt thực tập bên lms-pm; null với phỏng vấn
      * @param title tên đợt hoặc tên vòng phỏng vấn
      * @param detail tên đề tài, hoặc vị trí và doanh nghiệp
-     * @param dueAt cuối ngày kết thúc đợt, hoặc giờ phỏng vấn
+     * @param dueAt hạn gửi phiếu: hết 7 ngày sau ngày kết thúc đợt, hoặc hết 3 ngày sau ngày phỏng vấn; null khi chưa có ngày
      * @param templateId mẫu phiếu sẽ dùng; null khi mentor phải tự chọn mẫu
      */
     public record Item(

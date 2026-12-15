@@ -31,7 +31,7 @@ mentor2 chỉ là email trong dữ liệu, không có tài khoản đăng nhập
 ## Cách hoạt động
 
 - `GET /mentor/evaluation-tasks` dựng danh sách từ phân công thật: `internships.mentor_email` (Profile) và `interview_rounds.interviewer_email` (Recruitment), khớp với email tài khoản đang đăng nhập. Trạng thái `TODO`, `DRAFT`, `SUBMITTED` lấy từ `evaluations`; `remaining` là số phiếu chưa gửi.
-- Hạn của phiếu thực tập là hết ngày `end_date` theo giờ Việt Nam. Hạn của phiếu phỏng vấn là giờ hẹn của vòng.
+- Hạn của phiếu thực tập là hết ngày thứ 7 sau `end_date`. Hạn của phiếu phỏng vấn là hết ngày thứ 3 sau ngày hẹn của vòng. Cả hai tính theo giờ Việt Nam.
 - `POST /mentor/evaluation-tasks` mở phiếu đã có hoặc tạo phiếu nháp. Người không thuộc mentor trả `404`. Đợt chưa có mẫu mặc định trả `400` nếu thiếu `templateId`.
 - Mentor chọn mẫu cho một phiếu không đổi mẫu mặc định của cả đợt. Link TT-04 cấp cho đợt chưa có mẫu vẫn báo lỗi cấu hình nếu mentor chưa mở phiếu từ trước.
 - Phiếu nháp cho phép `score: null` để giữ nhận xét viết trước khi chấm. Gửi phiếu vẫn cần đủ điểm mọi tiêu chí.
@@ -39,6 +39,7 @@ mentor2 chỉ là email trong dữ liệu, không có tài khoản đăng nhập
 - Cảnh báo rời trang có ở tải lại, đóng tab, liên kết trong ứng dụng và nút Back. Riêng nút Back cần trình duyệt có Navigation API.
 - Tên kỹ năng trên phiếu lấy từ danh mục công khai `GET /skills`. Không tải được thì phiếu hiện mã kỹ năng.
 - Phiếu quá hạn khi đã qua ngày hạn theo giờ Việt Nam mà chưa gửi. Nhãn này chỉ nhắc, không chặn gửi.
+- Danh sách mặc định chỉ hiện phiếu cần làm, hạn sớm nhất lên đầu. Phiếu đã gửi ở `?view=sent`, hạn mới nhất lên đầu, mỗi lần hiện 20 phiếu. Thanh tiến độ chỉ có khi lọc một đợt.
 
 ## Nghiệm thu
 
@@ -48,7 +49,7 @@ mentor2 chỉ là email trong dữ liệu, không có tài khoản đăng nhập
 | Nhập dở, tải lại vẫn còn nháp | Nhập một điểm và một nhận xét chưa có điểm, rời ô, chờ "Đã lưu lúc hh:mm", tải lại |
 | Gửi xong không sửa được | Nhập đủ điểm, Gửi đánh giá, xác nhận; phiếu thành **Đã gửi · Chỉ xem**, `PUT` trả `409` |
 | Rời trang khi chưa lưu có cảnh báo | Tắt Assessment, sửa một ô rồi bấm liên kết, Back hoặc tải lại |
-| Số phiếu còn lại đúng | Sau khi gửi một phiếu, "Đã gửi 1/3 · Còn 2 phiếu" thành "Đã gửi 2/3 · Còn 1 phiếu" |
+| Số phiếu còn lại đúng | Sau khi gửi một phiếu, "Còn 2 phiếu chưa gửi" thành "Còn 1 phiếu chưa gửi", phiếu chuyển sang mục Đã gửi |
 
 ```powershell
 mvn -f server/pom.xml -pl services/assessment-service,services/profile-service,services/recruitment-service -am test

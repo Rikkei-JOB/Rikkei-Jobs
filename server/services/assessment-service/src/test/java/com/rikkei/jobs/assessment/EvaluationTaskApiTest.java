@@ -84,12 +84,13 @@ class EvaluationTaskApiTest {
     void eachMentorSeesOnlyOwnInternsAndRounds() throws Exception {
         list(MENTOR1, "INTERNSHIP", null).andExpect(jsonPath("$.items", hasSize(2))).andExpect(jsonPath("$.remaining").value(2))
                 .andExpect(jsonPath("$.items[0].candidateName").value("an"))
-                .andExpect(jsonPath("$.items[0].dueAt").value("2026-10-30T16:59:59Z"))
+                .andExpect(jsonPath("$.items[0].dueAt").value("2026-11-06T16:59:59Z"))
                 .andExpect(jsonPath("$.items[0].templateId").value(TEMPLATE));
         list(MENTOR2, "INTERNSHIP", null).andExpect(jsonPath("$.items", hasSize(1)))
                 .andExpect(jsonPath("$.items[0].userId").value(CANDIDATE2.toString()));
         list(MENTOR1, "INTERVIEW", null).andExpect(jsonPath("$.items", hasSize(1)))
-                .andExpect(jsonPath("$.items[0].interviewRoundId").value(ROUND1.toString()));
+                .andExpect(jsonPath("$.items[0].interviewRoundId").value(ROUND1.toString()))
+                .andExpect(jsonPath("$.items[0].dueAt").value("2026-11-28T16:59:59Z"));
         list(MENTOR1, "INTERNSHIP", "B-12").andExpect(jsonPath("$.items", hasSize(1)))
                 .andExpect(jsonPath("$.items[0].batchId").value("B-12"));
 
@@ -228,7 +229,9 @@ class EvaluationTaskApiTest {
                 } else if (path.equals("/internal/mentor-rounds")) {
                     boolean first = MENTOR1.equals(subjects.of(exchange.getRequestHeaders().getFirst("Authorization")));
                     reply = List.of(Map.of("roundId", first ? ROUND1 : ROUND2, "userId", CANDIDATE1, "roundNo", 1,
-                            "roundName", "Kỹ thuật", "jobTitle", "Java", "companyName", "Công ty A"));
+                            "roundName", "Kỹ thuật", "jobTitle", "Java", "companyName", "Công ty A",
+                            // 00:30 ngày 25/11 giờ Việt Nam, còn là 24/11 theo UTC.
+                            "scheduledAt", "2026-11-24T17:30:00Z"));
                 } else if (path.endsWith("/evaluation-summary")) {
                     reply = Map.of("skills", List.of(Map.of("code", "JAVA", "name", "Java", "score", 80, "level", "GOOD")),
                             "internship", Map.of("batchId", exchange.getRequestURI().getQuery().replace("batchId=", ""),

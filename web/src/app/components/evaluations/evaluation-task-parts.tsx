@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { formatTime, isPastDay, relativeDay } from "@/app/components/mentor/mentor-utils";
+import { isPastDay, relativeDay } from "@/app/components/mentor/mentor-utils";
 import { BADGE, BRAND_SOFT, initials, TONE } from "@/app/components/profile/display";
 import type { EvaluationTask } from "@/interface/evaluation";
 
@@ -19,7 +19,7 @@ export function TaskDue({ task }: { task: EvaluationTask }) {
     .format(new Date(task.dueAt));
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="whitespace-nowrap">{task.context === "INTERVIEW" ? `${formatTime(task.dueAt)} ${day}` : day}</span>
+      <span className="whitespace-nowrap">{day}</span>
       {task.status !== "SUBMITTED" && (isPastDay(task.dueAt)
         ? <span className={cn(BADGE, TONE.danger)}>Quá hạn</span>
         : <span className="text-xs text-muted-foreground">{relativeDay(task.dueAt)}</span>)}
