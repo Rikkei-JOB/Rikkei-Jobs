@@ -5,6 +5,7 @@ import static com.rikkei.jobs.company.mapper.CompanyMapper.blankToNull;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.dto.response.PageResponse;
+import com.rikkei.jobs.common.util.HtmlSanitizer;
 import com.rikkei.jobs.company.client.SkillCatalogClient;
 import com.rikkei.jobs.company.config.exception.CompanyErrorCode;
 import com.rikkei.jobs.company.config.exception.CompanyException;
@@ -327,10 +328,19 @@ public class JobServiceImpl implements JobService {
         job.setWorkMode(req.getWorkMode());
         job.setSalaryMin(req.getSalaryMin());
         job.setSalaryMax(req.getSalaryMax());
-        job.setDescription(blankToNull(req.getDescription()));
-        job.setRequirements(blankToNull(req.getRequirements()));
-        job.setBenefits(blankToNull(req.getBenefits()));
+        job.setDescription(sanitizeRichText(req.getDescription()));
+        job.setRequirements(sanitizeRichText(req.getRequirements()));
+        job.setBenefits(sanitizeRichText(req.getBenefits()));
         job.setDeadline(req.getDeadline());
+    }
+
+    /** Lọc HTML cho trường rich text; nếu sau khi lọc văn bản thuần rỗng (chỉ thẻ trống hoặc &nbsp;) thì lưu null. */
+    private static String sanitizeRichText(String value) {
+        String sanitized = blankToNull(HtmlSanitizer.sanitize(value));
+        if (sanitized == null || JobRules.isRichTextBlank(sanitized)) {
+            return null;
+        }
+        return sanitized;
     }
 
     /** Tên các tỉnh theo thứ tự danh mục nối bằng ", "; không có tỉnh thì null (cột jobs.city nới 600 ký tự). */

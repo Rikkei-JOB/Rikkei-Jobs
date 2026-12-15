@@ -1,5 +1,6 @@
 package com.rikkei.jobs.company.util;
 
+import com.rikkei.jobs.common.util.RichTextRules;
 import com.rikkei.jobs.company.dto.request.JobRequest;
 import com.rikkei.jobs.company.dto.request.JobSkillRequest;
 import com.rikkei.jobs.company.entity.Job;
@@ -20,6 +21,9 @@ import java.util.UUID;
 public final class JobRules {
 
     public static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    public static final int MAX_DESCRIPTION_LENGTH = 5000;
+    public static final int MAX_REQUIREMENTS_LENGTH = 3000;
+    public static final int MAX_BENEFITS_LENGTH = 3000;
 
     private static final String MSG_DEADLINE = "Hạn nộp không được ở quá khứ";
     private static final String MSG_SALARY = "Lương tối đa phải lớn hơn hoặc bằng lương tối thiểu";
@@ -40,6 +44,9 @@ public final class JobRules {
         if (req.getDeadline() != null && req.getDeadline().isBefore(today)) {
             errors.put("deadline", MSG_DEADLINE);
         }
+        checkRichTextMax(errors, "description", req.getDescription(), MAX_DESCRIPTION_LENGTH);
+        checkRichTextMax(errors, "requirements", req.getRequirements(), MAX_REQUIREMENTS_LENGTH);
+        checkRichTextMax(errors, "benefits", req.getBenefits(), MAX_BENEFITS_LENGTH);
         if (req.getSkills() != null) {
             Set<UUID> seen = new HashSet<>();
             for (JobSkillRequest s : req.getSkills()) {
@@ -65,7 +72,7 @@ public final class JobRules {
         }
         requireNotNull(errors, "workMode", job.getWorkMode());
         requireNotNull(errors, "deadline", job.getDeadline());
-        requireText(errors, "description", job.getDescription());
+        requireRichText(errors, "description", job.getDescription());
         if (job.getDeadline() != null && job.getDeadline().isBefore(today)) {
             errors.put("deadline", MSG_DEADLINE);
         }
@@ -85,6 +92,23 @@ public final class JobRules {
 
     private static boolean salaryInverted(Long min, Long max) {
         return min != null && max != null && min > max;
+    }
+
+    /** Chuỗi rich text coi là trống khi văn bản thuần không còn chữ hiển thị (kể cả khoảng trắng không ngắt U+00A0). */
+    public static boolean isRichTextBlank(String value) {
+        return RichTextRules.toPlainText(value).replace('\u00A0', ' ').isBlank();
+    }
+
+    private static void checkRichTextMax(Map<String, String> errors, String field, String value, int maxPlainLength) {
+        if (!RichTextRules.withinLimits(value, maxPlainLength)) {
+            errors.put(field, "Tối đa " + maxPlainLength + " ký tự");
+        }
+    }
+
+    private static void requireRichText(Map<String, String> errors, String field, String value) {
+        if (isRichTextBlank(value)) {
+            errors.put(field, MSG_REQUIRED);
+        }
     }
 
     private static void requireText(Map<String, String> errors, String field, String value) {
