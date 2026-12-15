@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ClipboardCheck, Lock } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
+import { RichTextView } from "@/app/components/rich-text/rich-text-view";
 import { TaskBanner } from "@/app/components/ui/task-banner";
 import { useMentorRounds } from "@/hooks/use-mentor-rounds";
 import type { MentorRoundItem } from "@/interface/hr-application";
@@ -101,7 +102,7 @@ function ReviewCard({ item, focused }: { item: MentorRoundItem; focused: boolean
           {item.round.result === "PENDING" ? "Đánh giá" : "Sửa đánh giá"}<ChevronDown aria-hidden="true" /></button>}
       </div>
     </div>
-    {!open && item.round.note && <p className="mtr-summary">{item.round.note}</p>}
+    {!open && item.round.note && <RichTextView value={item.round.note} className="mtr-summary" />}
     {!editable && <p className="mtr-locked"><Lock aria-hidden="true" />Đơn đã chuyển khỏi bước phỏng vấn nên không thể sửa đánh giá.</p>}
     {editable && open && <div id={panelId}><RoundEvaluation item={item} /></div>}
   </article>;
