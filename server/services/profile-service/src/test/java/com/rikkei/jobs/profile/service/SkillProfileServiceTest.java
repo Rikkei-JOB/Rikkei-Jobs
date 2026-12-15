@@ -44,7 +44,8 @@ import static org.mockito.Mockito.reset;
 })
 @org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase(replace =
         org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase.Replace.NONE)
-@Import({SkillProfileService.class, SkillProfileServiceTest.FixedClockConfiguration.class, SkillScoreCalculator.class})
+@Import({SkillProfileService.class, SkillProfileServiceTest.FixedClockConfiguration.class, SkillScoreCalculator.class,
+        CompositeScoreCalculator.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SkillProfileServiceTest {
     private static final Instant RECORDED_AT = Instant.parse("2026-10-20T08:00:00Z");
@@ -203,10 +204,21 @@ class SkillProfileServiceTest {
                     .withComparatorForType(BigDecimal::compareTo, BigDecimal.class).isEqualTo(result);
         }
         var first = service.getSkills(candidates.getFirst().fixtureUserId());
-        // JAVA: (85 * .7 + 80 * 1) / (.7 + 1) = 82.058824.
-        assertThat(find(first, "JAVA").verifiedScore()).isEqualByComparingTo("82.058824");
+        // JAVA (DG-03): gộp theo nguồn, (LMS 85 × 30 + EXAM 80 × 20) / (30 + 20) = 83.
+        assertThat(find(first, "JAVA").verifiedScore()).isEqualByComparingTo("83");
         assertThat(find(first, "REST_API").evidences()).extracting(SkillProfileView.EvidenceView::source)
                 .contains(EvidenceSource.INTERNSHIP);
+    }
+
+    @Test
+    void compositeUsesSourceWeights() {
+        UUID user = UUID.randomUUID();
+        var exam = new VerifiedSkillRecord(MappingSource.EXAM, "JAVA01", "exam-java-1", "Thi Java",
+                new BigDecimal("80"), RECORDED_AT);
+        var result = service.importVerifiedRecords(user, List.of(record("JAVA01", "java-1", "85"), exam));
+
+        // JAVA (DG-03): (LMS 85 × 30 + EXAM 80 × 20) / (30 + 20) = 83.
+        assertThat(find(result, "JAVA").verifiedScore()).isEqualByComparingTo("83");
     }
 
     @Test

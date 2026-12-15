@@ -11,7 +11,8 @@ import com.rikkei.jobs.profile.dto.SelfSkillRequest;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.profile.entity.*;
 import com.rikkei.jobs.profile.repository.*;
-import com.rikkei.jobs.profile.service.SkillScoreCalculator.ScoreEvidence;
+import com.rikkei.jobs.profile.repository.admin.ScoreWeightRepository;
+import com.rikkei.jobs.profile.service.CompositeScoreCalculator.SourceEvidence;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,21 +33,23 @@ public class SkillProfileService {
     private final SkillMappingRepository mappings;
     private final SkillEvidenceRepository evidences;
     private final SkillScoreRepository scores;
-    private final SkillScoreCalculator calculator;
+    private final ScoreWeightRepository scoreWeights;
+    private final CompositeScoreCalculator composite;
     private final Clock clock;
     private final ExternalSkillRecordRepository external;
     private final SkillProfileStateRepository states;
 
     public SkillProfileService(SkillRepository skills, SkillMappingRepository mappings,
                                SkillEvidenceRepository evidences, SkillScoreRepository scores,
-                               SkillScoreCalculator calculator,
+                               ScoreWeightRepository scoreWeights, CompositeScoreCalculator composite,
                                @Qualifier("skillProfileClock") Clock clock,
                                ExternalSkillRecordRepository external, SkillProfileStateRepository states) {
         this.skills = skills;
         this.mappings = mappings;
         this.evidences = evidences;
         this.scores = scores;
-        this.calculator = calculator;
+        this.scoreWeights = scoreWeights;
+        this.composite = composite;
         this.clock = clock;
         this.external = external;
         this.states = states;
@@ -247,6 +250,8 @@ public class SkillProfileService {
         Set<UUID> skillIds = new HashSet<>(existing.keySet());
         skillIds.addAll(bySkill.keySet());
         List<SkillScore> changed = new ArrayList<>();
+        // DG-03: đọc trọng số nguồn một lần cho cả lần tính lại.
+        Map<EvidenceSource, BigDecimal> weights = currentWeights();
 
         for (UUID skillId : skillIds) {
             SkillScore score = existing.getOrDefault(skillId, new SkillScore());
@@ -255,9 +260,9 @@ public class SkillProfileService {
                 scores.delete(score);
                 continue;
             }
-            var result = calculator.calculate(inputs.stream().map(e -> new ScoreEvidence(
-                    e.getScore(), e.getWeight(), e.getRecordedAt(),
-                    e.isVerified() && e.getSource() != EvidenceSource.SELF)).toList(), now);
+            var result = composite.calculate(inputs.stream().map(e -> new SourceEvidence(
+                    e.getSource(), e.getScore(), e.getWeight(), e.getRecordedAt(), e.isVerified())).toList(),
+                    weights, now);
             score.setId(new SkillScoreId(userId, skillId));
             score.setVerifiedScore(result.verifiedScore());
             score.setLevel(result.level());
@@ -266,6 +271,23 @@ public class SkillProfileService {
         }
         scores.saveAll(changed);
         return getSkills(userId);
+    }
+
+    /** Trọng số nguồn hiện hành từ score_weights; nguồn thiếu dòng dùng mặc định 30/20/25/25. */
+    private Map<EvidenceSource, BigDecimal> currentWeights() {
+        Map<EvidenceSource, BigDecimal> result = new EnumMap<>(EvidenceSource.class);
+        result.put(EvidenceSource.LMS, BigDecimal.valueOf(30));
+        result.put(EvidenceSource.EXAM, BigDecimal.valueOf(20));
+        result.put(EvidenceSource.INTERNSHIP, BigDecimal.valueOf(25));
+        result.put(EvidenceSource.MENTOR, BigDecimal.valueOf(25));
+        for (var w : scoreWeights.findAll()) {
+            try {
+                result.put(EvidenceSource.valueOf(w.getSource()), w.getWeight());
+            } catch (IllegalArgumentException ignored) {
+                // Nguồn lạ trong score_weights: bỏ qua.
+            }
+        }
+        return result;
     }
 
     public List<SkillInfo> getCatalogue() {
