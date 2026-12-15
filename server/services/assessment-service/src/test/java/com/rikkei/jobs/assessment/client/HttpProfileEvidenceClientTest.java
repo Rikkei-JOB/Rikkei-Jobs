@@ -42,7 +42,7 @@ class HttpProfileEvidenceClientTest {
         });
         server.start();
         String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-        return new HttpProfileEvidenceClient(baseUrl, "test-key");
+        return new HttpProfileEvidenceClient(baseUrl, "test-key", "");
     }
 
     @Test
@@ -63,7 +63,7 @@ class HttpProfileEvidenceClientTest {
 
     @Test
     void blankServiceKey_throwsExternalUnavailableWithoutCall() {
-        HttpProfileEvidenceClient client = new HttpProfileEvidenceClient("http://127.0.0.1:1", "");
+        HttpProfileEvidenceClient client = new HttpProfileEvidenceClient("http://127.0.0.1:1", "", "");
         assertThatThrownBy(() ->
                         client.pushMentorEvidence(UUID.randomUUID(), "eval:x", List.of(), "Bearer token"))
                 .isInstanceOf(ExternalUnavailableException.class);

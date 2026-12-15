@@ -18,6 +18,8 @@ public interface EvaluationRepository extends JpaRepository<Evaluation, UUID> {
     /** Mẫu đã có phiếu (nháp hoặc đã nộp) thì không đổi được tiêu chí: điểm của phiếu trỏ tới id tiêu chí. */
     boolean existsByTemplateId(UUID templateId);
 
+    Optional<Evaluation> findByUserIdAndInternshipBatchKeyAndMentorId(UUID userId, UUID batchId, UUID mentorId);
+
     /** SELECT ... FOR UPDATE: hai lần submit đồng thời chạy lần lượt. Chỉ gọi trong transaction. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Evaluation e where e.id = :id")

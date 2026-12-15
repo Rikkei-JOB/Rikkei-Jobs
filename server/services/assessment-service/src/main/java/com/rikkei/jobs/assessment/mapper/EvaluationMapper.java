@@ -39,12 +39,17 @@ public class EvaluationMapper {
                 .id(evaluation.getId())
                 .templateId(evaluation.getTemplateId())
                 .userId(evaluation.getUserId())
+                .batchId(evaluation.getBatchId())
                 .mentorId(evaluation.getMentorId())
                 .context(evaluation.getContext())
                 .status(evaluation.getStatus())
                 .overallComment(evaluation.getOverallComment())
                 .submittedAt(evaluation.getSubmittedAt())
                 .scores(scoreResponses)
+                .criteria(criterionById.values().stream().sorted(Comparator.comparing(EvaluationCriterion::getId))
+                        .map(criterion -> new EvaluationResponse.CriterionResponse(criterion.getId(),
+                                criterion.getSkillCode(), criterion.getDescription(), criterion.getWeight()))
+                        .toList())
                 .build();
     }
 }

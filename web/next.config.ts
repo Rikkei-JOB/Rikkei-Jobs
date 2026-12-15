@@ -2,13 +2,17 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   distDir: process.env.PLAYWRIGHT_TEST === "1" ? ".next-playwright" : ".next",
-  logging: { incomingRequests: { ignore: [/\/hr\/company\/google\/callback/] } },
+  logging: { incomingRequests: { ignore: [/\/hr\/company\/google\/callback/, /\/evaluate\/[^/]+/] } },
   async headers() {
-    return [{ source: "/hr/company/google/callback", headers: [
+    const privateHeaders = [
       { key: "Cache-Control", value: "no-store" },
       { key: "Referrer-Policy", value: "no-referrer" },
       { key: "X-Robots-Tag", value: "noindex, nofollow" },
-    ] }];
+    ];
+    return [
+      { source: "/hr/company/google/callback", headers: privateHeaders },
+      { source: "/evaluate/:path*", headers: privateHeaders },
+    ];
   },
   /**
    * Trang chủ của ứng viên là trang chủ tìm việc "/"; trang việc làm chính là "/jobs".

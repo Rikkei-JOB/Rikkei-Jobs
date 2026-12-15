@@ -48,6 +48,15 @@ class InternalMentorEvidenceApiTest {
         assertThat(evidences.findAllByUserId(user)).isEmpty();
     }
 
+    @Test void scopedRouteDoesNotAcceptLegacyKeyWithoutEvaluationKey() throws Exception {
+        UUID user = UUID.randomUUID();
+        mvc.perform(post("/internal/profiles/" + user + "/assessment-mentor-skills")
+                .contentType(MediaType.APPLICATION_JSON).content(BODY)
+                .header("X-Internal-Key", "mentor-test"))
+            .andExpect(status().isUnauthorized());
+        assertThat(evidences.findAllByUserId(user)).isEmpty();
+    }
+
     @Test void nonMentorRoleIs403() throws Exception {
         mvc.perform(post(path(UUID.randomUUID())).contentType(MediaType.APPLICATION_JSON).content(BODY)
                 .header("Authorization", bearer(Role.CANDIDATE)).header("X-Internal-Key", "mentor-test"))

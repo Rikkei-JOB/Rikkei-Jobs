@@ -44,6 +44,9 @@ public class Evaluation {
     @Column(name = "batch_id")
     private UUID batchId;
 
+    @Column(name = "internship_batch_key")
+    private UUID internshipBatchKey;
+
     @Column(name = "interview_round_id")
     private UUID interviewRoundId;
 
@@ -68,6 +71,7 @@ public class Evaluation {
         if (id == null) {
             id = UUID.randomUUID();
         }
+        internshipBatchKey = context == EvaluationContext.INTERNSHIP ? batchId : null;
         Instant now = Instant.now();
         createdAt = now;
         updatedAt = now;

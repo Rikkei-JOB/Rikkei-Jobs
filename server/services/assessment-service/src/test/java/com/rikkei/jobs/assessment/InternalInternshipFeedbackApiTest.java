@@ -56,7 +56,7 @@ class InternalInternshipFeedbackApiTest {
   @Test
   void includesOnlySubmittedCommentsForExactUserAndMappedBatch() throws Exception {
     String code = "PM-" + batch;
-    jdbc.update("INSERT INTO assessment.internship_batch_links VALUES (?,?)", batch, code);
+    jdbc.update("INSERT INTO assessment.internship_batch_links (evaluation_batch_id,pm_batch_id) VALUES (?,?)", batch, code);
     row(user, batch, "SUBMITTED", "INTERNSHIP", "First", 1);
     row(user, batch, "SUBMITTED", "INTERNSHIP", "Latest", 2);
     row(user, batch, "DRAFT", "INTERNSHIP", "Draft", 3);
@@ -80,14 +80,15 @@ class InternalInternshipFeedbackApiTest {
   void row(UUID u, UUID b, String status, String context, String comment, int day) {
     jdbc.update(
         "INSERT INTO"
-            + " assessment.evaluations(id,template_id,user_id,mentor_id,context,batch_id,status,overall_comment,submitted_at,created_at,updated_at)"
-            + " VALUES (?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+            + " assessment.evaluations(id,template_id,user_id,mentor_id,context,batch_id,internship_batch_key,status,overall_comment,submitted_at,created_at,updated_at)"
+            + " VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
         UUID.randomUUID(),
         UUID.fromString("a1000000-0000-0000-0000-000000000001"),
         u,
         UUID.randomUUID(),
         context,
         b,
+        "INTERNSHIP".equals(context) ? b : null,
         status,
         comment,
         java.sql.Timestamp.valueOf("2026-12-0" + day + " 10:00:00"));

@@ -1,0 +1,33 @@
+package com.rikkei.jobs.assessment.repository;
+
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class EvaluationBatchRepository {
+    private final JdbcTemplate jdbc;
+
+    public EvaluationBatchRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public record Batch(UUID id, UUID templateId, String pmCode) {}
+
+    public Optional<Batch> lockForPmCode(String pmCode) {
+        return jdbc.query("""
+                SELECT evaluation_batch_id, template_id, pm_batch_id FROM assessment.internship_batch_links
+                WHERE pm_batch_id = ? FOR UPDATE
+                """, (rs, row) -> new Batch(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3)),
+                pmCode).stream().findFirst();
+    }
+
+    public Optional<Batch> lockForId(UUID id) {
+        return jdbc.query("""
+                SELECT evaluation_batch_id, template_id, pm_batch_id FROM assessment.internship_batch_links
+                WHERE evaluation_batch_id = ? FOR UPDATE
+                """, (rs, row) -> new Batch(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3)),
+                id).stream().findFirst();
+    }
+}

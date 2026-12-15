@@ -4,6 +4,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.rikkei.jobs.assessment.repository.EvaluationBatchRepository;
+import com.rikkei.jobs.assessment.repository.EvaluationLinkRepository;
+import com.rikkei.jobs.assessment.service.EvaluationLinkService;
 import com.rikkei.jobs.common.config.security.jwt.JwtProperties;
 import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
 import com.rikkei.jobs.common.config.security.principle.Role;
@@ -12,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties = {
@@ -23,6 +27,9 @@ class AssessmentPingControllerTest {
 
     @Autowired MockMvc mvc;
     @Autowired JwtUtils jwt;
+    @MockBean EvaluationBatchRepository evaluationBatches;
+    @MockBean EvaluationLinkRepository evaluationLinks;
+    @MockBean EvaluationLinkService evaluationLinkService;
 
     @Test
     void withoutTokenIs401InCommonErrorShape() throws Exception {
