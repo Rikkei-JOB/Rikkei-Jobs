@@ -132,6 +132,12 @@ export default function CkeditorField({
           disabled={disabled}
           onReady={(editor) => {
             editorRef.current = editor;
+            // CKEditor mặc định xuất chữ nghiêng bằng <i>; ép thành <em> để khớp allowlist của sanitizer.
+            editor.conversion.for("downcast").attributeToElement({
+              model: "italic",
+              view: "em",
+              converterPriority: "high",
+            });
             applyInvalid(editor, invalid);
             const next = toEditorHtml(value);
             if (next !== editor.getData()) {
