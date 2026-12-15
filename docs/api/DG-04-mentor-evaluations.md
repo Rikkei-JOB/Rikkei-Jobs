@@ -37,6 +37,8 @@ mentor2 chỉ là email trong dữ liệu, không có tài khoản đăng nhập
 - Phiếu nháp cho phép `score: null` để giữ nhận xét viết trước khi chấm. Gửi phiếu vẫn cần đủ điểm mọi tiêu chí.
 - Form tự lưu mỗi 30 giây và khi rời ô. Các lượt lưu chạy lần lượt và không ghi đè chữ đang gõ.
 - Cảnh báo rời trang có ở tải lại, đóng tab, liên kết trong ứng dụng và nút Back. Riêng nút Back cần trình duyệt có Navigation API.
+- Tên kỹ năng trên phiếu lấy từ danh mục công khai `GET /skills`. Không tải được thì phiếu hiện mã kỹ năng.
+- Phiếu quá hạn khi đã qua ngày hạn theo giờ Việt Nam mà chưa gửi. Nhãn này chỉ nhắc, không chặn gửi.
 
 ## Nghiệm thu
 
@@ -46,7 +48,7 @@ mentor2 chỉ là email trong dữ liệu, không có tài khoản đăng nhập
 | Nhập dở, tải lại vẫn còn nháp | Nhập một điểm và một nhận xét chưa có điểm, rời ô, chờ "Đã lưu lúc hh:mm", tải lại |
 | Gửi xong không sửa được | Nhập đủ điểm, Gửi đánh giá, xác nhận; phiếu thành **Đã gửi · Chỉ xem**, `PUT` trả `409` |
 | Rời trang khi chưa lưu có cảnh báo | Tắt Assessment, sửa một ô rồi bấm liên kết, Back hoặc tải lại |
-| Số phiếu còn lại đúng | Sau khi gửi một phiếu, "Còn 2 phiếu" thành "Còn 1 phiếu" |
+| Số phiếu còn lại đúng | Sau khi gửi một phiếu, "Đã gửi 1/3 · Còn 2 phiếu" thành "Đã gửi 2/3 · Còn 1 phiếu" |
 
 ```powershell
 mvn -f server/pom.xml -pl services/assessment-service,services/profile-service,services/recruitment-service -am test
@@ -54,6 +56,8 @@ npm --prefix web run test:e2e -- e2e/dg04-mentor-evaluations.spec.ts e2e/tt04-ev
 ```
 
 ## Ảnh màn hình
+
+Ảnh chụp từ dữ liệu giả của `dg04-mentor-evaluations.spec.ts`.
 
 - Danh sách: [desktop](screenshots/DG-04/01-danh-sach-desktop.png), [tablet](screenshots/DG-04/01-danh-sach-tablet.png), [mobile](screenshots/DG-04/01-danh-sach-mobile.png)
 - Nhập phiếu: [desktop](screenshots/DG-04/02-nhap-phieu-desktop.png), [tablet](screenshots/DG-04/02-nhap-phieu-tablet.png), [mobile](screenshots/DG-04/02-nhap-phieu-mobile.png)

@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { CheckCircle2, MessageSquarePlus } from "lucide-react";
+import { cn } from "cn";
 import { ConfirmDialog } from "@/app/components/job/confirm-dialog";
+import { BADGE, TONE } from "@/app/components/profile/display";
+import { LEVEL_CONFIG } from "@/app/components/skills/skill-profile";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Slider } from "@/app/components/ui/slider";
 import { Textarea } from "@/app/components/ui/textarea";
+import { levelOfScore } from "@/config/course-level";
 import { useUnsavedWarning } from "@/hooks/use-unsaved-warning";
 import type { Evaluation, EvaluationDraft } from "@/interface/evaluation";
+import { useSkillNames } from "@/services/evaluation.service";
 
 const AUTOSAVE_MS = 30_000;
 
@@ -40,6 +46,8 @@ function draftFrom(form: Evaluation, fields: Fields, overall: string): Evaluatio
   };
 }
 
+const scoreId = (criterionId: string) => `evaluation-score-${criterionId}`;
+
 const clock = () => new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit",
 }).format(new Date());
@@ -61,12 +69,21 @@ export function EvaluationForm({ source, header }: {
   // Tách khỏi `error`: lượt tự lưu thành công không được xoá lời nhắc còn thiếu điểm.
   const [missingWarned, setMissingWarned] = useState(false);
 
+  // Ô nhận xét thu gọn cho tới khi có nội dung hoặc mentor bấm mở; đã mở thì giữ mở dù xoá hết chữ.
+  const [openComments, setOpenComments] = useState<string[]>([]);
+  const skillNames = useSkillNames().data;
+
   const submitted = form?.status === "SUBMITTED";
   const draft = form && !submitted ? draftFrom(form, fields, overall) : null;
   const draftKey = draft ? JSON.stringify(draft) : savedDraft;
   const dirty = draftKey !== savedDraft;
   const invalid = form?.criteria.some(({ criterionId }) => scoreInvalid(fields[criterionId]?.score)) ?? false;
-  const complete = form?.criteria.every(({ criterionId }) => fields[criterionId]?.score) ?? false;
+  const total = form?.criteria.length ?? 0;
+  const scored = form?.criteria.filter(({ criterionId }) => {
+    const score = fields[criterionId]?.score;
+    return score && !scoreInvalid(score);
+  }).length ?? 0;
+  const complete = scored === total;
 
   useUnsavedWarning(dirty);
 
@@ -87,6 +104,7 @@ export function EvaluationForm({ source, header }: {
     setForm(next);
     setFields(nextFields);
     setOverall(nextOverall);
+    setOpenComments(Object.keys(nextFields).filter((id) => nextFields[id].comment));
     setSavedDraft(JSON.stringify(draftFrom(next, nextFields, nextOverall)));
   }
 
@@ -131,9 +149,13 @@ export function EvaluationForm({ source, header }: {
   }, []);
 
   function requestSubmit() {
-    if (invalid) return;
     if (!complete) {
-      setMissingWarned(true);
+      setMissingWarned(!invalid);
+      const first = form?.criteria.find(({ criterionId }) => {
+        const score = fields[criterionId]?.score;
+        return !score || scoreInvalid(score);
+      });
+      if (first) document.getElementById(scoreId(first.criterionId))?.focus();
       return;
     }
     setError(null);
@@ -169,76 +191,67 @@ export function EvaluationForm({ source, header }: {
       {header(form)}
       {!form && !error && <p role="status" className="text-sm text-muted-foreground">Đang tải phiếu đánh giá…</p>}
       {form && (
-        <form onSubmit={(event) => event.preventDefault()} onBlur={() => void save()} className="space-y-6">
-          <section className="space-y-3">
+        <form onSubmit={(event) => event.preventDefault()} onBlur={() => void save()}
+          className="space-y-6 [&_:is(input,textarea)]:scroll-mt-28 [&_:is(input,textarea)]:scroll-mb-44">
+          <section>
             <h2 className="text-lg font-semibold text-[var(--heading)]">Tiêu chí đánh giá</h2>
-            {form.criteria.map((criterion) => {
-              const field = fields[criterion.criterionId];
-              const bad = scoreInvalid(field?.score);
-              const errorId = `score-error-${criterion.criterionId}`;
-              return (
-                <section key={criterion.criterionId} className="space-y-3 rounded-xl border bg-card p-4">
-                  <h3 className="font-semibold">{criterion.skillCode}</h3>
-                  <p className="text-sm leading-6 text-muted-foreground">{criterion.description}</p>
-                  {submitted ? (
-                    <div className="space-y-1 text-sm">
-                      <p className="font-semibold">{field?.score ? `${field.score} / 100` : "Chưa có điểm"}</p>
-                      {field?.comment && <p className="whitespace-pre-wrap break-words">{field.comment}</p>}
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex items-center gap-4">
-                        <Slider
-                          className="bg-slate-300"
-                          aria-label={`Thanh trượt ${criterion.skillCode}`}
-                          value={field?.score && !bad ? Number(field.score) : null}
-                          disabled={submitting}
-                          onValueChange={(value) => updateField(criterion.criterionId, "score", String(value))}
-                        />
-                        <label className="flex shrink-0 items-center gap-2 text-sm font-medium">
-                          <span className="sr-only">Điểm {criterion.skillCode}</span>
-                          <Input className="w-20 text-center text-base tabular-nums sm:text-sm" type="number" min={0} max={100} step={1}
-                            inputMode="numeric" value={field?.score ?? ""} disabled={submitting}
-                            aria-invalid={bad || undefined} aria-describedby={bad ? errorId : undefined}
-                            onChange={(event) => updateField(criterion.criterionId, "score", event.target.value)} />
-                          <span aria-hidden="true" className="text-muted-foreground">/ 100</span>
-                        </label>
-                      </div>
-                      {bad && <p id={errorId} role="alert" className="text-xs font-medium text-destructive">Điểm là số nguyên từ 0 đến 100.</p>}
-                      <label className="block text-sm font-medium">
-                        Nhận xét {criterion.skillCode}
-                        <Textarea className="mt-2 text-base sm:text-sm" value={field?.comment ?? ""} disabled={submitting}
-                          onChange={(event) => updateField(criterion.criterionId, "comment", event.target.value)} />
-                      </label>
-                    </>
-                  )}
-                </section>
-              );
-            })}
+            <div className="divide-y divide-[var(--surface-border)]">
+              {form.criteria.map((criterion) => (
+                <CriterionRow
+                  key={criterion.criterionId}
+                  id={criterion.criterionId}
+                  name={skillNames?.[criterion.skillCode] ?? criterion.skillCode}
+                  description={criterion.description}
+                  score={fields[criterion.criterionId]?.score ?? ""}
+                  comment={fields[criterion.criterionId]?.comment ?? ""}
+                  commentOpen={openComments.includes(criterion.criterionId)}
+                  readOnly={submitted}
+                  disabled={submitting}
+                  onScore={(value) => updateField(criterion.criterionId, "score", value)}
+                  onComment={(value) => updateField(criterion.criterionId, "comment", value)}
+                  onOpenComment={() => setOpenComments((current) => [...current, criterion.criterionId])}
+                />
+              ))}
+            </div>
           </section>
           {submitted ? (
-            <section className="space-y-3">
+            <section className="space-y-2 rounded-xl bg-[var(--page-background)] p-4">
               <h2 className="text-lg font-semibold text-[var(--heading)]">Nhận xét chung</h2>
               <p className="whitespace-pre-wrap break-words text-sm">{overall || "Chưa có nhận xét chung."}</p>
             </section>
           ) : (
-            <label className="block text-sm font-medium">
+            <label className="block text-sm font-semibold text-[var(--heading)]">
               Nhận xét chung
-              <Textarea className="mt-2 text-base sm:text-sm" value={overall} disabled={submitting}
+              <Textarea className="mt-2 text-base font-normal sm:text-sm" value={overall} disabled={submitting}
                 rows={4} onChange={(event) => setOverall(event.target.value)} />
             </label>
           )}
           {!submitted && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" variant="outline" size="lg" disabled={submitting || saving || !dirty || invalid} onClick={() => void save()}>Lưu nháp</Button>
-              <Button type="button" size="lg" disabled={submitting} onClick={requestSubmit}>Gửi đánh giá</Button>
-              <p role="status" className="text-sm text-muted-foreground">{saveStatus}</p>
+            <div className="sticky bottom-0 z-10 -mx-4 -mb-4 space-y-3 rounded-b-xl border-t bg-[var(--surface)] p-4 shadow-[0_-8px_24px_rgb(15_23_42/0.06)] sm:-mx-6 sm:-mb-6 sm:px-6">
+              {missingWarned && !complete && <p role="alert" className="text-sm font-medium text-destructive">Nhập đủ điểm cho các tiêu chí trước khi gửi phiếu.</p>}
+              {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-3 text-sm">
+                    <span className="font-semibold text-[var(--heading)]">Đã chấm {scored}/{total}</span>
+                    <span role="progressbar" aria-label="Tiến độ chấm điểm" aria-valuemin={0} aria-valuemax={total} aria-valuenow={scored}
+                      className="h-2 w-24 overflow-hidden rounded-full bg-slate-200">
+                      <span className="block h-full rounded-full bg-[var(--brand)] transition-[width] motion-reduce:transition-none"
+                        style={{ width: `${total ? (scored / total) * 100 : 0}%` }} />
+                    </span>
+                  </div>
+                  <p role="status" className="text-xs text-muted-foreground">{saveStatus}</p>
+                </div>
+                <div className="flex gap-3 max-sm:w-full max-sm:[&>button]:flex-1">
+                  <Button type="button" variant="outline" size="lg" disabled={submitting || saving || !dirty || invalid} onClick={() => void save()}>Lưu nháp</Button>
+                  <Button type="button" size="lg" disabled={submitting} onClick={requestSubmit}>Gửi đánh giá</Button>
+                </div>
+              </div>
             </div>
           )}
         </form>
       )}
-      {missingWarned && !complete && <p role="alert" className="text-sm text-destructive">Nhập đủ điểm cho các tiêu chí trước khi gửi phiếu.</p>}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && (!form || submitted) && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {confirming && (
         <ConfirmDialog
           title="Gửi phiếu đánh giá?"
@@ -253,12 +266,89 @@ export function EvaluationForm({ source, header }: {
   );
 }
 
-export function EvaluationStatusBadge({ status }: { status: Evaluation["status"] }) {
+function CriterionRow({ id, name, description, score, comment, commentOpen, readOnly, disabled, onScore, onComment, onOpenComment }: {
+  id: string;
+  name: string;
+  description: string;
+  score: string;
+  comment: string;
+  commentOpen: boolean;
+  readOnly: boolean;
+  disabled: boolean;
+  onScore(value: string): void;
+  onComment(value: string): void;
+  onOpenComment(): void;
+}) {
+  const bad = scoreInvalid(score);
+  const value = score && !bad ? Number(score) : null;
+  const level = value === null ? null : LEVEL_CONFIG[levelOfScore(value)];
+  const errorId = `${scoreId(id)}-error`;
+  // Mép phần tô trùng tâm nút trượt (nút rộng 20px, tâm chạy từ 10px đến 100% - 10px).
+  const fill = { "--fill": value === null ? "0px" : `calc(10px + (100% - 20px) * ${value / 100})` } as CSSProperties;
+
   return (
-    <span className={status === "SUBMITTED"
-      ? "rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800"
-      : "rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900"}>
-      {status === "SUBMITTED" ? "Đã gửi · Chỉ xem" : "Bản nháp"}
+    <section aria-labelledby={`${scoreId(id)}-name`} className="space-y-3 py-5">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h3 id={`${scoreId(id)}-name`} className="break-words text-base font-semibold">{name}</h3>
+            <span className={cn(BADGE, "border", level ? level.badgeClass : "border-dashed border-slate-300 text-[var(--text-muted)]")}>
+              {level?.label ?? "Chưa chấm"}
+            </span>
+          </div>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>
+        </div>
+        {readOnly ? (
+          <p className="shrink-0 text-2xl font-bold tabular-nums text-[var(--heading)]">
+            {value ?? "–"}<span className="text-sm font-medium text-muted-foreground"> / 100</span>
+          </p>
+        ) : (
+          <label className="shrink-0">
+            <span className="sr-only">Điểm {name}</span>
+            <Input id={scoreId(id)} className="w-20 [appearance:textfield] text-center text-xl! font-bold tabular-nums text-[var(--heading)] [&::-webkit-inner-spin-button]:appearance-none" type="number"
+              min={0} max={100} step={1} inputMode="numeric" placeholder="–" value={score} disabled={disabled}
+              aria-invalid={bad || undefined} aria-describedby={bad ? errorId : undefined}
+              onChange={(event) => onScore(event.target.value)} />
+          </label>
+        )}
+      </div>
+      {!readOnly && (
+        <div style={fill} className="py-2">
+          <Slider
+            className={cn("block bg-slate-200 bg-[linear-gradient(to_right,var(--brand)_var(--fill),transparent_var(--fill))] opacity-100 [&::-moz-range-track]:bg-transparent",
+              value === null && "[&::-moz-range-thumb]:bg-slate-400 [&::-webkit-slider-thumb]:bg-slate-400")}
+            aria-label={`Thanh trượt ${name}`}
+            value={value}
+            disabled={disabled}
+            onValueChange={(next) => onScore(String(next))}
+          />
+        </div>
+      )}
+      {bad && <p id={errorId} role="alert" className="text-xs font-medium text-destructive">Điểm là số nguyên từ 0 đến 100.</p>}
+      {readOnly ? (
+        comment && <p className="whitespace-pre-wrap break-words rounded-lg bg-[var(--page-background)] px-4 py-3 text-sm">{comment}</p>
+      ) : commentOpen ? (
+        <label className="block text-sm font-medium">
+          <span>Nhận xét {name}</span>
+          <Textarea autoFocus={!comment} className="mt-2 text-base font-normal sm:text-sm" value={comment} disabled={disabled}
+            onChange={(event) => onComment(event.target.value)} />
+        </label>
+      ) : (
+        <Button type="button" variant="ghost" className="-ml-3 min-h-11 px-3 text-[var(--brand)]" disabled={disabled}
+          aria-label={`Thêm nhận xét ${name}`} onClick={onOpenComment}>
+          <MessageSquarePlus aria-hidden="true" />Thêm nhận xét
+        </Button>
+      )}
+    </section>
+  );
+}
+
+export function EvaluationStatusBadge({ status }: { status: Evaluation["status"] }) {
+  const submitted = status === "SUBMITTED";
+  return (
+    <span className={cn(BADGE, "shrink-0 px-3 py-1 font-semibold", submitted ? TONE.success : TONE.warning)}>
+      {submitted && <CheckCircle2 className="size-3.5" aria-hidden="true" />}
+      {submitted ? "Đã gửi · Chỉ xem" : "Bản nháp"}
     </span>
   );
 }

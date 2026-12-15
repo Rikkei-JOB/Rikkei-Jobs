@@ -10,6 +10,7 @@ import type {
   EvaluationTemplate,
   ProfileEvaluationResponse,
 } from "@/interface/evaluation";
+import { env } from "@/config/env";
 import { api } from "@/services/api";
 
 /** Gắn viewerId vào khoá cache để đổi tài khoản trên cùng tab không đọc nhầm kết quả phân quyền cũ. */
@@ -67,6 +68,23 @@ export const evaluationService = {
     return data;
   },
 };
+
+/**
+ * Tên hiển thị của kỹ năng theo mã. Danh mục là API công khai; gọi không kèm token để phiếu mở từ link lms-pm
+ * không bị đưa về trang đăng nhập khi trình duyệt còn token cũ. Lỗi thì form hiện mã kỹ năng.
+ */
+export function useSkillNames() {
+  return useQuery({
+    queryKey: ["skills", "names"],
+    queryFn: async ({ signal }): Promise<Record<string, string>> => {
+      const response = await fetch(`${env.apiUrl}/skills`, { signal });
+      if (!response.ok) throw new Error("Không tải được danh mục kỹ năng");
+      const skills: { code: string; name: string }[] = await response.json();
+      return Object.fromEntries(skills.map((skill) => [skill.code, skill.name]));
+    },
+    staleTime: 5 * 60_000,
+  });
+}
 
 /** Việc cần đánh giá của mentor đang đăng nhập theo bối cảnh (DG-04). */
 export function useEvaluationTasks(context: EvaluationContext) {

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { ClipboardCheck } from "lucide-react";
-import { formatTime } from "@/app/components/mentor/mentor-utils";
+import { PersonAvatar, TaskDue } from "@/app/components/evaluations/evaluation-task-parts";
 import { FormDialog } from "@/app/components/profile/form-dialog";
 import { Button } from "@/app/components/ui/button";
 import { SelectMenu } from "@/app/components/ui/select-menu";
@@ -28,13 +28,6 @@ const STATUS: Record<EvaluationTaskStatus, { label: string; tone: string; action
 
 const taskKey = (task: EvaluationTask) => task.interviewRoundId ?? `${task.userId}:${task.batchId}`;
 
-function formatDue(task: EvaluationTask) {
-  if (!task.dueAt) return task.context === "INTERVIEW" ? "Chưa hẹn lịch" : "Chưa có hạn";
-  const day = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" })
-    .format(new Date(task.dueAt));
-  return task.context === "INTERVIEW" ? `${formatTime(task.dueAt)} ${day}` : day;
-}
-
 export function EvaluationTaskList() {
   return <Suspense fallback={null}><EvaluationTaskListContent /></Suspense>;
 }
@@ -56,7 +49,7 @@ function EvaluationTaskListContent() {
   const requestedBatch = params.get("batch") ?? "";
   const batch = batches.has(requestedBatch) ? requestedBatch : "";
   const items = batch ? all.filter((task) => task.batchId === batch) : all;
-  const remaining = items.filter((task) => task.status !== "SUBMITTED").length;
+  const sent = items.filter((task) => task.status === "SUBMITTED").length;
 
   function navigate(tabParam: string, batchId: string) {
     const next = new URLSearchParams();
@@ -121,7 +114,17 @@ function EvaluationTaskListContent() {
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <p role="status" className="text-sm">Còn <strong className="text-[var(--brand)]">{remaining}</strong> phiếu chưa gửi trên tổng {items.length}</p>
+            <div className="w-full space-y-2 sm:w-80">
+              <p role="status" className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="font-semibold text-[var(--heading)]">Đã gửi {sent}/{items.length} phiếu</span>{" "}
+                <span className="text-muted-foreground">Còn {items.length - sent} phiếu chưa gửi</span>
+              </p>
+              <div role="progressbar" aria-label="Tiến độ gửi phiếu" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={sent}
+                className="h-2 overflow-hidden rounded-full bg-slate-200">
+                <div className="h-full rounded-full bg-[var(--brand)] transition-[width] motion-reduce:transition-none"
+                  style={{ width: `${(sent / items.length) * 100}%` }} />
+              </div>
+            </div>
             {tab.key === "INTERNSHIP" && (
               <div className="w-full sm:w-72">
                 <SelectMenu aria-label="Lọc theo đợt" value={batch} onValueChange={(value) => navigate(tab.param, value)}
@@ -139,9 +142,11 @@ function EvaluationTaskListContent() {
                 <tbody>
                   {items.map((task) => (
                     <tr key={taskKey(task)}>
-                      <td className="font-semibold text-[var(--heading)]">{task.candidateName}</td>
+                      <td className="font-semibold text-[var(--heading)]">
+                        <div className="flex items-center gap-3"><PersonAvatar name={task.candidateName} />{task.candidateName}</div>
+                      </td>
                       <td>{task.title}{task.detail && <span className="block text-xs text-muted-foreground">{task.detail}</span>}</td>
-                      <td className="whitespace-nowrap">{formatDue(task)}</td>
+                      <td><TaskDue task={task} /></td>
                       <td><TaskBadge task={task} /></td>
                       <td className="text-right">{action(task)}</td>
                     </tr>
@@ -153,13 +158,14 @@ function EvaluationTaskListContent() {
           <ul className="space-y-3 md:hidden" aria-label="Danh sách cần đánh giá">
             {items.map((task) => (
               <li key={taskKey(task)} className="hr-surface space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="min-w-0 break-words font-semibold">{task.candidateName}</h2>
+                <div className="flex items-center gap-3">
+                  <PersonAvatar name={task.candidateName} />
+                  <h2 className="min-w-0 flex-1 break-words font-semibold">{task.candidateName}</h2>
                   <TaskBadge task={task} />
                 </div>
                 <p className="break-words text-sm">{task.title}{task.detail && <span className="block text-xs text-muted-foreground">{task.detail}</span>}</p>
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs text-muted-foreground">Hạn: {formatDue(task)}</p>
+                  <div className="text-sm"><TaskDue task={task} /></div>
                   {action(task)}
                 </div>
               </li>

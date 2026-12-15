@@ -29,8 +29,8 @@ export function InternshipEvaluationForm({ evaluationId }: { evaluationId: strin
   }), [evaluationId]);
 
   return (
-    <main className="min-h-screen bg-[var(--page-background)] px-4 py-8 sm:py-12">
-      <article className="mx-auto max-w-3xl space-y-6 rounded-xl border bg-card p-4 sm:p-6 lg:p-8">
+    <main className="candidate-brand min-h-screen bg-[var(--page-background)] px-4 py-8 sm:py-12">
+      <article className="mx-auto max-w-3xl space-y-6 rounded-xl border bg-card p-4 sm:p-6">
         <EvaluationForm source={source} header={(form) => (
           <header className="space-y-3 border-b pb-5">
             <h1 className="text-2xl font-semibold text-[var(--heading)] sm:text-3xl">Phiếu đánh giá thực tập</h1>

@@ -32,7 +32,7 @@ async function fixtures(page: Page) {
   });
   const intern = (userId: string, candidateName: string, batchId: string, title: string, status: string, evaluationId: string | null) => ({
     context: "INTERNSHIP", userId, candidateName, batchId, interviewRoundId: null, title, detail: "Cổng tuyển dụng nội bộ",
-    dueAt: "2026-12-30T16:59:59Z", status, evaluationId, templateId: template,
+    dueAt: batchId === "IOC-12" ? "2099-12-30T16:59:59Z" : "2026-10-30T16:59:59Z", status, evaluationId, templateId: template,
   });
 
   await page.addInitScript((user) => localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { token: "test-token", user }, version: 0 })),
@@ -44,6 +44,7 @@ async function fixtures(page: Page) {
     const respond = (json: unknown, status = 200) => route.fulfill({ status, json, headers: cors });
     if (method === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     if (url.pathname.endsWith("/auth/me")) return respond({ id: "mentor-user", fullName: "Mentor Một", role: "MENTOR" });
+    if (url.pathname.endsWith("/skills")) return respond([{ code: "JAVA", name: "Lập trình Java" }, { code: "SQL", name: "Cơ sở dữ liệu SQL" }]);
     if (url.pathname.endsWith("/evaluation-templates")) return respond([{ id: template, name: "Phiếu phỏng vấn Backend", position: "Backend" }]);
     if (url.pathname.endsWith("/mentor/evaluation-tasks")) {
       if (method === "POST") {
@@ -95,22 +96,26 @@ async function fixtures(page: Page) {
   return state;
 }
 
-const score = (page: Page, code: string) => page.getByLabel(`Điểm ${code}`);
-const comment = (page: Page, code: string) => page.getByLabel(`Nhận xét ${code}`);
+const score = (page: Page, name: string) => page.getByRole("spinbutton", { name: `Điểm ${name}` });
+const comment = (page: Page, name: string) => page.getByRole("textbox", { name: `Nhận xét ${name}` });
+const openComment = (page: Page, name: string) => page.getByRole("button", { name: `Thêm nhận xét ${name}` }).click();
 
 test("danh sách: tab, lọc theo đợt giữ khi tải lại, số phiếu còn lại", async ({ page }) => {
   await fixtures(page);
   await page.goto("/mentor/evaluations");
   const table = page.getByRole("region", { name: "Danh sách cần đánh giá" });
   await expect(table.getByRole("row")).toHaveCount(4);
-  await expect(page.getByText("Còn 2 phiếu chưa gửi trên tổng 3")).toBeVisible();
+  await expect(page.getByText("Đã gửi 1/3 phiếu Còn 2 phiếu chưa gửi")).toBeVisible();
+
+  // Hai phiếu đã qua hạn nhưng chỉ phiếu chưa gửi mới bị nhắc.
+  await expect(table.getByText("Quá hạn")).toHaveCount(1);
 
   await page.getByRole("combobox", { name: "Lọc theo đợt" }).click();
   await page.getByRole("option", { name: "Đợt tháng 12" }).click();
   await expect(page).toHaveURL(/batch=IOC-12/);
   await page.reload();
   await expect(table.getByRole("row")).toHaveCount(2);
-  await expect(page.getByText("Còn 1 phiếu chưa gửi trên tổng 1")).toBeVisible();
+  await expect(page.getByText("Đã gửi 0/1 phiếu Còn 1 phiếu chưa gửi")).toBeVisible();
 
   await page.getByRole("tab", { name: /Phỏng vấn/ }).click();
   await expect(table.getByText("Lê Hải Yến")).toBeVisible();
@@ -137,10 +142,13 @@ test("nhập dở rồi tải lại vẫn còn nháp, kể cả nhận xét chư
   await expect(page).toHaveURL(`/mentor/evaluations/${formA}`);
   await expect(page.getByText("API quản lý tin tuyển dụng")).toBeVisible();
 
-  await score(page, "JAVA").fill("85");
-  await expect(page.getByLabel("Thanh trượt JAVA")).toHaveValue("85");
-  await comment(page, "SQL").fill("Cần thêm chỉ mục");
-  await comment(page, "SQL").blur();
+  await score(page, "Lập trình Java").fill("85");
+  await expect(page.getByLabel("Thanh trượt Lập trình Java")).toHaveValue("85");
+  await expect(page.getByText("Xuất sắc")).toBeVisible();
+  await expect(page.getByText("Đã chấm 1/2")).toBeVisible();
+  await openComment(page, "Cơ sở dữ liệu SQL");
+  await comment(page, "Cơ sở dữ liệu SQL").fill("Cần thêm chỉ mục");
+  await comment(page, "Cơ sở dữ liệu SQL").blur();
   await expect(page.getByText(/Đã lưu lúc \d{2}:\d{2}/)).toBeVisible();
   expect(state.scores).toEqual([
     { criterionId: javaId, score: 85, comment: null },
@@ -148,9 +156,9 @@ test("nhập dở rồi tải lại vẫn còn nháp, kể cả nhận xét chư
   ]);
 
   await page.reload();
-  await expect(score(page, "JAVA")).toHaveValue("85");
-  await expect(score(page, "SQL")).toHaveValue("");
-  await expect(comment(page, "SQL")).toHaveValue("Cần thêm chỉ mục");
+  await expect(score(page, "Lập trình Java")).toHaveValue("85");
+  await expect(score(page, "Cơ sở dữ liệu SQL")).toHaveValue("");
+  await expect(comment(page, "Cơ sở dữ liệu SQL")).toHaveValue("Cần thêm chỉ mục");
 });
 
 test("tự lưu sau 30 giây khi vẫn đang đứng trong ô, không mất chữ đang gõ", async ({ page }) => {
@@ -171,12 +179,13 @@ test("tự lưu sau 30 giây khi vẫn đang đứng trong ô, không mất ch�
 test("gửi cần đủ điểm và xác nhận, gửi xong chỉ xem", async ({ page }) => {
   const state = await fixtures(page);
   await page.goto(`/mentor/evaluations/${formA}`);
-  await score(page, "JAVA").fill("85");
+  await score(page, "Lập trình Java").fill("85");
   await page.getByRole("button", { name: "Gửi đánh giá" }).click();
   await expect(page.getByText("Nhập đủ điểm cho các tiêu chí")).toBeVisible();
-  await score(page, "SQL").fill("101");
+  await expect(score(page, "Cơ sở dữ liệu SQL")).toBeFocused();
+  await score(page, "Cơ sở dữ liệu SQL").fill("101");
   await expect(page.getByText("Điểm là số nguyên từ 0 đến 100.")).toBeVisible();
-  await score(page, "SQL").fill("0");
+  await score(page, "Cơ sở dữ liệu SQL").fill("0");
   await page.getByRole("button", { name: "Gửi đánh giá" }).click();
   await expect(page.getByText(/Gửi xong không sửa được/)).toBeVisible();
   await page.getByRole("button", { name: "Huỷ" }).click();
@@ -190,7 +199,7 @@ test("gửi cần đủ điểm và xác nhận, gửi xong chỉ xem", async ({
   await expect(page.getByRole("button", { name: "Gửi đánh giá" })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Danh sách cần đánh giá" }).click();
-  await expect(page.getByText("Còn 1 phiếu chưa gửi trên tổng 3")).toBeVisible();
+  await expect(page.getByText("Đã gửi 2/3 phiếu Còn 1 phiếu chưa gửi")).toBeVisible();
 });
 
 test("rời trang khi chưa lưu: liên kết, nút Back và tải lại đều cảnh báo", async ({ page }) => {
@@ -205,8 +214,8 @@ test("rời trang khi chưa lưu: liên kết, nút Back và tải lại đều 
   });
   await page.goto("/mentor/evaluations");
   await page.getByRole("link", { name: /Tiếp tục: Nguyễn Minh An/ }).click();
-  await score(page, "JAVA").fill("70");
-  await comment(page, "JAVA").click();
+  await score(page, "Lập trình Java").fill("70");
+  await openComment(page, "Lập trình Java");
   await expect(page.getByRole("alert").filter({ hasText: "Lưu thất bại" })).toBeVisible();
 
   await page.getByRole("link", { name: "Danh sách cần đánh giá" }).click();
@@ -214,10 +223,10 @@ test("rời trang khi chưa lưu: liên kết, nút Back và tải lại đều 
   await page.evaluate(() => window.history.back());
   await expect.poll(() => dialogs).toEqual(["confirm", "confirm"]);
   await expect(page).toHaveURL(`/mentor/evaluations/${formA}`);
-  await expect(score(page, "JAVA")).toHaveValue("70");
+  await expect(score(page, "Lập trình Java")).toHaveValue("70");
   await page.evaluate(() => setTimeout(() => window.location.reload(), 0));
   await expect.poll(() => dialogs).toEqual(["confirm", "confirm", "beforeunload"]);
-  await expect(score(page, "JAVA")).toHaveValue("70");
+  await expect(score(page, "Lập trình Java")).toHaveValue("70");
 
   accept = true;
   await page.getByRole("link", { name: "Danh sách cần đánh giá" }).click();
@@ -233,10 +242,13 @@ test("từ 1440 xuống 360 px không tràn ngang, nút hành động luôn th�
     await page.setViewportSize({ width, height });
     await page.goto("/mentor/evaluations");
     // Nút hành động phải nằm trong màn hình, không phải cuộn ngang mới thấy.
-    await expect(page.getByRole("button", { name: /Bắt đầu: Trần Bảo Ngọc/ })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("link", { name: /Tiếp tục: Nguyễn Minh An/ })).toBeInViewport({ ratio: 1 });
     expect(await overflow()).toBe(0);
     await page.goto(`/mentor/evaluations/${formA}`);
-    await expect(score(page, "JAVA")).toHaveValue("85");
+    await expect(score(page, "Lập trình Java")).toHaveValue("85");
+    await expect(page.getByRole("button", { name: "Gửi đánh giá" })).toBeInViewport({ ratio: 1 });
+    // Dưới 1200px phần tóm tắt thu gọn để phiếu nằm ngay đầu trang.
+    if (width < 1200) await page.getByRole("button", { name: "Tóm tắt ứng viên" }).click();
     await expect(page.getByText("API quản lý tin tuyển dụng")).toBeVisible();
     expect(await overflow()).toBe(0);
   }
