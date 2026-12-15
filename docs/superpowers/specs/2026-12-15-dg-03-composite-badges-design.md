@@ -28,7 +28,7 @@ Hôm nay `verified_score` của một kỹ năng là trung bình có trọng s�
 - ⚠ **Công thức HS-01 đổi nghĩa**: ví dụ trong `docs/hs01-independent-backend.md` (Java candidate1: 82.058824) sẽ thành `(85×30 + 80×20)/50 = 83`. Test và tài liệu HS-01, ví dụ trong `docs/matching.md`, test DN-06/DT-01 dùng số cũ phải rà lại.
 - Đã có `PUT /admin/evidences/{id}` (sửa điểm một bằng chứng). Điểm chỉnh tay của DG-03 khác: ghi đè **điểm kỹ năng cuối**, không đụng bằng chứng.
 - Vị trí mục tiêu nằm ở **learning-service** (`candidate_targets`, `position_skills`, DT-01). Profile-service chưa có đường đọc nó.
-- `Internship.finalScore` có ở profile-service. Ticket ghi ngưỡng "≥ 7" (thang 10); cần xác nhận thang lưu thực tế khi viết plan.
+- `Internship.finalScore` có ở profile-service, thang 0–10 (đã xác nhận ở V21), khớp ngưỡng "≥ 7" của ticket.
 - Gateway: `/profiles/**` đã có route. Nhưng route `identity-auth` đứng đầu và bắt trọn `/api/v1/admin/users/**` về identity-service, còn route `profile` chỉ liệt kê từng đường admin. Nên `PUT/DELETE/GET /admin/users/{id}/skills/{skillId}/score` qua gateway sẽ ra 404 nếu không thêm route (M2). `GatewayRoutesTest` assert cứng đúng 9 route.
 - `V17` chỉ gán `updated_by` cho dòng có trọng số đổi thật, nên một dòng chưa từng đổi vẫn có `updated_by IS NULL` dù admin đã sửa các dòng khác. Đổi lẻ từng dòng ở V23 có thể làm tổng khác 100.
 - `recomputeFromEvidences` đang xoá `skill_scores` khi kỹ năng không còn bằng chứng và không có `self_score`; sẽ xoá nhầm điểm chỉnh tay (M2 xử lý).
