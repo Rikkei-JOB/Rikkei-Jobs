@@ -7,8 +7,11 @@ import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.config.security.access.OwnershipGuard;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Role;
+import com.rikkei.jobs.common.util.HtmlSanitizer;
+import com.rikkei.jobs.common.util.RichTextRules;
 import com.rikkei.jobs.company.config.exception.CompanyErrorCode;
 import com.rikkei.jobs.company.config.exception.CompanyException;
+import com.rikkei.jobs.company.config.exception.JobValidationException;
 import com.rikkei.jobs.company.dto.request.CreateCompanyRequest;
 import com.rikkei.jobs.company.dto.request.UpdateCompanyRequest;
 import com.rikkei.jobs.company.dto.response.CompanyResponse;
@@ -23,6 +26,7 @@ import com.rikkei.jobs.company.service.LogoStorage;
 import com.rikkei.jobs.company.util.CompanyRules;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,10 +43,12 @@ public class CompanyServiceImpl implements CompanyService {
     private final LogoStorage logoStorage;
 
     private static final String LOGO_URL_PREFIX = "/companies/logos/";
+    private static final int MAX_DESCRIPTION_LENGTH = 3000;
 
     @Override
     @Transactional
     public CompanyResponse create(CreateCompanyRequest request, UUID staffUserId) {
+        validateDescription(request.getDescription());
         String taxCode = request.getTaxCode().strip();
         // Kiểm tra trước để trả 409 rõ ràng; ràng buộc UNIQUE của DB là lưới an toàn khi hai request đua nhau.
         if (companyRepository.existsByTaxCode(taxCode)) {
@@ -56,7 +62,7 @@ public class CompanyServiceImpl implements CompanyService {
         company.setAddress(blankToNull(request.getAddress()));
         company.setCity(blankToNull(request.getCity()));
         company.setWebsite(blankToNull(request.getWebsite()));
-        company.setDescription(blankToNull(request.getDescription()));
+        company.setDescription(sanitizeDescription(request.getDescription()));
         company.setStatus(CompanyStatus.ACTIVE);
         company.setCreatedBy(staffUserId);
         return companyMapper.toResponse(companyRepository.save(company));
@@ -103,13 +109,14 @@ public class CompanyServiceImpl implements CompanyService {
         if (company.getStatus() == CompanyStatus.LOCKED) {
             throw new CompanyException(CompanyErrorCode.COMPANY_LOCKED);
         }
+        validateDescription(request.getDescription());
         company.setName(request.getName().strip());
         company.setIndustry(blankToNull(request.getIndustry()));
         company.setSize(blankToNull(request.getSize()));
         company.setAddress(blankToNull(request.getAddress()));
         company.setCity(blankToNull(request.getCity()));
         company.setWebsite(blankToNull(request.getWebsite()));
-        company.setDescription(blankToNull(request.getDescription()));
+        company.setDescription(sanitizeDescription(request.getDescription()));
         return companyMapper.toResponse(companyRepository.save(company));
     }
 
@@ -165,6 +172,22 @@ public class CompanyServiceImpl implements CompanyService {
             logoStorage.delete(oldFileName);
         }
         return companyMapper.toResponse(saved);
+    }
+
+    /** Kiểm tra giới hạn độ dài văn bản thuần (bỏ thẻ) và trần HTML thô của mô tả công ty trước khi ghi. */
+    private static void validateDescription(String value) {
+        if (!RichTextRules.withinLimits(value, MAX_DESCRIPTION_LENGTH)) {
+            throw new JobValidationException(Map.of("description", "Tối đa 3000 ký tự"));
+        }
+    }
+
+    /** Lọc HTML cho mô tả công ty; nếu sau khi lọc văn bản thuần rỗng (chỉ thẻ trống hoặc &nbsp;) thì lưu null. */
+    private static String sanitizeDescription(String value) {
+        String sanitized = blankToNull(HtmlSanitizer.sanitize(value));
+        if (sanitized == null || RichTextRules.toPlainText(sanitized).replace('\u00A0', ' ').isBlank()) {
+            return null;
+        }
+        return sanitized;
     }
 
     /** Nhận dạng theo chữ ký tệp: JPG (FF D8 FF) hoặc PNG (89 50 4E 47 0D 0A 1A 0A); khác (kể cả rỗng) thì null. */
