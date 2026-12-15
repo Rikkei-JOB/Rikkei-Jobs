@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { CalendarDays, ClipboardCheck, X } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
@@ -13,16 +13,21 @@ import { formatApplicationDate } from "@/config/application-status";
 import type { InterviewRound, RoundResult, RoundRevision } from "@/interface/hr-application";
 import { ApiError, getErrorMessage } from "@/services/api";
 import { hrApplicationService } from "@/services/hr-application.service";
+import { RichTextEditor } from "@/app/components/rich-text/rich-text-editor";
+import { RichTextView } from "@/app/components/rich-text/rich-text-view";
+import { isRichEmpty, normalizeRich, plainTextLength, stripHtml, toEditorHtml } from "@/lib/rich-text";
 
 const resultLabels = { PENDING: "Chờ kết quả", PASS: "Đạt", FAIL: "Không đạt", NO_SHOW: "Không tham dự" };
 
 function RoundResultForm({ applicationId, round, onSaved, onBusyChange }: { applicationId: string; round: InterviewRound; onSaved(): void; onBusyChange(busy: boolean): void }) {
+  const noteId = useId();
   const now = useJourneyNow(round.schedule?.endAt);
-  const blockedReason = interviewResultBlockedReason(round, now);
+  const blockedReason =interviewResultBlockedReason(round, now);
   const [result, setResult] = useState<RoundResult | "">(round.result === "PENDING" && !blockedReason ? "" : round.result);
-  const [note, setNote] = useState(round.note ?? "");
+  const [note, setNote] = useState(() => toEditorHtml(round.note));
   const [reason, setReason] = useState("");
-  const needsReason = round.result !== "PENDING" && (result !== round.result || note.trim() !== (round.note ?? ""));
+  const noteChanged = normalizeRich(round.note) !== normalizeRich(note);
+  const needsReason = round.result !== "PENDING" && (result !== round.result || noteChanged);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const saving = useRef(false);
   const [uncertain, setUncertain] = useState(false);
@@ -33,7 +38,7 @@ function RoundResultForm({ applicationId, round, onSaved, onBusyChange }: { appl
     try {
       const detail = await hrApplicationService.detail(applicationId);
       const current = detail.rounds.find(item => item.id === round.id);
-      const matches = (value: Pick<InterviewRound, "result" | "note">) => current && current.result === value.result && (current.note || null) === value.note;
+      const matches = (value: Pick<InterviewRound, "result" | "note">) => current && current.result === value.result && normalizeRich(current.note) === normalizeRich(value.note);
       if (matches(pending.current.submitted)) {
         pending.current = null; setUncertain(false); onSaved();
       } else if (detail.status === "INTERVIEW" && matches(pending.current.before)) {
@@ -47,8 +52,10 @@ function RoundResultForm({ applicationId, round, onSaved, onBusyChange }: { appl
     if (!result || saving.current || pending.current) return;
     if (result !== "PENDING" && interviewResultBlockedReason(round)) return;
     if (needsReason && !reason.trim()) { setError("Nhập lý do chỉnh sửa đánh giá."); return; }
-    if (result === "NO_SHOW" && !note.trim()) { setError("Nhập nhận xét khi ghi nhận Không tham dự."); return; }
-    const submitted = { result, note: note.trim() || null, ...(reason.trim() ? { reason: reason.trim() } : {}) };
+    if (result === "NO_SHOW" && isRichEmpty(note)) { setError("Nhập nhận xét khi ghi nhận Không tham dự."); return; }
+    if (plainTextLength(note) > 2000) { setError("Ghi chú tối đa 2000 ký tự."); return; }
+    const notePayload = !noteChanged ? (round.note ?? null) : isRichEmpty(note) ? null : note;
+    const submitted = { result, note: notePayload,...(reason.trim() ? { reason: reason.trim() } : {}) };
     pending.current = { submitted, before: { result: round.result, note: round.note || null } };
     saving.current = true; setBusy(true); onBusyChange(true); setError("");
     try {
@@ -68,7 +75,7 @@ function RoundResultForm({ applicationId, round, onSaved, onBusyChange }: { appl
         options={[{ value: "PASS", label: "Đạt", disabled: Boolean(blockedReason) }, { value: "FAIL", label: "Không đạt", disabled: Boolean(blockedReason) }, { value: "NO_SHOW", label: "Không tham dự", disabled: Boolean(blockedReason) }, { value: "PENDING", label: "Chờ kết quả" }]} /></label>
     </div>
     {blockedReason && <p role="status" className="text-sm text-muted-foreground">{blockedReason} Bạn vẫn có thể lưu ghi chú khi kết quả là Chờ kết quả.</p>}
-    <label className="block space-y-2 text-sm font-medium">Ghi chú<textarea aria-label={`Ghi chú vòng ${round.roundNo}`} disabled={busy || uncertain} value={note} onChange={e => setNote(e.target.value)} maxLength={2000} rows={4} className="block w-full rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm" /></label>
+    <RichTextEditor id={`${noteId}-note`} label={`Ghi chú vòng ${round.roundNo}`} value={note} onChange={setNote} maxLength={2000} disabled={busy || uncertain} />
     {round.result !== "PENDING" && <label className="block space-y-2 text-sm font-medium">Lý do chỉnh sửa<textarea aria-label={`Lý do chỉnh sửa vòng ${round.roundNo}`} required={needsReason} disabled={busy || uncertain} value={reason} onChange={e => setReason(e.target.value)} maxLength={1000} rows={2} className="block w-full rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm" /></label>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {uncertain && <Button type="button" variant="outline" disabled={busy} onClick={reconcile}>Kiểm tra lại kết quả</Button>}
@@ -105,11 +112,11 @@ export function InterviewRoundCard({ applicationId, round, revisions, canEdit, o
       </div>
       <details className="mt-3 text-sm"><summary className="w-fit cursor-pointer rounded py-2 font-medium text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Xem chi tiết</summary>
         <div className="mt-2 space-y-3 border-t pt-3">
-          {round.note && <p className="whitespace-pre-wrap break-words"><strong>Ghi chú: </strong>{round.note}</p>}
+          {round.note && <div className="break-words"><strong>Ghi chú: </strong><RichTextView value={round.note} /></div>}
           {cancelledSchedule && <p className="text-muted-foreground">Lịch đã huỷ: {interviewTime(cancelledSchedule.startAt)} – {interviewClock(cancelledSchedule.endAt)} · Giờ Việt Nam</p>}
           {slots.map(slot => <p key={slot.id}>{interviewTime(slot.startAt)} – {interviewClock(slot.endAt)} · Chờ chọn</p>)}
           {revisions.map(item => <p key={item.id} className="break-words text-xs text-muted-foreground">{formatApplicationDate(item.createdAt)} · {resultLabels[item.oldResult]} → {resultLabels[item.newResult]}
-            {item.oldNote !== item.newNote ? ` · Ghi chú: ${item.oldNote || "—"} → ${item.newNote || "—"}` : ""}{item.reason ? ` · Lý do: ${item.reason}` : ""} · Người sửa: {item.actorId}</p>)}
+            {item.oldNote !== item.newNote ? ` · Ghi chú: ${stripHtml(item.oldNote) || "—"} → ${stripHtml(item.newNote) || "—"}` : ""}{item.reason ? ` · Lý do: ${item.reason}` : ""} · Người sửa: {item.actorId}</p>)}
           {!round.note && !slots.length && !revisions.length && !cancelledSchedule && <p className="text-muted-foreground">Chưa có ghi chú hoặc lịch sử cập nhật.</p>}
         </div>
       </details>
