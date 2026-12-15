@@ -21,8 +21,9 @@ public class EvaluationScore {
     @EmbeddedId
     private EvaluationScoreId id;
 
-    @Column(name = "score", nullable = false)
-    private int score;
+    /** Null khi phiếu nháp mới có nhận xét, chưa chấm điểm; phiếu SUBMITTED luôn có điểm. */
+    @Column(name = "score")
+    private Integer score;
 
     @Column(name = "comment", columnDefinition = "TEXT")
     private String comment;

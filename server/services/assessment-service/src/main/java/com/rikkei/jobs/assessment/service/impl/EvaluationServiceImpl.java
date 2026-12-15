@@ -111,7 +111,8 @@ public class EvaluationServiceImpl implements EvaluationService {
 
         Map<String, String> missing = new LinkedHashMap<>();
         for (EvaluationCriterion criterion : criteria) {
-            if (!scoreByCriterion.containsKey(criterion.getId())) {
+            EvaluationScore score = scoreByCriterion.get(criterion.getId());
+            if (score == null || score.getScore() == null) {
                 missing.put("scores." + criterion.getId(), "Thiếu điểm cho tiêu chí " + criterion.getSkillCode());
             }
         }
@@ -183,6 +184,13 @@ public class EvaluationServiceImpl implements EvaluationService {
             evaluationBatches.lockForId(request.getBatchId());
             var existing = evaluationRepository.findByUserIdAndInternshipBatchKeyAndMentorId(
                     request.getUserId(), request.getBatchId(), principal.getUserId());
+            if (existing.isPresent()) {
+                return get(existing.get().getId(), principal);
+            }
+        }
+        if (request.getContext() == EvaluationContext.INTERVIEW && request.getInterviewRoundId() != null) {
+            var existing = evaluationRepository.findByInterviewRoundIdAndMentorId(
+                    request.getInterviewRoundId(), principal.getUserId());
             if (existing.isPresent()) {
                 return get(existing.get().getId(), principal);
             }

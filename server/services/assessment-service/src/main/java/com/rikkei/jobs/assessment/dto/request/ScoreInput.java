@@ -17,7 +17,7 @@ public class ScoreInput {
     @NotNull(message = "Mã tiêu chí không được để trống")
     private UUID criterionId;
 
-    @NotNull(message = "Điểm tiêu chí không được để trống")
+    /** Null khi phiếu nháp mới có nhận xét, chưa chấm điểm. */
     @Min(value = 0, message = "Điểm tiêu chí phải từ 0 đến 100")
     @Max(value = 100, message = "Điểm tiêu chí phải từ 0 đến 100")
     private Integer score;

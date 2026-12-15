@@ -21,7 +21,7 @@ import { EvidenceReport, type ReportsByEvidence, useReportsByEvidence } from "@/
 import { BADGE, META, SECONDARY_CTA, SECTION_TITLE, TONE } from "@/app/components/profile/display";
 
 // Bậc kỹ năng theo thang đỏ thương hiệu (DESIGN.md: không thêm màu ngoài bảng màu).
-const LEVEL_CONFIG: Record<
+export const LEVEL_CONFIG: Record<
   NonNullable<SkillLevel>,
   { label: string; badgeClass: string; barClass: string }
 > = {

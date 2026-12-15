@@ -80,6 +80,7 @@ test("gửi rồi mở lại cùng link trong trình duyệt mới ở chế đ�
   await page.goto("/evaluate/" + tokenA);
   await page.getByLabel("Điểm JAVA").fill("90");
   await page.getByRole("button", { name: "Gửi đánh giá" }).click();
+  await page.getByRole("button", { name: "Gửi phiếu", exact: true }).click();
   await expect(page.getByText("Đã gửi · Chỉ xem")).toBeVisible();
 
   const fresh = await browser.newContext();

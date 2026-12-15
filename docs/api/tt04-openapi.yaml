@@ -104,10 +104,10 @@ paths:
                   type: array
                   items:
                     type: object
-                    required: [criterionId, score]
+                    required: [criterionId]
                     properties:
                       criterionId: { type: string, format: uuid }
-                      score: { type: integer, minimum: 0, maximum: 100 }
+                      score: { type: integer, nullable: true, minimum: 0, maximum: 100, description: null khi mới có nhận xét; gửi phiếu cần đủ điểm (DG-04) }
                       comment: { type: string, nullable: true }
       responses:
         '200': { description: Phiếu nháp sau khi lưu }
