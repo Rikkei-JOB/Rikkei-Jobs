@@ -227,6 +227,26 @@ class JobApiTest extends CompanyApiTestSupport {
     }
 
     @Test
+    void updateWithoutProvinceCodesKeepsProvincesAndCity() throws Exception {
+        // Tạo JD hai tỉnh rồi PUT chỉ đổi tiêu đề (không gửi provinceCodes): tỉnh và city cũ phải còn nguyên.
+        UUID id = UUID.fromString(JSON.readTree(postJob(hr1(),
+                body("title", "JD cũ", "provinceCodes", List.of("HA_NOI", "DA_NANG")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.provinces", hasSize(2)))
+                .andReturn().getResponse().getContentAsString()).get("id").asText());
+
+        putJob(hr1(), id, body("title", "JD mới")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("JD mới"))
+                .andExpect(jsonPath("$.provinces", hasSize(2)))
+                .andExpect(jsonPath("$.city").isNotEmpty());
+
+        // provinceCodes = [] (client chủ động xoá hết) → tỉnh và city bị xoá.
+        putJob(hr1(), id, body("title", "JD mới", "provinceCodes", List.of())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.provinces", hasSize(0)))
+                .andExpect(jsonPath("$.city").value(nullValue()));
+    }
+
+    @Test
     void pastDeadlineRejectedOnSave() throws Exception {
         postJob(hr1(), body("title", "JD", "deadline", today().minusDays(1).toString()))
                 .andExpect(status().isBadRequest())
@@ -317,10 +337,11 @@ class JobApiTest extends CompanyApiTestSupport {
                 .andExpect(jsonPath("$.skills[1].required").value(false))
                 .andExpect(jsonPath("$.skills[1].minScore").value(90));
 
-        // Không gửi skills: kỹ năng giữ nguyên; thông tin chung bị thay toàn bộ (city về null).
+        // Không gửi skills: kỹ năng giữ nguyên. Không gửi provinceCodes: tỉnh và city giữ nguyên ("Hà Nội").
+        // Các field chung khác không gửi vẫn bị thay toàn bộ (quantity về null).
         putJob(hr1(), job.getId(), body("title", "Lần hai")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Lần hai"))
-                .andExpect(jsonPath("$.city").value(nullValue()))
+                .andExpect(jsonPath("$.city").value("Hà Nội"))
                 .andExpect(jsonPath("$.quantity").value(nullValue()))
                 .andExpect(jsonPath("$.skills", hasSize(2)))
                 .andExpect(jsonPath("$.skills[0].skillId").value(JAVA.toString()));

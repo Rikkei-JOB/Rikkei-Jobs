@@ -103,10 +103,16 @@ public class JobServiceImpl implements JobService {
         Company company = writableCompany(hrUserId);
         Job job = editableJob(company, jobId);
         validateSave(req, authorization);
-        List<String> codes = codesOf(provinceService.resolve(req.getProvinceCodes()));
         applyGeneral(job, req);
-        job.setCity(cityOf(provinceService.resolve(codes)));
-        detachBranchOutside(job, codes);
+        // provinceCodes null = client không gửi tỉnh (ví dụ chỉ sửa tiêu đề) → giữ nguyên tỉnh, city và branch cũ.
+        // Chỉ thay khi client gửi mảng (kể cả mảng rỗng = xoá hết tỉnh).
+        List<String> codes = null;
+        if (req.getProvinceCodes() != null) {
+            List<ProvinceResponse> provinces = provinceService.resolve(req.getProvinceCodes());
+            codes = codesOf(provinces);
+            job.setCity(cityOf(provinces));
+            detachBranchOutside(job, codes);
+        }
         return finishEdit(job, req.getSkills(), codes);
     }
 
