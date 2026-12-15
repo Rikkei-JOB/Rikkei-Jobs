@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Job, JobLevel, JobPayload, JobType, WorkMode } from "@/interface/job";
+import { isRichEmpty, plainTextLength } from "@/lib/rich-text";
 
 export const JOB_LEVELS = ["INTERN", "FRESHER", "JUNIOR", "MIDDLE", "SENIOR"] as const satisfies readonly JobLevel[];
 export const JOB_TYPES = ["FULLTIME", "PARTTIME", "INTERNSHIP"] as const satisfies readonly JobType[];
@@ -7,6 +8,11 @@ export const WORK_MODES = ["ONSITE", "REMOTE", "HYBRID"] as const satisfies read
 
 export const MAX_JOB_SKILLS = 20;
 export const DEFAULT_MIN_SCORE = 40;
+export const MAX_DESCRIPTION_LENGTH = 5000;
+export const MAX_REQUIREMENTS_LENGTH = 3000;
+export const MAX_BENEFITS_LENGTH = 3000;
+/** Trần cứng cho chuỗi HTML thô (khớp RichTextRules.MAX_RAW_LENGTH ở backend). */
+const MAX_RAW_HTML_LENGTH = 50_000;
 
 /** Lớn hơn mức này thì số JSON mất chính xác ở trình duyệt (backend lưu BIGINT). */
 const MAX_INTEGER = Number.MAX_SAFE_INTEGER;
@@ -28,6 +34,8 @@ export function todayInVietnam(now: Date = new Date()): string {
 }
 
 const optionalText = (max: number, label: string) => z.string().trim().max(max, `${label} tối đa ${max} ký tự`);
+const optionalRichText = (max: number) =>
+  z.string().refine((v) => v.length <= MAX_RAW_HTML_LENGTH && plainTextLength(v) <= max, `Tối đa ${max} ký tự`);
 
 /** Integer của Java (cột quantity). */
 const MAX_JAVA_INT = 2_147_483_647;
@@ -74,9 +82,9 @@ export const jobFormSchema = z
       .string()
       .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v), "Ngày không hợp lệ")
       .refine((v) => v === "" || v >= todayInVietnam(), MSG_DEADLINE),
-    description: z.string(),
-    requirements: z.string(),
-    benefits: z.string(),
+    description: optionalRichText(MAX_DESCRIPTION_LENGTH),
+    requirements: optionalRichText(MAX_REQUIREMENTS_LENGTH),
+    benefits: optionalRichText(MAX_BENEFITS_LENGTH),
     skills: z
       .array(jobSkillSchema)
       .max(MAX_JOB_SKILLS, `Tối đa ${MAX_JOB_SKILLS} kỹ năng`)
@@ -141,7 +149,9 @@ export function submitIssues(values: JobFormValues, today: string): Partial<Reco
   if (values.provinceCodes.length === 0) issues.provinceCodes = MSG_PROVINCE_REQUIRED;
   requireText("workMode", values.workMode);
   requireText("deadline", values.deadline);
-  requireText("description", values.description);
+  if (isRichEmpty(values.description)) {
+    issues.description = MSG_REQUIRED;
+  }
   if (values.deadline !== "" && values.deadline < today) {
     issues.deadline = MSG_DEADLINE;
   }
@@ -158,6 +168,8 @@ const textOrNull = (value: string) => {
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;
 };
+/** Trường rich text rỗng về nội dung (kể cả thẻ trống hoặc `&nbsp;`) gửi null giống backend. */
+const richTextOrNull = (value: string) => (isRichEmpty(value) ? null : value.trim());
 const numberOrNull = (value: string) => (value.trim() === "" ? null : Number(value.trim()));
 
 /** Chuỗi rỗng (sau trim) -> null; luôn gửi `skills` để PUT thay cả danh sách kỹ năng. */
@@ -174,9 +186,9 @@ export function toJobPayload(values: JobFormValues): JobPayload {
     workMode: values.workMode === "" ? null : values.workMode,
     salaryMin: numberOrNull(values.salaryMin),
     salaryMax: numberOrNull(values.salaryMax),
-    description: textOrNull(values.description),
-    requirements: textOrNull(values.requirements),
-    benefits: textOrNull(values.benefits),
+    description: richTextOrNull(values.description),
+    requirements: richTextOrNull(values.requirements),
+    benefits: richTextOrNull(values.benefits),
     deadline: values.deadline === "" ? null : values.deadline,
     skills: values.skills.map(({ skillId, required, minScore }) => ({ skillId, required, minScore })),
   };
@@ -198,9 +210,10 @@ export function fromJob(job: Job): JobFormValues {
     provinceCodes: job.provinces.map((p) => p.code),
     quantity: str(job.quantity),
     deadline: job.deadline ?? "",
-    description: str(job.description),
-    requirements: str(job.requirements),
-    benefits: str(job.benefits),
+    // Giữ nguyên chuỗi gốc từ server (editor tự đổi văn bản thuần cũ thành đoạn mà không làm form dirty).
+    description: job.description ?? "",
+    requirements: job.requirements ?? "",
+    benefits: job.benefits ?? "",
     skills: job.skills.map(({ skillId, required, minScore }) => ({ skillId, required, minScore })),
   };
 }

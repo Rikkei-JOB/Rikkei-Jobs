@@ -1,15 +1,24 @@
 "use client"
 
+import * as React from "react"
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form"
 import { ProvinceMultiSelect } from "@/app/components/province/province-multi-select"
+import { RichTextEditor } from "@/app/components/rich-text/rich-text-editor"
 import { SelectMenu } from "@/app/components/ui/select-menu"
 import { FormField } from "@/app/components/auth/form-field"
 import { Input } from "@/app/components/ui/input"
 import { LEVEL_LABEL, TYPE_LABEL, WORK_MODE_LABEL } from "@/app/components/job/job-labels"
-import { JOB_LEVELS, JOB_TYPES, WORK_MODES, todayInVietnam, type JobFormField, type JobFormValues } from "@/schemas/job.schema"
-
-const CONTROL_CLASS =
-  "w-full min-w-0 rounded-md border border-input bg-input/20 px-2 py-1 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive md:text-xs/relaxed dark:bg-input/30"
+import {
+  JOB_LEVELS,
+  JOB_TYPES,
+  MAX_BENEFITS_LENGTH,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_REQUIREMENTS_LENGTH,
+  WORK_MODES,
+  todayInVietnam,
+  type JobFormField,
+  type JobFormValues,
+} from "@/schemas/job.schema"
 
 type GeneralField = Exclude<JobFormField, "skills">
 
@@ -38,6 +47,19 @@ export function JobGeneralStep({
   const jobType = useWatch({ control, name: "type" })
   const [salaryMin, salaryMax] = useWatch({ control, name: ["salaryMin", "salaryMax"] })
   const provinceCodes = useWatch({ control, name: "provinceCodes" }) ?? []
+  const rootRef = React.useRef<HTMLDivElement | null>(null)
+  const [fieldsetDisabled, setFieldsetDisabled] = React.useState(false)
+
+  // CKEditor dùng div contenteditable nên không tự thừa kế trạng thái disabled của <fieldset> bao ngoài.
+  React.useEffect(() => {
+    const fieldset = rootRef.current?.closest("fieldset")
+    if (!fieldset) return
+    const sync = () => setFieldsetDisabled(fieldset.disabled)
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(fieldset, { attributes: true, attributeFilter: ["disabled"] })
+    return () => observer.disconnect()
+  }, [])
 
   const field = (name: GeneralField) => ({
     id: `job-${name}`,
@@ -48,7 +70,7 @@ export function JobGeneralStep({
   const error = (name: GeneralField) => errors[name]?.message
 
   return (
-    <div className="space-y-4">
+    <div ref={rootRef} className="space-y-4">
       <FormField label="Tiêu đề *" htmlFor="job-title" error={error("title")}>
         <Input placeholder="Ví dụ: Junior Backend Developer (Java/Spring Boot)" {...field("title")} />
       </FormField>
@@ -168,16 +190,61 @@ export function JobGeneralStep({
       </div>
 
       <FormField label="Mô tả công việc *" htmlFor="job-description" error={error("description")}>
-        <textarea rows={6} className={CONTROL_CLASS} {...field("description")} />
+        <Controller
+          name="description"
+          control={control}
+          render={({ field: f }) => (
+            <RichTextEditor
+              id="job-description"
+              label="Mô tả công việc"
+              value={f.value ?? ""}
+              onChange={f.onChange}
+              onBlur={f.onBlur}
+              disabled={fieldsetDisabled}
+              invalid={Boolean(errors.description)}
+              maxLength={MAX_DESCRIPTION_LENGTH}
+            />
+          )}
+        />
       </FormField>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
         <FormField label="Yêu cầu khác" htmlFor="job-requirements" error={error("requirements")}>
-          <textarea rows={4} className={CONTROL_CLASS} {...field("requirements")} />
+          <Controller
+            name="requirements"
+            control={control}
+            render={({ field: f }) => (
+              <RichTextEditor
+                id="job-requirements"
+                label="Yêu cầu khác"
+                value={f.value ?? ""}
+                onChange={f.onChange}
+                onBlur={f.onBlur}
+                disabled={fieldsetDisabled}
+                invalid={Boolean(errors.requirements)}
+                maxLength={MAX_REQUIREMENTS_LENGTH}
+              />
+            )}
+          />
           <p className="text-xs text-muted-foreground">Ghi những yêu cầu không có trong danh mục kỹ năng, ví dụ tiếng Nhật N3.</p>
         </FormField>
         <FormField label="Quyền lợi" htmlFor="job-benefits" error={error("benefits")}>
-          <textarea rows={4} className={CONTROL_CLASS} {...field("benefits")} />
+          <Controller
+            name="benefits"
+            control={control}
+            render={({ field: f }) => (
+              <RichTextEditor
+                id="job-benefits"
+                label="Quyền lợi"
+                value={f.value ?? ""}
+                onChange={f.onChange}
+                onBlur={f.onBlur}
+                disabled={fieldsetDisabled}
+                invalid={Boolean(errors.benefits)}
+                maxLength={MAX_BENEFITS_LENGTH}
+              />
+            )}
+          />
         </FormField>
       </div>
 
