@@ -122,6 +122,7 @@ Quy tắc nội dung HTML cho `description`, `requirements`, `benefits` (UI-02):
    - `benefits`: tối đa **3.000** ký tự văn bản thuần, trần HTML thô **50.000** ký tự (`errors.benefits`: `"Tối đa 3000 ký tự"`).
    - Vượt giới hạn văn bản thuần hoặc trần HTML thô trả 400 `VALIDATION_ERROR` kèm `errors.<trường>`. (Mô tả công ty `description` trong API công ty dùng cùng bộ lọc, giới hạn **3.000** ký tự văn bản thuần và trần HTML thô **50.000** ký tự, lỗi `errors.description`.)
 4. **Kiểm tra ở bước gửi duyệt (và sửa JD `APPROVED`):** `description` chỉ có thẻ rỗng (ví dụ `<p></p>`, `<p>&nbsp;</p>`, `<p><br></p>`) bị coi là thiếu → 400 `VALIDATION_ERROR`, `errors.description`: `"Không được để trống"`.
+5. **Dữ liệu cũ dài hơn giới hạn:** giới hạn độ dài này được áp lên **mọi lần lưu**, kể cả khi sửa JD/công ty tạo trước khi có giới hạn. Nếu một trường cũ dài hơn mức cho phép, mọi lần `PUT` (dù chỉ đổi trường khác) sẽ bị 400 cho tới khi nội dung trường đó được cắt xuống dưới giới hạn. Nếu gặp nhiều, cân nhắc nới giới hạn thay vì bắt người dùng tự cắt.
 
 Ví dụ request `POST /jobs` có nội dung HTML:
 
