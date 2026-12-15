@@ -1,0 +1,170 @@
+openapi: 3.0.3
+info:
+  title: DG-04 Mentor Evaluation Tasks
+  version: 1.0.0
+servers:
+  - url: /api/v1
+security:
+  - loginJwt: []
+paths:
+  /mentor/evaluation-tasks:
+    get:
+      summary: Danh sách người mentor cần đánh giá
+      description: Vai trò MENTOR. Phiếu chưa gửi đứng trước, sau đó theo hạn gần nhất.
+      parameters:
+        - name: context
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Context' }
+        - name: batchId
+          in: query
+          description: Mã đợt lms-pm, chỉ áp dụng cho INTERNSHIP.
+          schema: { type: string, example: IOC-JB-2026-09 }
+      responses:
+        '200':
+          description: Danh sách và số phiếu chưa gửi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, remaining]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Task' }
+                  remaining: { type: integer, example: 2 }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+    post:
+      summary: Mở phiếu của một người cần đánh giá
+      description: Vai trò MENTOR. Trả phiếu đã có hoặc tạo phiếu nháp. 404 khi người này không thuộc mentor. 400 khi đợt hoặc vòng chưa có mẫu mặc định mà thiếu templateId.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [context]
+              properties:
+                context: { $ref: '#/components/schemas/Context' }
+                userId: { type: string, format: uuid, nullable: true, description: Bắt buộc với INTERNSHIP }
+                batchId: { type: string, nullable: true, description: Mã đợt lms-pm, bắt buộc với INTERNSHIP }
+                interviewRoundId: { type: string, format: uuid, nullable: true, description: Bắt buộc với INTERVIEW }
+                templateId: { type: string, format: uuid, nullable: true, description: Mẫu mentor chọn khi Task.templateId là null }
+      responses:
+        '200':
+          description: Phiếu đánh giá, cùng cấu trúc GET /evaluations/{id}
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Evaluation' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /evaluations/{id}/candidate:
+    get:
+      summary: Tóm tắt người được đánh giá
+      description: Vai trò MENTOR, chỉ với phiếu của chính mình. Phiên từ link TT-04 không đọc được endpoint này.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Kỹ năng đã xác thực và task thực tập đã nghiệm thu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Candidate' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    loginJwt: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Context: { type: string, enum: [INTERNSHIP, INTERVIEW] }
+    Task:
+      type: object
+      required: [context, userId, candidateName, title, status]
+      properties:
+        context: { $ref: '#/components/schemas/Context' }
+        userId: { type: string, format: uuid }
+        candidateName: { type: string }
+        batchId: { type: string, nullable: true }
+        interviewRoundId: { type: string, format: uuid, nullable: true }
+        title: { type: string, description: Tên đợt hoặc tên vòng }
+        detail: { type: string, nullable: true, description: Đề tài hoặc vị trí và công ty }
+        dueAt: { type: string, format: date-time, nullable: true, description: Hạn gửi phiếu. Hết 7 ngày sau khi đợt kết thúc hoặc hết 3 ngày sau ngày phỏng vấn }
+        status: { type: string, enum: [TODO, DRAFT, SUBMITTED] }
+        evaluationId: { type: string, format: uuid, nullable: true }
+        templateId: { type: string, format: uuid, nullable: true, description: null khi mentor phải tự chọn mẫu }
+    Evaluation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [DRAFT, SUBMITTED] }
+        overallComment: { type: string, nullable: true }
+        criteria:
+          type: array
+          items:
+            type: object
+            properties:
+              criterionId: { type: string, format: uuid }
+              skillCode: { type: string }
+              description: { type: string }
+              weight: { type: number }
+        scores:
+          type: array
+          items:
+            type: object
+            properties:
+              criterionId: { type: string, format: uuid }
+              score: { type: integer, nullable: true, minimum: 0, maximum: 100 }
+              comment: { type: string, nullable: true }
+    Candidate:
+      type: object
+      required: [candidateName, skills]
+      properties:
+        candidateName: { type: string }
+        skills:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              name: { type: string }
+              score: { type: number, minimum: 0, maximum: 100 }
+              level: { type: string, nullable: true, enum: [BASIC, FAIR, GOOD, EXCELLENT, null] }
+        internship:
+          type: object
+          nullable: true
+          properties:
+            batchId: { type: string }
+            batchName: { type: string, nullable: true }
+            topicName: { type: string, nullable: true }
+            taskCount: { type: integer }
+            tasks:
+              type: array
+              items:
+                type: object
+                properties:
+                  title: { type: string }
+                  acceptedScore: { type: number, nullable: true, minimum: 0, maximum: 10 }
+                  acceptedAt: { type: string, format: date-time, nullable: true }
+  responses:
+    Error:
+      description: Lỗi theo khung chung của hệ thống
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              errors: { type: object, nullable: true }

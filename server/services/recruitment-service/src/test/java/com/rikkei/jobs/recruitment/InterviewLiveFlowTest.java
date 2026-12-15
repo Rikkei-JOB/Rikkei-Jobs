@@ -21,7 +21,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
-@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
+// @SpringBootTest ở lớp con thay hẳn properties của lớp cha: phải tắt lại job nền, nếu không cron nhắc lịch chen vào đúng phút :00, :15, :30, :45.
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"app.recruitment.outbox-enabled=false","app.recruitment.interview-jobs-enabled=false"})
 class InterviewLiveFlowTest extends ApplicationIntegrationSupport {
     static final TestSmtpServer smtp=new TestSmtpServer();
     static Process mock;

@@ -59,6 +59,8 @@ export function relativeDay(value: string, now = Date.now()) {
   return diff > 0 ? `Còn ${diff} ngày` : `${-diff} ngày trước`;
 }
 
+/** Đã qua ngày đó theo lịch Việt Nam (trong ngày thì chưa tính là quá). */
+export const isPastDay = (value: string, now = Date.now()) => dayKey(value) < dayKey(new Date(now));
 
 export function byScheduleAsc(a: MentorRoundItem, b: MentorRoundItem) {
   return (a.round.scheduledAt ?? "9999").localeCompare(b.round.scheduledAt ?? "9999");

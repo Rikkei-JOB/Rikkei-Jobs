@@ -38,7 +38,7 @@
 .hr-main :is(button, [data-slot=button]) { min-height: 44px; font-size: 14px; }
 .hr-main [data-slot=button].bg-primary:hover { background: var(--brand-hover); }
 .hr-main label { font-size: 14px; line-height: 22px; font-weight: 500; }
-.hr-main :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea) { min-height: 44px; min-width: 0; max-width: 100%; border: 1px solid var(--control-border); border-radius: 8px; font-size: 14px; padding: 10px 12px; background: var(--surface); }
+.hr-main :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]), select, textarea) { min-height: 44px; min-width: 0; max-width: 100%; border: 1px solid var(--control-border); border-radius: 8px; font-size: 14px; padding: 10px 12px; background: var(--surface); }
 .hr-main textarea { min-height: 100px; }
 .hr-main [data-slot=card] { border-radius: 12px; background: var(--surface); box-shadow: 0 2px 8px rgb(15 23 42 / .04); }
 .hr-main [data-slot=card-content] { padding: 24px; min-width: 0; }
