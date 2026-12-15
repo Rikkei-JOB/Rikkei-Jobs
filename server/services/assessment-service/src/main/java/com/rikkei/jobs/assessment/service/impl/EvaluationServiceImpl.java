@@ -3,6 +3,7 @@ package com.rikkei.jobs.assessment.service.impl;
 import com.rikkei.jobs.assessment.client.MentorSkillRecord;
 import com.rikkei.jobs.assessment.client.ProfileEvidenceClient;
 import com.rikkei.jobs.assessment.client.PublicProfileClient;
+import com.rikkei.jobs.assessment.config.EvaluationLinkRequestFilter;
 import com.rikkei.jobs.assessment.config.EvaluationValidationException;
 import com.rikkei.jobs.assessment.dto.request.CreateEvaluationRequest;
 import com.rikkei.jobs.assessment.dto.request.ScoreInput;
@@ -10,12 +11,14 @@ import com.rikkei.jobs.assessment.dto.request.UpdateEvaluationRequest;
 import com.rikkei.jobs.assessment.dto.response.EvaluationResponse;
 import com.rikkei.jobs.assessment.dto.response.ProfileEvaluationResponse;
 import com.rikkei.jobs.assessment.entity.Evaluation;
+import com.rikkei.jobs.assessment.entity.EvaluationContext;
 import com.rikkei.jobs.assessment.entity.EvaluationCriterion;
 import com.rikkei.jobs.assessment.entity.EvaluationScore;
 import com.rikkei.jobs.assessment.entity.EvaluationScoreId;
 import com.rikkei.jobs.assessment.entity.EvaluationStatus;
 import com.rikkei.jobs.assessment.entity.EvaluationTemplate;
 import com.rikkei.jobs.assessment.mapper.EvaluationMapper;
+import com.rikkei.jobs.assessment.repository.EvaluationBatchRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationCriterionRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationScoreRepository;
@@ -55,6 +58,7 @@ public class EvaluationServiceImpl implements EvaluationService {
     private static final String EVALUATION_ALREADY_SUBMITTED = "Phiếu đã gửi, không thể sửa";
 
     private final EvaluationRepository evaluationRepository;
+    private final EvaluationBatchRepository evaluationBatches;
     private final EvaluationScoreRepository scoreRepository;
     private final EvaluationTemplateRepository templateRepository;
     private final EvaluationCriterionRepository criterionRepository;
@@ -64,6 +68,7 @@ public class EvaluationServiceImpl implements EvaluationService {
 
     public EvaluationServiceImpl(
             @Lazy EvaluationRepository evaluationRepository,
+            EvaluationBatchRepository evaluationBatches,
             @Lazy EvaluationScoreRepository scoreRepository,
             @Lazy EvaluationTemplateRepository templateRepository,
             @Lazy EvaluationCriterionRepository criterionRepository,
@@ -71,6 +76,7 @@ public class EvaluationServiceImpl implements EvaluationService {
             ProfileEvidenceClient profileEvidenceClient,
             PublicProfileClient publicProfileClient) {
         this.evaluationRepository = evaluationRepository;
+        this.evaluationBatches = evaluationBatches;
         this.scoreRepository = scoreRepository;
         this.templateRepository = templateRepository;
         this.criterionRepository = criterionRepository;
@@ -146,8 +152,7 @@ public class EvaluationServiceImpl implements EvaluationService {
                     return;
                 }
                 try {
-                    profileEvidenceClient.pushMentorEvidence(
-                            candidateId, evaluationRef, List.of(), authorizationHeader);
+                    pushEvidence(candidateId, evaluationRef, List.of(), principal, authorizationHeader);
                 } catch (Exception e) {
                     log.error("Bù trừ thất bại, bằng chứng {} còn sót ở profile-service: {}",
                             evaluationRef, e.getMessage());
@@ -156,15 +161,32 @@ public class EvaluationServiceImpl implements EvaluationService {
         });
 
         // Gọi trước commit: lỗi ném ra thì rollback, phiếu vẫn DRAFT.
-        profileEvidenceClient.pushMentorEvidence(saved.getUserId(), evaluationRef, records, authorizationHeader);
+        pushEvidence(candidateId, evaluationRef, records, principal, authorizationHeader);
         pushed[0] = true;
 
         return evaluationMapper.toResponse(saved, scores, criterionById);
     }
 
+    private void pushEvidence(UUID userId, String ref, List<MentorSkillRecord> records,
+            AuthPrincipal principal, String authorizationHeader) {
+        if (principal instanceof EvaluationLinkRequestFilter.Principal) {
+            profileEvidenceClient.pushScopedMentorEvidence(userId, ref, records);
+        } else {
+            profileEvidenceClient.pushMentorEvidence(userId, ref, records, authorizationHeader);
+        }
+    }
+
     @Override
     @Transactional
     public EvaluationResponse create(CreateEvaluationRequest request, AuthPrincipal principal) {
+        if (request.getContext() == EvaluationContext.INTERNSHIP && request.getBatchId() != null) {
+            evaluationBatches.lockForId(request.getBatchId());
+            var existing = evaluationRepository.findByUserIdAndInternshipBatchKeyAndMentorId(
+                    request.getUserId(), request.getBatchId(), principal.getUserId());
+            if (existing.isPresent()) {
+                return get(existing.get().getId(), principal);
+            }
+        }
         EvaluationTemplate template = templateRepository
                 .findById(request.getTemplateId())
                 .orElseThrow(() -> new ResourceNotFoundException(TEMPLATE_NOT_FOUND));

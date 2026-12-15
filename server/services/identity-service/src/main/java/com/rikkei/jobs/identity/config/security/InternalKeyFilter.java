@@ -29,7 +29,11 @@ public class InternalKeyFilter extends OncePerRequestFilter {
     public static final String INTERNAL_PATTERN = "/internal/**";
     private static final AntPathRequestMatcher INTERNAL_PATH = new AntPathRequestMatcher(INTERNAL_PATTERN);
 
+    private static final AntPathRequestMatcher EVALUATION_PATH =
+            new AntPathRequestMatcher("/internal/evaluation-identities/**");
+
     private final String serviceKey;
+    private final String evaluationKey;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -42,9 +46,10 @@ public class InternalKeyFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String provided = request.getHeader(HEADER);
-        boolean valid = serviceKey != null && !serviceKey.isBlank() && provided != null
+        String expected = EVALUATION_PATH.matches(request) ? evaluationKey : serviceKey;
+        boolean valid = expected != null && !expected.isBlank() && provided != null
                 && MessageDigest.isEqual(provided.getBytes(StandardCharsets.UTF_8),
-                        serviceKey.getBytes(StandardCharsets.UTF_8));
+                        expected.getBytes(StandardCharsets.UTF_8));
         if (!valid) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);

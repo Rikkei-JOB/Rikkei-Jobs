@@ -30,30 +30,43 @@ public class HttpProfileEvidenceClient implements ProfileEvidenceClient {
 
     private final RestClient restClient;
     private final String serviceKey;
+    private final String evaluationKey;
 
     public HttpProfileEvidenceClient(
             @Value("${app.profile.base-url}") String baseUrl,
-            @Value("${app.internal.service-key:}") String serviceKey) {
+            @Value("${app.internal.service-key:}") String serviceKey,
+            @Value("${app.evaluation.internal-key:${INTERNAL_SERVICE_KEY:}}") String evaluationKey) {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
         factory.setReadTimeout(Duration.ofSeconds(10));
         this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
         this.serviceKey = serviceKey;
+        this.evaluationKey = evaluationKey;
     }
 
     @Override
     public void pushMentorEvidence(
             UUID userId, String evaluationRef, List<MentorSkillRecord> records, String bearerToken) {
-        if (serviceKey == null || serviceKey.isBlank()) {
+        push("/internal/profiles/{userId}/mentor-skills", userId, evaluationRef, records, serviceKey, bearerToken);
+    }
+
+    @Override
+    public void pushScopedMentorEvidence(UUID userId, String evaluationRef, List<MentorSkillRecord> records) {
+        push("/internal/profiles/{userId}/assessment-mentor-skills", userId, evaluationRef, records, evaluationKey, null);
+    }
+
+    private void push(String path, UUID userId, String evaluationRef, List<MentorSkillRecord> records,
+            String apiKey, String bearerToken) {
+        if (apiKey == null || apiKey.isBlank()) {
             log.error("Thiếu app.internal.service-key, không gọi được profile-service");
             throw new ExternalUnavailableException(UNAVAILABLE);
         }
         try {
-            restClient.post()
-                    .uri("/internal/profiles/{userId}/mentor-skills", userId)
-                    .header("X-Internal-Key", serviceKey)
-                    .header(HttpHeaders.AUTHORIZATION, bearerToken)
-                    .contentType(MediaType.APPLICATION_JSON)
+            var request = restClient.post().uri(path, userId).header("X-Internal-Key", apiKey);
+            if (bearerToken != null) {
+                request.header(HttpHeaders.AUTHORIZATION, bearerToken);
+            }
+            request.contentType(MediaType.APPLICATION_JSON)
                     .body(new MentorEvidenceRequest(evaluationRef, records))
                     .retrieve()
                     .toBodilessEntity();

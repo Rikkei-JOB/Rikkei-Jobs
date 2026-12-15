@@ -21,12 +21,16 @@ public class EvaluationResponse {
     private UUID id;
     private UUID templateId;
     private UUID userId;
+    private UUID batchId;
     private UUID mentorId;
     private EvaluationContext context;
     private EvaluationStatus status;
     private String overallComment;
     private Instant submittedAt;
     private List<ScoreResponse> scores;
+    private List<CriterionResponse> criteria;
+
+    public record CriterionResponse(UUID criterionId, String skillCode, String description, BigDecimal weight) {}
 
     /** Điểm một tiêu chí kèm thông tin kỹ năng và trọng số từ mẫu phiếu. */
     @Data

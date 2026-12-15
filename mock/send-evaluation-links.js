@@ -6,6 +6,7 @@ const path = require('path');
 
 const BACKEND_URL = (process.env.BACKEND_URL || 'http://localhost:8080').replace(/\/+$/, '');
 const SERVICE_KEY = process.env.SERVICE_KEY || 'dev-key';
+const DATA_FILE = process.env.MOCK_DATA_FILE || path.join(__dirname, 'data.json');
 const ENDPOINT = `${BACKEND_URL}/api/v1/integrations/pm/evaluation-links`;
 
 async function main() {
@@ -15,9 +16,9 @@ async function main() {
     process.exit(1);
   }
 
-  const db = JSON.parse(fs.readFileSync(path.join(__dirname, 'data.json'), 'utf8'));
+  const db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   if (!(db.batches || []).some((b) => b.batchId === batchId)) {
-    console.error(`Đợt ${batchId} không có trong data.json`);
+    console.error(`Đợt ${batchId} không có trong fixture PM`);
     process.exit(1);
   }
 
@@ -26,7 +27,7 @@ async function main() {
     (list || []).filter((i) => i.batchId === batchId).map((i) => ({ lmsUserId, mentorEmail: i.mentorEmail, batchId })));
 
   if (interns.length === 0) {
-    console.log(`Đợt ${batchId} chưa có thực tập sinh trong data.json, không có gì để gửi.`);
+    console.log(`Đợt ${batchId} chưa có thực tập sinh trong fixture PM, không có gì để gửi.`);
     return;
   }
 
