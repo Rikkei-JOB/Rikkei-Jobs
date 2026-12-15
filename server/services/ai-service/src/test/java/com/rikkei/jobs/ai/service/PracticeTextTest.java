@@ -2,7 +2,12 @@ package com.rikkei.jobs.ai.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rikkei.jobs.ai.client.CompanyMatchClient.JobInfo;
+import com.rikkei.jobs.ai.client.CompanyMatchClient.SkillMatch;
 import com.rikkei.jobs.ai.entity.PracticeQuestion.Type;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class PracticeTextTest {
@@ -37,5 +42,48 @@ class PracticeTextTest {
         assertThat(PracticeText.parseGrade("{\"score\":7.5,\"feedback\":\"ok\",\"suggestion\":\"x\"}")).isEmpty();
         assertThat(PracticeText.parseGrade("{\"score\":\"7\",\"feedback\":\"ok\",\"suggestion\":\"x\"}")).isEmpty();
         assertThat(PracticeText.parseGrade("{\"score\":7,\"feedback\":\"\",\"suggestion\":\"x\"}")).isEmpty();
+    }
+
+    @Test
+    void questionsPromptStripsHtmlAndKeepsLineBreaksBeforeMaxJdCut() {
+        String prompt = PracticeText.questionsPrompt(
+                job("<p>Java</p><ul><li>Spring</li></ul>", "<p><strong>PostgreSQL</strong></p><ul><li>Docker</li></ul>"),
+                skills());
+
+        assertThat(prompt)
+                .contains("Java", "Spring")
+                .contains("Mô tả JD:\nJava\nSpring\nPostgreSQL\nDocker\n")
+                .doesNotContain("<p>", "</p>", "<ul>", "<li>", "</li>", "<strong>");
+
+        // Thẻ HTML làm chuỗi thô > 2000 ký tự nhưng văn bản thuần <= 2000 thì phần đuôi vẫn giữ nguyên.
+        String htmlExceedingRawLimit = "<p>" + "a".repeat(1990) + "</p><p>CUỐI</p>";
+        assertThat(PracticeText.questionsPrompt(job(htmlExceedingRawLimit, null), skills()))
+                .contains("a".repeat(1990) + "\nCUỐI\n")
+                .doesNotContain("<p>");
+    }
+
+    @Test
+    void questionsPromptPreservesPlainText() {
+        String prompt = PracticeText.questionsPrompt(
+                job("  Xây dựng API tuyển dụng.\nLàm việc nhóm.  ", "  Kinh nghiệm < 2 năm với Spring Boot.  "),
+                skills());
+
+        assertThat(prompt).contains("Mô tả JD:\nXây dựng API tuyển dụng.\nLàm việc nhóm.\nKinh nghiệm < 2 năm với Spring Boot.\n");
+    }
+
+    @Test
+    void questionsPromptOmitsJdSectionWhenNullOrBlank() {
+        assertThat(PracticeText.questionsPrompt(job(null, null), skills())).doesNotContain("Mô tả JD");
+        assertThat(PracticeText.questionsPrompt(job("   ", ""), skills())).doesNotContain("Mô tả JD");
+        assertThat(PracticeText.questionsPrompt(job("<p>  </p>", "<ul><li>&nbsp;</li></ul>"), skills()))
+                .doesNotContain("Mô tả JD");
+    }
+
+    private static JobInfo job(String description, String requirements) {
+        return new JobInfo(UUID.randomUUID(), "Backend Java Developer", "Backend", "JUNIOR", description, requirements);
+    }
+
+    private static List<SkillMatch> skills() {
+        return List.of(new SkillMatch("Java", true, 60, new BigDecimal("80")));
     }
 }

@@ -7,6 +7,7 @@ import com.rikkei.jobs.ai.client.CompanyMatchClient.SkillMatch;
 import com.rikkei.jobs.ai.client.MockAiClient;
 import com.rikkei.jobs.ai.entity.PracticeQuestion;
 import com.rikkei.jobs.ai.entity.PracticeQuestion.Type;
+import com.rikkei.jobs.common.util.RichTextRules;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -40,7 +41,7 @@ final class PracticeText {
             sb.append(" (cấp độ ").append(job.level()).append(')');
         }
         sb.append('\n');
-        String jd = join(job.description(), job.requirements());
+        String jd = join(RichTextRules.toPlainText(job.description()), RichTextRules.toPlainText(job.requirements()));
         if (!jd.isBlank()) {
             sb.append("Mô tả JD:\n").append(jd.length() <= MAX_JD ? jd : jd.substring(0, MAX_JD)).append('\n');
         }
