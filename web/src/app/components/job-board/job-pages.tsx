@@ -4,7 +4,9 @@ import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { AlertCircle, Briefcase, Building2, ChevronRight, Globe, MapPin, SearchX, Users } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
+import { RichTextView } from "@/app/components/rich-text/rich-text-view";
 import { useBoardCompanies, useBoardCompany, useBoardJobView, useBoardSearch } from "@/hooks/use-job-board";
+import { isRichEmpty } from "@/lib/rich-text";
 import { ApiError, getErrorMessage } from "@/services/api";
 import { EMPTY_FILTERS, type BoardCompanyItem } from "@/services/job-board.service";
 import { CompanySummary, JobApplyAction, JobDetailView, companyHref, jobHref } from "./job-detail";
@@ -119,7 +121,11 @@ export function CompanyProfile({ companyId }: { companyId: string }) {
         </section>
         <aside className="jb-page-aside jb-panel jb-panel-pad jb-company-card" aria-label="Giới thiệu công ty">
           <h3>Giới thiệu</h3>
-          <p className="jb-about">{company.description || "Công ty chưa cập nhật phần giới thiệu."}</p>
+          {!isRichEmpty(company.description) ? (
+            <RichTextView value={company.description} className="jb-about" />
+          ) : (
+            <p className="jb-about">Công ty chưa cập nhật phần giới thiệu.</p>
+          )}
           <dl>
             {company.industry && <div><dt>Lĩnh vực</dt><dd>{company.industry}</dd></div>}
             {company.size && <div><dt>Quy mô</dt><dd>{company.size}</dd></div>}

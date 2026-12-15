@@ -8,9 +8,11 @@ import { AlertCircle, AlertTriangle, ArrowLeft, ArrowRight, Ban, Briefcase, Buil
 import { Button } from "@/app/components/ui/button";
 import { LEVEL_LABEL, TYPE_LABEL, WORK_MODE_LABEL, formatDate } from "@/app/components/job/job-labels";
 import { CompanyMark } from "@/app/components/company/company-mark";
+import { RichTextView } from "@/app/components/rich-text/rich-text-view";
 import { useNow } from "@/hooks/use-now";
 import { useReviewStaffJob, useStaffJob } from "@/hooks/use-staff-jobs";
 import type { StaffJobDetail } from "@/interface/staff-job";
+import { isRichEmpty, plainTextLength } from "@/lib/rich-text";
 import { ApiError, getErrorMessage } from "@/services/api";
 import { formatSalary, jobBoardService } from "@/services/job-board.service";
 import { staffJobService } from "@/services/staff-job.service";
@@ -33,14 +35,6 @@ function reasonFieldError(error: unknown): string | null {
   if (!(error instanceof ApiError) || !error.errors || typeof error.errors !== "object") return null;
   const message = (error.errors as Record<string, unknown>).reason;
   return typeof message === "string" ? message : null;
-}
-
-function RichText({ text }: { text: string | null }) {
-  if (!text?.trim()) return <p className="sjr-missing">Chưa có nội dung.</p>;
-  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const bullet = /^[-•*]\s*/;
-  if (lines.every(line => bullet.test(line))) return <ul>{lines.map((line, i) => <li key={i}>{line.replace(bullet, "")}</li>)}</ul>;
-  return <p className="whitespace-pre-line">{text.trim()}</p>;
 }
 
 export function StaffJobReview({ id, base = "/staff/jobs" }: { id: string; base?: string }) {
@@ -100,9 +94,9 @@ function ReviewView({ detail }: { detail: StaffJobDetail }) {
 
     <div className="sjr-grid">
       <div className="space-y-5 min-w-0">
-        <section className="sjr-panel"><h2>Mô tả công việc</h2><RichText text={job.description} /></section>
-        <section className="sjr-panel"><h2>Yêu cầu công việc</h2><RichText text={job.requirements} /></section>
-        <section className="sjr-panel"><h2>Quyền lợi</h2><RichText text={job.benefits} /></section>
+        <section className="sjr-panel"><h2>Mô tả công việc</h2>{isRichEmpty(job.description) ? <p className="sjr-missing">Chưa có nội dung.</p> : <RichTextView value={job.description} />}</section>
+        <section className="sjr-panel"><h2>Yêu cầu công việc</h2>{isRichEmpty(job.requirements) ? <p className="sjr-missing">Chưa có nội dung.</p> : <RichTextView value={job.requirements} />}</section>
+        <section className="sjr-panel"><h2>Quyền lợi</h2>{isRichEmpty(job.benefits) ? <p className="sjr-missing">Chưa có nội dung.</p> : <RichTextView value={job.benefits} />}</section>
         <section className="sjr-panel">
           <h2>Kỹ năng yêu cầu <small>{job.skills.length} kỹ năng</small></h2>
           {job.skills.length ? <ul className="sjr-skills">{job.skills.map(skill => <li key={skill.skillId}>
@@ -134,7 +128,7 @@ function DecisionPanel({ detail, now }: { detail: StaffJobDetail; now: number })
 
   const expired = job.deadline ? daysLeft(job.deadline, now) < 0 : false;
   const checks = [
-    { ok: Boolean(job.description && job.description.trim().length >= 50), label: "Mô tả công việc đủ chi tiết (từ 50 ký tự)" },
+    { ok: plainTextLength(job.description) >= 50, label: "Mô tả công việc đủ chi tiết (từ 50 ký tự)" },
     { ok: job.skills.some(skill => skill.required), label: "Có ít nhất một kỹ năng bắt buộc" },
     { ok: Boolean(job.deadline) && daysLeft(job.deadline!, now) >= 7, label: "Hạn nộp còn từ 7 ngày" },
     { ok: job.salaryMin != null || job.salaryMax != null, label: "Có thông tin mức lương" },

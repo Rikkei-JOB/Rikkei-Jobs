@@ -3,8 +3,10 @@ import { CompanyMark } from "@/app/components/company/company-mark";
 import { LOCKED_JOBS_NOTICE } from "@/app/components/company/company-open-jobs";
 import { LEVEL_LABEL, formatDate } from "@/app/components/job/job-labels";
 import { deadlineHint } from "@/app/components/job/job-deadline";
+import { RichTextView } from "@/app/components/rich-text/rich-text-view";
 import type { Company } from "@/interface/company";
 import type { JobSummary } from "@/interface/job";
+import { isRichEmpty } from "@/lib/rich-text";
 
 /** Chỉ cho phép liên kết http/https để không render URL kiểu javascript:. */
 function isHttpUrl(value: string | null): value is string {
@@ -23,8 +25,8 @@ export function CompanyPublicView({ company, jobs, jobsState = null }: { company
     <div className="space-y-4">
       <section className={SECTION_CLASS}>
         <h2 className="font-heading text-sm font-semibold">Giới thiệu</h2>
-        {company.description ? (
-          <p className="text-xs/relaxed break-words whitespace-pre-line">{company.description}</p>
+        {!isRichEmpty(company.description) ? (
+          <RichTextView value={company.description} className="text-xs/relaxed break-words" />
         ) : (
           <p className="text-xs text-muted-foreground">Công ty chưa có phần giới thiệu.</p>
         )}
