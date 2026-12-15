@@ -5,6 +5,7 @@ import static com.rikkei.jobs.company.mapper.CompanyMapper.blankToNull;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.dto.response.PageResponse;
+import com.rikkei.jobs.common.util.HtmlSanitizer;
 import com.rikkei.jobs.company.client.SkillCatalogClient;
 import com.rikkei.jobs.company.config.exception.CompanyErrorCode;
 import com.rikkei.jobs.company.config.exception.CompanyException;
@@ -14,28 +15,32 @@ import com.rikkei.jobs.company.dto.request.JobSkillRequest;
 import com.rikkei.jobs.company.dto.response.JobResponse;
 import com.rikkei.jobs.company.dto.response.JobStatusSummary;
 import com.rikkei.jobs.company.dto.response.JobSummary;
-import com.rikkei.jobs.company.entity.BranchStatus;
+import com.rikkei.jobs.company.dto.response.ProvinceResponse;
 import com.rikkei.jobs.company.entity.Company;
-import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
+import com.rikkei.jobs.company.entity.JobProvince;
 import com.rikkei.jobs.company.entity.JobSkill;
 import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.mapper.JobMapper;
 import com.rikkei.jobs.company.repository.CompanyBranchRepository;
+import com.rikkei.jobs.company.repository.JobProvinceRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.repository.MatchScoreRepository;
 import com.rikkei.jobs.company.service.CompanyService;
 import com.rikkei.jobs.company.service.JobService;
+import com.rikkei.jobs.company.service.ProvinceService;
 import com.rikkei.jobs.company.util.JobRules;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,6 +68,8 @@ public class JobServiceImpl implements JobService {
     private final CompanyBranchRepository branchRepository;
     private final JobRepository jobRepository;
     private final JobSkillRepository jobSkillRepository;
+    private final JobProvinceRepository jobProvinceRepository;
+    private final ProvinceService provinceService;
     private final MatchScoreRepository matchScoreRepository;
     private final SkillCatalogClient skillCatalog;
     private final JobMapper jobMapper;
@@ -73,15 +80,16 @@ public class JobServiceImpl implements JobService {
     public JobResponse create(UUID hrUserId, JobRequest req, String authorization) {
         Company company = writableCompany(hrUserId);
         validateSave(req, authorization);
-        CompanyBranch branch = resolveBranch(company, req.getBranchId(), null);
+        List<ProvinceResponse> provinces = provinceService.resolve(req.getProvinceCodes());
 
         Job job = new Job();
         job.setCompanyId(company.getId());
         job.setCreatedBy(hrUserId);
         job.setStatus(JobStatus.DRAFT);
         applyGeneral(job, req);
-        applyBranch(job, branch, null, null, null);
+        job.setCity(cityOf(provinces));
         Job saved = jobRepository.saveAndFlush(job);
+        jobProvinceRepository.saveAll(toProvinceEntities(saved.getId(), codesOf(provinces)));
 
         List<JobSkill> skills = req.getSkills() == null
                 ? List.of()
@@ -95,13 +103,17 @@ public class JobServiceImpl implements JobService {
         Company company = writableCompany(hrUserId);
         Job job = editableJob(company, jobId);
         validateSave(req, authorization);
-        CompanyBranch branch = resolveBranch(company, req.getBranchId(), job.getBranchId());
-        UUID previousBranchId = job.getBranchId();
-        String previousCity = job.getCity();
-        String previousAddress = job.getAddress();
         applyGeneral(job, req);
-        applyBranch(job, branch, previousBranchId, previousCity, previousAddress);
-        return finishEdit(job, req.getSkills());
+        // provinceCodes null = client không gửi tỉnh (ví dụ chỉ sửa tiêu đề) → giữ nguyên tỉnh, city và branch cũ.
+        // Chỉ thay khi client gửi mảng (kể cả mảng rỗng = xoá hết tỉnh).
+        List<String> codes = null;
+        if (req.getProvinceCodes() != null) {
+            List<ProvinceResponse> provinces = provinceService.resolve(req.getProvinceCodes());
+            codes = codesOf(provinces);
+            job.setCity(cityOf(provinces));
+            detachBranchOutside(job, codes);
+        }
+        return finishEdit(job, req.getSkills(), codes);
     }
 
     @Override
@@ -114,7 +126,7 @@ public class JobServiceImpl implements JobService {
             throw new JobValidationException(Map.of(SKILLS, error));
         }
         checkCatalog(skills, authorization);
-        return finishEdit(job, skills);
+        return finishEdit(job, skills, null);
     }
 
     @Override
@@ -125,7 +137,8 @@ public class JobServiceImpl implements JobService {
             throw new CompanyException(CompanyErrorCode.INVALID_JOB_STATUS);
         }
         List<JobSkill> skills = jobSkillRepository.findByJobId(job.getId());
-        Map<String, String> errors = submitErrorsWithBranch(job, skills);
+        Map<String, String> errors = JobRules.submitErrors(job, skills, savedProvinceCodes(job.getId()),
+                JobRules.today(clock));
         if (!errors.isEmpty()) {
             throw new JobValidationException(errors);
         }
@@ -241,6 +254,10 @@ public class JobServiceImpl implements JobService {
 
     /** Kiểm tra mức "mọi lần lưu", rồi danh mục kỹ năng nếu request có skills. */
     private void validateSave(JobRequest req, String authorization) {
+        if (req.getProvinceCodes() != null
+                && req.getProvinceCodes().stream().anyMatch(code -> !provinceService.exists(code))) {
+            throw new JobValidationException(Map.of("provinceCodes", "Tỉnh/thành không hợp lệ"));
+        }
         if (req.getType() != com.rikkei.jobs.company.entity.JobType.INTERNSHIP
                 && (req.getPreferredBatch() != null || req.getDurationWeeks() != null)) {
             throw new JobValidationException(Map.of("type", "Thông tin thực tập chỉ áp dụng cho JD INTERNSHIP"));
@@ -302,7 +319,10 @@ public class JobServiceImpl implements JobService {
         }
     }
 
-    /** Thay toàn bộ thông tin chung (field không gửi bị xoá), trừ title luôn bắt buộc. */
+    /**
+     * Thay toàn bộ thông tin chung (field không gửi bị xoá), trừ title luôn bắt buộc. city do tỉnh quyết định,
+     * address và branch_id không do request quyết định nên không đụng tới ở đây.
+     */
     private static void applyGeneral(Job job, JobRequest req) {
         job.setTitle(req.getTitle().strip());
         job.setPosition(blankToNull(req.getPosition()));
@@ -311,81 +331,63 @@ public class JobServiceImpl implements JobService {
         job.setPreferredBatch(blankToNull(req.getPreferredBatch()));
         job.setDurationWeeks(req.getDurationWeeks());
         job.setQuantity(req.getQuantity());
-        job.setCity(blankToNull(req.getCity()));
-        job.setAddress(blankToNull(req.getAddress()));
         job.setWorkMode(req.getWorkMode());
         job.setSalaryMin(req.getSalaryMin());
         job.setSalaryMax(req.getSalaryMax());
-        job.setDescription(blankToNull(req.getDescription()));
-        job.setRequirements(blankToNull(req.getRequirements()));
-        job.setBenefits(blankToNull(req.getBenefits()));
+        job.setDescription(sanitizeRichText(req.getDescription()));
+        job.setRequirements(sanitizeRichText(req.getRequirements()));
+        job.setBenefits(sanitizeRichText(req.getBenefits()));
         job.setDeadline(req.getDeadline());
     }
 
-    /**
-     * Kiểm tra chi nhánh thuộc công ty; từ chối chi nhánh INACTIVE trừ khi giữ nguyên chi nhánh JD đang gắn
-     * để HR không bị kẹt lưu nháp.
-     */
-    private CompanyBranch resolveBranch(Company company, UUID branchId, UUID currentBranchId) {
-        if (branchId == null) {
+    /** Lọc HTML cho trường rich text; nếu sau khi lọc văn bản thuần rỗng (chỉ thẻ trống hoặc &nbsp;) thì lưu null. */
+    private static String sanitizeRichText(String value) {
+        String sanitized = blankToNull(HtmlSanitizer.sanitize(value));
+        if (sanitized == null || JobRules.isRichTextBlank(sanitized)) {
             return null;
         }
-        CompanyBranch branch = branchRepository.findByIdAndCompanyId(branchId, company.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chi nhánh"));
-        if (branch.getStatus() == BranchStatus.INACTIVE && !branchId.equals(currentBranchId)) {
-            throw new JobValidationException(
-                    Map.of("branchId", "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"));
-        }
-        return branch;
+        return sanitized;
+    }
+
+    /** Tên các tỉnh theo thứ tự danh mục nối bằng ", "; không có tỉnh thì null (cột jobs.city nới 600 ký tự). */
+    private static String cityOf(List<ProvinceResponse> provinces) {
+        return provinces.isEmpty() ? null
+                : provinces.stream().map(ProvinceResponse::name).collect(java.util.stream.Collectors.joining(", "));
+    }
+
+    private static List<String> codesOf(List<ProvinceResponse> provinces) {
+        return provinces.stream().map(ProvinceResponse::code).toList();
+    }
+
+    private static List<JobProvince> toProvinceEntities(UUID jobId, Collection<String> codes) {
+        return new LinkedHashSet<>(codes).stream().map(code -> new JobProvince(jobId, code)).toList();
+    }
+
+    private List<String> savedProvinceCodes(UUID jobId) {
+        return jobProvinceRepository.findByJobId(jobId).stream().map(JobProvince::getProvinceCode).toList();
     }
 
     /**
-     * Gắn hoặc gỡ chi nhánh. Chỉ chụp lại city/address của JD khi chi nhánh thực sự đổi so với chi nhánh JD đang
-     * gắn; giữ nguyên chi nhánh thì giữ nguyên địa điểm đã chụp (không đổi theo thay đổi sau này của chi nhánh).
+     * Gỡ chi nhánh cũ của JD khi chi nhánh có tỉnh mà tỉnh đó không còn trong tập tỉnh mới. Chi nhánh chưa rõ tỉnh
+     * (province_code null) thì giữ nguyên. branch_id không còn do request quyết định.
      */
-    private static void applyBranch(Job job, CompanyBranch branch, UUID previousBranchId,
-            String previousCity, String previousAddress) {
-        if (branch == null) {
-            job.setBranchId(null);
+    private void detachBranchOutside(Job job, Collection<String> codes) {
+        if (job.getBranchId() == null) {
             return;
         }
-        job.setBranchId(branch.getId());
-        if (branch.getId().equals(previousBranchId)) {
-            job.setCity(previousCity);
-            job.setAddress(previousAddress);
-        } else {
-            job.setCity(branch.getCity());
-            job.setAddress(branch.getAddress());
-        }
-    }
-
-    /**
-     * Gộp kiểm tra gửi duyệt chuẩn với ràng buộc chi nhánh: công ty có chi nhánh đang hoạt động thì JD phải gắn
-     * một chi nhánh đang hoạt động.
-     */
-    private Map<String, String> submitErrorsWithBranch(Job job, List<JobSkill> skills) {
-        Map<String, String> errors = new LinkedHashMap<>(JobRules.submitErrors(job, skills, JobRules.today(clock)));
-        if (job.getBranchId() == null) {
-            if (branchRepository.existsByCompanyIdAndStatus(job.getCompanyId(), BranchStatus.ACTIVE)) {
-                errors.put("branchId", "Vui lòng chọn chi nhánh");
+        branchRepository.findById(job.getBranchId()).ifPresent(branch -> {
+            if (branch.getProvinceCode() != null && !codes.contains(branch.getProvinceCode())) {
+                job.setBranchId(null);
             }
-        } else {
-            boolean activeBranch = branchRepository.findByIdAndCompanyId(job.getBranchId(), job.getCompanyId())
-                    .map(branch -> branch.getStatus() == BranchStatus.ACTIVE)
-                    .orElse(false);
-            if (!activeBranch) {
-                errors.put("branchId", "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác");
-            }
-        }
-        return errors;
+        });
     }
 
     /**
      * Phần chung của PUT /jobs/{id} và PUT /jobs/{id}/skills sau khi đã áp thông tin mới lên entity.
-     * {@code newSkills} null = giữ kỹ năng cũ. JD APPROVED phải qua kiểm tra gửi duyệt trên dữ liệu sau khi sửa
+     * {@code newSkills} null = giữ kỹ năng cũ; {@code newProvinceCodes} null = giữ tỉnh cũ. JD APPROVED phải qua kiểm tra gửi duyệt trên dữ liệu sau khi sửa
      * (lỗi → ném, transaction rollback, JD vẫn APPROVED) rồi chuyển PENDING, giữ reviewed_by/at cũ.
      */
-    private JobResponse finishEdit(Job job, List<JobSkillRequest> newSkills) {
+    private JobResponse finishEdit(Job job, List<JobSkillRequest> newSkills, List<String> newProvinceCodes) {
         // Không nạp kỹ năng cũ khi sắp thay: bulk delete không đồng bộ persistence context, nên context
         // không được giữ JobSkill cũ trùng khoá với bản ghi sắp chèn.
         List<JobSkill> skills = newSkills == null
@@ -393,7 +395,9 @@ public class JobServiceImpl implements JobService {
                 : toEntities(job.getId(), newSkills);
 
         if (job.getStatus() == JobStatus.APPROVED) {
-            Map<String, String> errors = submitErrorsWithBranch(job, skills);
+            Collection<String> provinceCodes = newProvinceCodes != null ? newProvinceCodes
+                    : savedProvinceCodes(job.getId());
+            Map<String, String> errors = JobRules.submitErrors(job, skills, provinceCodes, JobRules.today(clock));
             if (!errors.isEmpty()) {
                 throw new JobValidationException(errors);
             }
@@ -408,6 +412,12 @@ public class JobServiceImpl implements JobService {
             jobSkillRepository.deleteByJobId(job.getId());
             skills = jobSkillRepository.saveAll(skills);
             matchScoreRepository.markStaleByJobId(job.getId());
+        }
+        if (newProvinceCodes != null) {
+            // Thay toàn bộ tỉnh: xoá hàng loạt rồi chèn lại. Không nạp JobProvince cũ của JD này trước đó
+            // (xem javadoc deleteByJobId) để context không giữ bản ghi trùng khoá với bản ghi sắp chèn.
+            jobProvinceRepository.deleteByJobId(job.getId());
+            jobProvinceRepository.saveAll(toProvinceEntities(job.getId(), newProvinceCodes));
         }
         Job saved = jobRepository.saveAndFlush(job);
         return jobMapper.toResponse(saved, skills);

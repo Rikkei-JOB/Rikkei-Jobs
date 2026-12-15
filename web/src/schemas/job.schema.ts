@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { Branch } from "@/interface/branch";
 import type { Job, JobLevel, JobPayload, JobType, WorkMode } from "@/interface/job";
+import { isRichEmpty, plainTextLength } from "@/lib/rich-text";
 
 export const JOB_LEVELS = ["INTERN", "FRESHER", "JUNIOR", "MIDDLE", "SENIOR"] as const satisfies readonly JobLevel[];
 export const JOB_TYPES = ["FULLTIME", "PARTTIME", "INTERNSHIP"] as const satisfies readonly JobType[];
@@ -8,14 +8,18 @@ export const WORK_MODES = ["ONSITE", "REMOTE", "HYBRID"] as const satisfies read
 
 export const MAX_JOB_SKILLS = 20;
 export const DEFAULT_MIN_SCORE = 40;
+export const MAX_DESCRIPTION_LENGTH = 5000;
+export const MAX_REQUIREMENTS_LENGTH = 3000;
+export const MAX_BENEFITS_LENGTH = 3000;
+/** Trần cứng cho chuỗi HTML thô (khớp RichTextRules.MAX_RAW_LENGTH ở backend). */
+const MAX_RAW_HTML_LENGTH = 50_000;
 
 /** Lớn hơn mức này thì số JSON mất chính xác ở trình duyệt (backend lưu BIGINT). */
 const MAX_INTEGER = Number.MAX_SAFE_INTEGER;
 
 // Cùng câu chữ với JobRules và JobServiceImpl ở backend.
 const MSG_REQUIRED = "Không được để trống";
-const MSG_BRANCH_REQUIRED = "Vui lòng chọn chi nhánh";
-const MSG_BRANCH_INACTIVE = "Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác";
+const MSG_PROVINCE_REQUIRED = "Vui lòng chọn ít nhất một tỉnh/thành";
 const MSG_DEADLINE = "Hạn nộp không được ở quá khứ";
 const MSG_SALARY = "Lương tối đa phải lớn hơn hoặc bằng lương tối thiểu";
 
@@ -30,6 +34,8 @@ export function todayInVietnam(now: Date = new Date()): string {
 }
 
 const optionalText = (max: number, label: string) => z.string().trim().max(max, `${label} tối đa ${max} ký tự`);
+const optionalRichText = (max: number) =>
+  z.string().refine((v) => v.length <= MAX_RAW_HTML_LENGTH && plainTextLength(v) <= max, `Tối đa ${max} ký tự`);
 
 /** Integer của Java (cột quantity). */
 const MAX_JAVA_INT = 2_147_483_647;
@@ -68,17 +74,17 @@ export const jobFormSchema = z
     salaryMin: optionalInteger(0, "Lương tối thiểu không được âm"),
     salaryMax: optionalInteger(0, "Lương tối đa không được âm"),
     workMode: z.union([z.literal(""), z.enum(WORK_MODES)]),
-    city: optionalText(100, "Thành phố"),
-    address: optionalText(255, "Địa chỉ"),
-    branchId: z.string(),
+    provinceCodes: z
+      .array(z.string())
+      .refine((codes) => new Set(codes).size === codes.length, "Tỉnh/thành bị trùng"),
     quantity: optionalInteger(1, "Số lượng tuyển tối thiểu là 1", MAX_JAVA_INT),
     deadline: z
       .string()
       .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v), "Ngày không hợp lệ")
       .refine((v) => v === "" || v >= todayInVietnam(), MSG_DEADLINE),
-    description: z.string(),
-    requirements: z.string(),
-    benefits: z.string(),
+    description: optionalRichText(MAX_DESCRIPTION_LENGTH),
+    requirements: optionalRichText(MAX_REQUIREMENTS_LENGTH),
+    benefits: optionalRichText(MAX_BENEFITS_LENGTH),
     skills: z
       .array(jobSkillSchema)
       .max(MAX_JOB_SKILLS, `Tối đa ${MAX_JOB_SKILLS} kỹ năng`)
@@ -113,9 +119,7 @@ export const EMPTY_JOB_FORM: JobFormValues = {
   salaryMin: "",
   salaryMax: "",
   workMode: "",
-  city: "",
-  address: "",
-  branchId: "",
+  provinceCodes: [],
   quantity: "",
   deadline: "",
   description: "",
@@ -129,15 +133,10 @@ function salaryInverted(min: string, max: string): boolean {
 }
 
 /**
- * Lỗi khi gửi duyệt, cùng danh sách trường và thứ tự với JobRules.submitErrors (và ràng buộc chi nhánh của
- * JobServiceImpl.submitErrorsWithBranch khi đã có danh sách chi nhánh) ở backend.
+ * Lỗi khi gửi duyệt, cùng danh sách trường và thứ tự với JobRules.submitErrors ở backend.
  * `today` dạng yyyy-MM-dd theo giờ Việt Nam (xem {@link todayInVietnam}).
  */
-export function submitIssues(
-  values: JobFormValues,
-  today: string,
-  branches?: readonly Branch[],
-): Partial<Record<JobFormField, string>> {
+export function submitIssues(values: JobFormValues, today: string): Partial<Record<JobFormField, string>> {
   const issues: Partial<Record<JobFormField, string>> = {};
   const requireText = (field: JobFormField, value: string) => {
     if (value.trim() === "") issues[field] = MSG_REQUIRED;
@@ -147,10 +146,12 @@ export function submitIssues(
   requireText("level", values.level);
   requireText("type", values.type);
   requireText("quantity", values.quantity);
-  requireText("city", values.city);
+  if (values.provinceCodes.length === 0) issues.provinceCodes = MSG_PROVINCE_REQUIRED;
   requireText("workMode", values.workMode);
   requireText("deadline", values.deadline);
-  requireText("description", values.description);
+  if (isRichEmpty(values.description)) {
+    issues.description = MSG_REQUIRED;
+  }
   if (values.deadline !== "" && values.deadline < today) {
     issues.deadline = MSG_DEADLINE;
   }
@@ -160,18 +161,6 @@ export function submitIssues(
   if (!values.skills.some((s) => s.required)) {
     issues.skills = "Cần ít nhất một kỹ năng bắt buộc";
   }
-  if (branches !== undefined) {
-    if (values.branchId === "") {
-      if (branches.some((b) => b.status === "ACTIVE")) {
-        issues.branchId = MSG_BRANCH_REQUIRED;
-      }
-    } else {
-      const selected = branches.find((b) => b.id === values.branchId);
-      if (selected && selected.status !== "ACTIVE") {
-        issues.branchId = MSG_BRANCH_INACTIVE;
-      }
-    }
-  }
   return issues;
 }
 
@@ -179,6 +168,8 @@ const textOrNull = (value: string) => {
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;
 };
+/** Trường rich text rỗng về nội dung (kể cả thẻ trống hoặc `&nbsp;`) gửi null giống backend. */
+const richTextOrNull = (value: string) => (isRichEmpty(value) ? null : value.trim());
 const numberOrNull = (value: string) => (value.trim() === "" ? null : Number(value.trim()));
 
 /** Chuỗi rỗng (sau trim) -> null; luôn gửi `skills` để PUT thay cả danh sách kỹ năng. */
@@ -191,15 +182,13 @@ export function toJobPayload(values: JobFormValues): JobPayload {
     preferredBatch: values.type === "INTERNSHIP" ? textOrNull(values.preferredBatch) : null,
     durationWeeks: values.type === "INTERNSHIP" ? numberOrNull(values.durationWeeks) : null,
     quantity: numberOrNull(values.quantity),
-    city: textOrNull(values.city),
-    address: textOrNull(values.address),
-    branchId: values.branchId === "" ? null : values.branchId,
+    provinceCodes: values.provinceCodes,
     workMode: values.workMode === "" ? null : values.workMode,
     salaryMin: numberOrNull(values.salaryMin),
     salaryMax: numberOrNull(values.salaryMax),
-    description: textOrNull(values.description),
-    requirements: textOrNull(values.requirements),
-    benefits: textOrNull(values.benefits),
+    description: richTextOrNull(values.description),
+    requirements: richTextOrNull(values.requirements),
+    benefits: richTextOrNull(values.benefits),
     deadline: values.deadline === "" ? null : values.deadline,
     skills: values.skills.map(({ skillId, required, minScore }) => ({ skillId, required, minScore })),
   };
@@ -218,14 +207,13 @@ export function fromJob(job: Job): JobFormValues {
     salaryMin: str(job.salaryMin),
     salaryMax: str(job.salaryMax),
     workMode: job.workMode ?? "",
-    city: str(job.city),
-    address: str(job.address),
-    branchId: job.branchId ?? "",
+    provinceCodes: job.provinces.map((p) => p.code),
     quantity: str(job.quantity),
     deadline: job.deadline ?? "",
-    description: str(job.description),
-    requirements: str(job.requirements),
-    benefits: str(job.benefits),
+    // Giữ nguyên chuỗi gốc từ server (editor tự đổi văn bản thuần cũ thành đoạn mà không làm form dirty).
+    description: job.description ?? "",
+    requirements: job.requirements ?? "",
+    benefits: job.benefits ?? "",
     skills: job.skills.map(({ skillId, required, minScore }) => ({ skillId, required, minScore })),
   };
 }

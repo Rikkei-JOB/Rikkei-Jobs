@@ -68,12 +68,14 @@ class DevDataSeederTest extends CompanyApiTestSupport {
         return UUID.fromString(String.format("00000000-0000-0000-0005-%012d", n));
     }
 
-    private void assertBranch(int n, String name, String city, String address, BranchStatus status) {
+    private void assertBranch(int n, String name, String city, String provinceCode, String address,
+            BranchStatus status) {
         CompanyBranch b = companyBranches.findById(branchId(n)).orElseThrow();
         assertThat(b.getCompanyId()).isEqualTo(A);
         assertThat(b.getName()).isEqualTo(name);
         assertThat(b.getNameLower()).isNotBlank();
         assertThat(b.getCity()).isEqualTo(city);
+        assertThat(b.getProvinceCode()).isEqualTo(provinceCode);
         assertThat(b.getAddress()).isEqualTo(address);
         assertThat(b.getStatus()).isEqualTo(status);
     }
@@ -81,9 +83,11 @@ class DevDataSeederTest extends CompanyApiTestSupport {
     private void assertSeededBranches() {
         assertThat(companyBranches.count()).isEqualTo(3);
         assertThat(companyBranches.findAll()).allMatch(b -> A.equals(b.getCompanyId()));
-        assertBranch(1, "Trụ sở Hà Nội", "Hà Nội", "Số 1 Duy Tân, Cầu Giấy, Hà Nội", BranchStatus.ACTIVE);
-        assertBranch(2, "Chi nhánh Đà Nẵng", "Đà Nẵng", "Số 10 Bạch Đằng, Hải Châu, Đà Nẵng", BranchStatus.ACTIVE);
-        assertBranch(3, "Chi nhánh Hồ Chí Minh (tạm đóng)", "Hồ Chí Minh",
+        assertBranch(1, "Trụ sở Hà Nội", "Hà Nội", "HA_NOI", "Số 1 Duy Tân, Cầu Giấy, Hà Nội",
+                BranchStatus.ACTIVE);
+        assertBranch(2, "Chi nhánh Đà Nẵng", "Đà Nẵng", "DA_NANG", "Số 10 Bạch Đằng, Hải Châu, Đà Nẵng",
+                BranchStatus.ACTIVE);
+        assertBranch(3, "Chi nhánh Hồ Chí Minh (tạm đóng)", "Hồ Chí Minh", "HO_CHI_MINH",
                 "Số 25 Nguyễn Huệ, Quận 1, Hồ Chí Minh", BranchStatus.INACTIVE);
 
         for (Job j : jobs.findAll()) {
@@ -109,7 +113,7 @@ class DevDataSeederTest extends CompanyApiTestSupport {
     }
 
     private void assertSeededJobs() {
-        assertThat(jobs.count()).isEqualTo(16);
+        assertThat(jobs.count()).isEqualTo(17);
         List<Job> aJobs = jobs.findAll();
         assertThat(jobs.findById(jobId(8)).orElseThrow()).satisfies(j -> {
             assertThat(j.getCompanyId()).isEqualTo(B);
@@ -127,10 +131,11 @@ class DevDataSeederTest extends CompanyApiTestSupport {
         });
         assertThat(aJobs).filteredOn(j -> j.getStatus() == JobStatus.APPROVED || j.getStatus() == JobStatus.REJECTED || j.getStatus() == JobStatus.CLOSED)
                 .isNotEmpty().allMatch(j -> j.getReviewedAt() != null);
-        assertThat(aJobs.stream().filter(j -> A.equals(j.getCompanyId())).toList()).hasSize(10).allMatch(j -> HR1.equals(j.getCreatedBy()));
+        assertThat(aJobs.stream().filter(j -> A.equals(j.getCompanyId())).toList()).hasSize(11).allMatch(j -> HR1.equals(j.getCreatedBy()));
         assertThat(aJobs.stream().filter(j -> A.equals(j.getCompanyId())).toList()).extracting(Job::getStatus).containsExactlyInAnyOrder(
                 JobStatus.REJECTED, JobStatus.PENDING, JobStatus.APPROVED, JobStatus.DRAFT, JobStatus.CLOSED,
-                JobStatus.APPROVED, JobStatus.APPROVED, JobStatus.APPROVED, JobStatus.APPROVED, JobStatus.APPROVED);
+                JobStatus.APPROVED, JobStatus.APPROVED, JobStatus.APPROVED, JobStatus.APPROVED, JobStatus.APPROVED,
+                JobStatus.APPROVED);
 
         Job backend = jobs.findById(jobId(6)).orElseThrow();
         assertThat(backend.getStatus()).isEqualTo(JobStatus.APPROVED);
@@ -221,7 +226,7 @@ class DevDataSeederTest extends CompanyApiTestSupport {
                 .filter(j -> j.getStatus() == JobStatus.APPROVED)
                 .filter(j -> j.getDeadline() == null || !j.getDeadline().isBefore(LocalDate.now()))
                 .toList();
-        assertThat(activeVisibleJobs).hasSize(9);
+        assertThat(activeVisibleJobs).hasSize(10);
         assertThat(activeVisibleJobs).extracting(Job::getCity)
                 .contains("Hà Nội", "Đà Nẵng", "Hồ Chí Minh");
     }
@@ -230,8 +235,32 @@ class DevDataSeederTest extends CompanyApiTestSupport {
         return UUID.fromString(String.format("00000000-0000-0000-0003-%012d", n));
     }
 
+    private List<String> provinceCodes(int n) {
+        return jobProvinces.findByJobId(jobId(n)).stream().map(p -> p.getProvinceCode()).sorted().toList();
+    }
+
+    private void assertSeededJobProvinces() {
+        assertThat(provinceCodes(1)).containsExactly("HA_NOI");
+        assertThat(provinceCodes(4)).containsExactly("HO_CHI_MINH");
+        assertThat(provinceCodes(13)).containsExactly("DA_NANG");
+        assertThat(provinceCodes(14)).containsExactly("HO_CHI_MINH");
+        assertThat(provinceCodes(16)).containsExactly("DA_NANG");
+        // JD nhiều tỉnh mẫu: city ghép theo thứ tự danh mục, có đúng hai dòng job_provinces.
+        Job multi = jobs.findById(jobId(17)).orElseThrow();
+        assertThat(multi.getCity()).isEqualTo("Hà Nội, Đà Nẵng");
+        assertThat(multi.getStatus()).isEqualTo(JobStatus.APPROVED);
+        assertThat(provinceCodes(17)).containsExactly("DA_NANG", "HA_NOI");
+        // Mỗi JD mẫu một tỉnh có đúng một dòng; JD nhiều tỉnh hai dòng.
+        for (Job j : jobs.findAll()) {
+            int expected = jobId(17).equals(j.getId()) ? 2 : 1;
+            assertThat(jobProvinces.findByJobId(j.getId())).hasSize(expected);
+        }
+        assertThat(jobProvinces.count()).isEqualTo(jobs.count() + 1);
+    }
+
     private void assertSeeded() {
         assertSeededJobs();
+        assertSeededJobProvinces();
         assertSeededBranches();
         assertThat(companies.count()).isEqualTo(3);
         assertThat(companyHrs.count()).isEqualTo(3);

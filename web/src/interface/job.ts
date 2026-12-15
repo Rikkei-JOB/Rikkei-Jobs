@@ -1,3 +1,5 @@
+import type { Province } from "@/interface/province";
+
 export type JobLevel = "INTERN" | "FRESHER" | "JUNIOR" | "MIDDLE" | "SENIOR";
 export type JobType = "FULLTIME" | "PARTTIME" | "INTERNSHIP";
 export type WorkMode = "ONSITE" | "REMOTE" | "HYBRID";
@@ -21,6 +23,9 @@ export interface Job {
   preferredBatch?: string | null;
   durationWeeks?: number | null;
   quantity: number | null;
+  /** Tỉnh/thành áp dụng, theo thứ tự danh mục. */
+  provinces: Province[];
+  /** Các trường cũ (chuỗi tỉnh ghép, địa chỉ, chi nhánh) chỉ để đọc. */
   city: string | null;
   address: string | null;
   branchId: string | null;
@@ -61,9 +66,7 @@ export interface JobPayload {
   preferredBatch?: string | null;
   durationWeeks?: number | null;
   quantity: number | null;
-  city: string | null;
-  address: string | null;
-  branchId: string | null;
+  provinceCodes: string[];
   workMode: WorkMode | null;
   salaryMin: number | null;
   salaryMax: number | null;

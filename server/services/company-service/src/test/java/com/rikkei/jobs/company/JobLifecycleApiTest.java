@@ -75,6 +75,7 @@ class JobLifecycleApiTest extends CompanyApiTestSupport {
         if (required != null) {
             jobSkills.save(new JobSkill(saved.getId(), JAVA, required, 60));
         }
+        saveJobProvinces(saved.getId(), "HA_NOI");
         return saved;
     }
 
@@ -106,7 +107,7 @@ class JobLifecycleApiTest extends CompanyApiTestSupport {
                 .andExpect(jsonPath("$.errors.level").exists())
                 .andExpect(jsonPath("$.errors.type").exists())
                 .andExpect(jsonPath("$.errors.quantity").exists())
-                .andExpect(jsonPath("$.errors.city").exists())
+                .andExpect(jsonPath("$.errors.provinceCodes").exists())
                 .andExpect(jsonPath("$.errors.workMode").exists())
                 .andExpect(jsonPath("$.errors.deadline").exists())
                 .andExpect(jsonPath("$.errors.description").exists())

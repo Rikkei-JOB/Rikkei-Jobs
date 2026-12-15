@@ -46,7 +46,8 @@ for (const action of ["round", "result", "slots"] as const) for (const commit of
       await page.getByLabel("Kết quả vòng 1", { exact: true }).click();
       await page.getByRole("option", { name: "Đạt", exact: true }).click();
       await expect(page.getByLabel("Điểm vòng 1", { exact: true })).toHaveCount(0);
-      await page.getByLabel("Ghi chú vòng 1", { exact: true }).fill("Bản nháp kết quả");
+      // UI-02: ô ghi chú là RichTextEditor (contenteditable) nên dùng vai trò textbox thay cho getByLabel/textarea.
+      await page.getByRole("textbox", { name: "Ghi chú vòng 1" }).fill("Bản nháp kết quả");
       submit = page.getByRole("button", { name: "Lưu kết quả", exact: true });
     } else {
       await page.getByRole("button", { name: "Đề xuất lịch", exact: true }).click();
@@ -69,7 +70,9 @@ for (const action of ["round", "result", "slots"] as const) for (const commit of
     await expect(page.getByRole("button", { name: "Đóng hồ sơ", exact: true, includeHidden: true })).toBeEnabled();
     if (!commit) {
       await expect(submit).toBeEnabled();
-      await expect(page.getByLabel(action === "round" ? "Tên vòng" : action === "result" ? "Ghi chú vòng 1" : "Giờ bắt đầu khung 1", { exact: true })).toHaveValue(action === "round" ? "Vòng mới" : action === "result" ? "Bản nháp kết quả" : "09:00");
+      // UI-02: ghi chú là RichTextEditor (contenteditable, không có value) nên dùng textbox + toContainText.
+      if (action === "result") await expect(page.getByRole("textbox", { name: "Ghi chú vòng 1" })).toContainText("Bản nháp kết quả");
+      else await expect(page.getByLabel(action === "round" ? "Tên vòng" : "Giờ bắt đầu khung 1", { exact: true })).toHaveValue(action === "round" ? "Vòng mới" : "09:00");
     } else if (action === "round") await expect(page.getByRole("heading", { name: /Vòng 1 · Vòng mới/ })).toBeVisible();
     else await expect(page.getByRole("button", { name: "Đóng", exact: true })).toHaveCount(0);
     expect(state.writes()).toBe(1);

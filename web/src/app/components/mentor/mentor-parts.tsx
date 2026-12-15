@@ -4,6 +4,8 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, Building2, CheckCircle2, CircleDashed, Clock, Save, XCircle } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
+import { RichTextEditor } from "@/app/components/rich-text/rich-text-editor";
+import { isRichEmpty, normalizeRich, plainTextLength, toEditorHtml } from "@/lib/rich-text";
 import { useSaveMentorRound } from "@/hooks/use-mentor-rounds";
 import type { MentorRoundItem, RoundResult } from "@/interface/hr-application";
 import { getErrorMessage } from "@/services/api";
@@ -79,7 +81,7 @@ export function RoundEvaluation({ item }: { item: MentorRoundItem }) {
   const { round } = item;
   const id = useId();
   const [result, setResult] = useState<RoundResult>(round.result);
-  const [note, setNote] = useState(round.note ?? "");
+  const [note, setNote] = useState(() => toEditorHtml(round.note));
   const [reason, setReason] = useState("");
   const [validationError, setValidationError] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -87,20 +89,25 @@ export function RoundEvaluation({ item }: { item: MentorRoundItem }) {
   const now = useJourneyNow(round.schedule?.endAt);
   const blockedReason = interviewResultBlockedReason(round, now);
 
-  const dirty = result !== round.result || (round.note ?? "") !== note;
+  // Ghi chú cũ dạng văn bản thuần so theo dạng đã chuẩn hoá nên không làm form dirty oan.
+  const noteChanged = normalizeRich(round.note) !== normalizeRich(note);
+  const dirty = result !== round.result || noteChanged;
   const needsReason = round.result !== "PENDING" && dirty;
 
   function submit() {
     if (result !== "PENDING" && interviewResultBlockedReason(round)) return;
     if (needsReason && !reason.trim()) { setValidationError("Nhập lý do chỉnh sửa đánh giá."); return; }
-    if (result === "NO_SHOW" && !note.trim()) { setValidationError("Nhập nhận xét khi ghi nhận Không tham dự."); return; }
+    if (result === "NO_SHOW" && isRichEmpty(note)) { setValidationError("Nhập nhận xét khi ghi nhận Không tham dự."); return; }
+    if (plainTextLength(note) > 2000) { setValidationError("Nhận xét tối đa 2000 ký tự."); return; }
     setValidationError("");
-    save.mutate({ roundId: round.id, result, note: note.trim() || null, ...(reason.trim() ? { reason: reason.trim() } : {}) }, {
+    // Không đổi ghi chú thì gửi nguyên bản cũ để tránh tạo revision giả.
+    const notePayload = !noteChanged ? (round.note ?? null) : isRichEmpty(note) ? null : note;
+    save.mutate({ roundId: round.id, result, note: notePayload, ...(reason.trim() ? { reason: reason.trim() } : {}) }, {
       onSuccess: () => { setSavedAt(formatTime(new Date().toISOString())); setReason(""); },
     });
   }
   function reset() {
-    setResult(round.result); setNote(round.note ?? ""); setReason(""); setValidationError(""); save.reset();
+    setResult(round.result); setNote(toEditorHtml(round.note)); setReason(""); setValidationError(""); save.reset();
   }
 
   return <div className="mtr-editor">
@@ -116,12 +123,8 @@ export function RoundEvaluation({ item }: { item: MentorRoundItem }) {
     </fieldset>
     {blockedReason && <p role="status" className="text-sm text-muted-foreground">{blockedReason} Bạn vẫn có thể lưu ghi chú khi kết quả là Chờ kết quả.</p>}
 
-    <div>
-      <label className="mtr-field-label" htmlFor={`${id}-note`}>Nhận xét chuyên môn <span className="mtr-counter">{note.length}/2000</span></label>
-      <textarea id={`${id}-note`} rows={4} maxLength={2000} value={note} disabled={save.isPending} onChange={event => setNote(event.target.value)}
-        placeholder="Điểm mạnh, điểm cần cải thiện và đề xuất cho vòng tiếp theo…"
-        className="w-full rounded-lg border border-input bg-white px-3 py-2 text-base md:text-sm" />
-    </div>
+    <RichTextEditor id={`${id}-note`} label="Nhận xét chuyên môn" value={note} onChange={setNote} maxLength={2000} disabled={save.isPending}
+      placeholder="Điểm mạnh, điểm cần cải thiện và đề xuất cho vòng tiếp theo…" />
 
     {round.result !== "PENDING" && <label className="block text-sm font-medium">Lý do chỉnh sửa<textarea aria-label={`Lý do chỉnh sửa vòng ${round.roundNo}`} required={needsReason} maxLength={1000} value={reason} disabled={save.isPending} onChange={event => { setReason(event.target.value); setValidationError(""); }} rows={2} className="mt-2 w-full rounded-lg border border-input bg-background px-3 py-2 text-base sm:text-sm" /></label>}
     {validationError && <p role="alert" className="text-sm text-destructive">{validationError}</p>}

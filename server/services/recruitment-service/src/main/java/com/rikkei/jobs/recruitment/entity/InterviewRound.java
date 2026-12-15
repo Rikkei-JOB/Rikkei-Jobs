@@ -21,6 +21,6 @@ public class InterviewRound {
     @Column(name = "scheduled_at") private Instant scheduledAt;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 10) private InterviewRoundResult result;
     @Column(precision = 5, scale = 2) private BigDecimal score;
-    @Column(length = 2000) private String note;
+    @Column(length = 50000) private String note;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
 }

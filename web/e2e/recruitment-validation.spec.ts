@@ -101,7 +101,13 @@ test("HR corrections send a separate reason and no-show requires a comment", asy
   await page.goto("/hr/recruitment/app?tab=interviews");
   await page.getByRole("button", { name: "Sửa kết quả", exact: true }).click();
   await chooseOption(page.getByLabel("Kết quả vòng 1", { exact: true }), "NO_SHOW");
-  await page.getByLabel("Ghi chú vòng 1").fill("");
+  // UI-02: ghi chú là RichTextEditor (CKEditor nạp động). Chờ editor nạp xong ghi chú cũ rồi mới xoá, tránh đua
+  // với setData lúc onReady (nếu xoá quá sớm, nội dung cũ bị nạp lại và NO_SHOW không còn bị coi là thiếu ghi chú).
+  const note = page.getByRole("textbox", { name: "Ghi chú vòng 1" });
+  await expect(note).toContainText("Nhận xét cũ", { timeout: 60_000 });
+  await note.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Delete");
   await page.getByLabel("Lý do chỉnh sửa vòng 1").fill("Sửa nhập nhầm kết quả");
   for (const [name, width] of [["desktop", 1440], ["tablet", 834], ["mobile", 390]] as const) {
     await page.setViewportSize({ width, height: 1000 });
@@ -111,10 +117,10 @@ test("HR corrections send a separate reason and no-show requires a comment", asy
   await page.getByRole("button", { name: "Lưu kết quả", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Nhập nhận xét");
   expect(writes).toHaveLength(0);
-  await page.getByLabel("Ghi chú vòng 1").fill("Ứng viên không tham dự");
+  await note.fill("Ứng viên không tham dự");
   await page.getByRole("button", { name: "Lưu kết quả", exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
-  expect(writes[0]).toMatchObject({ result: "NO_SHOW", reason: "Sửa nhập nhầm kết quả", note: "Ứng viên không tham dự" });
+  expect(writes[0]).toMatchObject({ result: "NO_SHOW", reason: "Sửa nhập nhầm kết quả", note: "<p>Ứng viên không tham dự</p>" });
 });
 
 test("legacy result can be reset with a reason before arranging a valid schedule", async ({ page }) => {

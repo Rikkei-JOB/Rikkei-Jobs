@@ -1,6 +1,7 @@
 package com.rikkei.jobs.company;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -19,18 +20,22 @@ import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.support.CompanyApiTestSupport;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** Kiểm thử lưu JD (tạo, sửa, đọc) gắn chi nhánh công ty và chụp địa điểm city/address. */
+/** Kiểm thử lưu JD (tạo, sửa, đọc) theo danh sách tỉnh/thành; chi nhánh JD cũ chỉ đọc và bị gỡ khi lệch tỉnh. */
 class JobBranchSaveApiTest extends CompanyApiTestSupport {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Autowired private com.rikkei.jobs.company.service.ProvinceService provinceService;
 
     private Company a;
     private Company b;
@@ -45,190 +50,188 @@ class JobBranchSaveApiTest extends CompanyApiTestSupport {
         linkHr(HR1, a.getId());
         a1 = saveBranch(a.getId(), "Chi nhánh Hà Nội", "Hà Nội", "Số 1 Duy Tân, Cầu Giấy", BranchStatus.ACTIVE);
         a2 = saveBranch(a.getId(), "Chi nhánh Đà Nẵng", "Đà Nẵng", "Số 28 Nguyễn Tri Phương", BranchStatus.ACTIVE);
+        a1.setProvinceCode("HA_NOI");
+        companyBranches.save(a1);
+        a2.setProvinceCode("DA_NANG");
+        companyBranches.save(a2);
         b1 = saveBranch(b.getId(), "Chi nhánh Công ty B", "Hồ Chí Minh", "Số 10 Nguyễn Huệ, Quận 1", BranchStatus.ACTIVE);
         when(skillCatalog.skillIds(any())).thenReturn(Set.of());
     }
 
     @Test
-    void createWithBranchSnapshotsCityAndAddress() throws Exception {
+    void createWithProvincesStoresCatalogOrderAndJoinsCity() throws Exception {
         String id = JSON.readTree(postJob(hr1(), body(
                         "title", "Lập trình viên Java",
-                        "branchId", a1.getId().toString(),
-                        "city", "Sai",
-                        "address", "Sai"))
+                        "provinceCodes", List.of("HA_NOI", "DA_NANG")))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.city").value(a1.getCity()))
-                .andExpect(jsonPath("$.address").value(a1.getAddress()))
-                .andExpect(jsonPath("$.branchId").value(a1.getId().toString()))
-                .andExpect(jsonPath("$.branchName").value(a1.getName()))
+                .andExpect(jsonPath("$.provinces", hasSize(2)))
+                .andExpect(jsonPath("$.provinces[0].code").value("HA_NOI"))
+                .andExpect(jsonPath("$.provinces[0].name").value("Hà Nội"))
+                .andExpect(jsonPath("$.provinces[1].code").value("DA_NANG"))
+                .andExpect(jsonPath("$.city").value("Hà Nội, Đà Nẵng"))
+                .andExpect(jsonPath("$.address").value(nullValue()))
+                .andExpect(jsonPath("$.branchId").value(nullValue()))
                 .andReturn().getResponse().getContentAsString()).get("id").asText();
 
-        Job saved = jobs.findById(UUID.fromString(id)).orElseThrow();
-        assertThat(saved.getBranchId()).isEqualTo(a1.getId());
-        assertThat(saved.getCity()).isEqualTo(a1.getCity());
-        assertThat(saved.getAddress()).isEqualTo(a1.getAddress());
+        getJob(hr1(), UUID.fromString(id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provinces[0].code").value("HA_NOI"))
+                .andExpect(jsonPath("$.provinces[1].code").value("DA_NANG"))
+                .andExpect(jsonPath("$.city").value("Hà Nội, Đà Nẵng"));
+        assertThat(codesOf(UUID.fromString(id))).containsExactlyInAnyOrder("HA_NOI", "DA_NANG");
     }
 
     @Test
-    void createWithoutBranchKeepsBodyCityAndAddress() throws Exception {
-        postJob(hr1(), body(
-                        "title", "Lập trình viên Java",
-                        "city", "Hải Phòng",
-                        "address", "Số 5 Lạch Tray"))
+    void duplicateAndUnorderedCodesAreNormalized() throws Exception {
+        postJob(hr1(), body("title", "Lập trình viên Java", "provinceCodes", List.of("DA_NANG", "HA_NOI", "HA_NOI")))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.city").value("Hải Phòng"))
-                .andExpect(jsonPath("$.address").value("Số 5 Lạch Tray"))
+                .andExpect(jsonPath("$.provinces", hasSize(2)))
+                .andExpect(jsonPath("$.provinces[0].code").value("HA_NOI"))
+                .andExpect(jsonPath("$.provinces[1].code").value("DA_NANG"))
+                .andExpect(jsonPath("$.city").value("Hà Nội, Đà Nẵng"));
+    }
+
+    @Test
+    void unknownOrWrongCaseCodeIs400AndChangesNothing() throws Exception {
+        for (String bad : List.of("XXX", "ha_noi")) {
+            postJob(hr1(), body("title", "Lập trình viên Java", "provinceCodes", List.of("HA_NOI", bad)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                    .andExpect(jsonPath("$.errors.provinceCodes").value("Tỉnh/thành không hợp lệ"));
+        }
+        assertThat(jobs.count()).isZero();
+
+        UUID jobId = createDraft(List.of("HA_NOI"));
+        putJob(hr1(), jobId, body("title", "Đổi tiêu đề", "provinceCodes", List.of("DA_NANG", "XXX")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.provinceCodes").value("Tỉnh/thành không hợp lệ"));
+        assertThat(codesOf(jobId)).containsExactly("HA_NOI");
+        assertThat(jobs.findById(jobId).orElseThrow().getTitle()).isEqualTo("Lập trình viên Java");
+    }
+
+    @Test
+    void draftWithoutProvincesIsAllowed() throws Exception {
+        UUID jobId = createDraft(null);
+        getJob(hr1(), jobId)
+                .andExpect(jsonPath("$.provinces", hasSize(0)))
+                .andExpect(jsonPath("$.city").value(nullValue()));
+
+        putJob(hr1(), jobId, body("title", "Vẫn nháp", "provinceCodes", List.of()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provinces", hasSize(0)))
+                .andExpect(jsonPath("$.city").value(nullValue()));
+    }
+
+    @Test
+    void all34ProvincesFitInCityColumn() throws Exception {
+        List<String> all = provinceService.list().stream().map(p -> p.code()).toList();
+        assertThat(all).hasSize(34);
+
+        UUID jobId = createDraft(all);
+        getJob(hr1(), jobId).andExpect(jsonPath("$.provinces", hasSize(34)));
+        assertThat(codesOf(jobId)).hasSize(34);
+        assertThat(jobs.findById(jobId).orElseThrow().getCity()).startsWith("Hà Nội, ").hasSizeLessThan(600);
+    }
+
+    @Test
+    void replacingProvincesReplacesWholeSet() throws Exception {
+        UUID jobId = createDraft(List.of("HA_NOI", "DA_NANG"));
+
+        putJob(hr1(), jobId, body("title", "Lập trình viên Java", "provinceCodes", List.of("DA_NANG", "HO_CHI_MINH")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.city").value("Hồ Chí Minh, Đà Nẵng"));
+        assertThat(codesOf(jobId)).containsExactlyInAnyOrder("DA_NANG", "HO_CHI_MINH");
+
+        // Giữ nguyên một tỉnh cũ, thêm tỉnh mới: không đụng khoá trùng.
+        putJob(hr1(), jobId, body("title", "Lập trình viên Java", "provinceCodes", List.of("DA_NANG")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provinces", hasSize(1)));
+        assertThat(codesOf(jobId)).containsExactly("DA_NANG");
+    }
+
+    @Test
+    void legacyBodyFieldsAreIgnored() throws Exception {
+        UUID jobId = createDraftWithBranch(a1, "Số 1 Duy Tân, Cầu Giấy");
+
+        putJob(hr1(), jobId, body(
+                        "title", "Lập trình viên Java",
+                        "provinceCodes", List.of("HA_NOI", "DA_NANG"),
+                        "city", "Sai",
+                        "address", "Sai",
+                        "branchId", a2.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.city").value("Hà Nội, Đà Nẵng"))
+                .andExpect(jsonPath("$.address").value("Số 1 Duy Tân, Cầu Giấy"))
+                .andExpect(jsonPath("$.branchId").value(a1.getId().toString()));
+
+        Job saved = jobs.findById(jobId).orElseThrow();
+        assertThat(saved.getAddress()).isEqualTo("Số 1 Duy Tân, Cầu Giấy");
+        assertThat(saved.getBranchId()).isEqualTo(a1.getId());
+
+        postJob(hr1(), body("title", "JD mới", "city", "Sai", "address", "Sai", "branchId", a1.getId().toString()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.city").value(nullValue()))
+                .andExpect(jsonPath("$.address").value(nullValue()))
+                .andExpect(jsonPath("$.branchId").value(nullValue()));
+    }
+
+    @Test
+    void branchIsDetachedWhenItsProvinceLeavesTheSet() throws Exception {
+        UUID jobId = createDraftWithBranch(a1, null);
+
+        putJob(hr1(), jobId, body("title", "Lập trình viên Java", "provinceCodes", List.of("HA_NOI", "DA_NANG")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.branchId").value(a1.getId().toString()));
+        assertThat(jobs.findById(jobId).orElseThrow().getBranchId()).isEqualTo(a1.getId());
+
+        putJob(hr1(), jobId, body("title", "Lập trình viên Java", "provinceCodes", List.of("DA_NANG")))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.branchId").value(nullValue()))
                 .andExpect(jsonPath("$.branchName").value(nullValue()));
+        assertThat(jobs.findById(jobId).orElseThrow().getBranchId()).isNull();
     }
 
     @Test
-    void otherCompanyOrUnknownBranchIs404() throws Exception {
-        postJob(hr1(), body("title", "Lập trình viên Java", "branchId", b1.getId().toString()))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("NOT_FOUND"))
-                .andExpect(jsonPath("$.message").value("Không tìm thấy chi nhánh"));
+    void branchWithoutProvinceCodeIsAlwaysKept() throws Exception {
+        CompanyBranch legacy = saveBranch(a.getId(), "Chi nhánh cũ", "Huế", "Số 9 Lê Lợi", BranchStatus.ACTIVE);
+        legacy.setProvinceCode(null);
+        companyBranches.save(legacy);
+        UUID jobId = createDraftWithBranch(legacy, null);
 
-        postJob(hr1(), body("title", "Lập trình viên Java", "branchId", UUID.randomUUID().toString()))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("NOT_FOUND"))
-                .andExpect(jsonPath("$.message").value("Không tìm thấy chi nhánh"));
-
-        assertThat(jobs.count()).isZero();
-    }
-
-    @Test
-    void inactiveBranchIsRejectedOnCreate() throws Exception {
-        CompanyBranch inactive = saveBranch(a.getId(), "Chi nhánh cũ", "Huế", "Số 9 Lê Lợi", BranchStatus.INACTIVE);
-
-        postJob(hr1(), body("title", "Lập trình viên Java", "branchId", inactive.getId().toString()))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.errors.branchId")
-                        .value("Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"));
-
-        assertThat(jobs.count()).isZero();
-    }
-
-    @Test
-    void branchIdMustBeUuid() throws Exception {
-        postJob(hr1(), body("title", "Lập trình viên Java", "branchId", "abc"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
-
-        assertThat(jobs.count()).isZero();
-    }
-
-    @Test
-    void updateChangesBranchAndResnapshots() throws Exception {
-        UUID jobId = createDraftWithBranch(a1);
-
-        putJob(hr1(), jobId, body(
-                        "title", "Lập trình viên Java",
-                        "branchId", a2.getId().toString(),
-                        "city", "Sai",
-                        "address", "Sai"))
+        putJob(hr1(), jobId, body("title", "Lập trình viên Java", "provinceCodes", List.of("DA_NANG")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.branchId").value(a2.getId().toString()))
-                .andExpect(jsonPath("$.branchName").value(a2.getName()))
-                .andExpect(jsonPath("$.city").value(a2.getCity()))
-                .andExpect(jsonPath("$.address").value(a2.getAddress()));
-
-        Job saved = jobs.findById(jobId).orElseThrow();
-        assertThat(saved.getBranchId()).isEqualTo(a2.getId());
-        assertThat(saved.getCity()).isEqualTo(a2.getCity());
-        assertThat(saved.getAddress()).isEqualTo(a2.getAddress());
+                .andExpect(jsonPath("$.branchId").value(legacy.getId().toString()));
+        putJob(hr1(), jobId, body("title", "Lập trình viên Java"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.branchId").value(legacy.getId().toString()));
     }
 
     @Test
-    void updateWithoutBranchIdClearsBranch() throws Exception {
-        UUID jobId = createDraftWithBranch(a1);
+    void editingProvincesDoesNotTouchOtherJobs() throws Exception {
+        UUID first = createDraftWithBranch(a1, "Số 1 Duy Tân, Cầu Giấy");
+        UUID other = createDraft(List.of("HA_NOI"));
 
-        putJob(hr1(), jobId, body(
-                        "title", "Lập trình viên Java",
-                        "city", "Cần Thơ",
-                        "address", "Số 12 Hòa Bình"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.branchId").value(nullValue()))
-                .andExpect(jsonPath("$.branchName").value(nullValue()))
-                .andExpect(jsonPath("$.city").value("Cần Thơ"))
-                .andExpect(jsonPath("$.address").value("Số 12 Hòa Bình"));
+        putJob(hr1(), first, body("title", "Lập trình viên Java", "provinceCodes", List.of("DA_NANG")))
+                .andExpect(status().isOk());
 
-        Job saved = jobs.findById(jobId).orElseThrow();
-        assertThat(saved.getBranchId()).isNull();
-        assertThat(saved.getCity()).isEqualTo("Cần Thơ");
-        assertThat(saved.getAddress()).isEqualTo("Số 12 Hòa Bình");
-    }
-
-    @Test
-    void keepingNowInactiveBranchOnSaveIsAllowed() throws Exception {
-        UUID jobId = createDraftWithBranch(a1);
-
-        a1.setStatus(BranchStatus.INACTIVE);
-        companyBranches.save(a1);
-
-        putJob(hr1(), jobId, body(
-                        "title", "Cập nhật tiêu đề nháp",
-                        "branchId", a1.getId().toString()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("Cập nhật tiêu đề nháp"))
-                .andExpect(jsonPath("$.branchId").value(a1.getId().toString()))
-                .andExpect(jsonPath("$.city").value(a1.getCity()))
-                .andExpect(jsonPath("$.address").value(a1.getAddress()));
-
-        CompanyBranch otherInactive = saveBranch(
-                a.getId(), "Chi nhánh ngừng khác", "Huế", "Số 2 Hùng Vương", BranchStatus.INACTIVE);
-
-        putJob(hr1(), jobId, body(
-                        "title", "Đổi sang chi nhánh ngừng khác",
-                        "branchId", otherInactive.getId().toString()))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.errors.branchId")
-                        .value("Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"));
-
-        assertThat(jobs.findById(jobId).orElseThrow().getBranchId()).isEqualTo(a1.getId());
-    }
-
-    @Test
-    void editingBranchDoesNotChangeExistingJob() throws Exception {
-        UUID jobId = createDraftWithBranch(a1);
-
-        a1.setCity("Hồ Chí Minh");
-        companyBranches.save(a1);
-
-        getJob(hr1(), jobId)
-                .andExpect(status().isOk())
+        getJob(hr1(), other)
                 .andExpect(jsonPath("$.city").value("Hà Nội"))
-                .andExpect(jsonPath("$.address").value("Số 1 Duy Tân, Cầu Giấy"));
+                .andExpect(jsonPath("$.provinces", hasSize(1)));
+        assertThat(codesOf(other)).containsExactly("HA_NOI");
     }
 
     @Test
-    void savingWithSameBranchKeepsSnapshot() throws Exception {
-        UUID jobId = createDraftWithBranch(a1);
+    void otherCompanyJobIs404() throws Exception {
+        Job foreign = saveJob(b.getId(), com.rikkei.jobs.company.entity.JobStatus.DRAFT);
 
-        // Chi nhánh đổi địa điểm sau khi JD đã chụp.
-        a1.setCity("Hồ Chí Minh");
-        a1.setAddress("Số 99 Lê Lợi, Quận 1");
-        companyBranches.save(a1);
-
-        // Lưu JD mà giữ nguyên chi nhánh: địa điểm đã chụp không đổi theo chi nhánh.
-        putJob(hr1(), jobId, body(
-                        "title", "Giữ nguyên chi nhánh, chỉ sửa tiêu đề",
-                        "branchId", a1.getId().toString()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.branchId").value(a1.getId().toString()))
-                .andExpect(jsonPath("$.city").value("Hà Nội"))
-                .andExpect(jsonPath("$.address").value("Số 1 Duy Tân, Cầu Giấy"));
-
-        Job saved = jobs.findById(jobId).orElseThrow();
-        assertThat(saved.getCity()).isEqualTo("Hà Nội");
-        assertThat(saved.getAddress()).isEqualTo("Số 1 Duy Tân, Cầu Giấy");
+        putJob(hr1(), foreign.getId(), body("title", "Sửa trộm", "provinceCodes", List.of("HA_NOI")))
+                .andExpect(status().isNotFound());
+        assertThat(codesOf(foreign.getId())).isEmpty();
     }
 
     @Test
-    void getShowsBranchName() throws Exception {
-        UUID jobId = createDraftWithBranch(a1);
+    void getShowsBranchNameOfLegacyJob() throws Exception {
+        UUID jobId = createDraftWithBranch(a1, null);
 
         getJob(hr1(), jobId)
                 .andExpect(status().isOk())
@@ -242,13 +245,32 @@ class JobBranchSaveApiTest extends CompanyApiTestSupport {
         return "Bearer " + token(HR1, Role.HR);
     }
 
-    private UUID createDraftWithBranch(CompanyBranch branch) throws Exception {
-        String id = JSON.readTree(postJob(hr1(), body(
-                        "title", "Lập trình viên Java",
-                        "branchId", branch.getId().toString()))
+    private UUID createDraft(List<String> codes) throws Exception {
+        Map<String, Object> req = body("title", "Lập trình viên Java");
+        if (codes != null) {
+            req.put("provinceCodes", codes);
+        }
+        String id = JSON.readTree(postJob(hr1(), req)
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString()).get("id").asText();
         return UUID.fromString(id);
+    }
+
+    /** Dựng JD cũ đã gắn chi nhánh bằng entity (request không còn nhận branchId), kèm tỉnh của chi nhánh. */
+    private UUID createDraftWithBranch(CompanyBranch branch, String address) {
+        Job job = saveJob(a.getId(), com.rikkei.jobs.company.entity.JobStatus.DRAFT);
+        job.setBranchId(branch.getId());
+        job.setAddress(address);
+        job.setCity(branch.getCity());
+        jobs.save(job);
+        if (branch.getProvinceCode() != null) {
+            saveJobProvinces(job.getId(), branch.getProvinceCode());
+        }
+        return job.getId();
+    }
+
+    private List<String> codesOf(UUID jobId) {
+        return jobProvinces.findByJobId(jobId).stream().map(p -> p.getProvinceCode()).toList();
     }
 
     private static Map<String, Object> body(Object... kv) {

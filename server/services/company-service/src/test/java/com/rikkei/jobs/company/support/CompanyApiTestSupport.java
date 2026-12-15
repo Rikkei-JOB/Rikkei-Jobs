@@ -8,8 +8,10 @@ import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.CompanyHr;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
+import com.rikkei.jobs.company.entity.JobProvince;
 import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.repository.CompanyBranchRepository;
+import com.rikkei.jobs.company.repository.JobProvinceRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.repository.JobViewRepository;
@@ -66,6 +68,7 @@ public abstract class CompanyApiTestSupport {
     @Autowired protected CompanyHrRepository companyHrs;
     @Autowired protected JobRepository jobs;
     @Autowired protected JobSkillRepository jobSkills;
+    @Autowired protected JobProvinceRepository jobProvinces;
     @Autowired protected JobViewRepository jobViews;
     @Autowired protected MatchScoreRepository matchScores;
     @Autowired protected CompanyActionRepository companyActions;
@@ -155,6 +158,13 @@ public abstract class CompanyApiTestSupport {
         return jobs.save(job);
     }
 
+    /** Gắn các tỉnh (theo mã danh mục) cho một JD đã lưu, để JD dựng bằng entity qua được kiểm tra gửi duyệt. */
+    protected void saveJobProvinces(UUID jobId, String... codes) {
+        for (String code : codes) {
+            jobProvinces.save(new JobProvince(jobId, code));
+        }
+    }
+
     protected void linkHr(UUID userId, UUID companyId) {
         companyHrs.save(new CompanyHr(userId, companyId));
     }
@@ -167,6 +177,19 @@ public abstract class CompanyApiTestSupport {
         branch.setCity(city);
         branch.setAddress(address);
         branch.setStatus(status);
+        return companyBranches.save(branch);
+    }
+
+    /** Như trên nhưng có thêm mã tỉnh/thành của chi nhánh (null = chưa gán tỉnh). */
+    protected CompanyBranch saveBranch(UUID companyId, String name, String city, String address,
+                                       BranchStatus status, String provinceCode) {
+        CompanyBranch branch = new CompanyBranch();
+        branch.setCompanyId(companyId);
+        branch.setName(name);
+        branch.setCity(city);
+        branch.setAddress(address);
+        branch.setStatus(status);
+        branch.setProvinceCode(provinceCode);
         return companyBranches.save(branch);
     }
 }

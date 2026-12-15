@@ -27,10 +27,10 @@ class BranchServiceTest extends CompanyApiTestSupport {
     @Autowired
     private BranchService branchService;
 
-    private static BranchRequest request(String name, String city, String address) {
+    private static BranchRequest request(String name, String provinceCode, String address) {
         BranchRequest req = new BranchRequest();
         req.setName(name);
-        req.setCity(city);
+        req.setProvinceCode(provinceCode);
         req.setAddress(address);
         return req;
     }
@@ -40,9 +40,10 @@ class BranchServiceTest extends CompanyApiTestSupport {
         Company company = saveCompany("0300000001", CompanyStatus.ACTIVE);
         linkHr(HR1, company.getId());
 
-        BranchResponse created = branchService.create(HR1, request("  Hà Nội ", " Hà Nội", " 1 Phố X "));
+        BranchResponse created = branchService.create(HR1, request("  Hà Nội ", "HA_NOI", " 1 Phố X "));
 
         assertThat(created.name()).isEqualTo("Hà Nội");
+        assertThat(created.provinceCode()).isEqualTo("HA_NOI");
         assertThat(created.city()).isEqualTo("Hà Nội");
         assertThat(created.address()).isEqualTo("1 Phố X");
         assertThat(created.status()).isEqualTo(BranchStatus.ACTIVE);
@@ -50,6 +51,7 @@ class BranchServiceTest extends CompanyApiTestSupport {
         CompanyBranch saved = companyBranches.findById(created.id()).orElseThrow();
         assertThat(saved.getCompanyId()).isEqualTo(company.getId());
         assertThat(saved.getName()).isEqualTo("Hà Nội");
+        assertThat(saved.getProvinceCode()).isEqualTo("HA_NOI");
         assertThat(saved.getCity()).isEqualTo("Hà Nội");
         assertThat(saved.getAddress()).isEqualTo("1 Phố X");
         assertThat(saved.getStatus()).isEqualTo(BranchStatus.ACTIVE);
@@ -62,13 +64,13 @@ class BranchServiceTest extends CompanyApiTestSupport {
         linkHr(HR1, companyA.getId());
         linkHr(HR2, companyB.getId());
 
-        branchService.create(HR1, request("Đà Nẵng", "Đà Nẵng", "1 Trần Phú"));
+        branchService.create(HR1, request("Đà Nẵng", "DA_NANG", "1 Trần Phú"));
 
-        assertThatThrownBy(() -> branchService.create(HR1, request(" đà nẵng ", "Đà Nẵng", "2 Bạch Đằng")))
+        assertThatThrownBy(() -> branchService.create(HR1, request(" đà nẵng ", "DA_NANG", "2 Bạch Đằng")))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Tên chi nhánh đã tồn tại");
 
-        BranchResponse otherCompany = branchService.create(HR2, request(" đà nẵng ", "Đà Nẵng", "3 Lê Duẩn"));
+        BranchResponse otherCompany = branchService.create(HR2, request(" đà nẵng ", "DA_NANG", "3 Lê Duẩn"));
         assertThat(otherCompany.name()).isEqualTo("đà nẵng");
         assertThat(otherCompany.status()).isEqualTo(BranchStatus.ACTIVE);
     }
@@ -78,14 +80,14 @@ class BranchServiceTest extends CompanyApiTestSupport {
         Company company = saveCompany("0300000004", CompanyStatus.ACTIVE);
         linkHr(HR1, company.getId());
 
-        BranchResponse hanoi = branchService.create(HR1, request("Hà Nội", "Hà Nội", "Địa chỉ cũ"));
-        branchService.create(HR1, request("Hồ Chí Minh", "Hồ Chí Minh", "1 Nguyễn Huệ"));
+        BranchResponse hanoi = branchService.create(HR1, request("Hà Nội", "HA_NOI", "Địa chỉ cũ"));
+        branchService.create(HR1, request("Hồ Chí Minh", "HO_CHI_MINH", "1 Nguyễn Huệ"));
 
-        BranchResponse updated = branchService.update(HR1, hanoi.id(), request("  hà nội ", "Hà Nội", " Địa chỉ mới "));
+        BranchResponse updated = branchService.update(HR1, hanoi.id(), request("  hà nội ", "HA_NOI", " Địa chỉ mới "));
         assertThat(updated.name()).isEqualTo("hà nội");
         assertThat(updated.address()).isEqualTo("Địa chỉ mới");
 
-        assertThatThrownBy(() -> branchService.update(HR1, hanoi.id(), request(" hồ chí minh ", "Hà Nội", "Số 2")))
+        assertThatThrownBy(() -> branchService.update(HR1, hanoi.id(), request(" hồ chí minh ", "HA_NOI", "Số 2")))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Tên chi nhánh đã tồn tại");
     }
@@ -97,9 +99,9 @@ class BranchServiceTest extends CompanyApiTestSupport {
         linkHr(HR1, companyA.getId());
         linkHr(HR2, companyB.getId());
 
-        BranchResponse branchB = branchService.create(HR2, request("Chi nhánh B", "Đà Nẵng", "Số 10"));
+        BranchResponse branchB = branchService.create(HR2, request("Chi nhánh B", "DA_NANG", "Số 10"));
 
-        assertThatThrownBy(() -> branchService.update(HR1, branchB.id(), request("Đổi lén", "Hà Nội", "Số 99")))
+        assertThatThrownBy(() -> branchService.update(HR1, branchB.id(), request("Đổi lén", "HA_NOI", "Số 99")))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Không tìm thấy chi nhánh");
 
@@ -125,16 +127,16 @@ class BranchServiceTest extends CompanyApiTestSupport {
     void lockedCompanyCannotWriteButCanRead() {
         Company company = saveCompany("0300000007", CompanyStatus.ACTIVE);
         linkHr(HR1, company.getId());
-        BranchResponse existing = branchService.create(HR1, request("Hà Nội", "Hà Nội", "Số 1"));
+        BranchResponse existing = branchService.create(HR1, request("Hà Nội", "HA_NOI", "Số 1"));
 
         company.setStatus(CompanyStatus.LOCKED);
         companies.saveAndFlush(company);
 
-        assertThatThrownBy(() -> branchService.create(HR1, request("Đà Nẵng", "Đà Nẵng", "Số 2")))
+        assertThatThrownBy(() -> branchService.create(HR1, request("Đà Nẵng", "DA_NANG", "Số 2")))
                 .isInstanceOfSatisfying(CompanyException.class,
                         ex -> assertThat(ex.getCode()).isEqualTo(CompanyErrorCode.COMPANY_LOCKED));
 
-        assertThatThrownBy(() -> branchService.update(HR1, existing.id(), request("Tên mới", "Hà Nội", "Số 3")))
+        assertThatThrownBy(() -> branchService.update(HR1, existing.id(), request("Tên mới", "HA_NOI", "Số 3")))
                 .isInstanceOfSatisfying(CompanyException.class,
                         ex -> assertThat(ex.getCode()).isEqualTo(CompanyErrorCode.COMPANY_LOCKED));
 
@@ -151,10 +153,10 @@ class BranchServiceTest extends CompanyApiTestSupport {
         Company company = saveCompany("0300000008", CompanyStatus.ACTIVE);
         linkHr(HR1, company.getId());
 
-        BranchResponse b = branchService.create(HR1, request("B", "Hà Nội", "Số 2"));
+        BranchResponse b = branchService.create(HR1, request("B", "HA_NOI", "Số 2"));
         branchService.changeStatus(HR1, b.id(), BranchStatus.INACTIVE);
-        branchService.create(HR1, request("C", "Hà Nội", "Số 3"));
-        branchService.create(HR1, request("A", "Hà Nội", "Số 1"));
+        branchService.create(HR1, request("C", "HA_NOI", "Số 3"));
+        branchService.create(HR1, request("A", "HA_NOI", "Số 1"));
 
         assertThat(branchService.list(HR1, null))
                 .extracting(BranchResponse::name)
@@ -170,7 +172,7 @@ class BranchServiceTest extends CompanyApiTestSupport {
         Company company = saveCompany("0300000009", CompanyStatus.ACTIVE);
         linkHr(HR1, company.getId());
 
-        BranchResponse created = branchService.create(HR1, request("Hà Nội", "Hà Nội", "Số 1"));
+        BranchResponse created = branchService.create(HR1, request("Hà Nội", "HA_NOI", "Số 1"));
         Instant oldUpdatedAt = companyBranches.findById(created.id()).orElseThrow().getUpdatedAt();
         Thread.sleep(5);
 

@@ -3,6 +3,7 @@ package com.rikkei.jobs.company.service.impl;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.anySkill;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.cityContains;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.equal;
+import static com.rikkei.jobs.company.repository.PublicJobSpecifications.inProvince;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.keyword;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.ordered;
 import static com.rikkei.jobs.company.repository.PublicJobSpecifications.positionContains;
@@ -87,6 +88,7 @@ public class PublicJobServiceImpl implements PublicJobService {
                 .and(positionContains(likePattern(q.position())))
                 .and(anySkill(ids(q.skillIds())))
                 .and(cityContains(likePattern(q.city())))
+                .and(inProvince(q.provinceCode()))
                 .and(equal("level", q.level()))
                 .and(equal("workMode", q.workMode()))
                 .and(equal("type", q.type()))

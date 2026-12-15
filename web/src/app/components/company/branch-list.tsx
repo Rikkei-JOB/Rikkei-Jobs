@@ -141,6 +141,15 @@ export function BranchList({ locked }: { locked: boolean }) {
                     >
                       {isActive ? "Đang hoạt động" : "Ngừng hoạt động"}
                     </span>
+                    {/* Chi nhánh cũ chưa có mã tỉnh: nhắc HR sửa để chọn tỉnh/thành. */}
+                    {branch.provinceCode === null ? (
+                      <span
+                        title="Hãy sửa chi nhánh và chọn tỉnh/thành"
+                        className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800"
+                      >
+                        Cần cập nhật tỉnh/thành
+                      </span>
+                    ) : null}
                   </div>
                   {location ? <p className="text-xs text-muted-foreground break-words">{location}</p> : null}
                 </div>

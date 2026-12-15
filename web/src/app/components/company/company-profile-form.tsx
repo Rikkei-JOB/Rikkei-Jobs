@@ -7,9 +7,16 @@ import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { FormField } from "@/app/components/auth/form-field";
 import { CompanyLogoField } from "@/app/components/company/company-logo-field";
+import { RichTextEditor } from "@/app/components/rich-text/rich-text-editor";
 import { zodResolver } from "@/helper/zod-resolver";
 import { useUpdateMyCompany } from "@/hooks/use-my-company";
-import { COMPANY_SIZES, companyProfileSchema, toUpdatePayload, type CompanyProfileValues } from "@/schemas/company.schema";
+import {
+  COMPANY_SIZES,
+  companyProfileSchema,
+  MAX_COMPANY_DESCRIPTION_LENGTH,
+  toUpdatePayload,
+  type CompanyProfileValues,
+} from "@/schemas/company.schema";
 import { ApiError, getErrorMessage } from "@/services/api";
 import type { Company } from "@/interface/company";
 
@@ -26,9 +33,6 @@ interface CompanyProfileFormProps {
 
 export type CompanyTab = "intro" | "contact" | "branches" | "jobs";
 
-const CONTROL_CLASS =
-  "w-full min-w-0 rounded-md border border-input bg-input/20 px-2 py-1 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive md:text-xs/relaxed dark:bg-input/30";
-
 function toFormValues(company: Company): CompanyProfileValues {
   return {
     name: company.name,
@@ -37,6 +41,7 @@ function toFormValues(company: Company): CompanyProfileValues {
     address: company.address ?? "",
     city: company.city ?? "",
     website: company.website ?? "",
+    // Giữ nguyên chuỗi gốc từ server (editor tự đổi văn bản thuần cũ thành đoạn mà không làm form dirty).
     description: company.description ?? "",
   };
 }
@@ -140,13 +145,21 @@ export function CompanyProfileForm({ company, disabled, tab, onTabChange, onDirt
         </div>
         <h2 className="border-t pt-6 text-xl font-semibold">Giới thiệu doanh nghiệp</h2>
         <FormField label="Giới thiệu" htmlFor="description" error={errors.description?.message}>
-          <textarea
-            id="description"
-            rows={6}
-            disabled={disabled}
-            aria-invalid={Boolean(errors.description)}
-            className={CONTROL_CLASS}
-            {...register("description")}
+          <Controller
+            name="description"
+            control={control}
+            render={({ field }) => (
+              <RichTextEditor
+                id="description"
+                label="Giới thiệu"
+                value={field.value ?? ""}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                disabled={disabled}
+                invalid={Boolean(errors.description)}
+                maxLength={MAX_COMPANY_DESCRIPTION_LENGTH}
+              />
+            )}
           />
         </FormField>
       </section>

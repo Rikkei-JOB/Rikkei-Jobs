@@ -8,6 +8,8 @@ import com.rikkei.jobs.recruitment.dto.response.MentorEvaluationRoundResponse;
 import com.rikkei.jobs.recruitment.dto.response.MentorRoundResponse;
 import com.rikkei.jobs.recruitment.client.MentorIdentityClient;
 import com.rikkei.jobs.common.dto.response.PageResponse;
+import com.rikkei.jobs.common.util.HtmlSanitizer;
+import com.rikkei.jobs.common.util.RichTextRules;
 import com.rikkei.jobs.recruitment.entity.*;
 import com.rikkei.jobs.recruitment.repository.*;
 import java.math.BigDecimal;
@@ -111,8 +113,15 @@ public class InterviewRoundService {
         UUID roundId = round.getId();
         if (request == null || request.result() == null) throw new BadRequestException("Kết quả vòng phỏng vấn không hợp lệ.");
         BigDecimal score = round.getScore();
-        String note = request.note() == null ? null : request.note().strip();
-        if (note != null && note.length() > 2000) throw new BadRequestException("Ghi chú vòng phỏng vấn quá dài.");
+        String rawNote = request.note();
+        // Chặn chuỗi khổng lồ trước khi lọc HTML.
+        if (rawNote != null && rawNote.length() > RichTextRules.MAX_RAW_LENGTH)
+            throw new BadRequestException("Ghi chú vòng phỏng vấn quá dài.");
+        String note = rawNote == null ? null : HtmlSanitizer.sanitize(rawNote.strip());
+        // Bộ lọc đổi &nbsp; thành ký tự U+00A0 mà strip() không coi là khoảng trắng, nên bỏ riêng ở đây.
+        if (note != null && RichTextRules.toPlainText(note).replace(' ', ' ').isBlank()) note = null;
+        if (note != null && RichTextRules.plainTextLength(note) > 2000)
+            throw new BadRequestException("Ghi chú vòng phỏng vấn quá dài.");
         String reason = request.reason() == null ? null : request.reason().strip();
         if (reason != null && reason.length() > 1000) throw new BadRequestException("Lý do chỉnh sửa tối đa 1.000 ký tự.");
         boolean changed = round.getResult() != request.result() || !Objects.equals(round.getNote(), note);

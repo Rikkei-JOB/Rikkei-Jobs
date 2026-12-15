@@ -12,9 +12,10 @@ public class BranchRequest {
     @Size(max = 255, message = "Tên chi nhánh tối đa 255 ký tự")
     private String name;
 
-    @NotBlank(message = "Thành phố không được để trống")
-    @Size(max = 100, message = "Thành phố tối đa 100 ký tự")
-    private String city;
+    /** Mã tỉnh/thành trong danh mục chuẩn (phân biệt hoa thường); backend tự gán city bằng tên tỉnh. */
+    @NotBlank(message = "Vui lòng chọn tỉnh/thành")
+    @Size(max = 50, message = "Mã tỉnh/thành tối đa 50 ký tự")
+    private String provinceCode;
 
     @NotBlank(message = "Địa chỉ không được để trống")
     @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự")

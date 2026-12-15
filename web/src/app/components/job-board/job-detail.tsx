@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Briefcase, Building2, CalendarClock, Clock, Layers, MapPin, Users } from "lucide-react";
 import { ApplyButton } from "@/app/components/applications/apply-button";
 import { LEVEL_LABEL, TYPE_LABEL, WORK_MODE_LABEL, formatDate } from "@/app/components/job/job-labels";
+import { RichTextView } from "@/app/components/rich-text/rich-text-view";
+import { isRichEmpty } from "@/lib/rich-text";
 import { postedAgo, type BoardCompany, type BoardJobDetail } from "@/services/job-board.service";
 import { JobMatchPanel } from "./job-match-panel";
 import { CompanyLogo, JobBadges, Salary, SaveJobButton } from "./job-parts";
@@ -14,16 +16,6 @@ export const companyHref = (id: string) => `/companies/${encodeURIComponent(id)}
 /** Nút ứng tuyển: dùng ApplyButton (DN-04) có sẵn hộp chọn CV; API công khai chỉ trả tin còn hạn. */
 export function JobApplyAction({ job }: { job: BoardJobDetail }) {
   return <div className="career"><ApplyButton jobId={job.id} jobTitle={job.title} companyName={job.company.name} acceptingApplications /></div>;
-}
-
-/** Nội dung JD lưu dạng văn bản: dòng bắt đầu bằng "-", "•" hoặc "*" hiển thị thành danh sách. */
-function RichText({ text }: { text: string }) {
-  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const bullet = /^[-•*]\s*/;
-  if (lines.length > 0 && lines.every(line => bullet.test(line))) {
-    return <ul>{lines.map((line, index) => <li key={index}>{line.replace(bullet, "")}</li>)}</ul>;
-  }
-  return <p>{text.trim()}</p>;
 }
 
 /**
@@ -52,9 +44,9 @@ export function JobDetailView({ job, basePath, variant }: { job: BoardJobDetail;
       </div>
       {job.skills.length > 0 && <section className="jb-detail-block"><h2>Kỹ năng</h2>
         <div className="jb-skills-row">{job.skills.map(skill => <Link key={skill} className="jb-tag" href={`${basePath}?q=${encodeURIComponent(skill)}`}>{skill}</Link>)}</div></section>}
-      {job.description && <section className="jb-detail-block"><h2>Mô tả công việc</h2><RichText text={job.description} /></section>}
-      {job.requirements && <section className="jb-detail-block"><h2>Yêu cầu công việc</h2><RichText text={job.requirements} /></section>}
-      {job.benefits && <section className="jb-detail-block"><h2>Quyền lợi</h2><RichText text={job.benefits} /></section>}
+      {!isRichEmpty(job.description) && <section className="jb-detail-block"><h2>Mô tả công việc</h2><RichTextView value={job.description} /></section>}
+      {!isRichEmpty(job.requirements) && <section className="jb-detail-block"><h2>Yêu cầu công việc</h2><RichTextView value={job.requirements} /></section>}
+      {!isRichEmpty(job.benefits) && <section className="jb-detail-block"><h2>Quyền lợi</h2><RichTextView value={job.benefits} /></section>}
       {variant === "preview" && <section className="jb-detail-block"><h2>Về {job.company.name}</h2><CompanySummary company={job.company} /></section>}
     </div>
   </article>;
@@ -67,7 +59,7 @@ export function CompanySummary({ company }: { company: BoardCompany & { descript
       {company.size && <div><dt>Quy mô</dt><dd>{company.size}</dd></div>}
       {company.city && <div><dt>Trụ sở</dt><dd>{company.city}</dd></div>}
     </dl>
-    {company.description && <p>{company.description}</p>}
+    {!isRichEmpty(company.description) && <RichTextView value={company.description} className="jb-company-desc" />}
     <Link className="jb-link" href={companyHref(company.id)}><Building2 aria-hidden="true" />Xem trang công ty</Link>
   </div>;
 }

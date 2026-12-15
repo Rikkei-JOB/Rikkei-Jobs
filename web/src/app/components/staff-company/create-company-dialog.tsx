@@ -2,11 +2,18 @@
 
 import { Dialog } from "@base-ui/react/dialog"
 import * as React from "react"
+import { RichTextEditor } from "@/app/components/rich-text/rich-text-editor"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
 import { useCreateCompany } from "@/hooks/use-staff-companies"
 import type { Company } from "@/interface/company"
-import { COMPANY_SIZES, createCompanySchema, toCreatePayload, type CreateCompanyValues } from "@/schemas/company.schema"
+import {
+  COMPANY_SIZES,
+  createCompanySchema,
+  MAX_COMPANY_DESCRIPTION_LENGTH,
+  toCreatePayload,
+  type CreateCompanyValues,
+} from "@/schemas/company.schema"
 import { ApiError, getErrorMessage } from "@/services/api"
 import { SelectMenu } from "@/app/components/ui/select-menu"
 
@@ -166,13 +173,15 @@ export function CreateCompanyDialog({ onClose, onCreated }: { onClose: () => voi
             {row(
               "description",
               "Giới thiệu",
-              <textarea
+              <RichTextEditor
                 id="create-company-description"
-                rows={4}
+                label="Giới thiệu"
                 value={values.description}
-                onChange={(e) => set("description", e.target.value)}
+                onChange={(html) => set("description", html)}
                 disabled={disabled}
-                className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs"
+                invalid={Boolean(fieldErrors.description)}
+                maxLength={MAX_COMPANY_DESCRIPTION_LENGTH}
+                minHeight={120}
               />,
             )}
             {formError ? (

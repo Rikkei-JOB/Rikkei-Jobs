@@ -4,6 +4,14 @@ import { resolve } from "node:path";
 import { chooseOption } from "./select-menu";
 import type { InterviewRound } from "../src/interface/hr-application";
 
+// UI-02: ô "Ghi chú vòng N" giờ là RichTextEditor (contenteditable) nên không dùng .fill() như textarea.
+async function fillNote(page: Page, roundNo: number, text: string) {
+  const editor = page.getByRole("textbox", { name: `Ghi chú vòng ${roundNo}` });
+  await expect(editor).toBeVisible({ timeout: 60_000 });
+  await editor.click();
+  await page.keyboard.type(text);
+}
+
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS" };
 const pending: InterviewRound = { id: "round-a", applicationId: "app-rounds", roundNo: 1, name: "Phỏng vấn kỹ thuật", interviewerEmail: "mentor@example.test", result: "PENDING", score: null, note: null, scheduledAt: null, createdAt: "2026-12-01T00:00:00Z", slots: [], schedule: null };
 const endedSchedule = { id: "ended", roundId: pending.id, slotId: "ended-slot", startAt: "2026-12-01T00:00:00Z", endAt: "2026-12-01T01:00:00Z", status: "SCHEDULED" as const, meetUrl: null };
@@ -44,10 +52,10 @@ test("rounds start compact and result is chosen explicitly in its own dialog", a
   await expect(page.getByRole("button", { name: "Lưu kết quả", exact: true })).toBeDisabled();
   await chooseOption(page.getByLabel("Kết quả vòng 1"), "PASS");
   await expect(page.getByLabel("Điểm vòng 1")).toHaveCount(0);
-  await page.getByLabel("Ghi chú vòng 1").fill("Nắm chắc kiến thức Java.");
+  await fillNote(page, 1, "Nắm chắc kiến thức Java.");
   await page.getByRole("button", { name: "Lưu kết quả", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(state.saved()).toEqual({ result: "PASS", note: "Nắm chắc kiến thức Java." });
+  expect(state.saved()).toEqual({ result: "PASS", note: "<p>Nắm chắc kiến thức Java.</p>" });
   await expect(page.getByRole("button", { name: "Sửa kết quả", exact: true }).first()).toBeFocused();
 });
 
@@ -56,10 +64,10 @@ test("result failure keeps input and Escape restores focus", async ({ page }) =>
   await page.goto("/hr/recruitment/app-rounds?tab=interviews");
   const trigger = page.getByRole("button", { name: "Cập nhật kết quả", exact: true }).first();
   await trigger.click(); await chooseOption(page.getByLabel("Kết quả vòng 1"), "FAIL");
-  await page.getByLabel("Ghi chú vòng 1").fill("Cần ôn tập thêm.");
+  await fillNote(page, 1, "Cần ôn tập thêm.");
   await page.getByRole("button", { name: "Lưu kết quả", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Chưa lưu được kết quả.");
-  await expect(page.getByLabel("Ghi chú vòng 1")).toHaveValue("Cần ôn tập thêm.");
+  await expect(page.getByRole("textbox", { name: "Ghi chú vòng 1" })).toContainText("Cần ôn tập thêm.");
   await page.keyboard.press("Escape"); await expect(trigger).toBeFocused();
 });
 
@@ -141,7 +149,7 @@ test("uncertain save reconciles result and note while preserving legacy score", 
   await page.goto("/hr/recruitment/app-rounds?tab=interviews");
   await page.getByRole("button", { name: "Sửa kết quả", exact: true }).first().click();
   await chooseOption(page.getByLabel("Kết quả vòng 1"), "FAIL");
-  await page.getByLabel("Ghi chú vòng 1").fill("Cần cải thiện");
+  await fillNote(page, 1, "Cần cải thiện");
   await page.getByLabel("Lý do chỉnh sửa vòng 1").fill("Hiệu chỉnh đánh giá");
   await page.getByRole("button", { name: "Lưu kết quả", exact: true }).click();
   await expect(page.getByText(/Chưa rõ kết quả/)).toBeVisible();
@@ -149,7 +157,7 @@ test("uncertain save reconciles result and note while preserving legacy score", 
   await page.getByRole("button", { name: "Kiểm tra lại kết quả", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Không đạt", { exact: true })).toBeVisible();
-  expect(state.saved()).toEqual({ result: "FAIL", note: "Cần cải thiện", reason: "Hiệu chỉnh đánh giá" });
+  expect(state.saved()).toEqual({ result: "FAIL", note: "<p>Cần cải thiện</p>", reason: "Hiệu chỉnh đánh giá" });
 });
 
 for (const [label, width, height] of [["desktop", 1440, 1000], ["tablet", 768, 1024], ["mobile", 360, 780]] as const) {

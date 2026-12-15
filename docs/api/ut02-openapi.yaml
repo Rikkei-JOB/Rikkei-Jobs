@@ -151,7 +151,7 @@ paths:
               properties:
                 result: { type: string, enum: [PENDING, PASS, FAIL, NO_SHOW], description: Quyết định chỉ từ endAt của lịch xác nhận không huỷ; NO_SHOW bắt buộc note }
                 score: { type: number, minimum: 0, maximum: 100, nullable: true }
-                note: { type: string, maxLength: 2000, nullable: true }
+                note: { type: string, maxLength: 50000, nullable: true, description: "HTML tối giản (chỉ p, br, strong, em, ul, ol, li, a với href http/https/mailto, server thêm rel) hoặc văn bản thuần cũ. Server lọc HTML trước khi lưu. Tối đa 2000 ký tự theo văn bản thuần và 50.000 ký tự HTML thô; vượt một trong hai trả 400 'Ghi chú vòng phỏng vấn quá dài.'. Response trả chuỗi đã lọc; rỗng (ví dụ <p>&nbsp;</p>) lưu null." }
                 reason: { type: string, maxLength: 1000, nullable: true, description: Bắt buộc khi sửa kết quả hoặc ghi chú của vòng đã đánh giá hoặc đặt lại PENDING }
             example: { result: PASS, score: 85, note: 'Đạt yêu cầu' }
       responses:
@@ -241,7 +241,7 @@ paths:
               properties:
                 result: { type: string, enum: [PENDING, PASS, FAIL, NO_SHOW], description: Quyết định chỉ từ endAt của lịch xác nhận không huỷ; NO_SHOW bắt buộc note }
                 score: { type: number, minimum: 0, maximum: 100, nullable: true }
-                note: { type: string, maxLength: 2000, nullable: true }
+                note: { type: string, maxLength: 50000, nullable: true, description: "HTML tối giản (chỉ p, br, strong, em, ul, ol, li, a với href http/https/mailto, server thêm rel) hoặc văn bản thuần cũ. Server lọc HTML trước khi lưu. Tối đa 2000 ký tự theo văn bản thuần và 50.000 ký tự HTML thô; vượt một trong hai trả 400 'Ghi chú vòng phỏng vấn quá dài.'. Response trả chuỗi đã lọc; rỗng (ví dụ <p>&nbsp;</p>) lưu null." }
                 reason: { type: string, maxLength: 1000, nullable: true, description: Bắt buộc khi sửa đánh giá đã lưu hoặc đặt lại PENDING }
       responses:
         '200':
@@ -386,7 +386,7 @@ components:
           allOf: [{ $ref: '#/components/schemas/InterviewSchedule' }]
           nullable: true
         score: { type: number, nullable: true }
-        note: { type: string, nullable: true }
+        note: { type: string, nullable: true, description: "HTML tối giản đã được server lọc (p, br, strong, em, ul, ol, li, a) hoặc văn bản thuần cũ; cột lưu tối đa 50.000 ký tự (V19). Nơi hiển thị cần stripHtml hoặc RichTextView." }
         createdAt: { type: string, format: date-time }
     RoundRevision:
       type: object
@@ -400,8 +400,8 @@ components:
         reason: { type: string, nullable: true, maxLength: 1000 }
         oldScore: { type: number, nullable: true }
         newScore: { type: number, nullable: true }
-        oldNote: { type: string, nullable: true }
-        newNote: { type: string, nullable: true }
+        oldNote: { type: string, nullable: true, description: "Ghi chú vòng ở dạng HTML tối giản đã lọc hoặc văn bản thuần cũ (cột 50.000 ký tự, V19)." }
+        newNote: { type: string, nullable: true, description: "Ghi chú vòng ở dạng HTML tối giản đã lọc hoặc văn bản thuần cũ (cột 50.000 ký tự, V19)." }
         createdAt: { type: string, format: date-time }
     InterviewSchedule:
       type: object

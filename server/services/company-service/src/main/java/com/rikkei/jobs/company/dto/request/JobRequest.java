@@ -10,7 +10,6 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.UUID;
 import lombok.Data;
 
 /** HR tạo/sửa JD. Cố ý không có id, companyId, status: các trường này do hệ thống quyết định. */
@@ -46,14 +45,9 @@ public class JobRequest {
     @Min(value = 1, message = "Số lượng tuyển tối thiểu là 1")
     private Integer quantity;
 
-    @Size(max = 100, message = "Thành phố tối đa 100 ký tự")
-    private String city;
-
-    @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự")
-    private String address;
-
-    /** null = JD không gắn chi nhánh. */
-    private UUID branchId;
+    /** Mã tỉnh/thành theo danh mục; null hoặc rỗng = chưa chọn tỉnh nào. Thay toàn bộ tỉnh đã lưu của JD. */
+    private List<@NotBlank(message = "Mã tỉnh/thành không được để trống")
+            @Size(max = 50, message = "Mã tỉnh/thành tối đa 50 ký tự") String> provinceCodes;
 
     private WorkMode workMode;
 

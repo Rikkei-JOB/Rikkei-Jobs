@@ -9,6 +9,7 @@ public record BranchResponse(
         UUID id,
         String name,
         String city,
+        String provinceCode,
         String address,
         BranchStatus status,
         Instant createdAt,

@@ -7,6 +7,7 @@ import com.rikkei.jobs.company.entity.CompanyHr;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.entity.Job;
 import com.rikkei.jobs.company.entity.JobLevel;
+import com.rikkei.jobs.company.entity.JobProvince;
 import com.rikkei.jobs.company.entity.JobSkill;
 import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.entity.JobType;
@@ -14,12 +15,14 @@ import com.rikkei.jobs.company.entity.WorkMode;
 import com.rikkei.jobs.company.repository.CompanyBranchRepository;
 import com.rikkei.jobs.company.repository.CompanyHrRepository;
 import com.rikkei.jobs.company.repository.CompanyRepository;
+import com.rikkei.jobs.company.repository.JobProvinceRepository;
 import com.rikkei.jobs.company.repository.JobRepository;
 import com.rikkei.jobs.company.repository.JobSkillRepository;
 import com.rikkei.jobs.company.util.JobRules;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Dữ liệu mẫu: Công ty A, Công ty B (ACTIVE), Công ty C (LOCKED, không có HR, minh hoạ JD không được hiện ở
- * /public/jobs), liên kết HR theo tài khoản mẫu của identity-service, ba chi nhánh của Công ty A và 16 JD (JD1–JD9 cũ, thêm JD10–JD16 cho DN-04,
+ * /public/jobs), liên kết HR theo tài khoản mẫu của identity-service, ba chi nhánh của Công ty A và 17 JD (JD1–JD9 cũ, thêm JD10–JD16 cho DN-04, JD17 nhiều tỉnh cho UI-02,
  * trong đó JD10 hết hạn cũng không được hiện ở /public/jobs).
  * Chạy lại không tạo bản ghi trùng. Chỉ bật ở dev/test (app.dev-data.enabled=true).
  */
@@ -62,6 +65,10 @@ public class DevDataSeeder implements ApplicationRunner {
     private static final String HCM_CITY = "Hồ Chí Minh";
     private static final String HCM_ADDRESS = "Số 25 Nguyễn Huệ, Quận 1, Hồ Chí Minh";
 
+    // Tên thành phố của JD mẫu -> mã tỉnh trong provinces.json (seeder không đọc danh mục để giữ đơn giản).
+    private static final Map<String, String> PROVINCE_CODE_BY_CITY = Map.of(
+            HANOI_CITY, "HA_NOI", DANANG_CITY, "DA_NANG", HCM_CITY, "HO_CHI_MINH");
+
     // UUID kỹ năng cố định của profile-service (V2__skill_catalog.sql, mã đã đổi tên ở V4); seeder không gọi profile-service.
     private static final UUID JAVA = skill(1);
     private static final UUID SPRING_BOOT = skill(2);
@@ -82,6 +89,8 @@ public class DevDataSeeder implements ApplicationRunner {
     private final CompanyBranchRepository companyBranchRepository;
     private final JobRepository jobRepository;
     private final JobSkillRepository jobSkillRepository;
+    private final JobProvinceRepository jobProvinceRepository;
+    private final Map<UUID, List<String>> provincesByJobId = new java.util.HashMap<>();
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
@@ -125,13 +134,15 @@ public class DevDataSeeder implements ApplicationRunner {
     }
 
     private void seedBranches() {
-        branch(BRANCH_HANOI_ID, "Trụ sở Hà Nội", HANOI_CITY, HANOI_ADDRESS, BranchStatus.ACTIVE);
-        branch(BRANCH_DANANG_ID, "Chi nhánh Đà Nẵng", DANANG_CITY, DANANG_ADDRESS, BranchStatus.ACTIVE);
-        branch(BRANCH_HCM_CLOSED_ID, "Chi nhánh Hồ Chí Minh (tạm đóng)", HCM_CITY, HCM_ADDRESS,
+        branch(BRANCH_HANOI_ID, "Trụ sở Hà Nội", HANOI_CITY, "HA_NOI", HANOI_ADDRESS, BranchStatus.ACTIVE);
+        branch(BRANCH_DANANG_ID, "Chi nhánh Đà Nẵng", DANANG_CITY, "DA_NANG", DANANG_ADDRESS,
+                BranchStatus.ACTIVE);
+        branch(BRANCH_HCM_CLOSED_ID, "Chi nhánh Hồ Chí Minh (tạm đóng)", HCM_CITY, "HO_CHI_MINH", HCM_ADDRESS,
                 BranchStatus.INACTIVE);
     }
 
-    private void branch(UUID id, String name, String city, String address, BranchStatus status) {
+    private void branch(UUID id, String name, String city, String provinceCode, String address,
+            BranchStatus status) {
         if (companyBranchRepository.existsById(id)) {
             return;
         }
@@ -140,6 +151,7 @@ public class DevDataSeeder implements ApplicationRunner {
         branch.setCompanyId(COMPANY_A_ID);
         branch.setName(name);
         branch.setCity(city);
+        branch.setProvinceCode(provinceCode);
         branch.setAddress(address);
         branch.setStatus(status);
         companyBranchRepository.save(branch);
@@ -261,6 +273,23 @@ public class DevDataSeeder implements ApplicationRunner {
                 "Số 10 Bạch Đằng, Hải Châu, Đà Nẵng", WorkMode.HYBRID, 18_000_000L, 28_000_000L), List.of(
                 new JobSkill(null, SQL, true, 70), new JobSkill(null, COMMUNICATION, false, 50),
                 new JobSkill(null, GIT, false, 40)));
+
+        // JD17: tuyển ở hai tỉnh (Hà Nội + Đà Nẵng), không gắn chi nhánh.
+        saveJob(multiProvince(job(17, "Kỹ sư phần mềm làm việc tại Hà Nội hoặc Đà Nẵng (mẫu UI-02)", JobLevel.MIDDLE,
+                JobType.FULLTIME, JobStatus.APPROVED, today.plusDays(45)), HANOI_CITY, DANANG_CITY),
+                List.of(new JobSkill(null, JAVA, true, 60), new JobSkill(null, SQL, false, 50)));
+    }
+
+    /**
+     * JD mẫu tuyển nhiều tỉnh: city là tên các tỉnh nối ", " theo thứ tự danh mục, mỗi tỉnh một dòng job_provinces
+     * (saveJob thấy JD đã có tỉnh thì không suy lại từ city).
+     */
+    private Job multiProvince(Job job, String... cities) {
+        job.setCity(String.join(", ", cities));
+        job.setAddress(null);
+        provincesByJobId.put(job.getId(), java.util.Arrays.stream(cities)
+                .map(PROVINCE_CODE_BY_CITY::get).toList());
+        return job;
     }
 
     private Job located(Job job, String city, String address, WorkMode mode, long salaryMin, long salaryMax) {
@@ -318,7 +347,27 @@ public class DevDataSeeder implements ApplicationRunner {
                 s.setJobId(job.getId());
                 jobSkillRepository.save(s);
             }
+            attachProvinces(job);
             log.info("Đã tạo JD mẫu {}", job.getTitle());
         });
+    }
+
+    /** Gắn tỉnh cho JD vừa lưu: dùng danh sách đặt sẵn (JD nhiều tỉnh), không thì suy từ city theo bảng tĩnh. */
+    private void attachProvinces(Job job) {
+        List<String> codes = provincesByJobId.get(job.getId());
+        if (codes == null) {
+            String code = PROVINCE_CODE_BY_CITY.get(job.getCity());
+            if (code == null) {
+                log.warn("JD mẫu {} có thành phố {} ngoài bảng tỉnh, không gắn tỉnh", job.getTitle(), job.getCity());
+                return;
+            }
+            codes = List.of(code);
+        }
+        if (!jobProvinceRepository.findByJobId(job.getId()).isEmpty()) {
+            return;
+        }
+        for (String code : codes) {
+            jobProvinceRepository.save(new JobProvince(job.getId(), code));
+        }
     }
 }

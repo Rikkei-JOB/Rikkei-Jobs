@@ -4,6 +4,8 @@ import * as React from "react"
 import { useWatch, type Control } from "react-hook-form"
 import { CompanyMark } from "@/app/components/company/company-mark"
 import { formatDate, WORK_MODE_LABEL } from "@/app/components/job/job-labels"
+import { useProvinces } from "@/hooks/use-provinces"
+import { stripHtml } from "@/lib/rich-text"
 import type { JobFormValues } from "@/schemas/job.schema"
 
 /** VND -> triệu: nguyên thì không lẻ, ngược lại một chữ số thập phân (dấu phẩy kiểu Việt). */
@@ -33,16 +35,22 @@ interface JobPreviewCardProps {
 /** Thẻ JD như ứng viên thấy trong danh sách (phong cách theo career.css), cập nhật theo giá trị form. */
 export function JobPreviewCard({ values, companyName, companyLogoUrl, skillNames }: JobPreviewCardProps) {
   const title = values.title.trim()
+  const { data: provinces } = useProvinces()
+  // Đổi mã sang tên theo thứ tự đã chọn; chưa tải được danh mục thì dùng chính mã.
+  const provinceText =
+    (values.provinceCodes ?? [])
+      .map((code) => provinces?.find((p) => p.code === code)?.name ?? code)
+      .join(", ") || null
   const meta = [
     formatSalaryText(values.salaryMin, values.salaryMax),
-    values.city.trim() || null,
+    provinceText,
     values.workMode ? WORK_MODE_LABEL[values.workMode] : null,
     values.deadline ? `Hạn ${formatDate(values.deadline)}` : null,
   ].filter((item): item is string => Boolean(item))
   const skills = values.skills.filter((s) => s.skillId)
   const required = skills.filter((s) => s.required)
   const optional = skills.filter((s) => !s.required)
-  const description = values.description.trim()
+  const description = stripHtml(values.description)
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700 shadow-[0_2px_8px_rgb(15_23_42/0.04)]">
@@ -69,7 +77,7 @@ export function JobPreviewCard({ values, companyName, companyLogoUrl, skillNames
           ))}
         </ul>
       ) : null}
-      {description ? <p className="mt-3 line-clamp-4 break-words whitespace-pre-line text-slate-500">{description}</p> : null}
+      {description ? <p className="mt-3 line-clamp-4 break-words text-slate-500">{description}</p> : null}
     </div>
   )
 }

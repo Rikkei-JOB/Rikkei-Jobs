@@ -16,7 +16,6 @@ import { JobPreviewPane } from "@/app/components/job/job-preview-card"
 import { JobStatusBadge } from "@/app/components/job/job-status-badge"
 import { zodResolver } from "@/helper/zod-resolver"
 import { useAuthStore } from "@/hooks/use-auth-store"
-import { useMyBranches } from "@/hooks/use-my-branches"
 import { companyKeys, useMyCompany } from "@/hooks/use-my-company"
 import { jobKeys, useCloseJob, useSaveJob, useSubmitJob } from "@/hooks/use-my-jobs"
 import { useSkillCatalog } from "@/hooks/use-skill-catalog"
@@ -80,7 +79,6 @@ export function JobForm({ job, companyLocked }: JobFormProps) {
   const userId = useAuthStore((state) => state.user?.id)
   const { data: catalog = [] } = useSkillCatalog()
   const { data: company } = useMyCompany(true)
-  const { data: branches, isSuccess: branchesReady } = useMyBranches()
   const skillNames = React.useMemo(() => Object.fromEntries(catalog.map((skill) => [skill.id, skill.name])), [catalog])
   const [previewOpen, setPreviewOpen] = React.useState(false)
 
@@ -234,7 +232,7 @@ export function JobForm({ job, companyLocked }: JobFormProps) {
     run("submit", async () => {
       const values = await validated()
       if (!values) return "stay"
-      if (applyFieldErrors(submitIssues(values, todayInVietnam(), branchesReady ? branches : undefined))) return "stay"
+      if (applyFieldErrors(submitIssues(values, todayInVietnam()))) return "stay"
       const saved = await save.mutateAsync({ id: job?.id, payload: toJobPayload(values) })
       // Nạp ngay bản server trả về (thứ tự kỹ năng đã đổi) để lỗi gửi duyệt sau đó không lưu lại dữ liệu cũ.
       reset(fromJob(saved))
@@ -259,7 +257,7 @@ export function JobForm({ job, companyLocked }: JobFormProps) {
     run("save", async () => {
       const values = await validated()
       if (!values) return "stay"
-      if (applyFieldErrors(submitIssues(values, todayInVietnam(), branchesReady ? branches : undefined))) return "stay"
+      if (applyFieldErrors(submitIssues(values, todayInVietnam()))) return "stay"
       setDialog("resubmit")
       return "stay"
     })
@@ -346,12 +344,7 @@ export function JobForm({ job, companyLocked }: JobFormProps) {
               <fieldset disabled={readOnly || busy} className="min-w-0">
                 {/* Giữ cả hai bước trong DOM để chuyển bước không mất trạng thái ô nhập. */}
                 <div hidden={step !== 1}>
-                  <JobGeneralStep
-                    form={form}
-                    branches={branches ?? []}
-                    branchesReady={branchesReady}
-                    savedBranchName={job?.branchName ?? null}
-                  />
+                  <JobGeneralStep form={form} legacyCity={job?.city ?? null} />
                 </div>
                 <div hidden={step !== 2}>
                   <JobSkillsStep form={form} catalog={catalog} readOnly={readOnly} disabled={busy} />

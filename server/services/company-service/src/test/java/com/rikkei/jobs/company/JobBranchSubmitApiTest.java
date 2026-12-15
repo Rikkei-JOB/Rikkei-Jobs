@@ -1,6 +1,7 @@
 package com.rikkei.jobs.company;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -36,7 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** Kiểm thử ràng buộc chi nhánh khi gửi duyệt JD, sửa JD đã duyệt và luồng cán bộ duyệt JD. */
+/** Kiểm thử ràng buộc tỉnh/thành (không còn chi nhánh) khi gửi duyệt JD, sửa JD đã duyệt và luồng cán bộ duyệt JD. */
 class JobBranchSubmitApiTest extends CompanyApiTestSupport {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -54,12 +55,13 @@ class JobBranchSubmitApiTest extends CompanyApiTestSupport {
     }
 
     @Test
-    void submitWithoutBranchWhenCompanyHasNoBranchIsOk() throws Exception {
-        Job job = eligibleJob(JobStatus.DRAFT, null);
+    void submitWithProvinceIsOkWithoutAnyBranch() throws Exception {
+        Job job = eligibleJob(JobStatus.DRAFT, null, "HA_NOI");
 
         submitJob(job.getId())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.provinces[0].code").value("HA_NOI"))
                 .andExpect(jsonPath("$.branchId").value(nullValue()))
                 .andExpect(jsonPath("$.branchName").value(nullValue()));
 
@@ -67,83 +69,62 @@ class JobBranchSubmitApiTest extends CompanyApiTestSupport {
     }
 
     @Test
-    void submitWithoutBranchWhenCompanyHasActiveBranchIs400() throws Exception {
-        saveBranch(a.getId(), "Chi nhánh Hà Nội", "Hà Nội", "Số 1 Duy Tân", BranchStatus.ACTIVE);
+    void submitWithoutProvinceIs400EvenWhenCityIsSet() throws Exception {
         Job job = eligibleJob(JobStatus.DRAFT, null);
 
         submitJob(job.getId())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.errors.branchId").value("Vui lòng chọn chi nhánh"));
+                .andExpect(jsonPath("$.errors.provinceCodes").value("Vui lòng chọn ít nhất một tỉnh/thành"));
 
         assertThat(reload(job).getStatus()).isEqualTo(JobStatus.DRAFT);
     }
 
     @Test
-    void submitWithActiveBranchIsOk() throws Exception {
+    void activeBranchesOfCompanyNoLongerRequireBranchOnSubmit() throws Exception {
+        saveBranch(a.getId(), "Chi nhánh Hà Nội", "Hà Nội", "Số 1 Duy Tân", BranchStatus.ACTIVE);
+        Job job = eligibleJob(JobStatus.DRAFT, null, "DA_NANG");
+
+        submitJob(job.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    @Test
+    void submitWithNowInactiveLegacyBranchIsStillOk() throws Exception {
         CompanyBranch branch = saveBranch(
                 a.getId(), "Chi nhánh Hà Nội", "Hà Nội", "Số 1 Duy Tân", BranchStatus.ACTIVE);
-        Job job = eligibleJob(JobStatus.DRAFT, branch);
+        Job job = eligibleJob(JobStatus.DRAFT, branch, "HA_NOI");
+
+        branch.setStatus(BranchStatus.INACTIVE);
+        companyBranches.save(branch);
 
         submitJob(job.getId())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.branchId").value(branch.getId().toString()))
                 .andExpect(jsonPath("$.branchName").value(branch.getName()));
-
-        assertThat(reload(job).getStatus()).isEqualTo(JobStatus.PENDING);
     }
 
     @Test
-    void submitWithNowInactiveBranchIs400() throws Exception {
-        CompanyBranch branch = saveBranch(
-                a.getId(), "Chi nhánh Hà Nội", "Hà Nội", "Số 1 Duy Tân", BranchStatus.ACTIVE);
-        Job job = eligibleJob(JobStatus.DRAFT, branch);
-
-        branch.setStatus(BranchStatus.INACTIVE);
-        companyBranches.save(branch);
-
-        submitJob(job.getId())
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.errors.branchId")
-                        .value("Chi nhánh đã ngừng hoạt động, vui lòng chọn chi nhánh khác"));
-
-        assertThat(reload(job).getStatus()).isEqualTo(JobStatus.DRAFT);
-    }
-
-    @Test
-    void companyWithOnlyInactiveBranchesDoesNotRequireBranch() throws Exception {
-        saveBranch(a.getId(), "Chi nhánh cũ 1", "Hà Nội", "Số 1 Duy Tân", BranchStatus.INACTIVE);
-        saveBranch(a.getId(), "Chi nhánh cũ 2", "Đà Nẵng", "Số 28 Nguyễn Tri Phương", BranchStatus.INACTIVE);
-        Job job = eligibleJob(JobStatus.DRAFT, null);
-
-        submitJob(job.getId())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PENDING"));
-
-        assertThat(reload(job).getStatus()).isEqualTo(JobStatus.PENDING);
-    }
-
-    @Test
-    void draftSaveNeverRequiresBranch() throws Exception {
-        saveBranch(a.getId(), "Chi nhánh Hà Nội", "Hà Nội", "Số 1 Duy Tân", BranchStatus.ACTIVE);
+    void draftSaveNeverRequiresProvince() throws Exception {
         Job draft = saveJob(a.getId(), JobStatus.DRAFT);
 
-        putJob(draft.getId(), body("title", "Bản nháp cập nhật", "city", "Hải Phòng"))
+        putJob(draft.getId(), body("title", "Bản nháp cập nhật"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DRAFT"))
                 .andExpect(jsonPath("$.title").value("Bản nháp cập nhật"))
+                .andExpect(jsonPath("$.provinces", hasSize(0)))
                 .andExpect(jsonPath("$.branchId").value(nullValue()));
     }
 
     @Test
-    void rejectedJobPutStaysDraftSaveButSubmitIsChecked() throws Exception {
-        saveBranch(a.getId(), "Chi nhánh Hà Nội", "Hà Nội", "Số 1 Duy Tân", BranchStatus.ACTIVE);
-        Job rejected = eligibleJob(JobStatus.REJECTED, null);
+    void rejectedJobPutStaysRejectedButSubmitIsChecked() throws Exception {
+        Job rejected = eligibleJob(JobStatus.REJECTED, null, "HA_NOI");
 
         Map<String, Object> req = fullBody();
         req.put("title", "Đã chỉnh sửa theo góp ý");
+        req.put("provinceCodes", List.of());
         putJob(rejected.getId(), req)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REJECTED"))
@@ -152,78 +133,74 @@ class JobBranchSubmitApiTest extends CompanyApiTestSupport {
         submitJob(rejected.getId())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.errors.branchId").value("Vui lòng chọn chi nhánh"));
+                .andExpect(jsonPath("$.errors.provinceCodes").value("Vui lòng chọn ít nhất một tỉnh/thành"));
 
         assertThat(reload(rejected).getStatus()).isEqualTo(JobStatus.REJECTED);
     }
 
     @Test
-    void editApprovedJobWithoutBranchIs400AndStaysApproved() throws Exception {
-        saveBranch(a.getId(), "Chi nhánh Hà Nội", "Hà Nội", "Số 1 Duy Tân", BranchStatus.ACTIVE);
-        Job approved = eligibleJob(JobStatus.APPROVED, null);
+    void editApprovedJobClearingProvincesIs400AndStaysApproved() throws Exception {
+        Job approved = eligibleJob(JobStatus.APPROVED, null, "HA_NOI");
 
         Map<String, Object> req = fullBody();
-        req.put("title", "Tiêu đề sửa nhưng thiếu chi nhánh");
+        req.put("title", "Tiêu đề sửa nhưng xoá hết tỉnh");
+        req.put("provinceCodes", List.of());
         putJob(approved.getId(), req)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.errors.branchId").value("Vui lòng chọn chi nhánh"));
+                .andExpect(jsonPath("$.errors.provinceCodes").value("Vui lòng chọn ít nhất một tỉnh/thành"));
 
         Job after = reload(approved);
         assertThat(after.getStatus()).isEqualTo(JobStatus.APPROVED);
         assertThat(after.getTitle()).isEqualTo("Lập trình viên Java");
+        assertThat(jobProvinces.findByJobId(approved.getId()))
+                .extracting(p -> p.getProvinceCode()).containsExactly("HA_NOI");
     }
 
     @Test
-    void editApprovedJobWithBranchGoesPending() throws Exception {
-        CompanyBranch branch = saveBranch(
-                a.getId(), "Chi nhánh Đà Nẵng", "Đà Nẵng", "Số 28 Nguyễn Tri Phương", BranchStatus.ACTIVE);
-        Job approved = eligibleJob(JobStatus.APPROVED, null);
+    void editApprovedJobWithProvincesGoesPending() throws Exception {
+        Job approved = eligibleJob(JobStatus.APPROVED, null, "HA_NOI");
 
         Map<String, Object> req = fullBody();
-        req.put("branchId", branch.getId().toString());
+        req.put("provinceCodes", List.of("DA_NANG", "HA_NOI"));
         putJob(approved.getId(), req)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING"))
-                .andExpect(jsonPath("$.branchId").value(branch.getId().toString()))
-                .andExpect(jsonPath("$.branchName").value(branch.getName()))
-                .andExpect(jsonPath("$.city").value("Đà Nẵng"))
-                .andExpect(jsonPath("$.address").value("Số 28 Nguyễn Tri Phương"));
+                .andExpect(jsonPath("$.city").value("Hà Nội, Đà Nẵng"))
+                .andExpect(jsonPath("$.provinces", hasSize(2)));
 
         Job after = reload(approved);
         assertThat(after.getStatus()).isEqualTo(JobStatus.PENDING);
-        assertThat(after.getBranchId()).isEqualTo(branch.getId());
+        assertThat(jobProvinces.findByJobId(approved.getId())).hasSize(2);
     }
 
     @Test
-    void putSkillsOnApprovedWithoutBranchIs400AndStaysApproved() throws Exception {
-        CompanyBranch branch = saveBranch(
-                a.getId(), "Chi nhánh Hà Nội", "Hà Nội", "Số 1 Duy Tân", BranchStatus.ACTIVE);
-        Job withoutBranch = eligibleJob(JobStatus.APPROVED, null);
+    void putSkillsOnApprovedWithoutProvinceIs400AndStaysApproved() throws Exception {
+        Job withoutProvince = eligibleJob(JobStatus.APPROVED, null);
 
-        putSkills(withoutBranch.getId(), List.of(skill(JAVA, true, 70), skill(SQL, false, 50)))
+        putSkills(withoutProvince.getId(), List.of(skill(JAVA, true, 70), skill(SQL, false, 50)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.errors.branchId").value("Vui lòng chọn chi nhánh"));
+                .andExpect(jsonPath("$.errors.provinceCodes").value("Vui lòng chọn ít nhất một tỉnh/thành"));
 
-        assertThat(reload(withoutBranch).getStatus()).isEqualTo(JobStatus.APPROVED);
-        assertThat(jobSkills.findByJobId(withoutBranch.getId()))
+        assertThat(reload(withoutProvince).getStatus()).isEqualTo(JobStatus.APPROVED);
+        assertThat(jobSkills.findByJobId(withoutProvince.getId()))
                 .extracting(JobSkill::getSkillId)
                 .containsExactly(JAVA);
 
-        Job withBranch = eligibleJob(JobStatus.APPROVED, branch);
-        putSkills(withBranch.getId(), List.of(skill(JAVA, true, 70), skill(SQL, false, 50)))
+        Job withProvince = eligibleJob(JobStatus.APPROVED, null, "HA_NOI");
+        putSkills(withProvince.getId(), List.of(skill(JAVA, true, 70), skill(SQL, false, 50)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING"));
 
-        assertThat(reload(withBranch).getStatus()).isEqualTo(JobStatus.PENDING);
+        assertThat(reload(withProvince).getStatus()).isEqualTo(JobStatus.PENDING);
     }
 
     @Test
     void staffReviewIgnoresBranchStatus() throws Exception {
         CompanyBranch branch = saveBranch(
                 a.getId(), "Chi nhánh Đà Nẵng", "Đà Nẵng", "Số 28 Nguyễn Tri Phương", BranchStatus.ACTIVE);
-        Job job = eligibleJob(JobStatus.DRAFT, branch);
+        Job job = eligibleJob(JobStatus.DRAFT, branch, "DA_NANG");
 
         submitJob(job.getId())
                 .andExpect(status().isOk())
@@ -264,7 +241,7 @@ class JobBranchSubmitApiTest extends CompanyApiTestSupport {
         return "Bearer " + token(STAFF, Role.STAFF);
     }
 
-    private Job eligibleJob(JobStatus status, CompanyBranch branch) {
+    private Job eligibleJob(JobStatus status, CompanyBranch branch, String... provinceCodes) {
         Job job = new Job();
         job.setCompanyId(a.getId());
         job.setTitle("Lập trình viên Java");
@@ -291,6 +268,7 @@ class JobBranchSubmitApiTest extends CompanyApiTestSupport {
         }
         Job saved = jobs.save(job);
         jobSkills.save(new JobSkill(saved.getId(), JAVA, true, 60));
+        saveJobProvinces(saved.getId(), provinceCodes);
         return saved;
     }
 
@@ -317,8 +295,7 @@ class JobBranchSubmitApiTest extends CompanyApiTestSupport {
                 "level", "JUNIOR",
                 "type", "FULLTIME",
                 "quantity", 2,
-                "city", "Hà Nội",
-                "address", "Số 1 Duy Tân",
+                "provinceCodes", List.of("HA_NOI"),
                 "workMode", "ONSITE",
                 "salaryMin", 10_000_000L,
                 "salaryMax", 20_000_000L,

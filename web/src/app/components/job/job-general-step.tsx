@@ -1,16 +1,24 @@
 "use client"
 
-import Link from "next/link"
+import * as React from "react"
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form"
-import type { Branch } from "@/interface/branch"
+import { ProvinceMultiSelect } from "@/app/components/province/province-multi-select"
+import { RichTextEditor } from "@/app/components/rich-text/rich-text-editor"
 import { SelectMenu } from "@/app/components/ui/select-menu"
 import { FormField } from "@/app/components/auth/form-field"
 import { Input } from "@/app/components/ui/input"
 import { LEVEL_LABEL, TYPE_LABEL, WORK_MODE_LABEL } from "@/app/components/job/job-labels"
-import { JOB_LEVELS, JOB_TYPES, WORK_MODES, todayInVietnam, type JobFormField, type JobFormValues } from "@/schemas/job.schema"
-
-const CONTROL_CLASS =
-  "w-full min-w-0 rounded-md border border-input bg-input/20 px-2 py-1 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive md:text-xs/relaxed dark:bg-input/30"
+import {
+  JOB_LEVELS,
+  JOB_TYPES,
+  MAX_BENEFITS_LENGTH,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_REQUIREMENTS_LENGTH,
+  WORK_MODES,
+  todayInVietnam,
+  type JobFormField,
+  type JobFormValues,
+} from "@/schemas/job.schema"
 
 type GeneralField = Exclude<JobFormField, "skills">
 
@@ -25,14 +33,11 @@ function formatSalary(value: string): string | null {
 /** Bước 1 — Thông tin chung, một cột theo thứ tự §5.2. Ô có dấu * là bắt buộc khi gửi duyệt. */
 export function JobGeneralStep({
   form,
-  branches,
-  branchesReady,
-  savedBranchName,
+  legacyCity,
 }: {
   form: UseFormReturn<JobFormValues>
-  branches: readonly Branch[]
-  branchesReady: boolean
-  savedBranchName: string | null
+  /** Địa điểm cũ (city) của JD chưa có tỉnh; null với JD mới. */
+  legacyCity: string | null
 }) {
   const {
     register,
@@ -41,29 +46,20 @@ export function JobGeneralStep({
   } = form
   const jobType = useWatch({ control, name: "type" })
   const [salaryMin, salaryMax] = useWatch({ control, name: ["salaryMin", "salaryMax"] })
-  const branchId = useWatch({ control, name: "branchId" }) ?? ""
+  const provinceCodes = useWatch({ control, name: "provinceCodes" }) ?? []
+  const rootRef = React.useRef<HTMLDivElement | null>(null)
+  const [fieldsetDisabled, setFieldsetDisabled] = React.useState(false)
 
-  const activeBranches = branches.filter((b) => b.status === "ACTIVE")
-  const selectedActive = branchId !== "" && activeBranches.some((b) => b.id === branchId)
-  // Chỉ kết luận "đã ngừng hoạt động" khi danh sách đã tải xong; lúc đang tải hoặc lỗi API thì chưa biết, không gắn nhãn sai.
-  const selectedInactive = branchesReady && branchId !== "" && !selectedActive
-  // JD có chi nhánh nhưng không nằm trong danh sách ACTIVE (đang tải, lỗi, hoặc đã ngừng): vẫn cần một option để hiện tên đã lưu.
-  const selectedUnlisted = branchId !== "" && !selectedActive
-  const selectedBranchLabel = branches.find((b) => b.id === branchId)?.name ?? savedBranchName ?? "Chi nhánh đã chọn"
-  const showBranchField = branches.length > 0 || branchId !== ""
-  const branchOptions = [
-    { value: "", label: "Chưa chọn" },
-    ...activeBranches.map((b) => ({ value: b.id, label: `${b.name} · ${b.city}` })),
-    ...(selectedUnlisted
-      ? [
-          {
-            value: branchId,
-            label: selectedInactive ? `${selectedBranchLabel} (đã ngừng hoạt động)` : selectedBranchLabel,
-            disabled: true,
-          },
-        ]
-      : []),
-  ]
+  // CKEditor dùng div contenteditable nên không tự thừa kế trạng thái disabled của <fieldset> bao ngoài.
+  React.useEffect(() => {
+    const fieldset = rootRef.current?.closest("fieldset")
+    if (!fieldset) return
+    const sync = () => setFieldsetDisabled(fieldset.disabled)
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(fieldset, { attributes: true, attributeFilter: ["disabled"] })
+    return () => observer.disconnect()
+  }, [])
 
   const field = (name: GeneralField) => ({
     id: `job-${name}`,
@@ -74,7 +70,7 @@ export function JobGeneralStep({
   const error = (name: GeneralField) => errors[name]?.message
 
   return (
-    <div className="space-y-4">
+    <div ref={rootRef} className="space-y-4">
       <FormField label="Tiêu đề *" htmlFor="job-title" error={error("title")}>
         <Input placeholder="Ví dụ: Junior Backend Developer (Java/Spring Boot)" {...field("title")} />
       </FormField>
@@ -158,57 +154,33 @@ export function JobGeneralStep({
         </FormField>
       </div>
 
-      {showBranchField ? (
-        <FormField
-          label={activeBranches.length > 0 ? "Chi nhánh *" : "Chi nhánh"}
-          htmlFor="job-branchId"
-          error={errors.branchId?.message}
-        >
-          <Controller
-            name="branchId"
-            control={control}
-            render={({ field: f }) => (
-              <SelectMenu
-                id="job-branchId"
-                aria-invalid={Boolean(errors.branchId)}
-                aria-describedby={errors.branchId ? "job-branchId-error" : undefined}
-                value={f.value ?? ""}
-                onValueChange={(next) => {
-                  f.onChange(next)
-                  if (next === "") return
-                  const branch = activeBranches.find((b) => b.id === next)
-                  if (!branch) return
-                  form.setValue("city", branch.city, { shouldDirty: true, shouldValidate: true })
-                  form.setValue("address", branch.address, { shouldDirty: true, shouldValidate: true })
-                }}
-                onBlur={f.onBlur}
-                className="ui-select-trigger h-7 min-h-7 rounded-md px-2 text-sm md:text-xs"
-                options={branchOptions}
-              />
-            )}
-          />
-          {selectedInactive ? (
-            <p className="text-xs text-amber-700">Chi nhánh này đã ngừng hoạt động. Chọn chi nhánh khác trước khi gửi duyệt.</p>
-          ) : null}
-        </FormField>
-      ) : branchesReady ? (
+      <FormField label="Tỉnh/Thành phố *" htmlFor="job-provinceCodes" error={errors.provinceCodes?.message}>
+        <Controller
+          name="provinceCodes"
+          control={control}
+          render={({ field: f }) => (
+            <ProvinceMultiSelect
+              id="job-provinceCodes"
+              name={f.name}
+              value={f.value ?? []}
+              onValueChange={f.onChange}
+              onBlur={f.onBlur}
+              aria-invalid={Boolean(errors.provinceCodes)}
+              aria-describedby={errors.provinceCodes ? "job-provinceCodes-error" : undefined}
+            />
+          )}
+        />
         <p className="text-xs text-muted-foreground">
-          Công ty chưa có chi nhánh. Thêm chi nhánh ở tab Chi nhánh trong{" "}
-          <Link href="/hr/company" className="text-primary underline underline-offset-2">
-            Hồ sơ công ty
-          </Link>{" "}
-          để chọn địa điểm nhanh.
+          Chọn một hoặc nhiều tỉnh/thành đang tuyển. Chi nhánh cụ thể được chọn khi lên lịch phỏng vấn.
         </p>
-      ) : null}
+        {provinceCodes.length === 0 && legacyCity ? (
+          <p className="text-xs text-amber-700">
+            JD này đang ghi địa điểm cũ: {legacyCity}. Hãy chọn tỉnh/thành để cập nhật.
+          </p>
+        ) : null}
+      </FormField>
 
-      <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-[1fr_1.6fr_0.7fr_1fr]">
-        <FormField label="Thành phố *" htmlFor="job-city" error={error("city")}>
-          <Input placeholder="Ví dụ: Hà Nội" readOnly={branchId !== ""} {...field("city")} />
-          {branchId !== "" ? <p className="text-xs text-muted-foreground">Lấy từ chi nhánh đã chọn.</p> : null}
-        </FormField>
-        <FormField label="Địa chỉ" htmlFor="job-address" error={error("address")}>
-          <Input placeholder="Ví dụ: Tầng 21, 1 Phạm Văn Bạch" readOnly={branchId !== ""} {...field("address")} />
-        </FormField>
+      <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Số lượng *" htmlFor="job-quantity" error={error("quantity")}>
           <Input inputMode="numeric" placeholder="1" {...field("quantity")} />
         </FormField>
@@ -218,16 +190,61 @@ export function JobGeneralStep({
       </div>
 
       <FormField label="Mô tả công việc *" htmlFor="job-description" error={error("description")}>
-        <textarea rows={6} className={CONTROL_CLASS} {...field("description")} />
+        <Controller
+          name="description"
+          control={control}
+          render={({ field: f }) => (
+            <RichTextEditor
+              id="job-description"
+              label="Mô tả công việc"
+              value={f.value ?? ""}
+              onChange={f.onChange}
+              onBlur={f.onBlur}
+              disabled={fieldsetDisabled}
+              invalid={Boolean(errors.description)}
+              maxLength={MAX_DESCRIPTION_LENGTH}
+            />
+          )}
+        />
       </FormField>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
         <FormField label="Yêu cầu khác" htmlFor="job-requirements" error={error("requirements")}>
-          <textarea rows={4} className={CONTROL_CLASS} {...field("requirements")} />
+          <Controller
+            name="requirements"
+            control={control}
+            render={({ field: f }) => (
+              <RichTextEditor
+                id="job-requirements"
+                label="Yêu cầu khác"
+                value={f.value ?? ""}
+                onChange={f.onChange}
+                onBlur={f.onBlur}
+                disabled={fieldsetDisabled}
+                invalid={Boolean(errors.requirements)}
+                maxLength={MAX_REQUIREMENTS_LENGTH}
+              />
+            )}
+          />
           <p className="text-xs text-muted-foreground">Ghi những yêu cầu không có trong danh mục kỹ năng, ví dụ tiếng Nhật N3.</p>
         </FormField>
         <FormField label="Quyền lợi" htmlFor="job-benefits" error={error("benefits")}>
-          <textarea rows={4} className={CONTROL_CLASS} {...field("benefits")} />
+          <Controller
+            name="benefits"
+            control={control}
+            render={({ field: f }) => (
+              <RichTextEditor
+                id="job-benefits"
+                label="Quyền lợi"
+                value={f.value ?? ""}
+                onChange={f.onChange}
+                onBlur={f.onBlur}
+                disabled={fieldsetDisabled}
+                invalid={Boolean(errors.benefits)}
+                maxLength={MAX_BENEFITS_LENGTH}
+              />
+            )}
+          />
         </FormField>
       </div>
 

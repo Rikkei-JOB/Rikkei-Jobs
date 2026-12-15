@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { FormField } from "@/app/components/auth/form-field";
+import { ProvinceSelect } from "@/app/components/province/province-select";
 import { FormDialog } from "@/app/components/profile/form-dialog";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
@@ -29,6 +30,7 @@ export function BranchFormDialog({ branch, onClose, onDone }: BranchFormDialogPr
 
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors },
@@ -36,7 +38,7 @@ export function BranchFormDialog({ branch, onClose, onDone }: BranchFormDialogPr
     resolver: zodResolver(branchSchema),
     defaultValues: {
       name: branch?.name ?? "",
-      city: branch?.city ?? "",
+      provinceCode: branch?.provinceCode ?? "",
       address: branch?.address ?? "",
     },
   });
@@ -133,14 +135,26 @@ export function BranchFormDialog({ branch, onClose, onDone }: BranchFormDialogPr
           />
         </FormField>
 
-        <FormField label="Thành phố *" htmlFor="branch-city" error={errors.city?.message}>
-          <Input
-            id="branch-city"
-            disabled={isPending}
-            aria-invalid={Boolean(errors.city)}
-            aria-describedby={errors.city ? "branch-city-error" : undefined}
-            {...register("city")}
+        <FormField label="Tỉnh/Thành phố *" htmlFor="branch-province" error={errors.provinceCode?.message}>
+          <Controller
+            name="provinceCode"
+            control={control}
+            render={({ field }) => (
+              <ProvinceSelect
+                id="branch-province"
+                name={field.name}
+                value={field.value ?? ""}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                disabled={isPending}
+                aria-invalid={Boolean(errors.provinceCode)}
+                aria-describedby={errors.provinceCode ? "branch-province-error" : undefined}
+              />
+            )}
           />
+          {isEditing && branch.provinceCode === null ? (
+            <p className="mt-1 text-xs text-muted-foreground">Chi nhánh này chưa có tỉnh/thành, hãy chọn để lưu.</p>
+          ) : null}
         </FormField>
 
         <FormField label="Địa chỉ *" htmlFor="branch-address" error={errors.address?.message}>

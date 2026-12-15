@@ -1,8 +1,12 @@
 import { z } from "zod";
 import type { CreateCompanyPayload, UpdateCompanyPayload } from "@/interface/company";
+import { isRichEmpty, plainTextLength } from "@/lib/rich-text";
 
 export const COMPANY_SIZES = ["1-50", "51-200", "201-1000", "1000+"] as const;
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+export const MAX_COMPANY_DESCRIPTION_LENGTH = 3000;
+/** Trần cứng cho chuỗi HTML thô (khớp RichTextRules.MAX_RAW_LENGTH ở backend). */
+const MAX_RAW_HTML_LENGTH = 50_000;
 
 export const companyProfileSchema = z.object({
   name: z.string().trim().min(1, "Vui lòng nhập tên công ty").max(255, "Tên công ty tối đa 255 ký tự"),
@@ -15,7 +19,12 @@ export const companyProfileSchema = z.object({
     .trim()
     .max(255, "Website tối đa 255 ký tự")
     .refine((v) => v === "" || /^https?:\/\/\S+$/.test(v), "Website phải bắt đầu bằng http:// hoặc https://"),
-  description: z.string().trim(),
+  description: z
+    .string()
+    .refine(
+      (v) => v.length <= MAX_RAW_HTML_LENGTH && plainTextLength(v) <= MAX_COMPANY_DESCRIPTION_LENGTH,
+      `Tối đa ${MAX_COMPANY_DESCRIPTION_LENGTH} ký tự`,
+    ),
 });
 export type CompanyProfileValues = z.infer<typeof companyProfileSchema>;
 
@@ -23,6 +32,9 @@ const orNull = (value: string) => {
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;
 };
+
+/** Trường rich text rỗng về nội dung (kể cả thẻ trống hoặc `&nbsp;`) gửi null; ngược lại gửi chuỗi như có. */
+const richOrNull = (value: string) => (isRichEmpty(value) ? null : value);
 
 /** Chuỗi rỗng (sau trim) -> null để backend lưu "chưa có". */
 export function toUpdatePayload(values: CompanyProfileValues): UpdateCompanyPayload {
@@ -33,7 +45,7 @@ export function toUpdatePayload(values: CompanyProfileValues): UpdateCompanyPayl
     address: orNull(values.address),
     city: orNull(values.city),
     website: orNull(values.website),
-    description: orNull(values.description),
+    description: richOrNull(values.description),
   };
 }
 

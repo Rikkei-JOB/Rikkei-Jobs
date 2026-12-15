@@ -2,6 +2,7 @@ package com.rikkei.jobs.company;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rikkei.jobs.common.util.RichTextRules;
 import com.rikkei.jobs.company.dto.request.JobRequest;
 import com.rikkei.jobs.company.dto.request.JobSkillRequest;
 import com.rikkei.jobs.company.entity.Job;
@@ -89,9 +90,28 @@ class JobRulesTest {
     void submitListsEveryMissingField() {
         Job j = new Job();
         j.setTitle("Chỉ có tiêu đề");
-        assertThat(JobRules.submitErrors(j, List.of(), TODAY).keySet())
-                .isEqualTo(Set.of("position", "level", "type", "quantity", "city", "workMode",
+        assertThat(JobRules.submitErrors(j, List.of(), List.of(), TODAY).keySet())
+                .isEqualTo(Set.of("position", "level", "type", "quantity", "provinceCodes", "workMode",
                         "deadline", "description", "skills"));
+    }
+
+    @Test
+    void submitNeedsAtLeastOneProvince() {
+        Job j = fullJob();
+        JobSkill mandatory = new JobSkill(j.getId(), UUID.randomUUID(), true, 50);
+        assertThat(JobRules.submitErrors(j, List.of(mandatory), List.of(), TODAY))
+                .containsOnlyKeys("provinceCodes")
+                .containsEntry("provinceCodes", "Vui lòng chọn ít nhất một tỉnh/thành");
+        assertThat(JobRules.submitErrors(j, List.of(mandatory), null, TODAY)).containsOnlyKeys("provinceCodes");
+        assertThat(JobRules.submitErrors(j, List.of(mandatory), List.of("HA_NOI", "DA_NANG"), TODAY)).isEmpty();
+    }
+
+    @Test
+    void submitErrorOrderKeepsProvinceWhereCityWas() {
+        Job j = new Job();
+        assertThat(JobRules.submitErrors(j, List.of(), List.of(), TODAY).keySet()).containsExactly(
+                "title", "position", "level", "type", "quantity", "provinceCodes", "workMode", "deadline",
+                "description", "skills");
     }
 
     @Test
@@ -99,14 +119,66 @@ class JobRulesTest {
         Job j = fullJob();
         UUID id = j.getId();
         JobSkill optional = new JobSkill(id, UUID.randomUUID(), false, 50);
-        assertThat(JobRules.submitErrors(j, List.of(optional), TODAY)).containsOnlyKeys("skills");
+        assertThat(JobRules.submitErrors(j, List.of(optional), List.of("HA_NOI"), TODAY)).containsOnlyKeys("skills");
         JobSkill mandatory = new JobSkill(id, UUID.randomUUID(), true, 50);
-        assertThat(JobRules.submitErrors(j, List.of(optional, mandatory), TODAY)).isEmpty();
+        assertThat(JobRules.submitErrors(j, List.of(optional, mandatory), List.of("HA_NOI"), TODAY)).isEmpty();
     }
 
     @Test
     void applicationDeadlineIsNextMidnightInVietnam() {
         assertThat(JobRules.applicationDeadline(LocalDate.of(2026, 12, 31)))
                 .isEqualTo(OffsetDateTime.parse("2027-01-01T00:00:00+07:00"));
+    }
+
+    @Test
+    void saveChecksPlainTextLimitsForRichTextFields() {
+        JobRequest atLimit = new JobRequest();
+        atLimit.setDescription("<p>" + "a".repeat(5000) + "</p>");
+        atLimit.setRequirements("<p>" + "b".repeat(3000) + "</p>");
+        atLimit.setBenefits("<p>" + "c".repeat(3000) + "</p>");
+        assertThat(JobRules.saveErrors(atLimit, TODAY)).isEmpty();
+
+        JobRequest overLimit = new JobRequest();
+        overLimit.setDescription("<p>" + "a".repeat(5001) + "</p>");
+        overLimit.setRequirements("b".repeat(3001));
+        overLimit.setBenefits("<p>" + "c".repeat(3001) + "</p>");
+        assertThat(JobRules.saveErrors(overLimit, TODAY))
+                .containsEntry("description", "Tối đa 5000 ký tự")
+                .containsEntry("requirements", "Tối đa 3000 ký tự")
+                .containsEntry("benefits", "Tối đa 3000 ký tự");
+    }
+
+    @Test
+    void saveCountsPlainTextNotHtmlTagsAndEnforcesRawCeiling() {
+        JobRequest denseHtml = new JobRequest();
+        denseHtml.setDescription("<p>" + "<strong>abcd</strong>".repeat(1000) + "</p>");
+        assertThat(denseHtml.getDescription().length()).isGreaterThan(5000);
+        assertThat(JobRules.saveErrors(denseHtml, TODAY)).isEmpty();
+
+        JobRequest overRaw = new JobRequest();
+        overRaw.setDescription("<p>a</p>" + " ".repeat(RichTextRules.MAX_RAW_LENGTH));
+        overRaw.setRequirements("<p>b</p>" + " ".repeat(RichTextRules.MAX_RAW_LENGTH));
+        overRaw.setBenefits("<p>c</p>" + " ".repeat(RichTextRules.MAX_RAW_LENGTH));
+        assertThat(JobRules.saveErrors(overRaw, TODAY))
+                .containsEntry("description", "Tối đa 5000 ký tự")
+                .containsEntry("requirements", "Tối đa 3000 ký tự")
+                .containsEntry("benefits", "Tối đa 3000 ký tự");
+    }
+
+    @Test
+    void submitRequiresVisiblePlainTextInDescription() {
+        for (String emptyHtml : List.of("<p>&nbsp;</p>", "<p>\u00a0</p>", "<p><br></p>", "<p><strong> </strong></p>")) {
+            Job j = fullJob();
+            j.setDescription(emptyHtml);
+            JobSkill mandatory = new JobSkill(j.getId(), UUID.randomUUID(), true, 50);
+            assertThat(JobRules.submitErrors(j, List.of(mandatory), List.of("HA_NOI"), TODAY))
+                    .containsOnlyKeys("description")
+                    .containsEntry("description", "Không được để trống");
+        }
+
+        Job validHtmlJob = fullJob();
+        validHtmlJob.setDescription("<p>Mô tả</p>");
+        JobSkill mandatory = new JobSkill(validHtmlJob.getId(), UUID.randomUUID(), true, 50);
+        assertThat(JobRules.submitErrors(validHtmlJob, List.of(mandatory), List.of("HA_NOI"), TODAY)).isEmpty();
     }
 }
