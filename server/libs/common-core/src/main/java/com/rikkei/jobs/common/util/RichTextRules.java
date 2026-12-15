@@ -20,19 +20,36 @@ public final class RichTextRules {
     private RichTextRules() {
     }
 
-    /** Đổi giá trị rich text thành văn bản thuần; không phải HTML thì chỉ strip. */
+    /** Đổi giá trị rich text thành văn bản thuần; không phải HTML thì chỉ cắt khoảng trắng đầu/cuối. */
     public static String toPlainText(String value) {
         if (value == null) {
             return "";
         }
         if (!HtmlSanitizer.looksLikeHtml(value)) {
-            return value.strip();
+            return jsTrim(value);
         }
         String text = BLOCK_END.matcher(value).replaceAll("\n");
         text = ANY_TAG.matcher(text).replaceAll("");
         text = decodeEntities(text);
         text = BLANK_LINES.matcher(text).replaceAll("\n\n");
-        return text.strip();
+        return jsTrim(text);
+    }
+
+    /**
+     * Cắt khoảng trắng đầu/cuối theo tập \s của JavaScript để khớp trim() phía web. String.strip() của Java
+     * KHÔNG cắt U+00A0, U+2007, U+202F, U+FEFF... nên nếu dùng nó thì đếm độ dài sẽ lệch với web khi ghi chú
+     * có nbsp ở đầu/cuối.
+     */
+    private static String jsTrim(String value) {
+        int start = 0;
+        int end = value.length();
+        while (start < end && HtmlSanitizer.isJsWhitespace(value.charAt(start))) {
+            start++;
+        }
+        while (end > start && HtmlSanitizer.isJsWhitespace(value.charAt(end - 1))) {
+            end--;
+        }
+        return value.substring(start, end);
     }
 
     /** Độ dài văn bản thuần, đếm theo code point. */

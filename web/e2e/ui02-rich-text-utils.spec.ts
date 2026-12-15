@@ -72,6 +72,9 @@ test.describe("rich-text: plainTextLength", () => {
     // Backend RichTextRules.plainTextLength cho cùng chuỗi này trả 5; web phải trả đúng 5.
     expect(plainTextLength("<p>a</p><p>&nbsp;</p><p>b</p>")).toBe(5);
   });
+  test("nbsp (U+00A0) ở đầu/cuối bị cắt, đếm khớp backend (=1)", () => {
+    expect(plainTextLength("<p> x </p>")).toBe(1);
+  });
 });
 
 test.describe("rich-text: plainTextToHtml", () => {
@@ -120,6 +123,10 @@ test.describe("rich-text: normalizeRich", () => {
   });
   test("thực thể số do sanitizer thêm không làm khác bản gốc (tránh dirty oan với C++)", () => {
     expect(normalizeRich("<p>Biết C&#43;&#43;</p>")).toBe(normalizeRich("<p>Biết C++</p>"));
+  });
+  test("nbsp: &nbsp;, ký tự U+00A0 và dấu cách thường coi như nhau (tránh dirty oan)", () => {
+    expect(normalizeRich("<p>a&nbsp;b</p>")).toBe(normalizeRich("<p>a b</p>"));
+    expect(normalizeRich("<p>a&nbsp;b</p>")).toBe(normalizeRich("<p>a b</p>"));
   });
   test("<br> và <br /> coi như nhau", () => {
     expect(normalizeRich("<p>a<br>b</p>")).toBe(normalizeRich("<p>a<br />b</p>"));

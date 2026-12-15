@@ -63,6 +63,14 @@ class RichTextRulesTest {
     }
 
     @Test
+    void khoangTrangNbspDauCuoiBiCatGiongTrimCuaWeb() {
+        // OWASP sanitizer xuất &nbsp; thành ký tự U+00A0 thật; String.strip() không cắt nó, nhưng jsTrim thì có,
+        // để đếm độ dài khớp trim() phía web (web = 1 cho cùng chuỗi).
+        assertEquals("x", RichTextRules.toPlainText("<p> x </p>"));
+        assertEquals(1, RichTextRules.plainTextLength("<p> x </p>"));
+    }
+
+    @Test
     void dongTrongXenGiuaGiuNguyenVaDemNamKyTu() {
         // Phải khớp stripHtml/plainTextLength phía web cho cùng chuỗi: "a\n \nb" (5 ký tự).
         assertEquals("a\n \nb", RichTextRules.toPlainText("<p>a</p><p>&nbsp;</p><p>b</p>"));

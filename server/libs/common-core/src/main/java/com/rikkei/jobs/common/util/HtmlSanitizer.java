@@ -47,7 +47,7 @@ public final class HtmlSanitizer {
      * chúng, chuỗi như " &lt;img onerror=...&gt;" sẽ bị coi là văn bản thuần và lưu nguyên vào DB
      * (stored XSS cho email/export/client khác), dù web vẫn chặn được nhờ DOMPurify.
      */
-    private static boolean isJsWhitespace(char c) {
+    static boolean isJsWhitespace(char c) {
         switch (c) {
             case ' ':
             case '\t':

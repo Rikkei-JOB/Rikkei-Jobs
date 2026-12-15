@@ -87,6 +87,9 @@ export function isRichEmpty(value: Maybe): boolean {
 export function normalizeRich(value: Maybe): string {
   if (!value || isRichEmpty(value)) return "";
   return decodeEntities(toEditorHtml(value))
+    // CKEditor xuất &nbsp; (decodeEntities đổi thành dấu cách thường) còn OWASP sanitizer đổi thành ký tự
+    // U+00A0 thật; đưa cả hai về dấu cách thường để không "dirty oan" khi gõ nbsp hoặc dấu cách cuối câu.
+    .replace(/ /g, " ")
     .replace(/<br\s*\/?>/gi, "<br>")
     .replace(/\s+rel="[^"]*"/gi, "")
     .replace(/>\s+</g, "><")
