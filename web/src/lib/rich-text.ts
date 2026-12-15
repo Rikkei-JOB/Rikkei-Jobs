@@ -31,21 +31,20 @@ function decodeEntities(text: string): string {
   });
 }
 
-/** Chuyển HTML thành văn bản thuần (giữ xuống dòng giữa các đoạn); văn bản thuần chỉ `trim()`. */
+/**
+ * Chuyển HTML thành văn bản thuần (giữ xuống dòng giữa các đoạn); văn bản thuần chỉ `trim()`.
+ * Phải khớp thuật toán RichTextRules.toPlainText ở backend để đếm độ dài hai phía bằng nhau:
+ * KHÔNG trim từng dòng, KHÔNG bỏ hết dòng trống, chỉ gộp 2+ dòng trống liền nhau thành một.
+ */
 export function stripHtml(value: Maybe): string {
   if (value == null) return "";
   if (!isRichHtml(value)) return value.trim();
-  const withBreaks = value
+  const noTags = value
     .replace(/<\/p\s*>/gi, "\n")
     .replace(/<\/li\s*>/gi, "\n")
-    .replace(/<br\s*\/?>/gi, "\n");
-  const noTags = withBreaks.replace(/<[^>]*>/g, "");
-  return decodeEntities(noTags)
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "")
-    .join("\n")
-    .trim();
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]*>/g, "");
+  return decodeEntities(noTags).replace(/\n(?:[ \t]*\n){2,}/g, "\n\n").trim();
 }
 
 /** Số ký tự (theo code point) của văn bản thuần sau khi bỏ thẻ. */
@@ -79,8 +78,17 @@ export function isRichEmpty(value: Maybe): boolean {
   return stripHtml(value) === "";
 }
 
-/** Chuẩn hoá để so sánh "có sửa không": rỗng thì "", ngược lại HTML bỏ khoảng trắng giữa các thẻ. */
+/**
+ * Chuẩn hoá để so sánh "có sửa không". Phải khớp giữa chuỗi trong editor (CKEditor) và chuỗi đã lọc
+ * mà server trả về, nếu không form sẽ "dirty oan" rồi đòi lý do chỉnh sửa. OWASP sanitizer mã hoá một số
+ * ký tự (ví dụ "+" thành "&#43;") và luôn thêm rel vào link, nên ở đây giải mã thực thể, chuẩn hoá `<br>`
+ * và bỏ rel trước khi so; cuối cùng bỏ khoảng trắng giữa các thẻ.
+ */
 export function normalizeRich(value: Maybe): string {
   if (!value || isRichEmpty(value)) return "";
-  return toEditorHtml(value).replace(/>\s+</g, "><").trim();
+  return decodeEntities(toEditorHtml(value))
+    .replace(/<br\s*\/?>/gi, "<br>")
+    .replace(/\s+rel="[^"]*"/gi, "")
+    .replace(/>\s+</g, "><")
+    .trim();
 }

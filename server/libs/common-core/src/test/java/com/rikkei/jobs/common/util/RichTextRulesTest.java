@@ -63,6 +63,13 @@ class RichTextRulesTest {
     }
 
     @Test
+    void dongTrongXenGiuaGiuNguyenVaDemNamKyTu() {
+        // Phải khớp stripHtml/plainTextLength phía web cho cùng chuỗi: "a\n \nb" (5 ký tự).
+        assertEquals("a\n \nb", RichTextRules.toPlainText("<p>a</p><p>&nbsp;</p><p>b</p>"));
+        assertEquals(5, RichTextRules.plainTextLength("<p>a</p><p>&nbsp;</p><p>b</p>"));
+    }
+
+    @Test
     void vanBanThuanTraNguyen() {
         assertEquals("Xin chào\nbạn", RichTextRules.toPlainText("Xin chào\nbạn"));
         assertEquals("abc", RichTextRules.toPlainText("  abc  "));

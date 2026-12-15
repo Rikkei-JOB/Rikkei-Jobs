@@ -24,6 +24,12 @@ test.describe("rich-text: isRichHtml", () => {
     expect(isRichHtml("<3")).toBe(false);
     expect(isRichHtml("<")).toBe(false);
   });
+  test("khoảng trắng đặc biệt đầu chuỗi vẫn nhận HTML (khớp looksLikeHtml backend, tránh lọt XSS)", () => {
+    // U+00A0 (nbsp), U+202F, U+FEFF (BOM) nằm trong \s của JS và phải được backend coi là whitespace.
+    expect(isRichHtml(" <img src=x onerror=alert(1)>")).toBe(true);
+    expect(isRichHtml(" <p>x</p>")).toBe(true);
+    expect(isRichHtml("﻿<p>x</p>")).toBe(true);
+  });
 });
 
 test.describe("rich-text: stripHtml", () => {
@@ -47,8 +53,12 @@ test.describe("rich-text: stripHtml", () => {
     expect(stripHtml("<p>&#65;&#7843;</p>")).toBe("Aả");
     expect(stripHtml("<p>a&nbsp;b</p>")).toBe("a b");
   });
-  test("gộp dòng trống thừa", () => {
-    expect(stripHtml("<p>a</p><p></p><p></p><p>b</p>")).toBe("a\nb");
+  test("gộp 2+ dòng trống liền nhau thành một (giống backend toPlainText)", () => {
+    expect(stripHtml("<p>a</p><p></p><p></p><p>b</p>")).toBe("a\n\nb");
+  });
+  test("một dòng chỉ chứa &nbsp; giữa hai đoạn vẫn giữ (đếm khớp backend)", () => {
+    // Khớp RichTextRules.toPlainText: "a\n \nb" (5 ký tự), KHÔNG rút gọn như trước.
+    expect(stripHtml("<p>a</p><p>&nbsp;</p><p>b</p>")).toBe("a\n \nb");
   });
 });
 
@@ -57,6 +67,10 @@ test.describe("rich-text: plainTextLength", () => {
     expect(plainTextLength("<p>ab😀</p>")).toBe(3);
     expect(plainTextLength(null)).toBe(0);
     expect(plainTextLength("<p>&nbsp;</p>")).toBe(0);
+  });
+  test("đếm khớp backend với dòng trống xen giữa", () => {
+    // Backend RichTextRules.plainTextLength cho cùng chuỗi này trả 5; web phải trả đúng 5.
+    expect(plainTextLength("<p>a</p><p>&nbsp;</p><p>b</p>")).toBe(5);
   });
 });
 
@@ -103,5 +117,15 @@ test.describe("rich-text: normalizeRich", () => {
     expect(normalizeRich("<p>&nbsp;</p>")).toBe("");
     expect(normalizeRich(undefined)).toBe("");
     expect(normalizeRich("  <p>a</p>\n  <p>b</p>  ")).toBe("<p>a</p><p>b</p>");
+  });
+  test("thực thể số do sanitizer thêm không làm khác bản gốc (tránh dirty oan với C++)", () => {
+    expect(normalizeRich("<p>Biết C&#43;&#43;</p>")).toBe(normalizeRich("<p>Biết C++</p>"));
+  });
+  test("<br> và <br /> coi như nhau", () => {
+    expect(normalizeRich("<p>a<br>b</p>")).toBe(normalizeRich("<p>a<br />b</p>"));
+  });
+  test("rel server tự thêm vào link không làm khác bản gốc", () => {
+    expect(normalizeRich('<p><a href="https://x">y</a></p>'))
+      .toBe(normalizeRich('<p><a href="https://x" rel="noopener noreferrer">y</a></p>'));
   });
 });

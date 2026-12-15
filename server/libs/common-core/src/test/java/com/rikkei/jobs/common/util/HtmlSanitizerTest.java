@@ -24,6 +24,17 @@ class HtmlSanitizerTest {
     }
 
     @Test
+    void khoangTrangDacBietDauChuoiVanNhanHtmlVaLoc() {
+        // Character.isWhitespace của Java KHÔNG coi U+00A0/U+202F/U+FEFF là whitespace, nhưng \s của JS thì có.
+        // Nếu looksLikeHtml bỏ sót, chuỗi độc dưới đây bị coi là văn bản thuần và lưu nguyên → stored XSS.
+        assertThat(HtmlSanitizer.looksLikeHtml(" <img src=x onerror=alert(1)>")).isTrue();
+        assertThat(HtmlSanitizer.looksLikeHtml(" <p>x</p>")).isTrue();
+        assertThat(HtmlSanitizer.looksLikeHtml("﻿<p>x</p>")).isTrue();
+        assertThat(HtmlSanitizer.sanitize(" <img src=x onerror=alert(1)>"))
+                .doesNotContain("img").doesNotContain("onerror");
+    }
+
+    @Test
     void vanBanThuanTraNguyen() {
         assertThat(HtmlSanitizer.sanitize("Dòng 1\nDòng 2")).isEqualTo("Dòng 1\nDòng 2");
         assertThat(HtmlSanitizer.sanitize("a < b")).isEqualTo("a < b");
