@@ -246,6 +246,8 @@ services:
       IDENTITY_SERVICE_URL: http://identity-service:8081
       # Ghi bằng chứng mentor (DG-01) và nhật ký mẫu phiếu (NT-12) sang profile-service; mặc định localhost không tới được trong container.
       PROFILE_SERVICE_URL: ${DOCKER_ASSESSMENT_PROFILE_URL:-http://profile-service:8082}
+      # Lấy vòng phỏng vấn mentor được mời (DG-04); mặc định localhost không tới được trong container.
+      RECRUITMENT_SERVICE_URL: ${DOCKER_ASSESSMENT_RECRUITMENT_URL:-http://recruitment-service:8083}
       # Gọi learning-service để lấy mục tiêu của ứng viên (DG-02); mặc định localhost không tới được trong container.
       LEARNING_SERVICE_URL: ${DOCKER_ASSESSMENT_LEARNING_URL:-http://learning-service:8084}
 

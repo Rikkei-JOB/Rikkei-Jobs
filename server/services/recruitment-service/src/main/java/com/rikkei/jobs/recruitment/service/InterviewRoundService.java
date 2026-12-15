@@ -4,6 +4,7 @@ import com.rikkei.jobs.common.config.exception.*;
 import com.rikkei.jobs.common.config.security.principle.*;
 import com.rikkei.jobs.recruitment.dto.request.*;
 import com.rikkei.jobs.recruitment.dto.response.InterviewRoundResponse;
+import com.rikkei.jobs.recruitment.dto.response.MentorEvaluationRoundResponse;
 import com.rikkei.jobs.recruitment.dto.response.MentorRoundResponse;
 import com.rikkei.jobs.recruitment.client.MentorIdentityClient;
 import com.rikkei.jobs.common.dto.response.PageResponse;
@@ -73,6 +74,13 @@ public class InterviewRoundService {
                     round.getNote(), round.getCreatedAt(), List.of(), schedules.get(round.getId()),round.getSlotMutationId()));
         }).toList();
         return PageResponse.of(result, items);
+    }
+
+    /** DG-04: mọi vòng mentor được mời, dùng để lập danh sách phiếu cần đánh giá. */
+    @Transactional(readOnly = true)
+    public List<MentorEvaluationRoundResponse> listForEvaluation(AuthPrincipal actor) {
+        requireMentor(actor);
+        return rounds.findForEvaluation(mentors.email(actor.getUserId()));
     }
 
     @Transactional

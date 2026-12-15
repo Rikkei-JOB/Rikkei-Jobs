@@ -1,6 +1,7 @@
 package com.rikkei.jobs.assessment.repository;
 
 import com.rikkei.jobs.assessment.entity.Evaluation;
+import com.rikkei.jobs.assessment.entity.EvaluationContext;
 import com.rikkei.jobs.assessment.entity.EvaluationStatus;
 import jakarta.persistence.LockModeType;
 import java.util.List;
@@ -19,6 +20,10 @@ public interface EvaluationRepository extends JpaRepository<Evaluation, UUID> {
     boolean existsByTemplateId(UUID templateId);
 
     Optional<Evaluation> findByUserIdAndInternshipBatchKeyAndMentorId(UUID userId, UUID batchId, UUID mentorId);
+
+    Optional<Evaluation> findByInterviewRoundIdAndMentorId(UUID interviewRoundId, UUID mentorId);
+
+    List<Evaluation> findByMentorIdAndContext(UUID mentorId, EvaluationContext context);
 
     /** SELECT ... FOR UPDATE: hai lần submit đồng thời chạy lần lượt. Chỉ gọi trong transaction. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
