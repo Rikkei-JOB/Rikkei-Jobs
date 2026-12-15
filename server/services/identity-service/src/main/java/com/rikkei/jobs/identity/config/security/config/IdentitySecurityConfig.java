@@ -9,6 +9,7 @@ import com.rikkei.jobs.identity.config.AppProperties;
 import com.rikkei.jobs.identity.config.security.InternalKeyFilter;
 import com.rikkei.jobs.identity.config.security.jwt.IdentityJwtAuthenticationFilter;
 import com.rikkei.jobs.identity.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -51,6 +52,7 @@ public class IdentitySecurityConfig {
                                            JwtUtils jwtUtils,
                                            UserRepository userRepository,
                                            ObjectMapper objectMapper,
+                                           @Value("${app.evaluation.internal-key:${INTERNAL_SERVICE_KEY:}}") String evaluationKey,
                                            CorsConfigurationSource corsConfigurationSource,
                                            AuthenticationEntryPointHandler authenticationEntryPointHandler,
                                            AccessDeniedExceptionHandler accessDeniedExceptionHandler) throws Exception {
@@ -72,7 +74,7 @@ public class IdentitySecurityConfig {
                 );
 
         http.addFilterBefore(
-                new InternalKeyFilter(properties.getInternal().getServiceKey(), objectMapper),
+                new InternalKeyFilter(properties.getInternal().getServiceKey(), evaluationKey, objectMapper),
                 UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(
                 new IdentityJwtAuthenticationFilter(jwtUtils, userRepository, objectMapper),

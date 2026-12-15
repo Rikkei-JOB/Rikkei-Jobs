@@ -15,7 +15,10 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 
-@TestPropertySource(properties = "app.evaluation.session-secret=identity-evaluation-test-secret-with-32-bytes")
+@TestPropertySource(properties = {
+    "app.evaluation.session-secret=identity-evaluation-test-secret-with-32-bytes",
+    "app.evaluation.internal-key=test-key"
+})
 class InternalEvaluationIdentityApiTest extends InternalUserApiTest {
     private static final String ROOT = "/internal/evaluation-identities/";
 

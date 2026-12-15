@@ -24,10 +24,14 @@ public class InternalMentorEvidenceController {
     public record MentorEvidenceResult(String evaluationRef, int recordCount) {}
     private final SkillProfileService service;
     private final String key;
+    private final String evaluationKey;
 
     public InternalMentorEvidenceController(SkillProfileService service,
-        @Value("${app.profile.internal-service-key:}") String key) {
-        this.service = service; this.key = key;
+        @Value("${app.profile.internal-service-key:}") String key,
+        @Value("${app.evaluation.internal-key:${INTERNAL_SERVICE_KEY:}}") String evaluationKey) {
+        this.service = service;
+        this.key = key;
+        this.evaluationKey = evaluationKey;
     }
 
     @PostMapping("/{userId}/mentor-skills")
@@ -35,8 +39,20 @@ public class InternalMentorEvidenceController {
     public MentorEvidenceResult writeMentorSkills(@PathVariable UUID userId,
         @RequestHeader(value = "X-Internal-Key", required = false) String provided,
         @RequestBody MentorEvidenceRequest request) {
-        if (key == null || key.isBlank() || provided == null || !MessageDigest.isEqual(
-            key.getBytes(StandardCharsets.UTF_8), provided.getBytes(StandardCharsets.UTF_8))) {
+        return importEvidence(userId, key, provided, request);
+    }
+
+    @PostMapping("/{userId}/assessment-mentor-skills")
+    public MentorEvidenceResult writeScopedAssessmentEvidence(@PathVariable UUID userId,
+        @RequestHeader(value = "X-Internal-Key", required = false) String provided,
+        @RequestBody MentorEvidenceRequest request) {
+        return importEvidence(userId, evaluationKey, provided, request);
+    }
+
+    private MentorEvidenceResult importEvidence(UUID userId, String expectedKey, String provided,
+            MentorEvidenceRequest request) {
+        if (expectedKey == null || expectedKey.isBlank() || provided == null || !MessageDigest.isEqual(
+            expectedKey.getBytes(StandardCharsets.UTF_8), provided.getBytes(StandardCharsets.UTF_8))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Khoá dịch vụ nội bộ không hợp lệ.");
         }
         if (request == null) throw new BadRequestException("Thiếu nội dung yêu cầu.");

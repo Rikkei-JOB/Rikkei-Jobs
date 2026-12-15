@@ -12,4 +12,6 @@ public interface ProfileEvidenceClient {
      * @throws com.rikkei.jobs.assessment.config.ExternalUnavailableException khi profile-service lỗi hoặc không phản hồi
      */
     void pushMentorEvidence(UUID userId, String evaluationRef, List<MentorSkillRecord> records, String bearerToken);
+
+    void pushScopedMentorEvidence(UUID userId, String evaluationRef, List<MentorSkillRecord> records);
 }

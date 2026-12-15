@@ -100,6 +100,7 @@ services:
     environment:
       <<: *backend-env
       SERVER_PORT: "8081"
+      EVALUATION_SESSION_SECRET: ${EVALUATION_SESSION_SECRET:-}
       DEV_DATA_ENABLED: ${DEV_DATA_ENABLED:-true}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-28800000}
       MAIL_ENABLED: ${MAIL_ENABLED:-true}
@@ -238,6 +239,10 @@ services:
     environment:
       <<: *backend-env
       SERVER_PORT: "8087"
+      EVALUATION_SESSION_SECRET: ${EVALUATION_SESSION_SECRET:-}
+      LMS_BASE_URL: http://mock:9000
+      LMS_SERVICE_KEY: ${LMS_SERVICE_KEY:-dev-key}
+      PM_EVALUATION_SERVICE_KEY: ${PM_EVALUATION_SERVICE_KEY:-${LMS_SERVICE_KEY:-dev-key}}
       IDENTITY_SERVICE_URL: http://identity-service:8081
       # Ghi bằng chứng mentor (DG-01) và nhật ký mẫu phiếu (NT-12) sang profile-service; mặc định localhost không tới được trong container.
       PROFILE_SERVICE_URL: ${DOCKER_ASSESSMENT_PROFILE_URL:-http://profile-service:8082}

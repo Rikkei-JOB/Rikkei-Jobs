@@ -1,10 +1,14 @@
 package com.rikkei.jobs.assessment.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rikkei.jobs.assessment.repository.EvaluationLinkRepository;
 import com.rikkei.jobs.common.config.security.config.AccessDeniedExceptionHandler;
 import com.rikkei.jobs.common.config.security.config.AuthenticationEntryPointHandler;
 import com.rikkei.jobs.common.config.security.config.SecurityConfig;
 import com.rikkei.jobs.common.config.security.jwt.JwtAuthenticationFilter;
 import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -23,7 +27,11 @@ public class AssessmentSecurityConfig {
       HttpSecurity http,
       JwtUtils jwtUtils,
       AuthenticationEntryPointHandler authenticationEntryPointHandler,
-      AccessDeniedExceptionHandler accessDeniedExceptionHandler)
+      AccessDeniedExceptionHandler accessDeniedExceptionHandler,
+      ObjectMapper json,
+      EvaluationLinkRepository evaluationLinks,
+      @Value("${app.evaluation.session-secret:${EVALUATION_SESSION_SECRET:}}") String evaluationSecret,
+      @Value("${app.evaluation.service-key:${PM_EVALUATION_SERVICE_KEY:${LMS_SERVICE_KEY:}}}") String pmKey)
       throws Exception {
     http.csrf(AbstractHttpConfigurer::disable)
         .cors(Customizer.withDefaults())
@@ -41,6 +49,8 @@ public class AssessmentSecurityConfig {
                     .requestMatchers(
                         "/actuator/health/**", "/actuator/info", "/actuator/prometheus")
                     .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/integrations/pm/evaluation-links", "/evaluate/redeem")
+                    .permitAll()
                     .requestMatchers(HttpMethod.POST, "/internal/internships/feedback")
                     .permitAll()
                     .requestMatchers(SecurityConfig.API_DOCS_PATHS)
@@ -51,8 +61,14 @@ public class AssessmentSecurityConfig {
                     .hasRole("ADMIN")
                     .anyRequest()
                     .authenticated());
-    http.addFilterBefore(
-        new JwtAuthenticationFilter(jwtUtils), UsernamePasswordAuthenticationFilter.class);
+    http.addFilterBefore(new EvaluationLinkRequestFilter(evaluationSecret, evaluationLinks, json, pmKey),
+        UsernamePasswordAuthenticationFilter.class);
+    http.addFilterAfter(new JwtAuthenticationFilter(jwtUtils) {
+      @Override
+      protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getAttribute(EvaluationLinkRequestFilter.SCOPED_SESSION) != null;
+      }
+    }, EvaluationLinkRequestFilter.class);
     return http.build();
   }
 }
