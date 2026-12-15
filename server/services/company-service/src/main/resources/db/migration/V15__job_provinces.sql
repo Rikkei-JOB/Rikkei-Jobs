@@ -75,5 +75,6 @@ JOIN (VALUES
     ('thành phố hà nội', 'HA_NOI'),
     ('tp đà nẵng', 'DA_NANG'),
     ('thành phố đà nẵng', 'DA_NANG')
-) AS m (name_key, code) ON m.name_key = LOWER(TRIM(j.city))
+-- TRANSLATE 'Đ'->'đ' trước LOWER: trên PostgreSQL locale C, LOWER không hạ chữ Đ (Đà Nẵng, Đắk Lắk...) nên sẽ bỏ NULL.
+) AS m (name_key, code) ON m.name_key = LOWER(TRANSLATE(TRIM(j.city), 'Đ', 'đ'))
 WHERE NOT EXISTS (SELECT 1 FROM job_provinces jp WHERE jp.job_id = j.id);

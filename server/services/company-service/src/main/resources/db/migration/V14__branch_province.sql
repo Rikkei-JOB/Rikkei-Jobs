@@ -58,5 +58,7 @@ SET province_code = (
         ('tp đà nẵng', 'DA_NANG'),
         ('thành phố đà nẵng', 'DA_NANG')
     ) AS m (name_key, code)
-    WHERE m.name_key = LOWER(TRIM(company_branch.city))
+    -- TRANSLATE 'Đ'->'đ' trước LOWER: trên PostgreSQL locale C, LOWER không hạ chữ Đ nên các tỉnh Đà Nẵng,
+    -- Đắk Lắk, Điện Biên, Đồng Nai, Đồng Tháp, Lâm Đồng sẽ không khớp và bị bỏ NULL.
+    WHERE m.name_key = LOWER(TRANSLATE(TRIM(company_branch.city), 'Đ', 'đ'))
 );
