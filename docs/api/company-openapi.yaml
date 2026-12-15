@@ -2058,7 +2058,10 @@ components:
         address: { type: string, maxLength: 255, nullable: true }
         city: { type: string, maxLength: 100, nullable: true }
         website: { type: string, maxLength: 255, nullable: true, description: Rỗng hoặc bắt đầu bằng http:// hoặc https://, example: 'https://example.com' }
-        description: { type: string, nullable: true }
+        description:
+          type: string
+          nullable: true
+          description: 'Nhận HTML tối giản cho phép các thẻ p, br, strong, em, ul, ol, li, a (href chỉ nhận http, https, mailto; server tự thêm rel="noopener noreferrer"). Server lọc trước khi lưu (chỉ còn thẻ rỗng hoặc khoảng trắng lưu thành null). Văn bản thuần cũ vẫn hợp lệ và giữ nguyên. Giới hạn tối đa 3.000 ký tự tính theo văn bản thuần (bỏ thẻ) và trần HTML thô 50.000 ký tự; vượt trả 400 VALIDATION_ERROR với errors.description ("Tối đa 3000 ký tự").'
     UpdateCompanyRequest:
       type: object
       required: [name]
@@ -2070,7 +2073,10 @@ components:
         address: { type: string, maxLength: 255, nullable: true }
         city: { type: string, maxLength: 100, nullable: true }
         website: { type: string, maxLength: 255, nullable: true, description: Rỗng hoặc bắt đầu bằng http:// hoặc https:// }
-        description: { type: string, nullable: true }
+        description:
+          type: string
+          nullable: true
+          description: 'Nhận HTML tối giản cho phép các thẻ p, br, strong, em, ul, ol, li, a (href chỉ nhận http, https, mailto; server tự thêm rel="noopener noreferrer"). Server lọc trước khi lưu (chỉ còn thẻ rỗng hoặc khoảng trắng lưu thành null). Văn bản thuần cũ vẫn hợp lệ và giữ nguyên. Giới hạn tối đa 3.000 ký tự tính theo văn bản thuần (bỏ thẻ) và trần HTML thô 50.000 ký tự; vượt trả 400 VALIDATION_ERROR với errors.description ("Tối đa 3000 ký tự").'
     CompanyResponse:
       type: object
       properties:
@@ -2083,7 +2089,10 @@ components:
         city: { type: string, nullable: true }
         website: { type: string, nullable: true }
         logoUrl: { type: string, nullable: true, description: 'Đường dẫn tương đối, ví dụ /companies/logos/<uuid>.png. Ghép sau tiền tố /api/v1 khi hiển thị.' }
-        description: { type: string, nullable: true }
+        description:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự (vượt khi ghi trả 400 VALIDATION_ERROR, errors.description).'
         status: { $ref: '#/components/schemas/CompanyStatus' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -2257,9 +2266,18 @@ components:
         workMode: { allOf: [{ $ref: '#/components/schemas/WorkMode' }], nullable: true }
         salaryMin: { type: integer, format: int64, minimum: 0, nullable: true, description: VND }
         salaryMax: { type: integer, format: int64, minimum: 0, nullable: true, description: 'VND; khi có cả hai thì salaryMin <= salaryMax (lỗi ở errors.salaryMax)' }
-        description: { type: string, nullable: true }
-        requirements: { type: string, nullable: true, description: 'Yêu cầu khác (văn bản tự do, hệ thống không so khớp), ví dụ tiếng Nhật N3' }
-        benefits: { type: string, nullable: true }
+        description:
+          type: string
+          nullable: true
+          description: 'Nhận HTML tối giản cho phép các thẻ p, br, strong, em, ul, ol, li, a (href chỉ nhận http, https, mailto; server tự thêm rel="noopener noreferrer"). Server lọc trước khi lưu (chỉ còn thẻ rỗng hoặc khoảng trắng lưu thành null). Văn bản thuần cũ vẫn hợp lệ và giữ nguyên. Giới hạn tối đa 5.000 ký tự tính theo văn bản thuần (bỏ thẻ) và trần HTML thô 50.000 ký tự; vượt trả 400 VALIDATION_ERROR với errors.description ("Tối đa 5000 ký tự"). Ở bước gửi duyệt và sửa JD APPROVED, mô tả chỉ có thẻ rỗng bị coi là thiếu (400 VALIDATION_ERROR, errors.description: "Không được để trống").'
+        requirements:
+          type: string
+          nullable: true
+          description: 'Yêu cầu khác (văn bản tự do, hệ thống không so khớp, ví dụ tiếng Nhật N3). Nhận HTML tối giản cho phép các thẻ p, br, strong, em, ul, ol, li, a (href chỉ nhận http, https, mailto; server tự thêm rel="noopener noreferrer"). Server lọc trước khi lưu (chỉ còn thẻ rỗng hoặc khoảng trắng lưu thành null). Văn bản thuần cũ vẫn hợp lệ và giữ nguyên. Giới hạn tối đa 3.000 ký tự tính theo văn bản thuần (bỏ thẻ) và trần HTML thô 50.000 ký tự; vượt trả 400 VALIDATION_ERROR với errors.requirements ("Tối đa 3000 ký tự").'
+        benefits:
+          type: string
+          nullable: true
+          description: 'Nhận HTML tối giản cho phép các thẻ p, br, strong, em, ul, ol, li, a (href chỉ nhận http, https, mailto; server tự thêm rel="noopener noreferrer"). Server lọc trước khi lưu (chỉ còn thẻ rỗng hoặc khoảng trắng lưu thành null). Văn bản thuần cũ vẫn hợp lệ và giữ nguyên. Giới hạn tối đa 3.000 ký tự tính theo văn bản thuần (bỏ thẻ) và trần HTML thô 50.000 ký tự; vượt trả 400 VALIDATION_ERROR với errors.benefits ("Tối đa 3000 ký tự").'
         deadline: { type: string, format: date, nullable: true, description: 'yyyy-MM-dd, ngày cuối nhận hồ sơ; >= hôm nay theo Asia/Ho_Chi_Minh, kiểm cả khi lưu nháp' }
         skills:
           type: array
@@ -2289,9 +2307,18 @@ components:
         workMode: { allOf: [{ $ref: '#/components/schemas/WorkMode' }], nullable: true }
         salaryMin: { type: integer, format: int64, nullable: true }
         salaryMax: { type: integer, format: int64, nullable: true }
-        description: { type: string, nullable: true }
-        requirements: { type: string, nullable: true }
-        benefits: { type: string, nullable: true }
+        description:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 5.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự (vượt khi ghi trả 400 VALIDATION_ERROR, errors.description); ở bước gửi duyệt, mô tả chỉ có thẻ rỗng bị coi là thiếu.'
+        requirements:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự (vượt khi ghi trả 400 VALIDATION_ERROR, errors.requirements).'
+        benefits:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự (vượt khi ghi trả 400 VALIDATION_ERROR, errors.benefits).'
         deadline: { type: string, format: date, nullable: true }
         status: { $ref: '#/components/schemas/JobStatus' }
         rejectReason: { type: string, nullable: true, description: Chỉ khác null khi status = REJECTED }
@@ -2367,7 +2394,10 @@ components:
         city: { type: string, nullable: true }
         address: { type: string, nullable: true }
         website: { type: string, nullable: true }
-        description: { type: string, nullable: true }
+        description:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự.'
         openJobs: { type: integer, format: int64 }
     PublicJobItem:
       type: object
@@ -2411,9 +2441,18 @@ components:
         workMode: { allOf: [{ $ref: '#/components/schemas/WorkMode' }], nullable: true }
         salaryMin: { type: integer, format: int64, nullable: true }
         salaryMax: { type: integer, format: int64, nullable: true }
-        description: { type: string, nullable: true }
-        requirements: { type: string, nullable: true }
-        benefits: { type: string, nullable: true }
+        description:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 5.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự.'
+        requirements:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự.'
+        benefits:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự.'
         deadline: { type: string, format: date, nullable: true }
         createdAt: { type: string, format: date-time }
         skills:

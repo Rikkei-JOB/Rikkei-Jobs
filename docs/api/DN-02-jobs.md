@@ -48,7 +48,7 @@ Schema `company`, migration `V3__jobs.sql` (V1, V2 của DN-01/DN-05 giữ nguy�
 | `branch_id` | UUID, FK → `company_branch.id` | dữ liệu cũ chỉ đọc (`V12__job_branch.sql`), index `idx_jobs_branch`; JD mới luôn `NULL`, request không còn nhận `branchId` |
 | `work_mode` | VARCHAR(10) | CHECK `ONSITE`, `REMOTE`, `HYBRID` |
 | `salary_min`, `salary_max` | BIGINT | VND, `>= 0`, CHECK `salary_min <= salary_max` khi có cả hai; để trống = thoả thuận |
-| `description`, `requirements`, `benefits` | TEXT | `requirements` là "Yêu cầu khác" |
+| `description`, `requirements`, `benefits` | TEXT | `requirements` là "Yêu cầu khác"; lưu HTML tối giản đã lọc hoặc văn bản thuần cũ (xem mục 3) |
 | `deadline` | DATE | ngày cuối nhận hồ sơ theo giờ `Asia/Ho_Chi_Minh`, nhận hết ngày đó |
 | `status` | VARCHAR(10), NOT NULL, mặc định `DRAFT` | CHECK `DRAFT`, `PENDING`, `APPROVED`, `REJECTED`, `CLOSED` |
 | `reviewed_by`, `reviewed_at`, `reject_reason` | UUID, TIMESTAMPTZ, VARCHAR(1000) | cán bộ duyệt / trả lại / đóng ghi vào đây (DN-07) |
@@ -112,7 +112,36 @@ Quy tắc địa điểm (`provinceCodes`), thay cho quy tắc gắn chi nhánh 
 4. **Gửi duyệt và sửa JD `APPROVED`:** `POST /jobs/{id}/submit` và sửa JD `APPROVED` (gồm `PUT /jobs/{id}` và `PUT /jobs/{id}/skills`) cần ít nhất một tỉnh, nếu không là 400 `errors.provinceCodes`: `"Vui lòng chọn ít nhất một tỉnh/thành"`. Lưu nháp không bắt buộc tỉnh.
 5. **Tìm việc công khai:** `GET /public/jobs?provinceCode=HA_NOI` lọc JD có tỉnh đó (khớp đúng mã), kết hợp AND với các bộ lọc khác. Bộ lọc `city` cũ (khớp một phần theo chuỗi) vẫn còn.
 
-`JobResponse`: `id, companyId, title, position, level, type, quantity, city, address, provinces, branchId, branchName, workMode, salaryMin, salaryMax, description, requirements, benefits, deadline, status, rejectReason, reviewedAt, createdAt, updatedAt, skills`. `provinces` là mảng `[{code, name}]` theo thứ tự danh mục (`[]` khi chưa chọn); `city` là chuỗi hiển thị do hệ thống ghép; `address`, `branchId` và `branchName` là dữ liệu cũ chỉ đọc, `null` với JD mới. `rejectReason` chỉ khác `null` khi `REJECTED`. `skills` sắp bắt buộc trước rồi `minScore` giảm dần; backend không trả tên kỹ năng, frontend ghép với danh mục `GET /skills`.
+Quy tắc nội dung HTML cho `description`, `requirements`, `benefits` (UI-02):
+
+1. **Thẻ cho phép và lọc trước khi lưu:** nhận HTML tối giản gồm `p, br, strong, em, ul, ol, li, a` (thuộc tính `href` chỉ nhận giao thức `http`, `https`, `mailto`; server tự thêm `rel="noopener noreferrer"`). Server lọc bằng `HtmlSanitizer` trước khi lưu; thẻ lạ, script hoặc thuộc tính không hợp lệ bị loại bỏ. Nếu sau khi lọc không còn chữ hiển thị (chỉ có thẻ rỗng, khoảng trắng hoặc `&nbsp;`) thì lưu thành `null`.
+2. **Tương thích văn bản thuần cũ:** chuỗi không bắt đầu bằng thẻ HTML (văn bản thuần) vẫn hợp lệ và được giữ nguyên khi lưu/đọc.
+3. **Giới hạn độ dài:** tính theo **văn bản thuần** (bỏ thẻ HTML, giải mã thực thể cơ bản) cộng trần cứng **50.000** ký tự cho chuỗi HTML thô của mỗi trường:
+   - `description`: tối đa **5.000** ký tự văn bản thuần, trần HTML thô **50.000** ký tự (`errors.description`: `"Tối đa 5000 ký tự"`).
+   - `requirements`: tối đa **3.000** ký tự văn bản thuần, trần HTML thô **50.000** ký tự (`errors.requirements`: `"Tối đa 3000 ký tự"`).
+   - `benefits`: tối đa **3.000** ký tự văn bản thuần, trần HTML thô **50.000** ký tự (`errors.benefits`: `"Tối đa 3000 ký tự"`).
+   - Vượt giới hạn văn bản thuần hoặc trần HTML thô trả 400 `VALIDATION_ERROR` kèm `errors.<trường>`. (Mô tả công ty `description` trong API công ty dùng cùng bộ lọc, giới hạn **3.000** ký tự văn bản thuần và trần HTML thô **50.000** ký tự, lỗi `errors.description`.)
+4. **Kiểm tra ở bước gửi duyệt (và sửa JD `APPROVED`):** `description` chỉ có thẻ rỗng (ví dụ `<p></p>`, `<p>&nbsp;</p>`, `<p><br></p>`) bị coi là thiếu → 400 `VALIDATION_ERROR`, `errors.description`: `"Không được để trống"`.
+
+Ví dụ request `POST /jobs` có nội dung HTML:
+
+```json
+{
+  "title": "Junior Backend Developer (Java/Spring Boot)",
+  "position": "Backend Developer",
+  "level": "JUNIOR",
+  "type": "FULLTIME",
+  "quantity": 2,
+  "provinceCodes": ["HA_NOI", "DA_NANG"],
+  "workMode": "HYBRID",
+  "deadline": "2027-01-31",
+  "description": "<p>Phát triển dịch vụ <strong>Spring Boot</strong> cho nền tảng tuyển dụng.</p><ul><li>Thiết kế API REST và tối ưu truy vấn SQL</li><li>Phối hợp đánh giá mã nguồn theo nhóm</li></ul>",
+  "requirements": "<p>Ưu tiên <em>tiếng Nhật N3</em> hoặc có kinh nghiệm Docker.</p>",
+  "benefits": "<p>Xem chi tiết phúc lợi tại <a href=\"https://rikkei.vn/careers\">trang tuyển dụng</a>.</p>"
+}
+```
+
+`JobResponse`: `id, companyId, title, position, level, type, quantity, city, address, provinces, branchId, branchName, workMode, salaryMin, salaryMax, description, requirements, benefits, deadline, status, rejectReason, reviewedAt, createdAt, updatedAt, skills`. `provinces` là mảng `[{code, name}]` theo thứ tự danh mục (`[]` khi chưa chọn); `city` là chuỗi hiển thị do hệ thống ghép; `address`, `branchId` và `branchName` là dữ liệu cũ chỉ đọc, `null` với JD mới. `description`, `requirements`, `benefits` trả HTML tối giản đã lọc (hoặc văn bản thuần cũ). `rejectReason` chỉ khác `null` khi `REJECTED`. `skills` sắp bắt buộc trước rồi `minScore` giảm dần; backend không trả tên kỹ năng, frontend ghép với danh mục `GET /skills`.
 
 ### Kiểm tra dữ liệu
 
@@ -120,9 +149,9 @@ Lỗi quy tắc nghiệp vụ → 400 `VALIDATION_ERROR`, message "Dữ liệu k
 
 | Mức | Khi nào | Điều kiện |
 | --- | --- | --- |
-| Mọi lần lưu | `POST /jobs`, `PUT /jobs/{id}` | `title` không rỗng, ≤ 255; `quantity >= 1`; `salaryMin`, `salaryMax >= 0`; `salaryMin <= salaryMax` khi có cả hai (`errors.salaryMax`); `deadline >= hôm nay` theo `Asia/Ho_Chi_Minh` (`errors.deadline`, áp dụng cả khi lưu nháp); độ dài chuỗi theo cột; mọi mã trong `provinceCodes` có trong danh mục (`errors.provinceCodes` `"Tỉnh/thành không hợp lệ"`) |
+| Mọi lần lưu | `POST /jobs`, `PUT /jobs/{id}` | `title` không rỗng, ≤ 255; `quantity >= 1`; `salaryMin`, `salaryMax >= 0`; `salaryMin <= salaryMax` khi có cả hai (`errors.salaryMax`); `deadline >= hôm nay` theo `Asia/Ho_Chi_Minh` (`errors.deadline`, áp dụng cả khi lưu nháp); độ dài chuỗi theo cột; nội dung HTML `description` ≤ 5.000, `requirements` ≤ 3.000, `benefits` ≤ 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự (`errors.description`, `errors.requirements`, `errors.benefits`), server lọc trước khi lưu; mọi mã trong `provinceCodes` có trong danh mục (`errors.provinceCodes` `"Tỉnh/thành không hợp lệ"`) |
 | Kỹ năng | `skills` trong `POST`/`PUT`, hoặc `PUT /jobs/{id}/skills` | tối đa 20, không trùng `skillId`, `minScore` nguyên 1–100, `required` không null, mọi `skillId` có trong danh mục (`errors.skills` hoặc `errors["skills[i].minScore"]`); mảng rỗng hợp lệ |
-| Gửi duyệt | `submit`, và mọi lần sửa JD `APPROVED` (gồm `PUT /jobs/{id}/skills`) | đủ `title`, `position`, `level`, `type`, `quantity`, ít nhất một tỉnh (`errors.provinceCodes` `"Vui lòng chọn ít nhất một tỉnh/thành"`), `workMode`, `deadline`, `description`; `deadline >= hôm nay`; lương đúng quy tắc trên; ≥ 1 kỹ năng `required = true` (`errors.skills` "Cần ít nhất một kỹ năng bắt buộc"); không còn ràng buộc chi nhánh. `errors` liệt kê **mọi** điều kiện sai cùng lúc |
+| Gửi duyệt | `submit`, và mọi lần sửa JD `APPROVED` (gồm `PUT /jobs/{id}/skills`) | đủ `title`, `position`, `level`, `type`, `quantity`, ít nhất một tỉnh (`errors.provinceCodes` `"Vui lòng chọn ít nhất một tỉnh/thành"`), `workMode`, `deadline`, `description` (chỉ có thẻ HTML rỗng hoặc khoảng trắng/`&nbsp;` bị coi là thiếu, `errors.description` `"Không được để trống"`); `deadline >= hôm nay`; lương đúng quy tắc trên; ≥ 1 kỹ năng `required = true` (`errors.skills` "Cần ít nhất một kỹ năng bắt buộc"); không còn ràng buộc chi nhánh. `errors` liệt kê **mọi** điều kiện sai cùng lúc |
 
 "Hôm nay" lấy từ bean `Clock` theo giờ Việt Nam: lúc 23:30 UTC ngày 17/11 (06:30 ngày 18/11 giờ VN) thì hạn nộp 17/11 đã là quá khứ.
 
@@ -132,7 +161,7 @@ Lỗi quy tắc nghiệp vụ → 400 `VALIDATION_ERROR`, message "Dữ liệu k
 | --- | --- | --- |
 | `JOB_NOT_EDITABLE` | 409 | sửa (`PUT /jobs/{id}`, `PUT /jobs/{id}/skills`) JD đang `PENDING` hoặc `CLOSED` — "JD đang chờ duyệt hoặc đã đóng, không sửa được" |
 | `INVALID_JOB_STATUS` | 409 | `submit` khi JD không ở `DRAFT`/`REJECTED` (kể cả bấm gửi duyệt lần hai), `close` khi JD không ở `APPROVED` |
-| `VALIDATION_ERROR` | 400 | `errors.provinceCodes`: `"Tỉnh/thành không hợp lệ"` (mã không có trong danh mục khi lưu); `"Vui lòng chọn ít nhất một tỉnh/thành"` (gửi duyệt / sửa JD `APPROVED` khi JD chưa có tỉnh) |
+| `VALIDATION_ERROR` | 400 | `errors.provinceCodes`: `"Tỉnh/thành không hợp lệ"` (mã không có trong danh mục khi lưu); `"Vui lòng chọn ít nhất một tỉnh/thành"` (gửi duyệt / sửa JD `APPROVED` khi JD chưa có tỉnh); `errors.description` / `errors.requirements` / `errors.benefits`: `"Tối đa 5000 ký tự"` / `"Tối đa 3000 ký tự"` khi vượt giới hạn văn bản thuần hoặc trần HTML thô 50.000 ký tự; `errors.description`: `"Không được để trống"` khi gửi duyệt hoặc sửa JD `APPROVED` mà mô tả rỗng hoặc chỉ có thẻ HTML rỗng |
 
 Xung đột `@Version` (hai lần lưu cùng lúc) → 409 `CONFLICT`. Lưu chỉ kỹ năng cũng tăng `version` của JD.
 
