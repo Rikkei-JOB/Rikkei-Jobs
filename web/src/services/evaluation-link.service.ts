@@ -1,9 +1,8 @@
 import { env } from "@/config/env";
+import type { Evaluation, EvaluationDraft } from "@/interface/evaluation";
 import { ApiError } from "@/services/api";
 
-export type EvaluationStatus = "DRAFT" | "SUBMITTED";
-
-interface EvaluationSession {
+export interface EvaluationSession {
   evaluationId: string;
   accessToken: string;
   expiresAt: string;
@@ -12,33 +11,7 @@ interface EvaluationSession {
 }
 
 interface RedeemedLink extends EvaluationSession {
-  status: EvaluationStatus;
-}
-
-interface Criterion {
-  criterionId: string;
-  skillCode: string;
-  description: string;
-  weight: number;
-}
-
-export interface EvaluationScoreInput {
-  criterionId: string;
-  score: number;
-  comment: string | null;
-}
-
-export interface InternshipEvaluation {
-  id: string;
-  status: EvaluationStatus;
-  criteria: Criterion[];
-  scores: EvaluationScoreInput[];
-  overallComment: string | null;
-}
-
-interface DraftInput {
-  scores: EvaluationScoreInput[];
-  overallComment: string | null;
+  status: Evaluation["status"];
 }
 
 const sessionKey = (evaluationId: string) => `tt04-evaluation:${evaluationId}`;
@@ -89,17 +62,17 @@ export const evaluationLinkService = {
   },
 
   get(session: EvaluationSession, signal?: AbortSignal) {
-    return request<InternshipEvaluation>(`/evaluations/${encodeURIComponent(session.evaluationId)}`,
+    return request<Evaluation>(`/evaluations/${encodeURIComponent(session.evaluationId)}`,
       { token: session.accessToken, signal });
   },
 
-  save(session: EvaluationSession, body: DraftInput) {
-    return request<InternshipEvaluation>(`/evaluations/${encodeURIComponent(session.evaluationId)}`,
+  save(session: EvaluationSession, body: EvaluationDraft) {
+    return request<Evaluation>(`/evaluations/${encodeURIComponent(session.evaluationId)}`,
       { method: "PUT", token: session.accessToken, body });
   },
 
   submit(session: EvaluationSession) {
-    return request<InternshipEvaluation>(`/evaluations/${encodeURIComponent(session.evaluationId)}/submit`,
+    return request<Evaluation>(`/evaluations/${encodeURIComponent(session.evaluationId)}/submit`,
       { method: "POST", token: session.accessToken });
   },
 };
