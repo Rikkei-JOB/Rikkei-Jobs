@@ -46,4 +46,4 @@
 
 Các mã lỗi tích hợp gồm `INVALID_SERVICE_KEY` (401), `EVALUATION_ASSIGNMENT_MISMATCH` (403), `EVALUATION_LINK_INVALID` (404), `EVALUATION_BATCH_UNMAPPED` và `EVALUATION_ACCOUNT_MISMATCH` (409), `EVALUATION_LINK_EXPIRED` (410), `EVALUATION_INTEGRATION_UNAVAILABLE` (503).
 
-Màn `/evaluate/form/{evaluationId}` nằm ngoài layout bắt đăng nhập chung và dùng API DG-01. Thành phần `InternshipEvaluationForm` là điểm tích hợp để DG-04 tái sử dụng khi route của task đó lên `test`.
+Màn `/evaluate/form/{evaluationId}` nằm ngoài layout bắt đăng nhập chung và dùng API DG-01. Màn này và `/mentor/evaluations/{id}` của [DG-04](DG-04-mentor-evaluations.md) dùng chung `EvaluationForm` (tự lưu nháp, hộp xác nhận trước khi gửi, cảnh báo khi rời trang), chỉ khác nguồn phiên. Phiên từ link chỉ đọc được một phiếu nên màn này không có phần tóm tắt ứng viên.
