@@ -108,6 +108,8 @@ Hai PUT cập nhật vòng HR và mentor chỉ nhận PASS/FAIL khi lịch xác 
 
 PUT `/recruitment/applications/{id}/rounds/{roundId}` và PUT `/recruitment/mentor/rounds/{roundId}` nhận `{ "result": "PASS", "note": "Nhận xét" }`. Kết quả PASS/FAIL cho từng vòng; PENDING biểu thị chưa đánh giá hoặc đặt lại kết quả. Không nhập/hiển thị điểm phỏng vấn, không tự đổi trạng thái đơn. Score lịch sử chỉ giữ để bảo toàn dữ liệu; cập nhật result/note không đổi score cũ và revision mới giữ nguyên oldScore/newScore. Điểm phù hợp DN-06 không thay đổi.
 
+Trường `note` của vòng (và `oldNote`/`newNote` trong revision) nhận HTML tối giản: chỉ các thẻ `p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `a` (href chỉ `http`, `https`, `mailto`; server thêm `rel`). `InterviewRoundService.saveResult` (cả đường mentor và HR) lọc HTML trước khi lưu; văn bản thuần cũ (không bắt đầu bằng thẻ) vẫn hợp lệ và được giữ nguyên. Giới hạn 2000 ký tự theo văn bản thuần, trần HTML thô 50.000 ký tự; vượt một trong hai thì HTTP 400 với message "Ghi chú vòng phỏng vấn quá dài.". Response trả chuỗi đã lọc; ghi chú rỗng (ví dụ `<p>&nbsp;</p>`) được lưu là null. Migration V19 nới `interview_rounds.note`, `interview_round_revisions.old_note` và `new_note` lên VARCHAR(50000). Nơi hiển thị cần dùng `stripHtml` hoặc `RichTextView`.
+
 
 ## Tìm kiếm danh sách (04/12/2026)
 
