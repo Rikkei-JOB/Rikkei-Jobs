@@ -23,6 +23,7 @@ import com.rikkei.jobs.profile.service.admin.AdminRecordService;
 import com.rikkei.jobs.profile.service.admin.AdminSkillService;
 import com.rikkei.jobs.profile.service.admin.ChangeLogService;
 import com.rikkei.jobs.profile.service.admin.DataReportService;
+import com.rikkei.jobs.profile.service.admin.ScoreWeightApplyService;
 import com.rikkei.jobs.profile.service.admin.ScoreWeightService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -58,6 +59,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminController {
     private final AdminSkillService skills;
     private final ScoreWeightService weights;
+    private final ScoreWeightApplyService applyService;
     private final AdminRecordService records;
     private final DataReportService reports;
     private final ChangeLogService changeLogs;
@@ -106,7 +108,7 @@ public class AdminController {
     @PutMapping("/score-weights")
     public ScoreWeightsView updateWeights(@Valid @RequestBody UpdateScoreWeightsRequest request,
                                           @AuthenticationPrincipal AuthPrincipal principal) {
-        return weights.update(request, principal.getUserId());
+        return applyService.updateAndRecompute(request, principal.getUserId());
     }
 
     // ---------- Hồ sơ, bằng chứng ----------
