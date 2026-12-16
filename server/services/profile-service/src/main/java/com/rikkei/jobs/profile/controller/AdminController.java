@@ -11,7 +11,9 @@ import com.rikkei.jobs.profile.dto.admin.AdminDtos.DeleteSkillResult;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.EvidenceAdminView;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.EvidenceUpdateRequest;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.ResolveDataReportRequest;
+import com.rikkei.jobs.profile.dto.admin.AdminDtos.ScoreAdjustmentView;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.ScoreWeightsView;
+import com.rikkei.jobs.profile.dto.admin.AdminDtos.SetScoreAdjustmentRequest;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.SkillAdminView;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.UpdateScoreWeightsRequest;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.UpdateSkillRequest;
@@ -23,6 +25,7 @@ import com.rikkei.jobs.profile.service.admin.AdminRecordService;
 import com.rikkei.jobs.profile.service.admin.AdminSkillService;
 import com.rikkei.jobs.profile.service.admin.ChangeLogService;
 import com.rikkei.jobs.profile.service.admin.DataReportService;
+import com.rikkei.jobs.profile.service.admin.ScoreAdjustmentService;
 import com.rikkei.jobs.profile.service.admin.ScoreWeightApplyService;
 import com.rikkei.jobs.profile.service.admin.ScoreWeightService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -61,6 +64,7 @@ public class AdminController {
     private final ScoreWeightService weights;
     private final ScoreWeightApplyService applyService;
     private final AdminRecordService records;
+    private final ScoreAdjustmentService scoreAdjustments;
     private final DataReportService reports;
     private final ChangeLogService changeLogs;
 
@@ -138,6 +142,37 @@ public class AdminController {
     public EvidenceAdminView updateEvidence(@PathVariable UUID id, @Valid @RequestBody EvidenceUpdateRequest request,
                                             @AuthenticationPrincipal AuthPrincipal principal) {
         return records.updateEvidence(id, request, principal.getUserId());
+    }
+
+    // ---------- Điểm chỉnh tay ----------
+
+    // DG-03 M2: ghi đè trực tiếp điểm xác thực của kỹ năng (không sửa bằng chứng gốc), lưu lịch sử và change_logs.
+
+    @Operation(summary = "Đặt điểm chỉnh tay cho kỹ năng",
+            description = "Bắt buộc reason; điểm thay verified_score cho tới khi bỏ")
+    @PutMapping("/users/{userId}/skills/{skillId}/score")
+    public ScoreAdjustmentView setScoreAdjustment(@PathVariable UUID userId,
+                                                  @PathVariable UUID skillId,
+                                                  @Valid @RequestBody SetScoreAdjustmentRequest request,
+                                                  @AuthenticationPrincipal AuthPrincipal principal) {
+        return scoreAdjustments.set(userId, skillId, request, principal.getUserId());
+    }
+
+    @Operation(summary = "Bỏ điểm chỉnh tay của kỹ năng",
+            description = "Bỏ điểm chỉnh tay; trả dòng vừa đóng; 404 nếu không có")
+    @DeleteMapping("/users/{userId}/skills/{skillId}/score")
+    public ScoreAdjustmentView removeScoreAdjustment(@PathVariable UUID userId,
+                                                     @PathVariable UUID skillId,
+                                                     @AuthenticationPrincipal AuthPrincipal principal) {
+        return scoreAdjustments.remove(userId, skillId, principal.getUserId());
+    }
+
+    @Operation(summary = "Lịch sử điểm chỉnh tay của kỹ năng",
+            description = "Lịch sử, mới nhất trước")
+    @GetMapping("/users/{userId}/skills/{skillId}/score/history")
+    public List<ScoreAdjustmentView> getScoreAdjustmentHistory(@PathVariable UUID userId,
+                                                               @PathVariable UUID skillId) {
+        return scoreAdjustments.history(userId, skillId);
     }
 
     // ---------- Báo dữ liệu sai ----------
