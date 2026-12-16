@@ -50,8 +50,8 @@
     "lms-sv-003": []
   },
   "batches": [
-    { "batchId": "IOC-JB-2026-09", "batchName": "IOC Java Backend 09/2026" },
-    { "batchId": "IOC-JB-2026-12", "batchName": "IOC Java Backend 12/2026" }
+    { "batchId": "IOC-JB-2026-09", "batchName": "IOC Java Backend 09/2026", "mentorEmail": "mentor1@rikkeijobs.test" },
+    { "batchId": "IOC-JB-2026-12", "batchName": "IOC Java Backend 12/2026", "mentorEmail": "mentor1@rikkeijobs.test" }
   ],
   "jobs": [
     {

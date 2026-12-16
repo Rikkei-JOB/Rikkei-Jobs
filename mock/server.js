@@ -65,6 +65,19 @@ const findCourse = (id) => (db.courses || []).find((c) => c.courseId === id);
 const findBatch = (id) => (db.batches || []).find((b) => b.batchId === id);
 const listOf = (group, id) => ((db[group] || {})[id]) || [];   // API danh sách trả [] khi không có dữ liệu
 
+function internshipsFor(lmsUserId) {
+  const seeded = listOf('internships', lmsUserId);
+  const seededBatches = new Set(seeded.map(({ batchId }) => batchId));
+  const added = batchMembers
+    .filter((member) => member.lmsUserId === lmsUserId && !seededBatches.has(member.batchId))
+    .map((member) => findBatch(member.batchId))
+    .filter(Boolean)
+    .map(({ batchId, batchName, mentorEmail }) => ({
+      batchId, batchName, mentorEmail: mentorEmail ?? null, finalScore: null, tasks: [],
+    }));
+  return [...seeded, ...added];
+}
+
 const notFound = (res, what) => res.status(404).json({ code: 'NOT_FOUND', message: `${what} không tồn tại` });
 const badRequest = (res, message) => res.status(400).json({ code: 'VALIDATION_ERROR', message });
 const conflict = (res, code, message) => res.status(409).json({ code, message });
@@ -145,12 +158,21 @@ app.get('/exam/students/:lmsUserId/results', (req, res) => {
 
 // 9. Lịch sử thực tập
 app.get('/pm/students/:lmsUserId/internships', (req, res) => {
-  res.json(listOf('internships', req.params.lmsUserId));
+  res.json(internshipsFor(req.params.lmsUserId));
 });
 
 // TT-02: danh mục đợt cho STAFF, dùng cùng service-key guard.
 app.get('/pm/batches', (req, res) => {
   res.json((db.batches || []).map(({ batchId, batchName }) => ({ batchId, batchName })));
+});
+
+app.get('/pm/batches/:batchId/members', (req, res) => {
+  const { batchId } = req.params;
+  if (!findBatch(batchId)) return notFound(res, 'batchId');
+  const members = (db.users || []).flatMap(({ lmsUserId }) =>
+    internshipsFor(lmsUserId).filter((period) => period.batchId === batchId)
+      .map(({ mentorEmail }) => ({ lmsUserId, mentorEmail, batchId })));
+  res.json(members);
 });
 
 // 10. Thêm thành viên vào đợt thực tập
@@ -161,9 +183,9 @@ app.post('/pm/batches/:batchId/members', (req, res) => {
   const { lmsUserId } = req.body;
   if (!findBatch(batchId)) return notFound(res, 'batchId');
   if (!findUser(lmsUserId)) return notFound(res, 'lmsUserId');
-  const inFixture = listOf('internships', lmsUserId).some((i) => i.batchId === batchId);
-  const added = batchMembers.some((m) => m.batchId === batchId && m.lmsUserId === lmsUserId);
-  if (inFixture || added) return conflict(res, 'ALREADY_MEMBER', 'Học viên đã thuộc đợt này');
+  if (internshipsFor(lmsUserId).some((period) => period.batchId === batchId)) {
+    return conflict(res, 'ALREADY_MEMBER', 'Học viên đã thuộc đợt này');
+  }
   const member = { batchId, lmsUserId, addedAt: new Date().toISOString() };
   batchMembers.push(member);
   res.status(201).json(member);

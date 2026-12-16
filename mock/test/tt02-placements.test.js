@@ -39,9 +39,20 @@ test('membership receives exact batch and LMS IDs and rejects duplicates', async
   const member = await response.json();
   assert.equal(member.batchId, 'IOC-JB-2026-09');
   assert.equal(member.lmsUserId, 'lms-sv-002');
+  const headers = { 'X-Service-Key': 'tt02-key' };
+  const historyUrl = `${base}/pm/students/lms-sv-002/internships`;
+  const history = await fetch(historyUrl, { headers });
+  assert.deepEqual(await history.json(), [{
+    batchId: 'IOC-JB-2026-09', batchName: 'IOC Java Backend 09/2026',
+    mentorEmail: 'mentor1@rikkeijobs.test', finalScore: null, tasks: [],
+  }]);
+  const roster = await fetch(`${base}/pm/batches/IOC-JB-2026-09/members`, { headers });
+  assert.deepEqual((await roster.json()).map(({ lmsUserId }) => lmsUserId), ['lms-sv-001', 'lms-sv-002']);
   const duplicate = await add('IOC-JB-2026-09', 'lms-sv-002');
   assert.equal(duplicate.status, 409);
   assert.equal((await duplicate.json()).code, 'ALREADY_MEMBER');
   assert.equal((await add('missing', 'lms-sv-002')).status, 404);
   assert.equal((await add('IOC-JB-2026-09', 'missing')).status, 404);
+  await fetch(`${base}/mock/reset`, { method: 'POST' });
+  assert.deepEqual(await (await fetch(historyUrl, { headers })).json(), []);
 });

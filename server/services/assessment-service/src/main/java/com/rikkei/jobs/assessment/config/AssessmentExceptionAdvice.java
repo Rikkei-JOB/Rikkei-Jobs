@@ -4,6 +4,7 @@ import com.rikkei.jobs.common.dto.response.ErrorResponse;
 import java.util.Map;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -12,6 +13,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class AssessmentExceptionAdvice {
+
+    @ExceptionHandler(EvaluationLinkException.class)
+    public ResponseEntity<ErrorResponse> handleEvaluationLink(EvaluationLinkException ex) {
+        return ResponseEntity.status(ex.status()).cacheControl(CacheControl.noStore())
+                .body(ErrorResponse.of(ex.code(), ex.getMessage()));
+    }
 
     @ExceptionHandler(ExternalUnavailableException.class)
     public ResponseEntity<ErrorResponse> handleExternalUnavailable(ExternalUnavailableException ex) {

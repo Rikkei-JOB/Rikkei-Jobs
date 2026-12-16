@@ -6,6 +6,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.http.MediaType;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -28,6 +29,6 @@ class InternshipProgressApiTest {
         mvc.perform(post("/internal/internships/progress").header("X-Internal-Key","tt02-internal")
             .contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].available").value(false))
-            .andExpect(jsonPath("$.items[0].acceptedTaskCount").value(0));
+            .andExpect(jsonPath("$.items[0].acceptedTaskCount").value(nullValue()));
     }
 }

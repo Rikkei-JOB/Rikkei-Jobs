@@ -28,6 +28,7 @@ class InternshipProgressTest {
         assertThat(result.getFirst().acceptedTaskCount()).isEqualTo(3);
         assertThat(result.getFirst().provisionalScore()).isEqualByComparingTo("8.50");
         assertThat(result.get(1).available()).isFalse();
+        assertThat(result.get(1).acceptedTaskCount()).isNull();
         assertThat(result.get(1).provisionalScore()).isNull();
     }
     @Test void separatesPopulatedPeriodsAndKeepsUnscoredAcceptedTasks() {

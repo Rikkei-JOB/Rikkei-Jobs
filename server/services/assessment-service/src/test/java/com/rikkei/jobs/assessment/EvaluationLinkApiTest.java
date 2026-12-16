@@ -47,6 +47,7 @@ class EvaluationLinkApiTest {
     private static final String SECRET = "evaluation-link-test-signing-key-at-least-32-bytes";
     private static final UUID USER = UUID.fromString("0eab161a-1567-48f5-8273-1dfc9e6f6d53");
     private static final UUID MENTOR = UUID.fromString("86ef569c-0479-448e-b061-d639c8ffd533");
+    private static final UUID OTHER_MENTOR = UUID.randomUUID();
     private static final UUID TEMPLATE = UUID.fromString("a1000000-0000-0000-0000-000000000001");
     private static final java.util.concurrent.atomic.AtomicInteger PROFILE_ATTEMPTS = new java.util.concurrent.atomic.AtomicInteger();
     private static final HttpServer UPSTREAM = upstream();
@@ -127,6 +128,30 @@ class EvaluationLinkApiTest {
     }
 
     @Test
+    void regularCreationRequiresTheAssignedMentorCandidateAndBatchTemplate() throws Exception {
+        UUID batch = batch("TEST-DIRECT");
+        regularCreation(USER, MENTOR, null, TEMPLATE).andExpect(status().isBadRequest());
+        regularCreation(USER, OTHER_MENTOR, batch, TEMPLATE).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EVALUATION_ASSIGNMENT_MISMATCH"));
+        regularCreation(UUID.randomUUID(), MENTOR, batch, TEMPLATE).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("EVALUATION_IDENTITY_NOT_FOUND"));
+        regularCreation(USER, MENTOR, batch, UUID.randomUUID()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EVALUATION_TEMPLATE_MISMATCH"));
+        String id = response(regularCreation(USER, MENTOR, batch, TEMPLATE).andExpect(status().isCreated()))
+                .path("id").asText();
+        assertThat(redeem(token("TEST-DIRECT")).path("evaluationId").asText()).isEqualTo(id);
+    }
+
+    private ResultActions regularCreation(UUID candidate, UUID mentor, UUID batch, UUID template) throws Exception {
+        var body = json.createObjectNode().put("userId", candidate.toString())
+                .put("templateId", template.toString()).put("context", "INTERNSHIP");
+        if (batch != null) body.put("batchId", batch.toString());
+        return mvc.perform(post("/evaluations")
+                .header("Authorization", "Bearer " + jwt.generateJwtToken(mentor, Role.MENTOR, null))
+                .contentType("application/json").content(json.writeValueAsString(body)));
+    }
+
+    @Test
     void submittedSessionReopensSameEvaluationAndCannotWrite() throws Exception {
         batch("TEST-SUBMITTED");
         String token = token("TEST-SUBMITTED");
@@ -201,11 +226,18 @@ class EvaluationLinkApiTest {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
             server.createContext("/pm/students/lms-sv-tt04/internships", exchange -> send(exchange,
-                    java.util.List.of("TEST-A", "TEST-B", "TEST-RACE", "TEST-SUBMITTED", "TEST-EVIDENCE", "TEST-UNASSIGNED").stream()
+                    java.util.List.of("TEST-A", "TEST-B", "TEST-RACE", "TEST-SUBMITTED", "TEST-EVIDENCE",
+                                    "TEST-UNASSIGNED", "TEST-DIRECT").stream()
                             .map(batch -> Map.of("batchId", batch, "mentorEmail", "mentor@example.test")).toList()));
             server.createContext("/internal/evaluation-identities/candidate", exchange -> send(exchange, Map.of("userId", USER)));
             server.createContext("/internal/users/" + USER, exchange -> send(exchange, Map.of("fullName", "Thực tập sinh TT-04")));
+            server.createContext("/internal/users/" + USER + "/lms-identity",
+                    exchange -> send(exchange, Map.of("userId", USER, "lmsUserId", "lms-sv-tt04")));
             server.createContext("/internal/evaluation-identities/mentor", exchange -> send(exchange, Map.of("mentorId", MENTOR)));
+            server.createContext("/internal/evaluation-identities/mentor/" + MENTOR,
+                    exchange -> send(exchange, Map.of("email", "mentor@example.test")));
+            server.createContext("/internal/evaluation-identities/mentor/" + OTHER_MENTOR,
+                    exchange -> send(exchange, Map.of("email", "other@example.test")));
             server.createContext("/internal/evaluation-identities/session", exchange -> {
                 JsonNode body = new ObjectMapper().readTree(exchange.getRequestBody());
                 Instant now = Instant.now();

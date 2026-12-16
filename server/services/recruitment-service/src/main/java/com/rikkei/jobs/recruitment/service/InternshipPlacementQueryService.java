@@ -105,7 +105,8 @@ public class InternshipPlacementQueryService {
             var p=snapshots.get(new InternshipProgressClient.Key((UUID)row.get("userId"),(String)row.get("batchId")));
             row.put("progressStatus",p==null?"UNAVAILABLE":p.available()?"AVAILABLE":"NOT_SYNCED");
             row.put("batchName",p==null?null:p.batchName());row.put("mentorEmail",p==null?null:p.mentorEmail());
-            row.put("acceptedTaskCount",p==null?null:p.acceptedTaskCount());row.put("provisionalScore",p==null?null:p.provisionalScore());
+            row.put("acceptedTaskCount",p==null||!p.available()?null:p.acceptedTaskCount());
+            row.put("provisionalScore",p==null||!p.available()?null:p.provisionalScore());
             row.put("syncedAt",p==null?null:p.syncedAt());
         }
         return new PageResponse<>(rows,total,page,size);

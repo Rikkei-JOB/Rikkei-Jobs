@@ -46,6 +46,8 @@ import org.springframework.test.web.servlet.MvcResult;
 })
 @AutoConfigureMockMvc
 class EvaluationSubmitApiTest {
+    @org.springframework.boot.test.mock.mockito.MockBean
+    com.rikkei.jobs.assessment.service.InternshipEvaluationAccess internshipAccess;
 
     private static final String TEMPLATE_INTERNSHIP = "a1000000-0000-0000-0000-000000000001";
     private static final String CRITERION_JAVA = "b1000000-0000-0000-0000-000000000001";

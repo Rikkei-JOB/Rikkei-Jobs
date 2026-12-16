@@ -18,12 +18,13 @@ import com.rikkei.jobs.assessment.entity.EvaluationScoreId;
 import com.rikkei.jobs.assessment.entity.EvaluationStatus;
 import com.rikkei.jobs.assessment.entity.EvaluationTemplate;
 import com.rikkei.jobs.assessment.mapper.EvaluationMapper;
-import com.rikkei.jobs.assessment.repository.EvaluationBatchRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationCriterionRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationScoreRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationTemplateRepository;
 import com.rikkei.jobs.assessment.service.EvaluationService;
+import com.rikkei.jobs.assessment.service.InternshipEvaluationAccess;
+import com.rikkei.jobs.assessment.config.EvaluationLinkException;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ConflictException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
@@ -43,6 +44,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -58,7 +60,7 @@ public class EvaluationServiceImpl implements EvaluationService {
     private static final String EVALUATION_ALREADY_SUBMITTED = "Phiếu đã gửi, không thể sửa";
 
     private final EvaluationRepository evaluationRepository;
-    private final EvaluationBatchRepository evaluationBatches;
+    private final InternshipEvaluationAccess internshipAccess;
     private final EvaluationScoreRepository scoreRepository;
     private final EvaluationTemplateRepository templateRepository;
     private final EvaluationCriterionRepository criterionRepository;
@@ -68,7 +70,7 @@ public class EvaluationServiceImpl implements EvaluationService {
 
     public EvaluationServiceImpl(
             @Lazy EvaluationRepository evaluationRepository,
-            EvaluationBatchRepository evaluationBatches,
+            InternshipEvaluationAccess internshipAccess,
             @Lazy EvaluationScoreRepository scoreRepository,
             @Lazy EvaluationTemplateRepository templateRepository,
             @Lazy EvaluationCriterionRepository criterionRepository,
@@ -76,7 +78,7 @@ public class EvaluationServiceImpl implements EvaluationService {
             ProfileEvidenceClient profileEvidenceClient,
             PublicProfileClient publicProfileClient) {
         this.evaluationRepository = evaluationRepository;
-        this.evaluationBatches = evaluationBatches;
+        this.internshipAccess = internshipAccess;
         this.scoreRepository = scoreRepository;
         this.templateRepository = templateRepository;
         this.criterionRepository = criterionRepository;
@@ -100,6 +102,11 @@ public class EvaluationServiceImpl implements EvaluationService {
 
         if (evaluation.getStatus() != EvaluationStatus.DRAFT) {
             throw new ConflictException(EVALUATION_ALREADY_SUBMITTED);
+        }
+
+        if (evaluation.getContext() == EvaluationContext.INTERNSHIP) {
+            internshipAccess.authorizeSubmission(evaluation.getUserId(), evaluation.getBatchId(), principal.getUserId(),
+                    evaluation.getTemplateId(), !(principal instanceof EvaluationLinkRequestFilter.Principal));
         }
 
         List<EvaluationCriterion> criteria = criterionRepository.findByTemplateId(evaluation.getTemplateId());
@@ -180,11 +187,38 @@ public class EvaluationServiceImpl implements EvaluationService {
     @Override
     @Transactional
     public EvaluationResponse create(CreateEvaluationRequest request, AuthPrincipal principal) {
-        if (request.getContext() == EvaluationContext.INTERNSHIP && request.getBatchId() != null) {
-            evaluationBatches.lockForId(request.getBatchId());
+        return create(request, principal, false);
+    }
+
+    @Override
+    @Transactional
+    public EvaluationResponse createForTask(CreateEvaluationRequest request, AuthPrincipal principal) {
+        return create(request, principal, true);
+    }
+
+    private EvaluationResponse create(CreateEvaluationRequest request, AuthPrincipal principal, boolean allowUnconfiguredBatch) {
+        if (Objects.equals(principal.getUserId(), request.getUserId())) {
+            throw new BadRequestException("Không thể tự đánh giá chính mình");
+        }
+
+        boolean internship = request.getContext() == EvaluationContext.INTERNSHIP;
+        if (internship) {
+            internshipAccess.authorizeCreation(request.getUserId(), request.getBatchId(), principal.getUserId(),
+                    request.getTemplateId(), allowUnconfiguredBatch);
             var existing = evaluationRepository.findByUserIdAndInternshipBatchKeyAndMentorId(
                     request.getUserId(), request.getBatchId(), principal.getUserId());
             if (existing.isPresent()) {
+                Evaluation saved = existing.get();
+                if (saved.getStatus() == EvaluationStatus.SUBMITTED) {
+                    return get(saved.getId(), principal);
+                }
+                if (!Objects.equals(saved.getTemplateId(), request.getTemplateId())) {
+                    throw new EvaluationLinkException(HttpStatus.CONFLICT, "EVALUATION_TEMPLATE_MISMATCH",
+                            "Phiếu nháp hiện có dùng mẫu khác với cấu hình của đợt thực tập");
+                }
+            }
+            if (existing.isPresent()) {
+                requireInternshipTemplate(request.getTemplateId());
                 return get(existing.get().getId(), principal);
             }
         }
@@ -195,18 +229,12 @@ public class EvaluationServiceImpl implements EvaluationService {
                 return get(existing.get().getId(), principal);
             }
         }
-        EvaluationTemplate template = templateRepository
+        EvaluationTemplate template = internship ? requireInternshipTemplate(request.getTemplateId()) : templateRepository
                 .findById(request.getTemplateId())
                 .orElseThrow(() -> new ResourceNotFoundException(TEMPLATE_NOT_FOUND));
 
         if (!template.isActive()) {
             throw new BadRequestException("Mẫu phiếu đã ngừng sử dụng, không thể tạo phiếu mới");
-        }
-
-        if (Objects.equals(principal.getUserId(), request.getUserId())) {
-            // Mentor không được tự tạo phiếu đánh giá chính mình.
-            // TODO: chưa kiểm tra người được đánh giá đúng vai trò CANDIDATE (cần gọi identity-service).
-            throw new BadRequestException("Không thể tự đánh giá chính mình");
         }
 
         if (request.getContext() != template.getContext()) {
@@ -246,6 +274,16 @@ public class EvaluationServiceImpl implements EvaluationService {
                         .toList());
 
         return evaluationMapper.toResponse(saved, savedScores, criterionById);
+    }
+
+    private EvaluationTemplate requireInternshipTemplate(UUID templateId) {
+        if (templateId != null) {
+            var template = templateRepository.findById(templateId)
+                    .filter(candidate -> candidate.isActive() && candidate.getContext() == EvaluationContext.INTERNSHIP);
+            if (template.isPresent()) return template.get();
+        }
+        throw new EvaluationLinkException(HttpStatus.CONFLICT, "EVALUATION_TEMPLATE_UNCONFIGURED",
+                "Đợt thực tập chưa có mẫu phiếu đánh giá đang hoạt động");
     }
 
     @Override

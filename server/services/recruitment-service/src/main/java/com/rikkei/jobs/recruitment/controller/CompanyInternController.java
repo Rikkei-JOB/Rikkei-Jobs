@@ -12,7 +12,11 @@ public class CompanyInternController {
     private final InternshipPlacementQueryService queries;
     private final com.rikkei.jobs.recruitment.service.CompanyInternDetailService details;
     @GetMapping("/companies/me/interns/{userId}")
-    public com.rikkei.jobs.recruitment.dto.CompanyInternDetailResponse detail(@AuthenticationPrincipal AuthPrincipal actor,@PathVariable UUID userId,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size){return details.get(actor.getCompanyId(),userId,page,size);}
+    public com.rikkei.jobs.recruitment.dto.CompanyInternDetailResponse detail(
+        @AuthenticationPrincipal AuthPrincipal actor, @PathVariable("userId") UUID userId,
+        @RequestParam(name="page",defaultValue="1") int page, @RequestParam(name="size",defaultValue="20") int size) {
+        return details.get(actor.getCompanyId(),userId,page,size);
+    }
 
     @GetMapping("/companies/me/interns")
     public PageResponse<Map<String,Object>> mine(@AuthenticationPrincipal AuthPrincipal actor,

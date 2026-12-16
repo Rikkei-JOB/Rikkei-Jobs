@@ -81,11 +81,13 @@ INSERT INTO company.jobs (id, company_id, title, position, level, type, quantity
 SELECT j.id,
        hr.company_id,
        format('%s %s (NT-16 #%s)',
-              (ARRAY['Lập trình viên','Kỹ sư','Thực tập sinh','Chuyên viên'])[1 + j.i % 4],
+              CASE WHEN j.i % 3 = 1 THEN 'Thực tập sinh'
+                   ELSE (ARRAY['Lập trình viên','Kỹ sư','Chuyên viên'])[1 + j.i % 4 % 3] END,
               (ARRAY['Java Backend','ReactJS','DevOps','Fullstack','Kiểm thử','Mobile','Dữ liệu'])[1 + j.i % 7],
               j.i),
        (ARRAY['Backend','Frontend','DevOps','Fullstack','QA','Mobile','Data'])[1 + j.i % 7],
-       (ARRAY['INTERN','FRESHER','JUNIOR','MIDDLE','SENIOR'])[1 + j.i % 5],
+       CASE WHEN j.i % 3 = 1 THEN 'INTERN'
+            ELSE (ARRAY['FRESHER','JUNIOR','MIDDLE','SENIOR'])[1 + j.i % 4] END,
        (ARRAY['FULLTIME','INTERNSHIP','PARTTIME'])[1 + j.i % 3],
        1 + j.i % 5,
        (ARRAY['Hà Nội','Đà Nẵng','TP. Hồ Chí Minh'])[1 + j.i % 3],

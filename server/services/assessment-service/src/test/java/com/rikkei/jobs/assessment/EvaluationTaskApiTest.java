@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,9 @@ import org.springframework.test.web.servlet.ResultActions;
     "spring.datasource.url=jdbc:h2:mem:evaluation-tasks;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
     "spring.datasource.username=sa",
     "spring.datasource.password=",
-    "app.internal.service-key=tasks-key"
+    "app.internal.service-key=tasks-key",
+    "app.evaluation.internal-key=tasks-key",
+    "app.evaluation.pm-service-key=tasks-pm-key"
 })
 @AutoConfigureMockMvc
 class EvaluationTaskApiTest {
@@ -52,6 +55,7 @@ class EvaluationTaskApiTest {
     private static final String JAVA = "b1000000-0000-0000-0000-000000000001";
     private static final Map<UUID, String> USERS = Map.of(MENTOR1, "mentor1@example.test", MENTOR2, "mentor2@example.test",
             CANDIDATE1, "an@example.test", CANDIDATE2, "binh@example.test");
+    private static final AtomicBoolean ASSIGNED = new AtomicBoolean(true);
     private static final HttpServer UPSTREAM = upstream();
 
     @Autowired MockMvc mvc;
@@ -65,6 +69,7 @@ class EvaluationTaskApiTest {
         registry.add("app.identity.base-url", () -> url);
         registry.add("app.profile.base-url", () -> url);
         registry.add("app.recruitment.base-url", () -> url);
+        registry.add("app.evaluation.pm-base-url", () -> url);
     }
 
     @AfterAll
@@ -74,6 +79,7 @@ class EvaluationTaskApiTest {
 
     @BeforeEach
     void clean() {
+        ASSIGNED.set(true);
         jdbc.update("delete from assessment.evaluations");
         jdbc.update("delete from assessment.internship_batch_links");
         jdbc.update("insert into assessment.internship_batch_links(evaluation_batch_id,pm_batch_id,template_id) values(?,'B-09',?)",
@@ -107,10 +113,7 @@ class EvaluationTaskApiTest {
         list(MENTOR1, "INTERNSHIP", "B-09").andExpect(jsonPath("$.items[0].status").value("DRAFT"))
                 .andExpect(jsonPath("$.items[0].evaluationId").value(id)).andExpect(jsonPath("$.remaining").value(1));
 
-        List<Map<String, Object>> scores = new ArrayList<>();
-        for (int i = 1; i <= 5; i++) {
-            scores.add(Map.of("criterionId", JAVA.substring(0, JAVA.length() - 1) + i, "score", 80));
-        }
+        var scores = fullScores();
         save(id, scores).andExpect(status().isOk());
         submit(id).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SUBMITTED"));
         save(id, scores).andExpect(status().isConflict());
@@ -140,6 +143,27 @@ class EvaluationTaskApiTest {
         openInternship(MENTOR1, CANDIDATE1, "B-12", null).andExpect(status().isBadRequest());
         String id = id(openInternship(MENTOR1, CANDIDATE1, "B-12", TEMPLATE).andExpect(status().isOk()));
         list(MENTOR1, "INTERNSHIP", "B-12").andExpect(jsonPath("$.items[0].evaluationId").value(id));
+        assertThat(jdbc.queryForObject(
+                "select template_id from assessment.internship_batch_links where pm_batch_id = 'B-12'", UUID.class))
+                .isNull();
+        save(id, fullScores()).andExpect(status().isOk());
+        submit(id).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SUBMITTED"));
+    }
+
+    @Test
+    void openingAndSubmittingRequireCurrentPmAssignment() throws Exception {
+        ASSIGNED.set(false);
+        openInternship(MENTOR1, CANDIDATE1, "B-12", TEMPLATE)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EVALUATION_ASSIGNMENT_MISMATCH"));
+        ASSIGNED.set(true);
+        String id = id(openInternship(MENTOR1, CANDIDATE1, "B-12", TEMPLATE).andExpect(status().isOk()));
+        save(id, fullScores()).andExpect(status().isOk());
+        ASSIGNED.set(false);
+        submit(id).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EVALUATION_ASSIGNMENT_MISMATCH"));
+        mvc.perform(get("/evaluations/{id}", id).header("Authorization", bearer(MENTOR1, Role.MENTOR)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DRAFT"));
     }
 
     @Test
@@ -186,6 +210,15 @@ class EvaluationTaskApiTest {
                 .contentType("application/json").content(json.writeValueAsString(body)));
     }
 
+    private static List<Map<String, Object>> fullScores() {
+        List<Map<String, Object>> scores = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            scores.add(Map.of("criterionId", JAVA.substring(0, JAVA.length() - 1) + i, "score", 80));
+        }
+        return scores;
+
+    }
+
     private ResultActions save(String id, List<Map<String, Object>> scores) throws Exception {
         return mvc.perform(put("/evaluations/{id}", id).header("Authorization", bearer(MENTOR1, Role.MENTOR))
                 .contentType("application/json").content(json.writeValueAsString(Map.of("scores", scores))));
@@ -212,8 +245,26 @@ class EvaluationTaskApiTest {
                 String path = exchange.getRequestURI().getPath();
                 JsonNode body = json.readTree(exchange.getRequestBody().readAllBytes());
                 Object reply = null;
-                if (!"tasks-key".equals(exchange.getRequestHeaders().getFirst("X-Internal-Key"))) {
+                if (path.startsWith("/pm/students/")
+                        && "tasks-pm-key".equals(exchange.getRequestHeaders().getFirst("X-Service-Key"))) {
+                    reply = !ASSIGNED.get() ? List.of() : switch (path) {
+                        case "/pm/students/lms-an/internships" -> List.of(
+                                Map.of("batchId", "B-09", "mentorEmail", USERS.get(MENTOR1)),
+                                Map.of("batchId", "B-12", "mentorEmail", USERS.get(MENTOR1)));
+                        case "/pm/students/lms-binh/internships" ->
+                                List.of(Map.of("batchId", "B-09", "mentorEmail", USERS.get(MENTOR2)));
+                        default -> null;
+                    };
+                } else if (!"tasks-key".equals(exchange.getRequestHeaders().getFirst("X-Internal-Key"))) {
                     reply = null;
+                } else if (path.equals("/internal/users/" + CANDIDATE1 + "/lms-identity")) {
+                    reply = Map.of("userId", CANDIDATE1, "lmsUserId", "lms-an");
+                } else if (path.equals("/internal/users/" + CANDIDATE2 + "/lms-identity")) {
+                    reply = Map.of("userId", CANDIDATE2, "lmsUserId", "lms-binh");
+                } else if (path.equals("/internal/evaluation-identities/mentor/" + MENTOR1)) {
+                    reply = Map.of("email", USERS.get(MENTOR1));
+                } else if (path.equals("/internal/evaluation-identities/mentor/" + MENTOR2)) {
+                    reply = Map.of("email", USERS.get(MENTOR2));
                 } else if (path.equals("/internal/users/lookup")) {
                     List<Map<String, Object>> users = new ArrayList<>();
                     body.get("userIds").forEach(node -> {
