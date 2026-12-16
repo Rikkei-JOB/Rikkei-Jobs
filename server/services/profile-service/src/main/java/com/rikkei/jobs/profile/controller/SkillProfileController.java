@@ -2,6 +2,7 @@ package com.rikkei.jobs.profile.controller;
 
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Roles;
+import com.rikkei.jobs.profile.dto.BadgeView;
 import com.rikkei.jobs.profile.dto.SkillProfileView;
 import com.rikkei.jobs.profile.dto.SelfSkillRequest;
 import com.rikkei.jobs.profile.service.SkillProfileAccessService;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -45,6 +47,21 @@ public class SkillProfileController {
     public List<SkillProfileView> profileSkills(@PathVariable UUID userId,
                                                @AuthenticationPrincipal AuthPrincipal principal) {
         return access.getSkills(userId, principal.getUserId());
+    }
+
+    @GetMapping("/me/badges")
+    @PreAuthorize(Roles.CANDIDATE)
+    public List<BadgeView> ownBadges(@AuthenticationPrincipal AuthPrincipal principal,
+                                     @RequestParam(defaultValue = "false") boolean includeRevoked) {
+        return access.getBadges(principal.getUserId(), principal.getUserId(), includeRevoked);
+    }
+
+    @GetMapping("/{userId}/badges")
+    @PreAuthorize("isAuthenticated()")
+    public List<BadgeView> profileBadges(@PathVariable UUID userId,
+                                         @RequestParam(defaultValue = "false") boolean includeRevoked,
+                                         @AuthenticationPrincipal AuthPrincipal principal) {
+        return access.getBadges(userId, principal.getUserId(), includeRevoked);
     }
 
     @PostMapping("/me/skills/recompute")

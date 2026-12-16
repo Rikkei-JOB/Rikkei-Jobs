@@ -1,7 +1,9 @@
 package com.rikkei.jobs.profile.controller;
 
+import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Roles;
+import com.rikkei.jobs.profile.dto.BadgeView;
 import com.rikkei.jobs.profile.dto.CandidateProfileResponse;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.AdminProfileRequest;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.ChangeLogView;
@@ -28,6 +30,8 @@ import com.rikkei.jobs.profile.service.admin.DataReportService;
 import com.rikkei.jobs.profile.service.admin.ScoreAdjustmentService;
 import com.rikkei.jobs.profile.service.admin.ScoreWeightApplyService;
 import com.rikkei.jobs.profile.service.admin.ScoreWeightService;
+import com.rikkei.jobs.profile.service.badge.BadgeService;
+import com.rikkei.jobs.profile.service.sync.CandidateDirectory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -65,6 +69,8 @@ public class AdminController {
     private final ScoreWeightApplyService applyService;
     private final AdminRecordService records;
     private final ScoreAdjustmentService scoreAdjustments;
+    private final BadgeService badgeService;
+    private final CandidateDirectory candidates;
     private final DataReportService reports;
     private final ChangeLogService changeLogs;
 
@@ -173,6 +179,18 @@ public class AdminController {
     public List<ScoreAdjustmentView> getScoreAdjustmentHistory(@PathVariable UUID userId,
                                                                @PathVariable UUID skillId) {
         return scoreAdjustments.history(userId, skillId);
+    }
+
+    // ---------- Huy hiệu ----------
+
+    @Operation(summary = "Huy hiệu của một ứng viên", description = "includeRevoked=true: kèm huy hiệu đã thu hồi.")
+    @GetMapping("/users/{userId}/badges")
+    public List<BadgeView> listUserBadges(@PathVariable UUID userId,
+                                          @RequestParam(defaultValue = "false") boolean includeRevoked) {
+        if (candidates.find(userId).isEmpty()) {
+            throw new ResourceNotFoundException("Không tìm thấy ứng viên");
+        }
+        return badgeService.list(userId, includeRevoked);
     }
 
     // ---------- Báo dữ liệu sai ----------
