@@ -19,6 +19,6 @@ class GatewayRoutesTest {
 
         assertThat(ids)
                 .containsExactlyInAnyOrder(
-                        "identity-auth", "profile", "recruitment", "recruitment-board", "learning", "company", "internship", "assessment", "ai");
+                        "profile-admin-user-skills", "identity-auth", "profile", "recruitment", "recruitment-board", "learning", "company", "internship", "assessment", "ai");
     }
 }
