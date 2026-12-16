@@ -77,4 +77,3 @@ public class InternalRecruitmentViewsController {
         return "{" + String.join(",", ids.stream().map(UUID::toString).toList()) + "}";
     }
 }
-
