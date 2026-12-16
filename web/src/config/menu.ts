@@ -65,6 +65,7 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Tin tuyển dụng", href: "/hr/jobs", icon: FileText },
     { label: "Hồ sơ ứng tuyển", href: "/hr/recruitment", icon: UserSearch },
     { label: "Lịch phỏng vấn", href: "/hr/interviews", icon: CalendarDays },
+    { label: "Báo cáo tuyển dụng", href: "/hr/recruitment-report", icon: BarChart3 },
     { label: "Thực tập sinh", href: "/hr/interns", icon: GraduationCap },
   ],
   MENTOR: [
@@ -86,6 +87,7 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Ghép thực tập", href: "/staff/internship-placements", icon: Handshake },
     { label: "Đồng bộ dữ liệu", href: "/staff/sync", icon: RefreshCw },
     { label: "Báo cáo", href: "/staff/reports", icon: BarChart3 },
+    { label: "Báo cáo tuyển dụng", href: "/staff/recruitment-report", icon: BarChart3 },
   ],
   ADMIN: [
     { label: "Tổng quan", href: "/admin", icon: LayoutDashboard },
@@ -121,7 +123,7 @@ export const ROLE_NAV_GROUPS: Partial<Record<Role, NavGroup[]>> = {
   STAFF: [
     { label: "Tổng quan", items: pick("STAFF", "/staff") },
     { label: "Duyệt", items: pick("STAFF", "/staff/profile-reviews", "/staff/jobs", "/staff/contact-requests") },
-    ...pick("STAFF", "/staff/recruitment-board", "/staff/applications", "/staff/companies", "/staff/internship-placements").map((item) => ({
+    ...pick("STAFF", "/staff/recruitment-board", "/staff/applications", "/staff/companies", "/staff/internship-placements", "/staff/recruitment-report").map((item) => ({
       label: item.label,
       items: [item],
     })),
