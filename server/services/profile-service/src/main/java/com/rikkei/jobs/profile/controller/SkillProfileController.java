@@ -3,8 +3,10 @@ package com.rikkei.jobs.profile.controller;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Roles;
 import com.rikkei.jobs.profile.dto.BadgeView;
+import com.rikkei.jobs.profile.dto.CompositeIndexView;
 import com.rikkei.jobs.profile.dto.SkillProfileView;
 import com.rikkei.jobs.profile.dto.SelfSkillRequest;
+import com.rikkei.jobs.profile.service.CompositeIndexService;
 import com.rikkei.jobs.profile.service.SkillProfileAccessService;
 import com.rikkei.jobs.profile.service.SkillProfileService;
 import com.rikkei.jobs.profile.service.sync.SyncService;
@@ -27,11 +29,16 @@ public class SkillProfileController {
     private final SkillProfileAccessService access;
     private final SkillProfileService skills;
     private final SyncService sync;
+    private final CompositeIndexService compositeIndex;
 
-    public SkillProfileController(SkillProfileAccessService access, SkillProfileService skills, SyncService sync) {
+    public SkillProfileController(SkillProfileAccessService access,
+                                  SkillProfileService skills,
+                                  SyncService sync,
+                                  CompositeIndexService compositeIndex) {
         this.access = access;
         this.skills = skills;
         this.sync = sync;
+        this.compositeIndex = compositeIndex;
     }
 
     @GetMapping("/me/skills")
@@ -62,6 +69,23 @@ public class SkillProfileController {
                                          @RequestParam(defaultValue = "false") boolean includeRevoked,
                                          @AuthenticationPrincipal AuthPrincipal principal) {
         return access.getBadges(userId, principal.getUserId(), includeRevoked);
+    }
+
+    @GetMapping("/me/composite")
+    @PreAuthorize(Roles.CANDIDATE)
+    public CompositeIndexView ownComposite(@AuthenticationPrincipal AuthPrincipal principal) {
+        UUID me = principal.getUserId();
+        // Kiểm quyền xem trong giao dịch ngắn trước khi gọi HTTP sang learning-service.
+        access.requireVisible(me, me);
+        return compositeIndex.compute(me);
+    }
+
+    @GetMapping("/{userId}/composite")
+    @PreAuthorize("isAuthenticated()")
+    public CompositeIndexView profileComposite(@PathVariable UUID userId,
+                                               @AuthenticationPrincipal AuthPrincipal principal) {
+        access.requireVisible(userId, principal.getUserId());
+        return compositeIndex.compute(userId);
     }
 
     @PostMapping("/me/skills/recompute")

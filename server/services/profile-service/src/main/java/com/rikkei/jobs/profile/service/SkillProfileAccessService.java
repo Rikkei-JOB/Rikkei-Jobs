@@ -21,19 +21,24 @@ public class SkillProfileAccessService {
     private final SkillProfileService core;
     private final BadgeService badgeService;
 
-    public List<SkillProfileView> getSkills(UUID ownerId, UUID viewerId) {
+    /**
+     * Kiểm tra quyền xem hồ sơ năng lực: chỉ chủ hồ sơ hoặc hồ sơ đã công khai mới được xem,
+     * các trường hợp còn lại trả 404. Giao dịch ngắn kết thúc ngay khi phương thức trả về.
+     */
+    public void requireVisible(UUID ownerId, UUID viewerId) {
         if (viewerId == null || ownerId == null || (!ownerId.equals(viewerId)
                 && !profiles.isPublic(ownerId))) {
             throw new ResourceNotFoundException("Không tìm thấy hồ sơ năng lực");
         }
+    }
+
+    public List<SkillProfileView> getSkills(UUID ownerId, UUID viewerId) {
+        requireVisible(ownerId, viewerId);
         return core.getSkills(ownerId);
     }
 
     public List<BadgeView> getBadges(UUID ownerId, UUID viewerId, boolean includeRevoked) {
-        if (viewerId == null || ownerId == null || (!ownerId.equals(viewerId)
-                && !profiles.isPublic(ownerId))) {
-            throw new ResourceNotFoundException("Không tìm thấy hồ sơ năng lực");
-        }
+        requireVisible(ownerId, viewerId);
         return badgeService.list(ownerId, includeRevoked && ownerId.equals(viewerId));
     }
 }
