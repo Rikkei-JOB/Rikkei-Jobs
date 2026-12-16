@@ -1,0 +1,185 @@
+openapi: 3.0.3
+info:
+  title: UT-05 Báo cáo tuyển dụng
+  version: 1.0.0
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+paths:
+  /reports/recruitment:
+    get:
+      summary: Báo cáo tuyển dụng cho HR và STAFF
+      description: HR luôn được giới hạn theo công ty của tài khoản. STAFF có thể xem tất cả.
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Company'
+        - $ref: '#/components/parameters/Job'
+        - $ref: '#/components/parameters/Course'
+      responses:
+        '200':
+          description: Báo cáo theo bộ lọc hiệu lực
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /reports/recruitment/export:
+    get:
+      summary: Xuất cùng báo cáo ra Excel
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Company'
+        - $ref: '#/components/parameters/Job'
+        - $ref: '#/components/parameters/Course'
+      responses:
+        '200':
+          description: XLSX có các sheet Tổng quan, Theo JD và Theo doanh nghiệp
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    From:
+      name: from
+      in: query
+      description: Ngày bắt đầu tính cả ngày, theo giờ Việt Nam. Khi bỏ cả hai ngày, mặc định 30 ngày gồm hôm nay.
+      schema: { type: string, format: date }
+    To:
+      name: to
+      in: query
+      description: Ngày kết thúc tính cả ngày, theo giờ Việt Nam. Khoảng lọc tối đa 3.660 ngày.
+      schema: { type: string, format: date }
+    Company:
+      name: companyId
+      in: query
+      description: Bộ lọc công ty chỉ dành cho STAFF.
+      schema: { type: string, format: uuid }
+    Job:
+      name: jobId
+      in: query
+      description: JD nằm trong phạm vi công ty hiệu lực.
+      schema: { type: string, format: uuid }
+    Course:
+      name: courseName
+      in: query
+      description: STAFF lọc tên khóa hiện tại của ứng viên, bỏ khoảng trắng hai đầu và không phân biệt hoa thường. Lượt xem ẩn danh nằm ngoài bộ lọc này.
+      schema: { type: string }
+  responses:
+    BadRequest:
+      description: Khoảng ngày hoặc định dạng tham số không hợp lệ
+    Unauthorized:
+      description: Phiên đăng nhập không hợp lệ hoặc tài khoản bị khóa
+    Forbidden:
+      description: Vai trò không được phép hoặc HR thiếu công ty
+    Unavailable:
+      description: Nguồn dữ liệu báo cáo tạm thời không khả dụng
+  schemas:
+    Count:
+      type: integer
+      format: int64
+      minimum: 0
+    Counts:
+      type: object
+      required: [views, applications, interviews, offers, hires]
+      properties:
+        views: { $ref: '#/components/schemas/Count' }
+        applications: { $ref: '#/components/schemas/Count' }
+        interviews: { $ref: '#/components/schemas/Count' }
+        offers: { $ref: '#/components/schemas/Count' }
+        hires: { $ref: '#/components/schemas/Count' }
+    Step:
+      type: string
+      enum: [VIEW, APPLICATION, INTERVIEW, OFFER, HIRED]
+    Rate:
+      type: number
+      nullable: true
+      minimum: 0
+      description: Giá trị trên thang phần trăm hoặc số đơn trên 100 lượt xem. Null nếu mẫu bằng 0.
+    FunnelStep:
+      type: object
+      required: [step, count, rate]
+      properties:
+        step: { $ref: '#/components/schemas/Step' }
+        count: { $ref: '#/components/schemas/Count' }
+        rate: { $ref: '#/components/schemas/Rate' }
+    Conversion:
+      type: object
+      required: [fromStep, toStep, numerator, denominator, rate, unit]
+      properties:
+        fromStep: { $ref: '#/components/schemas/Step' }
+        toStep: { $ref: '#/components/schemas/Step' }
+        numerator: { $ref: '#/components/schemas/Count' }
+        denominator: { $ref: '#/components/schemas/Count' }
+        rate: { $ref: '#/components/schemas/Rate' }
+        unit: { type: string, enum: [PERCENT, APPLICATIONS_PER_100_VIEWS] }
+    JobRow:
+      type: object
+      required: [jobId, jobTitle, companyId, companyName, counts]
+      properties:
+        jobId: { type: string, format: uuid }
+        jobTitle: { type: string }
+        companyId: { type: string, format: uuid }
+        companyName: { type: string }
+        counts: { $ref: '#/components/schemas/Counts' }
+    CompanyRow:
+      type: object
+      required: [companyId, companyName, counts]
+      properties:
+        companyId: { type: string, format: uuid }
+        companyName: { type: string }
+        counts: { $ref: '#/components/schemas/Counts' }
+    DayRow:
+      type: object
+      required: [day, counts]
+      properties:
+        day: { type: string, format: date }
+        counts: { $ref: '#/components/schemas/Counts' }
+    Report:
+      type: object
+      required: [totals, funnel, conversions, byJob, byCompany, byDay]
+      properties:
+        totals: { $ref: '#/components/schemas/Counts' }
+        funnel:
+          type: array
+          items: { $ref: '#/components/schemas/FunnelStep' }
+        conversions:
+          type: array
+          items: { $ref: '#/components/schemas/Conversion' }
+        byJob:
+          type: array
+          items: { $ref: '#/components/schemas/JobRow' }
+        byCompany:
+          type: array
+          items: { $ref: '#/components/schemas/CompanyRow' }
+        byDay:
+          type: array
+          items: { $ref: '#/components/schemas/DayRow' }
