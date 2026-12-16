@@ -103,6 +103,18 @@ class ProfileAdminRouteIntegrationTest {
     }
 
     @Test
+    void adminUserBadgesReachProfileServiceNotIdentity() throws Exception {
+        String servicePath = "/admin/users/" + USER_ID + "/badges";
+
+        HttpResponse<String> response = get("/api/v1" + servicePath + "?includeRevoked=true");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(RECEIVED_PATH.get()).isEqualTo(servicePath);
+        assertThat(HITS.get()).isEqualTo(1);
+        assertThat(IDENTITY_HITS.get()).isZero();
+    }
+
+    @Test
     void adminUserListStillGoesToIdentityService() throws Exception {
         HttpResponse<String> response = get("/api/v1/admin/users");
 
