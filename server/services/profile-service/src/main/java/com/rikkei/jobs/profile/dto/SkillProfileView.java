@@ -9,7 +9,8 @@ import java.util.List;
 import java.util.UUID;
 
 public record SkillProfileView(SkillInfo skill, BigDecimal verifiedScore, BigDecimal selfScore,
-                               SkillLevel level, List<EvidenceView> evidences) {
+                               SkillLevel level, List<EvidenceView> evidences,
+                               List<SourceContributionView> sources) {
     /** active=false: kỹ năng đã tắt (NT-12), không chọn mới được nhưng dữ liệu cũ vẫn hiện. */
     public record SkillInfo(UUID id, String code, String name, String group, boolean active) { }
 

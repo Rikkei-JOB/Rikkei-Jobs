@@ -5,6 +5,7 @@ import com.rikkei.jobs.profile.dto.LmsCourseEvidenceResult;
 import com.rikkei.jobs.profile.dto.SkillProfileView;
 import com.rikkei.jobs.profile.dto.SkillProfileView.EvidenceView;
 import com.rikkei.jobs.profile.dto.SkillProfileView.SkillInfo;
+import com.rikkei.jobs.profile.dto.SourceContributionView;
 import com.rikkei.jobs.profile.dto.VerifiedSkillRecord;
 import com.rikkei.jobs.profile.dto.MentorSkillRecord;
 import com.rikkei.jobs.profile.dto.SelfSkillRequest;
@@ -395,6 +396,9 @@ public class SkillProfileService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<SkillProfileView> getSkills(UUID userId) {
         requireUser(userId);
+        // DG-03: đọc trọng số nguồn và mốc thời gian một lần cho cả lần đọc hồ sơ kỹ năng.
+        Map<EvidenceSource, BigDecimal> weights = currentWeights();
+        Instant now = clock.instant();
         Map<UUID, SkillScore> bySkill = scores.findAllByIdUserId(userId).stream()
                 .collect(Collectors.toMap(s -> s.getId().getSkillId(), Function.identity()));
         Map<UUID, List<SkillEvidence>> evidenceBySkill = evidences.findAllByUserId(userId).stream()
@@ -405,14 +409,19 @@ public class SkillProfileService {
                 .sorted(Comparator.comparing(Skill::getGroup).thenComparing(Skill::getCode))
                 .map(skill -> {
                     SkillScore score = bySkill.get(skill.getId());
-                    List<EvidenceView> details = evidenceBySkill.getOrDefault(skill.getId(), List.of()).stream()
+                    List<SkillEvidence> skillEvidences = evidenceBySkill.getOrDefault(skill.getId(), List.of());
+                    List<EvidenceView> details = skillEvidences.stream()
                             .sorted(Comparator.comparing(SkillEvidence::getRecordedAt).reversed()
                                     .thenComparing(e -> e.getSource().name()).thenComparing(SkillEvidence::getSourceRef))
                             .map(e -> new EvidenceView(e.getId(), e.getSource(), e.getTitle(), e.getScore(),
                                     e.getRecordedAt(), e.isVerified())).toList();
+                    List<SourceContributionView> sources = composite.calculate(
+                            skillEvidences.stream().map(e -> new SourceEvidence(
+                                    e.getSource(), e.getScore(), e.getWeight(), e.getRecordedAt(), e.isVerified())).toList(),
+                            weights, now).sources();
                     return new SkillProfileView(new SkillInfo(skill.getId(), skill.getCode(),
                             skill.getName(), skill.getGroup(), skill.isActive()), score == null ? null : score.getVerifiedScore(),
-                            score == null ? null : score.getSelfScore(), score == null ? null : score.getLevel(), details);
+                            score == null ? null : score.getSelfScore(), score == null ? null : score.getLevel(), details, sources);
                 }).toList();
     }
 

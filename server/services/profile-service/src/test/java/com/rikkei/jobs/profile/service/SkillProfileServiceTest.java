@@ -2,7 +2,9 @@ package com.rikkei.jobs.profile.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rikkei.jobs.profile.dto.SelfSkillRequest;
 import com.rikkei.jobs.profile.dto.SkillProfileView;
+import com.rikkei.jobs.profile.dto.SourceContributionView;
 import com.rikkei.jobs.profile.dto.VerifiedSkillRecord;
 import com.rikkei.jobs.profile.entity.*;
 import com.rikkei.jobs.profile.repository.*;
@@ -219,6 +221,50 @@ class SkillProfileServiceTest {
 
         // JAVA (DG-03): (LMS 85 × 30 + EXAM 80 × 20) / (30 + 20) = 83.
         assertThat(find(result, "JAVA").verifiedScore()).isEqualByComparingTo("83");
+    }
+
+    @Test
+    void getSkillsReturnsSourceBreakdown() {
+        UUID user = UUID.randomUUID();
+        var exam = new VerifiedSkillRecord(MappingSource.EXAM, "JAVA01", "exam-java-1", "Thi Java",
+                new BigDecimal("80"), RECORDED_AT);
+        service.importVerifiedRecords(user, List.of(record("JAVA01", "java-1", "85"), exam));
+
+        var java = find(service.getSkills(user), "JAVA");
+
+        // Mặc định 30/20/25/25: LMS share = 85 × 30 / (30 + 20) = 51; EXAM share = 80 × 20 / (30 + 20) = 32; tổng = 83.
+        assertThat(java.verifiedScore()).isEqualByComparingTo("83");
+        assertThat(java.sources()).satisfiesExactly(
+                lms -> {
+                    assertThat(lms.source()).isEqualTo(EvidenceSource.LMS);
+                    assertThat(lms.score()).isEqualByComparingTo("85");
+                    assertThat(lms.weight()).isEqualByComparingTo("30");
+                    assertThat(lms.share()).isEqualByComparingTo("51");
+                },
+                examSource -> {
+                    assertThat(examSource.source()).isEqualTo(EvidenceSource.EXAM);
+                    assertThat(examSource.score()).isEqualByComparingTo("80");
+                    assertThat(examSource.weight()).isEqualByComparingTo("20");
+                    assertThat(examSource.share()).isEqualByComparingTo("32");
+                }
+        );
+        BigDecimal totalShare = java.sources().stream()
+                .map(SourceContributionView::share)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(totalShare).isEqualByComparingTo(java.verifiedScore()).isEqualByComparingTo("83");
+    }
+
+    @Test
+    void skillWithOnlySelfScoreHasEmptySources() {
+        UUID user = UUID.randomUUID();
+        Skill git = skills.findByCode("GIT").orElseThrow();
+        service.replaceSelfSkills(user, List.of(new SelfSkillRequest(git.getId(), new BigDecimal("75"))));
+
+        var gitProfile = find(service.getSkills(user), "GIT");
+
+        assertThat(gitProfile.verifiedScore()).isNull();
+        assertThat(gitProfile.selfScore()).isEqualByComparingTo("75");
+        assertThat(gitProfile.sources()).isNotNull().isEmpty();
     }
 
     @Test
