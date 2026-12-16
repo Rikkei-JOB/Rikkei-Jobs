@@ -49,7 +49,7 @@ import static org.mockito.Mockito.reset;
 })
 @org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase(replace =
         org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase.Replace.NONE)
-@Import({SkillProfileService.class, SkillProfileServiceTest.FixedClockConfiguration.class, SkillScoreCalculator.class,
+@Import({SkillProfileService.class, com.rikkei.jobs.profile.service.badge.BadgeService.class, com.rikkei.jobs.profile.service.badge.BadgeRuleParser.class, com.rikkei.jobs.profile.mapper.BadgeMapper.class, SkillProfileServiceTest.FixedClockConfiguration.class, SkillScoreCalculator.class,
         CompositeScoreCalculator.class, ScoreAdjustmentMapper.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SkillProfileServiceTest {

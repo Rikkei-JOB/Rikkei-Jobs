@@ -55,7 +55,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({
-        SkillProfileService.class, com.rikkei.jobs.profile.mapper.ScoreAdjustmentMapper.class,
+        SkillProfileService.class, com.rikkei.jobs.profile.service.badge.BadgeService.class, com.rikkei.jobs.profile.service.badge.BadgeRuleParser.class, com.rikkei.jobs.profile.mapper.BadgeMapper.class, com.rikkei.jobs.profile.mapper.ScoreAdjustmentMapper.class,
         SkillScoreCalculator.class,
         CompositeScoreCalculator.class,
         ScoreWeightApplyService.class,

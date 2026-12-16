@@ -52,7 +52,7 @@ import static org.mockito.Mockito.reset;
         "logging.level.org.hibernate.engine.jdbc.spi.SqlExceptionHelper=OFF"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ScoreWeightApplyService.class, ScoreWeightService.class, ChangeLogService.class, SkillProfileService.class,
+@Import({ScoreWeightApplyService.class, ScoreWeightService.class, ChangeLogService.class, SkillProfileService.class, com.rikkei.jobs.profile.service.badge.BadgeService.class, com.rikkei.jobs.profile.service.badge.BadgeRuleParser.class, com.rikkei.jobs.profile.mapper.BadgeMapper.class,
         SkillScoreCalculator.class, CompositeScoreCalculator.class, com.rikkei.jobs.profile.mapper.ScoreAdjustmentMapper.class, ScoreWeightApplyServiceTest.FixedClockConfiguration.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ScoreWeightApplyServiceTest {

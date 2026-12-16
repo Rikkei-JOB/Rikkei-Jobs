@@ -18,6 +18,7 @@ import com.rikkei.jobs.profile.mapper.ScoreAdjustmentMapper;
 import com.rikkei.jobs.profile.repository.admin.ScoreAdjustmentRepository;
 import com.rikkei.jobs.profile.repository.admin.ScoreWeightRepository;
 import com.rikkei.jobs.profile.service.CompositeScoreCalculator.SourceEvidence;
+import com.rikkei.jobs.profile.service.badge.BadgeService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +47,7 @@ public class SkillProfileService {
     private final ScoreAdjustmentRepository adjustments;
     private final ScoreAdjustmentMapper adjustmentMapper;
     private final SkillScoreCalculator calculator;
+    private final BadgeService badges;
 
     public SkillProfileService(SkillRepository skills, SkillMappingRepository mappings,
                                SkillEvidenceRepository evidences, SkillScoreRepository scores,
@@ -53,7 +55,7 @@ public class SkillProfileService {
                                @Qualifier("skillProfileClock") Clock clock,
                                ExternalSkillRecordRepository external, SkillProfileStateRepository states,
                                ScoreAdjustmentRepository adjustments, ScoreAdjustmentMapper adjustmentMapper,
-                               SkillScoreCalculator calculator) {
+                               SkillScoreCalculator calculator, BadgeService badges) {
         this.skills = skills;
         this.mappings = mappings;
         this.evidences = evidences;
@@ -66,6 +68,7 @@ public class SkillProfileService {
         this.adjustments = adjustments;
         this.adjustmentMapper = adjustmentMapper;
         this.calculator = calculator;
+        this.badges = badges;
     }
 
     /** Incremental import: absent records are retained; corrections use the same stable sourceRef. */
@@ -292,6 +295,9 @@ public class SkillProfileService {
             changed.add(score);
         }
         scores.saveAll(changed);
+        // DG-03 M3: đẩy điểm mới xuống DB rồi xét huy hiệu trong cùng giao dịch (đã giữ khoá hồ sơ).
+        scores.flush();
+        badges.evaluate(userId);
         return getSkills(userId);
     }
 
