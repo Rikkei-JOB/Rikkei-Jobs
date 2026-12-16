@@ -36,9 +36,19 @@ export interface CvAiDraft {
   status: "DRAFT" | "ACCEPTED" | "DISCARDED"; createdAt: string;
 }
 
+/** Huy hiệu đang hiệu lực hiển thị trên hồ sơ công khai (DG-03). */
+export interface PublicBadge {
+  code: string;
+  name: string;
+  icon: string | null;
+  condition: string;
+  grantedAt: string;
+}
+
 export interface PublicProfile {
   iocInternships?: import("./internship-detail").InternshipCard[];
   visible: boolean; fullName: string | null; headline: string | null; program: string | null; courseName: string | null;
   skills: { name: string; group: string; level: string | null; verifiedScore: number }[];
   internships: { name: string; role: string | null; techStack: string[]; period: string | null; description: string | null }[];
+  badges?: PublicBadge[];
 }
