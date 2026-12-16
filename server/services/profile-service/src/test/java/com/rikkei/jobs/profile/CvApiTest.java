@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
 import com.rikkei.jobs.common.config.security.principle.Role;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -187,6 +189,53 @@ class CvApiTest {
             .andReturn().getResponse().getContentAsString(UTF_8);
         assertThat(body).doesNotContain("anh@example.com", "0912345678");
         mvc.perform(get("/profile/public/khong-ton-tai")).andExpect(status().isNotFound());
+    }
+
+    @Test void publicPage_whenPublicProfileHasActiveBadge_returnsBadgesWithoutRevokedAt() throws Exception {
+        UUID javaBadgeId = UUID.fromString("00000000-0000-0000-0002-000000000001");
+        UUID iocBadgeId = UUID.fromString("00000000-0000-0000-0002-000000000002");
+        Timestamp grantedAt = Timestamp.from(Instant.parse("2026-10-10T08:00:00Z"));
+        Timestamp revokedAt = Timestamp.from(Instant.parse("2026-10-15T08:00:00Z"));
+        jdbc.update("insert into profile.user_badges(id,user_id,badge_id,granted_at,revoked_at) values (?,?,?,?,null)",
+            UUID.randomUUID(), owner, javaBadgeId, grantedAt);
+        jdbc.update("insert into profile.user_badges(id,user_id,badge_id,granted_at,revoked_at) values (?,?,?,?,?)",
+            UUID.randomUUID(), owner, iocBadgeId, grantedAt, revokedAt);
+        jdbc.update("update profile.candidate_profiles set visibility='PUBLIC',consent_at=CURRENT_TIMESTAMP where user_id=?", owner);
+
+        String url = create("CV Backend", null).get("publicUrl").asText();
+        String path = "/profile/public/" + url.substring(url.lastIndexOf('/') + 1);
+
+        String body = mvc.perform(get(path))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.visible").value(true))
+            .andExpect(jsonPath("$.badges.length()").value(1))
+            .andExpect(jsonPath("$.badges[0].code").value("JAVA_PROFICIENT"))
+            .andExpect(jsonPath("$.badges[0].name").value("Java Thành thạo"))
+            .andExpect(jsonPath("$.badges[0].icon").value("award"))
+            .andExpect(jsonPath("$.badges[0].condition").isNotEmpty())
+            .andExpect(jsonPath("$.badges[0].grantedAt").value("2026-10-10T08:00:00Z"))
+            .andExpect(jsonPath("$.badges[0].revokedAt").doesNotExist())
+            .andExpect(jsonPath("$.badges[0].badgeId").doesNotExist())
+            .andReturn().getResponse().getContentAsString(UTF_8);
+
+        JsonNode badgeNode = json.readTree(body).get("badges").get(0);
+        assertThat(badgeNode.has("revokedAt")).isFalse();
+        assertThat(badgeNode.has("badgeId")).isFalse();
+    }
+
+    @Test void publicPage_whenPrivateProfile_returnsHiddenWithEmptyBadges() throws Exception {
+        UUID javaBadgeId = UUID.fromString("00000000-0000-0000-0002-000000000001");
+        jdbc.update("insert into profile.user_badges(id,user_id,badge_id,granted_at,revoked_at) values (?,?,?,CURRENT_TIMESTAMP,null)",
+            UUID.randomUUID(), owner, javaBadgeId);
+
+        String url = create("CV Backend", null).get("publicUrl").asText();
+        String path = "/profile/public/" + url.substring(url.lastIndexOf('/') + 1);
+
+        mvc.perform(get(path))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.visible").value(false))
+            .andExpect(jsonPath("$.badges").isArray())
+            .andExpect(jsonPath("$.badges").isEmpty());
     }
 
     private JsonNode create(String name, String position) throws Exception {
