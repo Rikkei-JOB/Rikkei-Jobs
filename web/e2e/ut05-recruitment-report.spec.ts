@@ -29,7 +29,7 @@ const fixture: RecruitmentReport = {
   byDay: [{ day: "2026-12-04", counts: totals }],
 };
 
-async function useAuth(page: Page, auth: { accessToken: string; user: unknown }) {
+async function seedBrowserAuth(page: Page, auth: { accessToken: string; user: unknown }) {
   await page.addInitScript(({ accessToken, user }) => {
     localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { token: accessToken, user }, version: 0 }));
   }, auth);
@@ -37,7 +37,7 @@ async function useAuth(page: Page, auth: { accessToken: string; user: unknown })
 
 async function mockApi(page: Page, role: "STAFF" | "HR") {
   const user = { id: "report-user", fullName: "UT-05", email: "ut05@example.test", role, companyId: role === "HR" ? company : null };
-  await useAuth(page, { accessToken: "report-test-token", user });
+  await seedBrowserAuth(page, { accessToken: "report-test-token", user });
   const headers = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Authorization,Content-Type",
@@ -116,7 +116,7 @@ test("ảnh nghiệm thu từ API và seed thật", async ({ page, request }) =>
   test.skip(!api, "Cần backend dev đã nạp seed UT-05");
   const login = await request.post(api + "/auth/login", { data: { email: "hr1@rikkeijobs.test", password: "Test@123" } });
   expect(login.ok()).toBeTruthy();
-  await useAuth(page, await login.json());
+  await seedBrowserAuth(page, await login.json());
   await page.goto("/hr/recruitment-report");
   await page.getByLabel("Từ ngày").fill("2026-12-04");
   await page.getByLabel("Đến ngày").fill("2026-12-06");
