@@ -130,6 +130,8 @@ services:
       IDENTITY_SERVICE_URL: http://identity-service:8081
       LMS_BASE_URL: http://mock:9000
       LMS_SERVICE_KEY: ${LMS_SERVICE_KEY:-dev-key}
+      # Gọi learning-service để lấy kỹ năng mục tiêu cho chỉ số năng lực chung (DG-03); mặc định localhost không tới được trong container.
+      LEARNING_SERVICE_URL: ${DOCKER_PROFILE_LEARNING_URL:-http://learning-service:8084}
     depends_on:
       postgres:
         condition: service_healthy
