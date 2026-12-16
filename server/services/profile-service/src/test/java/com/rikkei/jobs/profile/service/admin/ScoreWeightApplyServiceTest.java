@@ -53,7 +53,7 @@ import static org.mockito.Mockito.reset;
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({ScoreWeightApplyService.class, ScoreWeightService.class, ChangeLogService.class, SkillProfileService.class,
-        SkillScoreCalculator.class, CompositeScoreCalculator.class, ScoreWeightApplyServiceTest.FixedClockConfiguration.class})
+        SkillScoreCalculator.class, CompositeScoreCalculator.class, com.rikkei.jobs.profile.mapper.ScoreAdjustmentMapper.class, ScoreWeightApplyServiceTest.FixedClockConfiguration.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ScoreWeightApplyServiceTest {
     private static final Instant RECORDED_AT = Instant.parse("2026-10-20T08:00:00Z");

@@ -1,6 +1,7 @@
 package com.rikkei.jobs.profile.service;
 
 import com.rikkei.jobs.profile.dto.LmsCourseEvidenceRequest;
+import com.rikkei.jobs.profile.dto.ManualScoreView;
 import com.rikkei.jobs.profile.dto.LmsCourseEvidenceResult;
 import com.rikkei.jobs.profile.dto.SkillProfileView;
 import com.rikkei.jobs.profile.dto.SkillProfileView.EvidenceView;
@@ -12,6 +13,9 @@ import com.rikkei.jobs.profile.dto.SelfSkillRequest;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.profile.entity.*;
 import com.rikkei.jobs.profile.repository.*;
+import com.rikkei.jobs.profile.entity.admin.ScoreAdjustment;
+import com.rikkei.jobs.profile.mapper.ScoreAdjustmentMapper;
+import com.rikkei.jobs.profile.repository.admin.ScoreAdjustmentRepository;
 import com.rikkei.jobs.profile.repository.admin.ScoreWeightRepository;
 import com.rikkei.jobs.profile.service.CompositeScoreCalculator.SourceEvidence;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -39,12 +43,17 @@ public class SkillProfileService {
     private final Clock clock;
     private final ExternalSkillRecordRepository external;
     private final SkillProfileStateRepository states;
+    private final ScoreAdjustmentRepository adjustments;
+    private final ScoreAdjustmentMapper adjustmentMapper;
+    private final SkillScoreCalculator calculator;
 
     public SkillProfileService(SkillRepository skills, SkillMappingRepository mappings,
                                SkillEvidenceRepository evidences, SkillScoreRepository scores,
                                ScoreWeightRepository scoreWeights, CompositeScoreCalculator composite,
                                @Qualifier("skillProfileClock") Clock clock,
-                               ExternalSkillRecordRepository external, SkillProfileStateRepository states) {
+                               ExternalSkillRecordRepository external, SkillProfileStateRepository states,
+                               ScoreAdjustmentRepository adjustments, ScoreAdjustmentMapper adjustmentMapper,
+                               SkillScoreCalculator calculator) {
         this.skills = skills;
         this.mappings = mappings;
         this.evidences = evidences;
@@ -54,6 +63,9 @@ public class SkillProfileService {
         this.clock = clock;
         this.external = external;
         this.states = states;
+        this.adjustments = adjustments;
+        this.adjustmentMapper = adjustmentMapper;
+        this.calculator = calculator;
     }
 
     /** Incremental import: absent records are retained; corrections use the same stable sourceRef. */
@@ -250,6 +262,9 @@ public class SkillProfileService {
                 .collect(Collectors.toMap(s -> s.getId().getSkillId(), Function.identity()));
         Set<UUID> skillIds = new HashSet<>(existing.keySet());
         skillIds.addAll(bySkill.keySet());
+        // DG-03 M2: điểm chỉnh tay đang hiệu lực (một truy vấn) ghi đè điểm xác thực và bậc.
+        Map<UUID, ScoreAdjustment> manual = effectiveAdjustments(userId);
+        skillIds.addAll(manual.keySet());
         List<SkillScore> changed = new ArrayList<>();
         // DG-03: đọc trọng số nguồn một lần cho cả lần tính lại.
         Map<EvidenceSource, BigDecimal> weights = currentWeights();
@@ -257,7 +272,8 @@ public class SkillProfileService {
         for (UUID skillId : skillIds) {
             SkillScore score = existing.getOrDefault(skillId, new SkillScore());
             List<SkillEvidence> inputs = bySkill.getOrDefault(skillId, List.of());
-            if (inputs.isEmpty() && score.getSelfScore() == null) {
+            ScoreAdjustment adjustment = manual.get(skillId);
+            if (inputs.isEmpty() && score.getSelfScore() == null && adjustment == null) {
                 scores.delete(score);
                 continue;
             }
@@ -265,13 +281,25 @@ public class SkillProfileService {
                     e.getSource(), e.getScore(), e.getWeight(), e.getRecordedAt(), e.isVerified())).toList(),
                     weights, now);
             score.setId(new SkillScoreId(userId, skillId));
-            score.setVerifiedScore(result.verifiedScore());
-            score.setLevel(result.level());
+            if (adjustment != null) {
+                score.setVerifiedScore(adjustment.getNewScore());
+                score.setLevel(calculator.levelOf(adjustment.getNewScore(), BigDecimal.ONE));
+            } else {
+                score.setVerifiedScore(result.verifiedScore());
+                score.setLevel(result.level());
+            }
             score.setUpdatedAt(now);
             changed.add(score);
         }
         scores.saveAll(changed);
         return getSkills(userId);
+    }
+
+    /** Điểm chỉnh tay đang hiệu lực của ứng viên, theo skillId. */
+    private Map<UUID, ScoreAdjustment> effectiveAdjustments(UUID userId) {
+        return adjustments.findAllByUserIdAndRemovedAtIsNull(userId).stream()
+                .collect(Collectors.toMap(ScoreAdjustment::getSkillId, Function.identity(), (a, b) ->
+                        a.getCreatedAt().isAfter(b.getCreatedAt()) ? a : b));
     }
 
     /** Trọng số nguồn hiện hành từ score_weights; nguồn thiếu dòng dùng mặc định 30/20/25/25. */
@@ -405,6 +433,8 @@ public class SkillProfileService {
                 .collect(Collectors.groupingBy(SkillEvidence::getSkillId));
         Set<UUID> skillIds = new HashSet<>(bySkill.keySet());
         skillIds.addAll(evidenceBySkill.keySet());
+        Map<UUID, ScoreAdjustment> manual = effectiveAdjustments(userId);
+        skillIds.addAll(manual.keySet());
         return skills.findAllById(skillIds).stream()
                 .sorted(Comparator.comparing(Skill::getGroup).thenComparing(Skill::getCode))
                 .map(skill -> {
@@ -421,7 +451,8 @@ public class SkillProfileService {
                             weights, now).sources();
                     return new SkillProfileView(new SkillInfo(skill.getId(), skill.getCode(),
                             skill.getName(), skill.getGroup(), skill.isActive()), score == null ? null : score.getVerifiedScore(),
-                            score == null ? null : score.getSelfScore(), score == null ? null : score.getLevel(), details, sources);
+                            score == null ? null : score.getSelfScore(), score == null ? null : score.getLevel(), details, sources,
+                            adjustmentMapper.toManual(manual.get(skill.getId())));
                 }).toList();
     }
 
