@@ -47,6 +47,25 @@ class InternshipPlacementApiTest extends ApplicationIntegrationSupport {
             .andExpect(jsonPath("$.items[0].fullName").value("Bình"))
             .andExpect(jsonPath("$.items[0].progressStatus").value("UNAVAILABLE"))
             .andExpect(jsonPath("$.items[0].acceptedTaskCount").isEmpty());
+        var key = new InternshipProgressClient.Key(user, "IOC-12");
+        doReturn(Map.of(key, new InternshipProgressClient.Progress(user, "IOC-12", null, null, 0L, null, null, false)))
+            .when(progress).lookup(List.of(key));
+        mvc.perform(get("/companies/me/interns").header("Authorization",token(UUID.randomUUID(),Role.HR,company)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].progressStatus").value("NOT_SYNCED"))
+            .andExpect(jsonPath("$.items[0].acceptedTaskCount").isEmpty());
+        when(progress.lookup(List.of(key))).thenReturn(Map.of(key,
+                new InternshipProgressClient.Progress(user, "IOC-12", "IOC", null, 0L, null, null, true)));
+        mvc.perform(get("/companies/me/interns").header("Authorization",token(UUID.randomUUID(),Role.HR,company)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].progressStatus").value("AVAILABLE"))
+            .andExpect(jsonPath("$.items[0].acceptedTaskCount").value(0));
+        when(candidateNames.get(user)).thenReturn(new CandidateIdentity(user,"Bình","binh@test.local"));
+        when(progress.detail(user, "IOC-12", 1, 20)).thenReturn(new InternshipProgressClient.Detail(false, null));
+        mvc.perform(get("/companies/me/interns/{userId}", user)
+            .header("Authorization",token(UUID.randomUUID(),Role.HR,company)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressStatus").value("NOT_SYNCED"));
         mvc.perform(get("/companies/me/interns").param("companyId",company.toString())
             .header("Authorization",token(UUID.randomUUID(),Role.HR,UUID.randomUUID())))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));

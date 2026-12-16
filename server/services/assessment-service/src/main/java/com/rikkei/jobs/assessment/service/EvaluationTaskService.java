@@ -96,10 +96,10 @@ public class EvaluationTaskService {
         var draft = new CreateEvaluationRequest(templateId, task.userId(), task.context(),
                 evaluationBatchId, task.interviewRoundId(), null, null);
         try {
-            return evaluationService.create(draft, mentor);
+            return evaluationService.createForTask(draft, mentor);
         } catch (DataIntegrityViolationException ex) {
             // Hai tab cùng mở một vòng: tab kia vừa tạo xong, lần gọi này trả lại phiếu đó.
-            return evaluationService.create(draft, mentor);
+            return evaluationService.createForTask(draft, mentor);
         }
     }
 

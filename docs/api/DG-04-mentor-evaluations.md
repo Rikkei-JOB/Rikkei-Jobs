@@ -12,7 +12,7 @@
    docker exec rikkei-postgres psql -v ON_ERROR_STOP=1 -U postgres -d rikkei_jobs -f /tmp/dg04.sql
    ```
 
-3. Đăng nhập `mentor1@rikkeijobs.test` ở trang `/login`, mở **Phiếu đánh giá** (`/mentor/evaluations`).
+3. Đăng nhập qua LMS SSO bằng tài khoản mẫu `mentor1@rikkeijobs.test` rồi mở **Phiếu đánh giá** (`/mentor/evaluations`). Để thử mở và gửi phiếu thực tập với dữ liệu mẫu, lms-pm phải có phân công tương ứng với ứng viên, đợt và mentor trong bảng bên dưới.
 
 Muốn phần tóm tắt có kỹ năng đã xác thực, đặt `PROFILE_DEMO_DATA_ENABLED=true` cho Profile.
 
@@ -33,7 +33,7 @@ mentor2 chỉ là email trong dữ liệu, không có tài khoản đăng nhập
 - `GET /mentor/evaluation-tasks` dựng danh sách từ phân công thật: `internships.mentor_email` (Profile) và `interview_rounds.interviewer_email` (Recruitment), khớp với email tài khoản đang đăng nhập. Trạng thái `TODO`, `DRAFT`, `SUBMITTED` lấy từ `evaluations`; `remaining` là số phiếu chưa gửi.
 - Hạn của phiếu thực tập là hết ngày thứ 7 sau `end_date`. Hạn của phiếu phỏng vấn là hết ngày thứ 3 sau ngày hẹn của vòng. Cả hai tính theo giờ Việt Nam.
 - `POST /mentor/evaluation-tasks` mở phiếu đã có hoặc tạo phiếu nháp. Người không thuộc mentor trả `404`. Đợt chưa có mẫu mặc định trả `400` nếu thiếu `templateId`.
-- Mentor chọn mẫu cho một phiếu không đổi mẫu mặc định của cả đợt. Link TT-04 cấp cho đợt chưa có mẫu vẫn báo lỗi cấu hình nếu mentor chưa mở phiếu từ trước.
+- Khi đợt chưa có mẫu mặc định, mentor có thể dùng mẫu thực tập đang hoạt động để mở và gửi phiếu trên DG-04. Mẫu được lưu trên phiếu. Khi đợt có mẫu mặc định, phiếu nháp phải dùng mẫu đó. Mở mới và gửi phiếu đều kiểm tra lại phân công trong lms-pm. Mở phiếu bằng link TT-04 cần mẫu đã cấu hình cho đợt.
 - Phiếu nháp cho phép `score: null` để giữ nhận xét viết trước khi chấm. Gửi phiếu vẫn cần đủ điểm mọi tiêu chí.
 - Form tự lưu mỗi 30 giây và khi rời ô. Các lượt lưu chạy lần lượt và không ghi đè chữ đang gõ.
 - Cảnh báo rời trang có ở tải lại, đóng tab, liên kết trong ứng dụng và nút Back. Riêng nút Back cần trình duyệt có Navigation API.

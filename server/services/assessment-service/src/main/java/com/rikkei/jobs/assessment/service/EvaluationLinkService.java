@@ -1,7 +1,6 @@
 package com.rikkei.jobs.assessment.service;
 
 import com.rikkei.jobs.assessment.client.EvaluationIdentityClient;
-import com.rikkei.jobs.assessment.client.PmEvaluationAssignmentClient;
 import com.rikkei.jobs.assessment.config.EvaluationLinkException;
 import com.rikkei.jobs.assessment.dto.request.CreateEvaluationRequest;
 import com.rikkei.jobs.assessment.dto.response.EvaluationResponse;
@@ -9,8 +8,6 @@ import com.rikkei.jobs.assessment.entity.EvaluationContext;
 import com.rikkei.jobs.assessment.entity.EvaluationStatus;
 import com.rikkei.jobs.assessment.repository.EvaluationBatchRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationLinkRepository;
-import com.rikkei.jobs.assessment.repository.EvaluationRepository;
-import com.rikkei.jobs.assessment.repository.EvaluationTemplateRepository;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Role;
 import java.net.URI;
@@ -38,23 +35,18 @@ public class EvaluationLinkService {
 
     private final EvaluationBatchRepository batches;
     private final EvaluationLinkRepository links;
-    private final EvaluationRepository evaluations;
-    private final EvaluationTemplateRepository templates;
     private final EvaluationService evaluation;
-    private final PmEvaluationAssignmentClient pm;
+    private final InternshipEvaluationAccess internshipAccess;
     private final EvaluationIdentityClient identity;
     private final String webBaseUrl;
 
     public EvaluationLinkService(EvaluationBatchRepository batches, EvaluationLinkRepository links,
-            EvaluationRepository evaluations, EvaluationTemplateRepository templates, EvaluationService evaluation,
-            PmEvaluationAssignmentClient pm, EvaluationIdentityClient identity,
+            EvaluationService evaluation, InternshipEvaluationAccess internshipAccess, EvaluationIdentityClient identity,
             @Value("${app.evaluation.web-base-url:${WEB_BASE_URL:http://localhost:3000}}") String webBaseUrl) {
         this.batches = batches;
         this.links = links;
-        this.evaluations = evaluations;
-        this.templates = templates;
         this.evaluation = evaluation;
-        this.pm = pm;
+        this.internshipAccess = internshipAccess;
         this.identity = identity;
         URI base = URI.create(webBaseUrl);
         if (base.getHost() == null || !("http".equals(base.getScheme()) || "https".equals(base.getScheme()))
@@ -71,10 +63,7 @@ public class EvaluationLinkService {
     @Transactional
     public IssuedLink issue(String mentorEmail, String lmsUserId, String pmBatchId) {
         String email = mentorEmail.trim().toLowerCase(Locale.ROOT);
-        if (!pm.matches(lmsUserId, pmBatchId, email)) {
-            throw new EvaluationLinkException(HttpStatus.FORBIDDEN, "EVALUATION_ASSIGNMENT_MISMATCH",
-                    "Mentor không được phân công cho thực tập sinh trong đợt này");
-        }
+        internshipAccess.requireAssignment(lmsUserId, pmBatchId, email);
         UUID userId = identity.candidateId(lmsUserId);
         var batch = batches.lockForPmCode(pmBatchId).orElseThrow(() ->
                 new EvaluationLinkException(HttpStatus.CONFLICT, "EVALUATION_BATCH_UNMAPPED",
@@ -106,27 +95,14 @@ public class EvaluationLinkService {
                     "Trình duyệt đang đăng nhập bằng tài khoản khác");
         }
         var principal = new AuthPrincipal(mentorId, Role.MENTOR, null);
-        EvaluationResponse form = evaluations.findByUserIdAndInternshipBatchKeyAndMentorId(
-                link.userId(), batch.id(), mentorId)
-                .map(existing -> evaluation.get(existing.getId(), principal))
-                .orElseGet(() -> createDraft(link, batch, principal));
+        EvaluationResponse form = evaluation.create(new CreateEvaluationRequest(batch.templateId(), link.userId(),
+                EvaluationContext.INTERNSHIP, batch.id(), null, null, null), principal);
         String candidateName = identity.candidateName(link.userId());
         var session = identity.session(mentorId, form.getId(), link.id(), link.expiresAt());
         ensureActive(link);
         links.markUsed(link.id(), form.getId(), Instant.now());
         return new RedeemedLink(form.getId(), form.getStatus(), session.accessToken(), session.expiresAt(),
                 candidateName, batch.pmCode());
-    }
-
-    private EvaluationResponse createDraft(EvaluationLinkRepository.Link link, EvaluationBatchRepository.Batch batch,
-            AuthPrincipal principal) {
-        if (batch.templateId() == null || templates.findById(batch.templateId())
-                .filter(template -> template.isActive() && template.getContext() == EvaluationContext.INTERNSHIP).isEmpty()) {
-            throw new EvaluationLinkException(HttpStatus.CONFLICT, "EVALUATION_TEMPLATE_UNCONFIGURED",
-                    "Đợt thực tập chưa có mẫu phiếu đánh giá đang hoạt động");
-        }
-        return evaluation.create(new CreateEvaluationRequest(batch.templateId(), link.userId(),
-                EvaluationContext.INTERNSHIP, batch.id(), null, null, null), principal);
     }
 
     private static void ensureActive(EvaluationLinkRepository.Link link) {

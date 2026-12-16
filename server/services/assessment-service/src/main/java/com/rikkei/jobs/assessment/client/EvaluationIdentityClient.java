@@ -20,20 +20,24 @@ public class EvaluationIdentityClient {
     private static final String PREFIX = "/internal/evaluation-identities/";
     private final RestClient identity;
     private final String evaluationKey;
+    private final String internalKey;
 
     public EvaluationIdentityClient(@Value("${app.identity.base-url}") String url,
-            @Value("${app.evaluation.internal-key:${INTERNAL_SERVICE_KEY:}}") String evaluationKey) {
+            @Value("${app.evaluation.internal-key:${INTERNAL_SERVICE_KEY:}}") String evaluationKey,
+            @Value("${app.internal.service-key:}") String internalKey) {
         this.evaluationKey = evaluationKey;
+        this.internalKey = internalKey;
         var requests = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
         requests.setReadTimeout(Duration.ofSeconds(5));
-        identity = RestClient.builder().baseUrl(url).requestFactory(requests)
-                .defaultHeader("X-Internal-Key", evaluationKey).build();
+        identity = RestClient.builder().baseUrl(url).requestFactory(requests).build();
     }
 
     private record Candidate(UUID userId) {}
     private record Mentor(UUID mentorId) {}
     private record CandidateProfile(String fullName) {}
+    private record LmsIdentity(UUID userId, String lmsUserId) {}
+    private record MentorEmail(String email) {}
     public record Session(String accessToken, Instant expiresAt) {}
 
     public UUID candidateId(String lmsUserId) {
@@ -45,16 +49,27 @@ public class EvaluationIdentityClient {
     }
 
     public String candidateName(UUID userId) {
-        try {
-            CandidateProfile profile = identity.get().uri("/internal/users/{id}", userId)
-                    .retrieve().body(CandidateProfile.class);
-            if (profile == null || profile.fullName() == null || profile.fullName().isBlank()) {
-                throw EvaluationLinkException.unavailable();
-            }
-            return profile.fullName();
-        } catch (RestClientException ex) {
+        CandidateProfile profile = lookup("/internal/users/{id}", userId, internalKey, CandidateProfile.class);
+        if (profile.fullName() == null || profile.fullName().isBlank()) {
             throw EvaluationLinkException.unavailable();
         }
+        return profile.fullName();
+    }
+
+    public String candidateLmsId(UUID userId) {
+        var candidate = lookup("/internal/users/{id}/lms-identity", userId, internalKey, LmsIdentity.class);
+        if (!userId.equals(candidate.userId()) || candidate.lmsUserId() == null || candidate.lmsUserId().isBlank()) {
+            throw EvaluationLinkException.unavailable();
+        }
+        return candidate.lmsUserId();
+    }
+
+    public String mentorEmail(UUID mentorId) {
+        var mentor = lookup(PREFIX + "mentor/{id}", mentorId, evaluationKey, MentorEmail.class);
+        if (mentor.email() == null || mentor.email().isBlank()) {
+            throw EvaluationLinkException.unavailable();
+        }
+        return mentor.email();
     }
 
     public UUID mentorId(String email) {
@@ -79,24 +94,46 @@ public class EvaluationIdentityClient {
             throw EvaluationLinkException.unavailable();
         }
         try {
-            T response = identity.post().uri(PREFIX + route).contentType(MediaType.APPLICATION_JSON)
+            T response = identity.post().uri(PREFIX + route).header("X-Internal-Key", evaluationKey)
+                    .contentType(MediaType.APPLICATION_JSON)
                     .body(body).retrieve().body(type);
             if (response == null) {
                 throw EvaluationLinkException.unavailable();
             }
             return response;
         } catch (RestClientResponseException ex) {
-            throw switch (ex.getStatusCode().value()) {
-                case 404 -> new EvaluationLinkException(HttpStatus.NOT_FOUND, "EVALUATION_IDENTITY_NOT_FOUND",
-                        "Không tìm thấy tài khoản dùng cho đánh giá");
-                case 403, 409 -> new EvaluationLinkException(HttpStatus.FORBIDDEN, "EVALUATION_MENTOR_UNAVAILABLE",
-                        "Tài khoản mentor không thể mở liên kết đánh giá");
-                case 410 -> new EvaluationLinkException(HttpStatus.GONE, "EVALUATION_LINK_EXPIRED",
-                        "Liên kết đánh giá đã hết hạn");
-                default -> EvaluationLinkException.unavailable();
-            };
+            throw identityError(ex);
         } catch (RestClientException ex) {
             throw EvaluationLinkException.unavailable();
         }
+    }
+
+    private <T> T lookup(String path, UUID id, String key, Class<T> type) {
+        if (key.isBlank()) {
+            throw EvaluationLinkException.unavailable();
+        }
+        try {
+            T response = identity.get().uri(path, id).header("X-Internal-Key", key).retrieve().body(type);
+            if (response == null) {
+                throw EvaluationLinkException.unavailable();
+            }
+            return response;
+        } catch (RestClientResponseException ex) {
+            throw identityError(ex);
+        } catch (RestClientException ex) {
+            throw EvaluationLinkException.unavailable();
+        }
+    }
+
+    private static EvaluationLinkException identityError(RestClientResponseException ex) {
+        return switch (ex.getStatusCode().value()) {
+            case 404 -> new EvaluationLinkException(HttpStatus.NOT_FOUND, "EVALUATION_IDENTITY_NOT_FOUND",
+                    "Không tìm thấy tài khoản dùng cho đánh giá");
+            case 403, 409 -> new EvaluationLinkException(HttpStatus.FORBIDDEN, "EVALUATION_MENTOR_UNAVAILABLE",
+                    "Tài khoản mentor không thể mở liên kết đánh giá");
+            case 410 -> new EvaluationLinkException(HttpStatus.GONE, "EVALUATION_LINK_EXPIRED",
+                    "Liên kết đánh giá đã hết hạn");
+            default -> EvaluationLinkException.unavailable();
+        };
     }
 }

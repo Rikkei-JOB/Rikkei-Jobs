@@ -12,6 +12,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,6 +28,7 @@ public class InternalEvaluationIdentityController {
     public record CandidateResponse(UUID userId) {}
     public record MentorRequest(@NotBlank @Email @Size(max = 255) String mentorEmail) {}
     public record MentorResponse(UUID mentorId) {}
+    public record MentorEmailResponse(String email) {}
     public record SessionRequest(@NotNull UUID mentorId, @NotNull UUID evaluationId, @NotNull UUID linkId,
                                  @NotNull Instant linkExpiresAt) {}
 
@@ -37,6 +40,11 @@ public class InternalEvaluationIdentityController {
     @PostMapping("/mentor")
     public MentorResponse mentor(@Valid @RequestBody MentorRequest request) {
         return new MentorResponse(identity.mentorId(request.mentorEmail()));
+    }
+
+    @GetMapping("/mentor/{id}")
+    public MentorEmailResponse mentorEmail(@PathVariable("id") UUID id) {
+        return new MentorEmailResponse(identity.mentorEmail(id));
     }
 
     @PostMapping("/session")

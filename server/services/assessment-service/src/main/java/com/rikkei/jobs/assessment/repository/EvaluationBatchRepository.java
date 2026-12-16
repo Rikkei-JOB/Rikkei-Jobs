@@ -40,10 +40,18 @@ public class EvaluationBatchRepository {
     }
 
     public Optional<Batch> lockForId(UUID id) {
+        return findById(id, " FOR UPDATE");
+    }
+
+    public Optional<Batch> findById(UUID id) {
+        return findById(id, "");
+    }
+
+    private Optional<Batch> findById(UUID id, String lockClause) {
         return jdbc.query("""
                 SELECT evaluation_batch_id, template_id, pm_batch_id FROM assessment.internship_batch_links
-                WHERE evaluation_batch_id = ? FOR UPDATE
-                """, (rs, row) -> new Batch(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3)),
+                WHERE evaluation_batch_id = ?
+                """ + lockClause, (rs, row) -> new Batch(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3)),
                 id).stream().findFirst();
     }
 }

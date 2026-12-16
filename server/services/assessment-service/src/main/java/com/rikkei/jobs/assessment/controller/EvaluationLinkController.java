@@ -4,7 +4,6 @@ import com.rikkei.jobs.assessment.config.EvaluationLinkException;
 import com.rikkei.jobs.assessment.config.EvaluationLinkRequestFilter;
 import com.rikkei.jobs.assessment.service.EvaluationLinkService;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
-import com.rikkei.jobs.common.dto.response.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -16,7 +15,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -57,9 +55,4 @@ public class EvaluationLinkController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(links.redeem(request.token(), caller));
     }
 
-    @ExceptionHandler(EvaluationLinkException.class)
-    public ResponseEntity<ErrorResponse> evaluationLinkError(EvaluationLinkException ex) {
-        return ResponseEntity.status(ex.status()).cacheControl(CacheControl.noStore())
-                .body(ErrorResponse.of(ex.code(), ex.getMessage()));
-    }
 }
