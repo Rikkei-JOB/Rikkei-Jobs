@@ -68,8 +68,9 @@ class AdminApiTest {
         }
         jdbc.update("DELETE FROM profile.skills WHERE code LIKE 'NT12%'");
         jdbc.update("UPDATE profile.skills SET active = TRUE");
-        jdbc.update("UPDATE profile.score_weights SET weight = CASE source WHEN 'LMS' THEN 30 WHEN 'EXAM' THEN 30 "
-                + "WHEN 'INTERNSHIP' THEN 25 ELSE 15 END");
+        // Khôi phục trọng số nguồn về mặc định seed DG-03 (V23): LMS 30, EXAM 20, INTERNSHIP 25, MENTOR 25.
+        jdbc.update("UPDATE profile.score_weights SET weight = CASE source WHEN 'LMS' THEN 30 WHEN 'EXAM' THEN 20 "
+                + "WHEN 'INTERNSHIP' THEN 25 ELSE 25 END");
 
         jdbc.execute("CREATE TABLE IF NOT EXISTS public.users (id UUID PRIMARY KEY, email VARCHAR(255) NOT NULL, "
                 + "full_name VARCHAR(255) NOT NULL, role VARCHAR(20) NOT NULL, lms_user_id VARCHAR(100) UNIQUE, "
