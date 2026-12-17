@@ -153,6 +153,7 @@ test("staff mobile menu lists every item with group headings", async ({ page }) 
     "Đơn ứng tuyển",
     "Doanh nghiệp",
     "Ghép thực tập",
+    "Báo cáo tuyển dụng",
     "Đồng bộ dữ liệu",
     "Báo cáo",
     "Nhật ký liên hệ",
@@ -163,6 +164,9 @@ test("staff mobile menu lists every item with group headings", async ({ page }) 
   }
   await expect(mobileNav.getByText("Duyệt", { exact: true })).toBeVisible();
   await expect(mobileNav.getByText("Hệ thống", { exact: true })).toBeVisible();
+
+  await expect(mobileNav.getByRole("link", { name: "Báo cáo tuyển dụng", exact: true }))
+    .toHaveAttribute("href", "/staff/recruitment-report");
 
   await mobileNav.getByRole("link", { name: "Báo cáo", exact: true }).click();
   await expect(page).toHaveURL(/\/staff\/reports$/);

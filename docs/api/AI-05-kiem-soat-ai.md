@@ -18,11 +18,11 @@ Spec để ngỏ một số điểm. Nhóm chốt như sau:
 | 1 "lượt" là gì? | 1 lần gọi mô hình. Lượt lấy từ cache 24 giờ của AI-01 không tính. Lượt bị chặn không tính | Khớp 1:1 với dòng `ai_logs` status OK/ERROR, dễ đối soát. AI-01 dùng tối đa 5 lượt mỗi lần làm mới |
 | Ngày tính hạn mức | Theo giờ `Asia/Ho_Chi_Minh` | Người dùng ở Việt Nam, qua 0 giờ là có lượt mới |
 | Che dữ liệu ở đâu | Trước khi gửi mô hình. Mô hình, `ai_logs` và log ứng dụng chỉ thấy bản đã che. Phản hồi cũng được che khi lưu | Spec "che trước khi gửi mô hình"; log ứng dụng trước đây in prompt gốc |
-| Hết lượt | Tính năng mà AI là toàn bộ kết quả (AI-02..04, thử prompt): `429 RATE_LIMITED`. AI-01: vẫn trả danh sách, JD hết lượt dùng câu mặc định | Danh sách việc làm vẫn có ích khi không có AI; không nên làm hỏng cả trang |
+| Hết lượt | Tính năng mà AI là toàn bộ kết quả (AI-02..04, thử prompt): `429 RATE_LIMITED`, `errors.resetAt` là lúc có lượt mới. AI-01: vẫn trả danh sách, JD hết lượt dùng câu mặc định | Danh sách việc làm vẫn có ích khi không có AI; không nên làm hỏng cả trang |
 | AI tắt | AI-02..04, thử prompt: `503 AI_DISABLED`, message `AI đang tạm tắt, vui lòng thử lại sau.`. AI-01: danh sách + câu mặc định, FE hiện thông báo tạm tắt (đọc `GET /ai/status`) | Quy ước nhóm: lỗi không trả 200; 503 = tạm thời không phục vụ. Không bao giờ 500 |
 | Mô hình lỗi / quá hạn | AI-02..04: `503 AI_UNAVAILABLE`. AI-01: câu mặc định như trước | Giữ hành vi AI-01 |
 | Tắt AI có ghi log không | Có: `BLOCKED`, `error_message = "AI đang tắt"`. Vượt hạn mức: `BLOCKED`, `"Vượt hạn mức N lượt/ngày"` | Hai lý do cùng là BLOCKED, cột `error_message` phân biệt |
-| `ai_config` | Một dòng duy nhất `id = 1`. Lần đọc đầu tạo từ `AI_PROVIDER`/`AI_MODEL`, nhiệt độ 0.7, 300 token, 50 lượt/ngày, bật | Cấu hình cũ (trước AI-05) chạy y nguyên |
+| `ai_config` | Một dòng duy nhất `id = 1`. Lần đọc đầu tạo từ `AI_PROVIDER`/`AI_MODEL`, nhiệt độ 0.7, 300 token, 30 lượt/ngày (AI-04 hạ từ 50), bật | Cấu hình cũ (trước AI-05) chạy y nguyên |
 | Cache cấu hình | Không cache: đọc DB mỗi lần gọi (1 truy vấn theo khoá chính) | Đổi là có hiệu lực ngay cho mọi instance, không cần xoá cache |
 | API key | Không lưu DB. Đọc từ biến môi trường `AI_OPENAI_API_KEY`, `AI_GEMINI_API_KEY`, `AI_CLAUDE_API_KEY` (hoặc `AI_API_KEY` cho provider trùng `AI_PROVIDER`) | Không lộ secret qua DB/API. Màn cấu hình cảnh báo khi provider chưa có key |
 | `daily_limit_per_user` | 1–10000. Muốn chặn hết thì tắt AI | Tránh nghĩa mập mờ của 0 |
@@ -47,10 +47,11 @@ Migration `V2__ai_control.sql`, schema `ai`:
 5. Gọi mô hình với **prompt đã che**, model/nhiệt độ/max token của `ai_config`, chờ tối đa `AI_TIMEOUT_SECONDS`.
 6. Ghi `OK` (kèm token, độ trễ) hoặc `ERROR` (kèm lý do). Ghi log hỏng không làm hỏng tính năng.
 
-Hai cách gọi cho tính năng:
+Ba cách gọi cho tính năng:
 
 - `completeAsync(userId, feature, prompt)` → `Optional<String>`, không bao giờ ném lỗi (AI-01).
-- `call(userId, feature, prompt)` → `AiResult`, không OK thì ném `AiBlockedException` (429 / 503). Dùng cho AI-02..04.
+- `call(userId, feature, prompt)` → `AiResult`, không OK thì ném `AiBlockedException` (429 / 503). Dùng cho AI-02, AI-03.
+- `stream(userId, feature, prompt, onDelta)` → trả lời dần, cùng các bước che, hạn mức, nhật ký; thời gian tối đa `AI_CHAT_TIMEOUT_SECONDS`. Dùng cho AI-04.
 
 ## 4. API
 
@@ -61,7 +62,7 @@ Hai cách gọi cho tính năng:
 | POST | `/admin/ai-config/test-prompt` | ADMIN | `{prompt}` → `{maskedPrompt, response}`. 429 / 503 như mục 1 |
 | GET | `/admin/ai-logs?feature=&userId=&status=&from=&to=&page=1&size=20` | ADMIN | `{items, total, page, size}`, mới nhất trước. `from`/`to` là ngày `yyyy-MM-dd`, gồm cả hai đầu |
 | GET | `/admin/ai-usage/summary?from=&to=` | ADMIN | `{from, to, total, byDay[], byFeature[]}`. Mặc định 14 ngày, tối đa 92 ngày |
-| GET | `/ai/status` | Mọi vai trò đã đăng nhập | `{enabled, message, dailyLimit, usedToday, remainingToday}` |
+| GET | `/ai/status` | Mọi vai trò đã đăng nhập | `{enabled, message, dailyLimit, usedToday, remainingToday, resetAt}` |
 
 Không phải ADMIN → `403 FORBIDDEN`. Thiếu token → `401`.
 

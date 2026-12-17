@@ -40,6 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class InterviewPracticeService {
 
     static final String BAD_FORMAT_MESSAGE = "AI trả kết quả không đúng định dạng, vui lòng thử lại.";
+    private static final String ALREADY_GRADED = "Câu hỏi này đã được chấm.";
 
     private final CompanyMatchClient company;
     private final AiService aiService;
@@ -87,15 +88,19 @@ public class InterviewPracticeService {
         PracticeQuestion q = questions.findByIdAndPracticeId(questionId, practiceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy câu hỏi."));
         if (q.getScore() != null) {
-            throw new ConflictException("Câu hỏi này đã được chấm.");
+            throw new ConflictException(ALREADY_GRADED);
         }
         String text = answer.strip();
         PracticeText.Grade grade = askJson(userId, PracticeText.gradePrompt(q, text), PracticeText::parseGrade);
+        // Hai request (trang luyện và trợ lý AI-04) cùng chấm một câu: giữ điểm của request ghi trước.
+        if (questions.grade(questionId, text, grade.score(), grade.feedback(), grade.suggestion()) == 0) {
+            throw new ConflictException(ALREADY_GRADED);
+        }
         q.setAnswer(text);
         q.setScore(grade.score());
         q.setFeedback(grade.feedback());
         q.setSuggestion(grade.suggestion());
-        return PracticeQuestionResponse.of(questions.save(q));
+        return PracticeQuestionResponse.of(q);
     }
 
     public PracticeResponse finish(UUID userId, UUID practiceId) {

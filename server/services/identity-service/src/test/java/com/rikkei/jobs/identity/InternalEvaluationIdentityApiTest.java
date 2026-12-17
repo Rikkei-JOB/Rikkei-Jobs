@@ -1,6 +1,7 @@
 package com.rikkei.jobs.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -46,6 +47,18 @@ class InternalEvaluationIdentityApiTest extends InternalUserApiTest {
         users.saveAndFlush(user("staff@example.test", Role.STAFF));
         request("mentor", Map.of("mentorEmail", "staff@example.test"), "test-key")
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void mentorEmailLookupRequiresKeyAndActiveMentor() throws Exception {
+        User mentor = users.saveAndFlush(user("assigned@example.test", Role.MENTOR));
+        String path = ROOT + "mentor/" + mentor.getId();
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("X-Internal-Key", "test-key"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.email").value("assigned@example.test"));
+        mentor.setLockedAt(Instant.now());
+        users.saveAndFlush(mentor);
+        mvc.perform(get(path).header("X-Internal-Key", "test-key")).andExpect(status().isForbidden());
     }
 
     @Test

@@ -12,5 +12,5 @@ public final class InternshipProgressDtos {
     public record Lookup(@NotNull @Size(max=100) List<@NotNull @Valid InternshipKey> items) {}
     public record Result(List<InternshipProgress> items) {}
     public record InternshipProgress(UUID userId, String batchId, String batchName, String mentorEmail,
-        long acceptedTaskCount, BigDecimal provisionalScore, Instant syncedAt, boolean available) {}
+        Long acceptedTaskCount, BigDecimal provisionalScore, Instant syncedAt, boolean available) {}
 }

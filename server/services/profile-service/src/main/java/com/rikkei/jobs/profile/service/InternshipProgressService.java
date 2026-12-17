@@ -26,7 +26,7 @@ public class InternshipProgressService {
         var summaries = statistics.summary(periods.stream().map(Internship::getId).toList());
         return keys.stream().map(key -> {
             Internship period = byKey.get(key);
-            if (period == null) return new InternshipProgress(key.userId(),key.batchId(),null,null,0,null,null,false);
+            if (period == null) return new InternshipProgress(key.userId(),key.batchId(),null,null,null,null,null,false);
             var summary = summaries.getOrDefault(period.getId(),new com.rikkei.jobs.profile.dto.InternshipDetailResponse.Summary(0,null));
             return new InternshipProgress(key.userId(),key.batchId(),period.getBatchName(),period.getMentorEmail(),
                 summary.acceptedTaskCount(),summary.provisionalScore(),period.getSyncedAt(),true);

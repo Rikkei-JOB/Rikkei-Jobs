@@ -14,6 +14,9 @@ public interface EvaluationService {
     /** Tạo phiếu đánh giá nháp (DRAFT) cho ứng viên theo mẫu phiếu. */
     EvaluationResponse create(CreateEvaluationRequest request, AuthPrincipal principal);
 
+    /** Mở việc DG-04, cho mentor chọn mẫu cho phiếu khi đợt chưa cấu hình mẫu. */
+    EvaluationResponse createForTask(CreateEvaluationRequest request, AuthPrincipal principal);
+
     /** Cập nhật phiếu đánh giá nháp (DRAFT) do chính mentor gọi tạo; thay toàn bộ tập điểm và nhận xét chung. */
     EvaluationResponse update(UUID id, UpdateEvaluationRequest request, AuthPrincipal principal);
 

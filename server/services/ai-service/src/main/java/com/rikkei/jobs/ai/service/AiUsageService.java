@@ -2,6 +2,7 @@ package com.rikkei.jobs.ai.service;
 
 import com.rikkei.jobs.ai.repository.AiUsageRepository;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
@@ -29,6 +30,11 @@ public class AiUsageService {
 
     public int usedToday(UUID userId) {
         return repository.countOn(userId, today()).orElse(0);
+    }
+
+    /** 0 giờ ngày mai (giờ Việt Nam): lúc có lượt mới. */
+    public Instant resetAt() {
+        return today().plusDays(1).atStartOfDay(ZONE).toInstant();
     }
 
     public LocalDate today() {

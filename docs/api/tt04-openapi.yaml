@@ -41,7 +41,7 @@ paths:
   /evaluate/redeem:
     post:
       summary: Đổi token lấy phiên giới hạn cho một phiếu
-      description: Có thể gửi JWT đăng nhập hiện tại để phát hiện tài khoản khác.
+      description: Kiểm tra lại phân công lms-pm và mẫu của đợt. Có thể gửi JWT đăng nhập hiện tại để phát hiện tài khoản khác.
       security:
         - {}
         - loginJwt: []
@@ -119,6 +119,7 @@ paths:
       - $ref: '#/components/parameters/EvaluationId'
     post:
       summary: Gửi phiếu và ghi bằng chứng kỹ năng theo DG-01
+      description: Kiểm tra lại phân công và mẫu của đợt khi gửi phiếu thực tập.
       security:
         - evaluationJwt: []
         - loginJwt: []
@@ -126,6 +127,8 @@ paths:
         '200': { description: Phiếu đã gửi }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
 components:

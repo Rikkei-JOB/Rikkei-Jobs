@@ -108,7 +108,7 @@ SSO: mock cho phép verify lại cùng vé và không tự kiểm tra tuổi vé
 
 ## Script TT-04: gửi link phiếu đánh giá
 
-lms-pm gọi ngược sang backend để lấy link phiếu đánh giá cho mentor. Script đọc thực tập sinh của đợt trong `data.json`, gọi `POST {BACKEND_URL}/api/v1/integrations/pm/evaluation-links` với body `{mentorEmail, lmsUserId, batchId}` kèm `X-Service-Key`, rồi in các link nhận được.
+lms-pm gọi ngược sang backend để lấy link phiếu đánh giá cho mentor. Script đọc thực tập sinh từ `GET /pm/batches/{batchId}/members` của mock đang chạy, bao gồm thành viên mới ghép và dữ liệu fixture. Script gọi `POST {BACKEND_URL}/api/v1/integrations/pm/evaluation-links` với body `{mentorEmail, lmsUserId, batchId}` kèm `X-Service-Key`, rồi in các link nhận được. Dùng `MOCK_PM_URL` (mặc định `http://localhost:9000`) và `MOCK_PM_SERVICE_KEY` (mặc định lấy từ `SERVICE_KEY`) để trỏ đến mock.
 
 ```bash
 cd mock

@@ -1,12 +1,11 @@
 // TT-04: giả lập lms-pm gọi ngược sang backend Rikkei Jobs để lấy link phiếu đánh giá cho mentor.
 // Cách chạy: node send-evaluation-links.js <batchId>      (hoặc: npm run evaluation-links -- <batchId>)
-// Biến môi trường: BACKEND_URL (mặc định http://localhost:8080), SERVICE_KEY (mặc định dev-key)
-const fs = require('fs');
-const path = require('path');
+// Đọc trực tiếp danh sách thành viên từ mock PM đang chạy.
 
 const BACKEND_URL = (process.env.BACKEND_URL || 'http://localhost:8080').replace(/\/+$/, '');
 const SERVICE_KEY = process.env.SERVICE_KEY || 'dev-key';
-const DATA_FILE = process.env.MOCK_DATA_FILE || path.join(__dirname, 'data.json');
+const PM_URL = (process.env.MOCK_PM_URL || 'http://localhost:9000').replace(/\/+$/, '');
+const PM_KEY = process.env.MOCK_PM_SERVICE_KEY || SERVICE_KEY;
 const ENDPOINT = `${BACKEND_URL}/api/v1/integrations/pm/evaluation-links`;
 
 async function main() {
@@ -16,18 +15,18 @@ async function main() {
     process.exit(1);
   }
 
-  const db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  if (!(db.batches || []).some((b) => b.batchId === batchId)) {
-    console.error(`Đợt ${batchId} không có trong fixture PM`);
-    process.exit(1);
-  }
-
-  // Thực tập sinh của đợt: những ai có bản ghi thực tập với batchId này
-  const interns = Object.entries(db.internships || {}).flatMap(([lmsUserId, list]) =>
-    (list || []).filter((i) => i.batchId === batchId).map((i) => ({ lmsUserId, mentorEmail: i.mentorEmail, batchId })));
+  const roster = await fetch(`${PM_URL}/pm/batches/${encodeURIComponent(batchId)}/members`, {
+    headers: { 'X-Service-Key': PM_KEY },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!roster.ok) throw new Error(`Không tải được thành viên đợt ${batchId} (HTTP ${roster.status})`);
+  const members = await roster.json();
+  const interns = members.filter(({ mentorEmail }) => mentorEmail);
+  const missingMentors = members.length - interns.length;
+  if (missingMentors) console.log(`${missingMentors} thực tập sinh chưa có mentor`);
 
   if (interns.length === 0) {
-    console.log(`Đợt ${batchId} chưa có thực tập sinh trong fixture PM, không có gì để gửi.`);
+    console.log(`Đợt ${batchId} chưa có thực tập sinh được phân công mentor.`);
     return;
   }
 
@@ -56,4 +55,7 @@ async function main() {
   if (failed) process.exitCode = 1;
 }
 
-main();
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

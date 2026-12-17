@@ -12,11 +12,18 @@ public class AiBlockedException extends RuntimeException {
 
     private final HttpStatus status;
     private final String code;
+    private final Object errors;
 
     public AiBlockedException(HttpStatus status, String code, String message) {
+        this(status, code, message, null);
+    }
+
+    /** errors: chi tiết thêm trong body lỗi, ví dụ {resetAt} khi hết lượt. */
+    public AiBlockedException(HttpStatus status, String code, String message, Object errors) {
         super(message);
         this.status = status;
         this.code = code;
+        this.errors = errors;
     }
 
     public HttpStatus status() {
@@ -25,5 +32,9 @@ public class AiBlockedException extends RuntimeException {
 
     public String code() {
         return code;
+    }
+
+    public Object errors() {
+        return errors;
     }
 }

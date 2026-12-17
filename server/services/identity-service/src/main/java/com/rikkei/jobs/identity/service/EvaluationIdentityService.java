@@ -34,7 +34,7 @@ public class EvaluationIdentityService {
 
     public UUID candidateId(String lmsUserId) {
         return users.findByLmsUserId(lmsUserId)
-                .filter(user -> user.getRole() == Role.CANDIDATE)
+                .filter(user -> user.getRole() == Role.CANDIDATE && user.getStatus() == UserStatus.ACTIVE)
                 .map(User::getId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản thực tập sinh"));
     }
@@ -44,6 +44,13 @@ public class EvaluationIdentityService {
         User mentor = users.findByEmail(email).orElseGet(() -> createMentor(email));
         validateMentor(mentor);
         return mentor.getId();
+    }
+
+    public String mentorEmail(UUID mentorId) {
+        User mentor = users.findById(mentorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản mentor"));
+        validateMentor(mentor);
+        return mentor.getEmail();
     }
 
     private User createMentor(String email) {

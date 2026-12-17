@@ -37,6 +37,8 @@ import org.springframework.test.web.servlet.MvcResult;
 })
 @AutoConfigureMockMvc
 class EvaluationCreateApiTest {
+    @org.springframework.boot.test.mock.mockito.MockBean
+    com.rikkei.jobs.assessment.service.InternshipEvaluationAccess internshipAccess;
 
     private static final String TEMPLATE_INTERNSHIP = "a1000000-0000-0000-0000-000000000001";
     private static final String CRITERION_JAVA = "b1000000-0000-0000-0000-000000000001";
@@ -310,7 +312,7 @@ class EvaluationCreateApiTest {
     }
 
     @Test
-    void createEvaluation_inactiveTemplate_returns400() throws Exception {
+    void createEvaluation_inactiveInternshipTemplate_returnsConfigurationConflict() throws Exception {
         UUID inactiveId = UUID.randomUUID();
         templateRepository.saveAndFlush(
                 new EvaluationTemplate(inactiveId, "Mẫu đã ngừng dùng", null, EvaluationContext.INTERNSHIP, false));
@@ -327,16 +329,15 @@ class EvaluationCreateApiTest {
                             .header("Authorization", bearer(Role.MENTOR))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
-                    .andExpect(jsonPath("$.message").value("Mẫu phiếu đã ngừng sử dụng, không thể tạo phiếu mới"));
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("EVALUATION_TEMPLATE_UNCONFIGURED"));
         } finally {
             templateRepository.deleteById(inactiveId);
         }
     }
 
     @Test
-    void createEvaluation_templateNotFound_returns404() throws Exception {
+    void createEvaluation_missingInternshipTemplate_returnsConfigurationConflict() throws Exception {
         String body = """
                 {
                   "templateId": "%s",
@@ -349,9 +350,8 @@ class EvaluationCreateApiTest {
                         .header("Authorization", bearer(Role.MENTOR))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("NOT_FOUND"))
-                .andExpect(jsonPath("$.message").value("Không tìm thấy mẫu phiếu"));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EVALUATION_TEMPLATE_UNCONFIGURED"));
     }
 
     @Test

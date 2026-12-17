@@ -54,6 +54,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 })
 @AutoConfigureMockMvc
 class AdminTemplateApiTest {
+    @org.springframework.boot.test.mock.mockito.MockBean
+    com.rikkei.jobs.assessment.service.InternshipEvaluationAccess internshipAccess;
 
     @Autowired MockMvc mvc;
     @Autowired JwtUtils jwt;

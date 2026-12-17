@@ -21,6 +21,6 @@ public class AiExceptionHandler {
 
     @ExceptionHandler(AiBlockedException.class)
     public ResponseEntity<ErrorResponse> handleAiBlocked(AiBlockedException ex) {
-        return ResponseEntity.status(ex.status()).body(ErrorResponse.of(ex.code(), ex.getMessage()));
+        return ResponseEntity.status(ex.status()).body(ErrorResponse.of(ex.code(), ex.getMessage(), ex.errors()));
     }
 }
