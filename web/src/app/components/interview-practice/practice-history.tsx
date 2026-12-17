@@ -1,17 +1,13 @@
 "use client";
 
-import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Mic } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Alert } from "@/app/components/ui/alert";
-import { Button } from "@/app/components/ui/button";
-import { Label } from "@/app/components/ui/label";
-import { SelectMenu, type SelectOption } from "@/app/components/ui/select-menu";
-import { BADGE, ITEM_CARD, META, PRIMARY_CTA, SECTION_TITLE, TONE } from "@/app/components/profile/display";
+import { PracticeJobForm } from "@/app/components/interview-practice/practice-job-form";
+import { BADGE, ITEM_CARD, META, SECTION_TITLE, TONE } from "@/app/components/profile/display";
 import { usePracticeHistory, useStartPractice } from "@/hooks/use-interview-practice";
 import { getErrorMessage } from "@/services/api";
-import { EMPTY_FILTERS, jobBoardService } from "@/services/job-board.service";
 
 export const PRACTICE_STATUS = {
   IN_PROGRESS: { label: "Đang luyện", tone: TONE.warning },
@@ -25,19 +21,8 @@ export function PracticeHistory() {
   const router = useRouter();
   const history = usePracticeHistory();
   const start = useStartPractice();
-  const [jobs, setJobs] = React.useState<SelectOption[]>([]);
-  const [jobsError, setJobsError] = React.useState(false);
-  const [jobId, setJobId] = React.useState("");
 
-  React.useEffect(() => {
-    let ignore = false;
-    jobBoardService.search({ ...EMPTY_FILTERS, sort: "match" }, 1, 50, []).then(page => {
-      if (!ignore) setJobs(page.items.map(j => ({ value: j.id, label: `${j.title} · ${j.company.name}` })));
-    }).catch(() => { if (!ignore) setJobsError(true); });
-    return () => { ignore = true; };
-  }, []);
-
-  const begin = () => start.mutate(jobId, { onSuccess: practice => router.push(`/candidate/interview-practice/${practice.id}`) });
+  const begin = (jobId: string) => start.mutate(jobId, { onSuccess: practice => router.push(`/candidate/interview-practice/${practice.id}`) });
 
   return <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6">
     <div>
@@ -47,16 +32,7 @@ export function PracticeHistory() {
 
     <section aria-labelledby="practice-start" className={`${ITEM_CARD} space-y-3 p-5`}>
       <h2 id="practice-start" className={SECTION_TITLE}>Bắt đầu buổi luyện mới</h2>
-      <div className="space-y-1.5">
-        <Label htmlFor="practice-job">Tin tuyển dụng</Label>
-        <SelectMenu id="practice-job" value={jobId} onValueChange={setJobId} disabled={start.isPending}
-          options={[{ value: "", label: jobs.length ? "Chọn tin tuyển dụng" : "Đang tải tin tuyển dụng…" }, ...jobs]} />
-        {jobsError && <p className="text-sm text-[#B91C1C]">Không tải được danh sách tin tuyển dụng, vui lòng tải lại trang.</p>}
-      </div>
-      {start.isError && <Alert variant="destructive">{getErrorMessage(start.error, "Không tạo được câu hỏi. Vui lòng thử lại.")}</Alert>}
-      <Button className={PRIMARY_CTA} disabled={!jobId || start.isPending} onClick={begin}>
-        <Mic aria-hidden="true" />{start.isPending ? "AI đang soạn câu hỏi…" : "Bắt đầu luyện"}
-      </Button>
+      <PracticeJobForm pending={start.isPending} error={start.error} onStart={begin} />
     </section>
 
     <section aria-labelledby="practice-history" className="space-y-3">
