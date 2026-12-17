@@ -48,7 +48,8 @@ export interface AiUsageSummary {
   byFeature: (UsageCounts & { feature: AiFeature })[];
 }
 
-export interface AiStatus { enabled: boolean; message: string | null; dailyLimit: number; usedToday: number; remainingToday: number }
+/** resetAt: lúc có lượt mới (0 giờ ngày mai, giờ Việt Nam). */
+export interface AiStatus { enabled: boolean; message: string | null; dailyLimit: number; usedToday: number; remainingToday: number; resetAt: string }
 
 export const aiService = {
   status: async () => (await api.get<AiStatus>("/ai/status")).data,

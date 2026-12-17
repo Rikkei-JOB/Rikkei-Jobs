@@ -23,9 +23,13 @@ public class AiProperties {
     /** Trống thì dùng {@link AiProvider#defaultModel()}. */
     private String model;
     private int timeoutSeconds = 10;
+    /** Trợ lý trả lời dần nên được chờ lâu hơn: tổng thời gian tối đa của một câu trả lời. */
+    private int chatTimeoutSeconds = 60;
     private int recommendationTtlHours = 24;
     /** Câu mock chèn thêm vào cuối bản viết CV (AI-02), để thử cảnh báo "không có trong hồ sơ". */
     private String mockCvExtra;
+    /** Mock nghỉ bấy nhiêu ms giữa hai từ của trợ lý, để thấy chữ hiện dần và thử nút dừng. */
+    private long mockChatDelayMs = 30;
 
     public String effectiveModel() {
         return model == null || model.isBlank() ? provider.defaultModel() : model;

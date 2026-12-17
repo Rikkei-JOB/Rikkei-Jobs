@@ -1,0 +1,75 @@
+# AI-04 - request mau (IntelliJ HTTP Client hoac VS Code REST Client).
+# Chay truoc: docker compose --env-file .env up -d --build (AI_PROVIDER=mock la du).
+# Lay token: dang nhap thu lms-sv-001 (candidate1), lms-sv-002 (candidate2) tren web roi copy accessToken.
+
+@gw = http://localhost:8080/api/v1
+@token = THAY-BANG-TOKEN-CUA-lms-sv-001
+@token2 = THAY-BANG-TOKEN-CUA-lms-sv-002
+@jobId = THAY-BANG-ID-JD
+@questionId = THAY-BANG-questionId-CUA-TIN-CUOI
+
+### 1. Con bao nhieu luot, bao gio co luot moi (resetAt)
+GET {{gw}}/ai/status
+Authorization: Bearer {{token}}
+
+### 2. Tao hoi thoai hoi dap -> 201
+# @name career
+POST {{gw}}/me/conversations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"mode": "CAREER"}
+
+### 3. Hoi trong pham vi -> 200 text/event-stream: delta..., done
+POST {{gw}}/me/conversations/{{career.response.body.id}}/messages
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"content": "Mình nên học gì để làm Java Backend?"}
+
+### 4. Hoi ngoai pham vi -> tu choi lich su
+POST {{gw}}/me/conversations/{{career.response.body.id}}/messages
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"content": "Viết giúp mình bài thơ về mùa thu"}
+
+### 5. Doc lai tin nhan -> cu truoc
+GET {{gw}}/me/conversations/{{career.response.body.id}}/messages
+Authorization: Bearer {{token}}
+
+### 6. Danh sach hoi thoai -> moi nhat truoc
+GET {{gw}}/me/conversations
+Authorization: Bearer {{token}}
+
+### 7. Ung vien khac mo hoi thoai cua candidate1 -> 404 NOT_FOUND
+GET {{gw}}/me/conversations/{{career.response.body.id}}/messages
+Authorization: Bearer {{token2}}
+
+### 8. Tin trong -> 400 VALIDATION_ERROR, khong ton luot
+POST {{gw}}/me/conversations/{{career.response.body.id}}/messages
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"content": "   "}
+
+### 9. Luyen phong van theo JD -> 201 (lay jobId tu GET /public/jobs)
+# @name interview
+POST {{gw}}/me/conversations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"mode": "INTERVIEW", "jobId": "{{jobId}}"}
+
+### 10. Lay cau hoi dang cho: questionId cua tin cuoi
+GET {{gw}}/me/conversations/{{interview.response.body.id}}/messages
+Authorization: Bearer {{token}}
+
+### 11. Tra loi -> diem, nhan xet, cau ke. Gui lai cung questionId -> 409 CONFLICT
+POST {{gw}}/me/conversations/{{interview.response.body.id}}/messages
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"questionId": "{{questionId}}", "content": "Em dùng Spring Boot dựng API, viết test và đo thời gian phản hồi trước sau khi tối ưu."}
+
+### 12. Het luot: gui lai request 3 cho toi tin thu 31 trong ngay -> 429 RATE_LIMITED, errors.resetAt

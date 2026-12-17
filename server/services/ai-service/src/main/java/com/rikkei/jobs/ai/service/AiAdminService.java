@@ -67,7 +67,7 @@ public class AiAdminService {
         int used = usageService.usedToday(userId);
         int limit = c.getDailyLimitPerUser();
         return new AiStatusResponse(c.isEnabled(), c.isEnabled() ? null : AiBlockedException.DISABLED_MESSAGE, limit,
-                used, Math.max(0, limit - used));
+                used, Math.max(0, limit - used), usageService.resetAt());
     }
 
     /** from/to tính theo ngày giờ Việt Nam, gồm cả hai đầu. Mới nhất trước. */

@@ -27,6 +27,30 @@ const NO_BEARER_PATHS = ["/auth/login", "/auth/sso", "/auth/forgot-password", "/
  *  như khách, nên 401 ở đây không phải phiên hết hạn. */
 const SELF_HANDLED_401_PATHS = [...NO_BEARER_PATHS, "/profile/public/", "/public/"];
 
+export const NETWORK_MESSAGE = "Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.";
+
+/** Phiên hết hạn thì về /login, chưa đổi mật khẩu bắt buộc thì về /change-password. authorization: header của request bị lỗi. */
+export function handleSessionError(error: ApiError, authorization: unknown) {
+  // A delayed response from a previous login must not invalidate the new session.
+  const currentToken = useAuthStore.getState().token;
+  const belongsToCurrentSession = Boolean(currentToken) && authorization === `Bearer ${currentToken}`;
+  if (typeof window === "undefined" || !belongsToCurrentSession) return;
+  if (error.status === 401) {
+    rememberNextPath(window.location.pathname);
+    useAuthStore.getState().clear();
+    // Điều hướng cứng (tải lại trang) để xoá sạch trạng thái của phiên đã hết hạn.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/login");
+  } else if (error.status === 403 && error.code === "MUST_CHANGE_PASSWORD") {
+    rememberNextPath(window.location.pathname);
+    useAuthStore.getState().setMustChangePassword(true);
+    if (window.location.pathname !== "/change-password") {
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/change-password");
+    }
+  }
+}
+
 export const api = axios.create({
   baseURL: env.apiUrl,
   headers: { "Content-Type": "application/json" },
@@ -52,7 +76,7 @@ api.interceptors.response.use(
     }
     if (!error.response) {
       return Promise.reject(
-        new ApiError(0, "NETWORK_ERROR", "Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại."),
+        new ApiError(0, "NETWORK_ERROR", NETWORK_MESSAGE),
       );
     }
 
@@ -61,26 +85,7 @@ api.interceptors.response.use(
     const url = error.config?.url ?? "";
     const isSelfHandled401 = SELF_HANDLED_401_PATHS.some((path) => url.startsWith(path));
 
-    // A delayed response from a previous login must not invalidate the new session.
-    const currentToken = useAuthStore.getState().token;
-    const requestAuthorization = error.config?.headers?.get("Authorization");
-    const belongsToCurrentSession = Boolean(currentToken) && requestAuthorization === `Bearer ${currentToken}`;
-    if (typeof window !== "undefined" && belongsToCurrentSession) {
-      if (status === 401 && !isSelfHandled401) {
-        rememberNextPath(window.location.pathname);
-        useAuthStore.getState().clear();
-        // Điều hướng cứng (tải lại trang) để xoá sạch trạng thái của phiên đã hết hạn.
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-        window.location.assign("/login");
-      } else if (status === 403 && apiError.code === "MUST_CHANGE_PASSWORD") {
-        rememberNextPath(window.location.pathname);
-        useAuthStore.getState().setMustChangePassword(true);
-        if (window.location.pathname !== "/change-password") {
-          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-          window.location.assign("/change-password");
-        }
-      }
-    }
+    if (!(status === 401 && isSelfHandled401)) handleSessionError(apiError, error.config?.headers?.get("Authorization"));
     return Promise.reject(apiError);
   },
 );

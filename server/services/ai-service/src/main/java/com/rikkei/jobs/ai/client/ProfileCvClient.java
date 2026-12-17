@@ -3,6 +3,7 @@ package com.rikkei.jobs.ai.client;
 import com.rikkei.jobs.ai.config.ProfileProperties;
 import com.rikkei.jobs.ai.exception.ExternalUnavailableException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
+import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Arrays;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
-/** Đọc CV và ghi đoạn văn đã chấp nhận (AI-02) ở profile-service, chuyển tiếp token của ứng viên. */
+/** Đọc CV, ghi đoạn văn đã chấp nhận (AI-02) và đọc kỹ năng (AI-04) ở profile-service, chuyển tiếp token của ứng viên. */
 @Slf4j
 @Component
 public class ProfileCvClient {
@@ -37,7 +38,11 @@ public class ProfileCvClient {
                        boolean selected) {
     }
 
-    private record Skill(String name) {
+    public record Skill(String name) {
+    }
+
+    /** Một kỹ năng trong hồ sơ năng lực, thang 100; verifiedScore null khi chưa có bằng chứng. */
+    public record SkillScore(Skill skill, BigDecimal verifiedScore, BigDecimal selfScore) {
     }
 
     public ProfileCvClient(ProfileProperties properties) {
@@ -56,6 +61,13 @@ public class ProfileCvClient {
     public List<String> skillNames() {
         return call(() -> Arrays.stream(restClient.get().uri("/skills").retrieve().body(Skill[].class))
                 .map(Skill::name).toList());
+    }
+
+    /** Kỹ năng của chính ứng viên (AI-04), bỏ kỹ năng chưa có điểm nào. */
+    public List<SkillScore> skillScores(String authorization) {
+        return call(() -> Arrays.stream(restClient.get().uri("/profiles/me/skills")
+                        .header(HttpHeaders.AUTHORIZATION, authorization).retrieve().body(SkillScore[].class))
+                .filter(s -> s.verifiedScore() != null || s.selfScore() != null).toList());
     }
 
     /** projectId = null: phần Giới thiệu. */

@@ -40,6 +40,8 @@ app:
     # Trống thì dùng model mặc định của provider (xem AiProperties).
     model: ${AI_MODEL:}
     timeout-seconds: ${AI_TIMEOUT_SECONDS:10}
+    # AI-04: trợ lý trả lời dần, tổng thời gian tối đa của một câu trả lời.
+    chat-timeout-seconds: ${AI_CHAT_TIMEOUT_SECONDS:60}
     recommendation-ttl-hours: ${AI_RECOMMENDATION_TTL_HOURS:24}
     # AI-02: câu mock chèn thêm vào bản viết CV, ví dụ "Thành thạo Kubernetes, giảm 30% thời gian." để thử cảnh báo.
     mock-cv-extra: ${AI_MOCK_CV_EXTRA:}

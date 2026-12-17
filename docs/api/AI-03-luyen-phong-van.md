@@ -23,7 +23,9 @@
 | Lưu phiên | Giữ lại làm lịch sử, không xoá. `practice_questions` có FK `ON DELETE CASCADE` | Tiêu chí "mở lại lịch sử" |
 | Transaction | Gọi company-service và AI ngoài transaction; chỉ bước ghi phiên + 5 câu chạy chung một `TransactionTemplate` | Không giữ kết nối DB khi chờ AI |
 
-Một phiên tốn 7 lượt AI: 1 sinh câu, 5 chấm, 1 tóm tắt (cộng thêm lượt hỏi lại nếu AI trả sai). Hạn mức mặc định 50 lượt/ngày (AI-05).
+Một phiên tốn 7 lượt AI: 1 sinh câu, 5 chấm, 1 tóm tắt (cộng thêm lượt hỏi lại nếu AI trả sai). Hạn mức mặc định 30 lượt/ngày, dùng chung mọi tính năng AI (AI-04, AI-05).
+
+Phiên luyện cũng chạy được trong khung chat của trợ lý: xem [AI-04](AI-04-tro-ly-ai.md).
 
 ## 2. Cơ sở dữ liệu (`V4__interview_practices.sql`)
 
