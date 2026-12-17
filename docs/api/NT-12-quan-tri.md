@@ -26,7 +26,7 @@ ADMIN cấu hình hệ thống mà không cần sửa code. Mọi lần sửa d�
 | Bảng | Ghi chú |
 | --- | --- |
 | `skills.active` | Cột mới, mặc định `TRUE`. |
-| `score_weights(source PK, weight, updated_by, updated_at)` | Seed: LMS 30, EXAM 30, INTERNSHIP 25, MENTOR 15. CHECK chặn từng giá trị ngoài 0–100. Ràng buộc tổng bằng 100 kiểm ở API. |
+| `score_weights(source PK, weight, updated_by, updated_at)` | Seed ban đầu ở V17 là LMS 30 / EXAM 30 / INTERNSHIP 25 / MENTOR 15; từ DG-03, migration `V23__default_score_weights.sql` đặt lại thành LMS 30, EXAM 20, INTERNSHIP 25, MENTOR 25 khi chưa có admin nào sửa. CHECK chặn từng giá trị ngoài 0–100. Ràng buộc tổng bằng 100 kiểm ở API. |
 | `change_logs(id, entity, entity_id, field, old_value, new_value, reason, admin_id, created_at)` | Chỉ thêm. `entity_id` kiểu text để ghi được cả khoá không phải UUID (ví dụ `LMS`). Nhật ký mẫu phiếu do assessment-service ghi qua `POST /internal/change-logs`. |
 | `data_reports(id, user_id, evidence_id, evidence_title, skill_name, content, status, resolution, resolved_by, resolved_at, created_at)` | Nếu bằng chứng bị xoá (nguồn ngoài không còn bản ghi) thì `evidence_id` thành `NULL`, tên vẫn giữ ở `evidence_title`. CHECK: báo cáo đã đóng phải có `resolution`, `resolved_by`, `resolved_at`. |
 
@@ -41,7 +41,7 @@ Sơ đồ quan hệ: [docs/database/erd.md](../database/erd.md).
   - muốn đổi tiêu chí thì nhân bản thành mẫu mới rồi tắt mẫu cũ;
   - xoá mẫu đã có phiếu thì chỉ tắt.
 - **Nhật ký một chỗ.** assessment-service ghi nhật ký vào `change_logs` của profile-service qua `POST /internal/change-logs` (khoá `X-Internal-Key` và token ADMIN chuyển tiếp; người sửa lấy từ token). Ghi nhật ký lỗi thì thay đổi rollback và API trả 503 `EXTERNAL_UNAVAILABLE`.
-- **Trọng số (DG-03).** DG-03 chưa có trên `test`, nên bảng `score_weights` ở profile-service. Service khác đọc `GET /api/v1/score-weights` (MENTOR, STAFF, ADMIN), không đọc thẳng bảng; cần thêm cột thì viết `ALTER TABLE` trong migration mới. Việc gộp điểm theo trọng số là phần của DG-03; NT-12 không đổi cách HS-01 tính điểm kỹ năng.
+- **Trọng số (DG-03).** DG-03 đã dùng bảng `score_weights` ở profile-service (trọng số mặc định `30/20/25/25` từ V23). Việc gộp điểm đa nguồn theo trọng số nằm ở `CompositeScoreCalculator`, và `PUT /admin/score-weights` sau khi lưu sẽ tính lại mọi hồ sơ đồng bộ. Service khác đọc `GET /api/v1/score-weights` (MENTOR, STAFF, ADMIN), không đọc thẳng bảng. Xem chi tiết tại [DG-03-composite-badges.md](DG-03-composite-badges.md).
 
 ## 4. API
 
@@ -107,7 +107,7 @@ Request mẫu: [NT-12.http](NT-12.http).
 
 ## 6. Dữ liệu mẫu
 
-- **Trọng số:** LMS 30, EXAM 30, INTERNSHIP 25, MENTOR 15 (tổng 100).
+- **Trọng số:** LMS 30, EXAM 20, INTERNSHIP 25, MENTOR 25 (tổng 100; V23 đặt lại từ seed ban đầu 30/30/25/15 của V17 khi chưa ai sửa).
 - **Mẫu phiếu:** 5 mẫu seed sau DG-02 — 2 mẫu của DG-01 ("Java Backend – Thực tập" (5 tiêu chí) và "Phỏng vấn kỹ thuật chung" (5 tiêu chí)) cùng 3 mẫu theo vị trí của V5 ("Frontend ReactJS – Thực tập" (5 tiêu chí), "Tester – Thực tập" (5 tiêu chí) và "Fullstack – Thực tập" (7 tiêu chí)), trọng số bằng nhau.
 - **Kỹ năng:** 45 kỹ năng của HS-01 (19 mã gốc theo mentor và 26 mã thêm ở V20), tất cả đang bật.
 - **Bằng chứng để thử báo sai và sửa:** `candidate1` sau khi đồng bộ có môn "Lập trình Java" 8,5/10, tức 85/100 ở kỹ năng Java.

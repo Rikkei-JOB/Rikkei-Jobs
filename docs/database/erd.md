@@ -40,6 +40,10 @@ erDiagram
     skills ||--o{ skill_mappings : "skill_id"
     skills ||--o{ skill_evidences : "skill_id"
     skills ||--o{ skill_scores : "skill_id"
+    users ||..o{ score_adjustments : "user_id (không FK)"
+    skills ||--o{ score_adjustments : "skill_id"
+    users ||..o{ user_badges : "user_id (không FK)"
+    badges ||--o{ user_badges : "badge_id"
     external_records ||--o{ skill_evidences : "external_record_id"
     external_records ||--o{ manual_overrides : "record_id"
     skill_evidences ||--o{ data_reports : "evidence_id (ON DELETE SET NULL)"
@@ -320,9 +324,37 @@ erDiagram
 
     score_weights {
         VARCHAR source PK "LMS | EXAM | INTERNSHIP | MENTOR"
-        NUMERIC weight "0-100, tổng 4 nguồn = 100 (DG-03)"
+        NUMERIC weight "0-100, tổng 4 nguồn = 100; mặc định 30/20/25/25 (V23, DG-03)"
         UUID updated_by "ADMIN"
         TIMESTAMPTZ updated_at
+    }
+
+    score_adjustments {
+        UUID id PK
+        UUID user_id "identity users.id, không FK"
+        UUID skill_id FK "skills.id"
+        NUMERIC old_score "20,6; NULL hoặc 0..100"
+        NUMERIC new_score "20,6; CHECK 0..100"
+        VARCHAR reason "1000, CHECK LENGTH(TRIM(reason)) > 0"
+        UUID admin_id "ADMIN (identity users.id, không FK)"
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ removed_at "NULL = đang hiệu lực"
+    }
+
+    badges {
+        UUID id PK
+        VARCHAR code UK "50, UNIQUE (JAVA_PROFICIENT, IOC_COMPLETED)"
+        VARCHAR name "200"
+        VARCHAR icon "100, nullable"
+        JSONB rule "JSON quy tắc"
+    }
+
+    user_badges {
+        UUID id PK
+        UUID user_id "identity users.id, không FK"
+        UUID badge_id FK "badges.id"
+        TIMESTAMPTZ granted_at
+        TIMESTAMPTZ revoked_at "NULL = đang hiệu lực; CHECK >= granted_at"
     }
 
     evaluation_templates {
@@ -346,12 +378,12 @@ erDiagram
 
     change_logs {
         UUID id PK
-        VARCHAR entity "SKILL | SCORE_WEIGHT | EVALUATION_TEMPLATE | PROFILE | EVIDENCE | DATA_REPORT"
+        VARCHAR entity "SKILL | SCORE_WEIGHT | EVALUATION_TEMPLATE | PROFILE | EVIDENCE | DATA_REPORT | SCORE_ADJUSTMENT (V24)"
         VARCHAR entity_id
         VARCHAR field
         VARCHAR old_value
         VARCHAR new_value
-        VARCHAR reason "bắt buộc khi sửa hồ sơ, bằng chứng"
+        VARCHAR reason "bắt buộc khi sửa hồ sơ, bằng chứng, đặt điểm chỉnh tay"
         UUID admin_id
         TIMESTAMPTZ created_at
     }
@@ -482,6 +514,9 @@ erDiagram
 | profile-service | `profile` | `skills`, `skill_mappings`, `skill_evidences`, `skill_scores`, `external_records`, `skill_profile_states` | `V1__skill_profile.sql` → `V3__external_records_and_profile_state.sql` | HS-01 |
 | profile-service | `profile` | `manual_overrides`, `sync_runs`; thêm `source_key`, `payload`, `synced_at` vào `external_records` | `V8__nt05_external_sync.sql` | NT-05 |
 | profile-service | `profile` | `score_weights` (DG-03 dùng), `evaluation_templates`, `evaluation_criteria` (DG-01 dùng), `change_logs`, `data_reports`; thêm `active` vào `skills` | `V17__nt12_admin.sql` | NT-12 |
+| profile-service | `profile` | đặt lại trọng số mặc định `score_weights` thành LMS 30, EXAM 20, INTERNSHIP 25, MENTOR 25 khi chưa có dòng nào bị sửa (`updated_by IS NOT NULL`) | `V23__default_score_weights.sql` | DG-03 |
+| profile-service | `profile` | `score_adjustments` (điểm chỉnh tay của admin, CHECK `old_score`/`new_score` 0..100 và `LENGTH(TRIM(reason)) > 0`, chỉ mục `idx_score_adjustments_user_skill_created`, `idx_score_adjustments_user`); mở rộng CHECK `ck_change_logs_entity` của `change_logs` thêm `SCORE_ADJUSTMENT` | `V24__score_adjustments.sql` | DG-03 |
+| profile-service | `profile` | `badges` (danh mục huy hiệu, quy tắc `JSONB`), `user_badges` (CHECK `revoked_at IS NULL OR revoked_at >= granted_at`, chỉ mục `idx_user_badges_user_badge`, `idx_user_badges_badge`); seed hai huy hiệu `JAVA_PROFICIENT` ("Java Thành thạo") và `IOC_COMPLETED` ("Hoàn thành IOC") | `V25__badges.sql` | DG-03 |
 | recruitment-service | `recruitment` | `applications`, `application_status_history`, `application_notification_outbox`, `interview_rounds`, `interview_round_revisions`, `application_status_notification_outbox` | `V1__applications.sql` → `V3__status_notification_outbox.sql` | UT-01, UT-02 |
 | assessment-service | `assessment` | `evaluation_templates`, `evaluation_criteria`, `evaluations`, `evaluation_scores` | `V1__evaluations.sql` | DG-01 |
 | assessment-service | `assessment` | seed 2 mẫu phiếu ban đầu (Java Backend – Thực tập, Phỏng vấn kỹ thuật chung; V5 nâng tổng lên 5 mẫu) | `V2__seed_templates.sql` | DG-01 |
@@ -499,6 +534,8 @@ Bảng `gap_results` (schema `learning`) là ảnh chụp kết quả mỗi lầ
 Bảng `enrollments` (schema `learning`, DT-02) có khoá duy nhất `(user_id, lms_course_id)`: mỗi ứng viên ghi danh một khoá đúng một lần, kể cả khi khác `skill_id`. `evidence_synced_at` trống nghĩa là còn nợ bằng chứng (đã `COMPLETED` nhưng chưa ghi sang profile-service, lần đồng bộ sau ghi bù). `score` lưu thang 100 (điểm LMS thang 10 nhân 10). `skill_course_mappings` có `UNIQUE (skill_id, lms_course_id)`, `level_from` ≤ `level_to` theo thứ tự bậc và `course_name` chỉ là tên dự phòng khi LMS không trả lời. `user_id`, `skill_id` chỉ lưu id, không có khoá ngoại chéo service; `lms_course_id` là mã khoá học bên LMS.
 
 Bảng `self_assessment_locks` (schema `assessment`) giữ tối đa một dòng mỗi ứng viên (`user_id`), dùng để khoá mức dòng trong transaction nhằm tuần tự hoá các lần gửi tự đánh giá đồng thời và bảo đảm cửa sổ trượt 7 ngày (DG-02). Các cột `user_id` (trỏ `users.id` của identity-service) và `skill_id` trong `self_assessment_scores` (trỏ `skills.id` của profile-service) chỉ lưu id tham chiếu, không đặt khoá ngoại chéo service.
+
+Bảng `score_adjustments`, `badges` và `user_badges` (schema `profile`, DG-03): các tham chiếu chéo service (`user_id`, `admin_id` trỏ `users.id` của identity-service; và `skill_id` khi dùng ở service khác ngoài profile-service) không đặt khoá ngoại chéo service (trong cùng schema `profile`, `score_adjustments.skill_id` có FK nội bộ tới `skills.id` và `user_badges.badge_id` có FK tới `badges.id`). Ràng buộc tối đa một dòng hiệu lực (`removed_at IS NULL` ở `score_adjustments`, `revoked_at IS NULL` ở `user_badges`) cho mỗi cặp được tầng service bảo đảm dưới khoá hồ sơ, không do chỉ mục (vì H2 dùng cho test không hỗ trợ chỉ mục riêng phần).
 
 ### Quan hệ tuyển dụng UT-02
 
