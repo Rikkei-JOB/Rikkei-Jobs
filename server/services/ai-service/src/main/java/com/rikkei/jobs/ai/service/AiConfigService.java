@@ -22,7 +22,7 @@ public class AiConfigService {
 
     static final BigDecimal DEFAULT_TEMPERATURE = new BigDecimal("0.70");
     static final int DEFAULT_MAX_TOKENS = 300;
-    static final int DEFAULT_DAILY_LIMIT = 50;
+    static final int DEFAULT_DAILY_LIMIT = 30;
 
     private final AiConfigRepository repository;
     private final AiProperties props;

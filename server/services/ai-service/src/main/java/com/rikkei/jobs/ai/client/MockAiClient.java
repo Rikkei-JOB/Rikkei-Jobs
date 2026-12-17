@@ -5,13 +5,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * AI_PROVIDER=mock: không gọi mạng, không cần khoá API. Ghép câu từ dữ liệu trong prompt gợi ý việc làm (AI-01),
- * viết CV (AI-02) hoặc luyện phỏng vấn (AI-03) để có nội dung riêng khi demo; prompt không đúng mẫu nào thì trả {@link #RESPONSE}.
+ * viết CV (AI-02), luyện phỏng vấn (AI-03) hoặc trợ lý (AI-04) để có nội dung riêng khi demo; prompt không đúng mẫu nào thì trả {@link #RESPONSE}.
  */
 public class MockAiClient implements AiClient {
 
@@ -28,6 +30,17 @@ public class MockAiClient implements AiClient {
     public static final String PRACTICE_ANSWER = "CÂU TRẢ LỜI:";
     public static final String PRACTICE_SUMMARY = "Tóm tắt buổi luyện phỏng vấn";
     public static final String PRACTICE_SCORE = "Điểm: ";
+
+    /** Các mốc của prompt trợ lý, ChatText dùng chung để prompt và mock không lệch nhau. */
+    public static final String CHAT_VERIFIED = ": đã xác thực ";
+    public static final String CHAT_REFUSAL = "Mình chỉ hỗ trợ các câu hỏi về nghề nghiệp, học tập và tuyển dụng. "
+            + "Bạn muốn hỏi gì về định hướng công việc, kỹ năng hay chuẩn bị ứng tuyển không?";
+
+    private static final Pattern CHAT_SKILL = Pattern.compile("^- (.+?)" + CHAT_VERIFIED + "(\\d+)/100", Pattern.MULTILINE);
+    /** Mock không hiểu câu hỏi: coi là đúng chủ đề khi có một trong các từ này. */
+    private static final Pattern CHAT_ON_TOPIC = Pattern.compile("nghề|việc làm|công việc|học|kỹ năng|\\bcv\\b|hồ sơ|phỏng vấn"
+            + "|tuyển|ứng tuyển|lương|thực tập|lập trình|dự án|kinh nghiệm|chứng chỉ|lộ trình|\\bjava\\b|backend|frontend"
+            + "|developer|tester|\\bjd\\b");
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern PRACTICE_SKILL_LINE = Pattern.compile("^" + PRACTICE_SKILLS + "(.*)$", Pattern.MULTILINE);
@@ -47,14 +60,16 @@ public class MockAiClient implements AiClient {
     private static final Pattern ITEM = Pattern.compile("^(.+?) \\d+/\\d+( \\(bắt buộc\\))?$");
 
     private final String cvExtra;
+    private final long chatDelayMs;
 
     public MockAiClient() {
-        this(null);
+        this(null, 0);
     }
 
-    /** cvExtra: câu chèn thêm vào bản viết CV (AI_MOCK_CV_EXTRA). */
-    public MockAiClient(String cvExtra) {
+    /** cvExtra: câu chèn thêm vào bản viết CV (AI_MOCK_CV_EXTRA). chatDelayMs: nghỉ giữa hai từ của trợ lý, để thấy chữ hiện dần. */
+    public MockAiClient(String cvExtra, long chatDelayMs) {
         this.cvExtra = cvExtra;
+        this.chatDelayMs = chatDelayMs;
     }
 
     /** Mock không có tokenizer: ước lượng 1 token ≈ 4 ký tự để biểu đồ token vẫn có số khi demo. */
@@ -62,6 +77,37 @@ public class MockAiClient implements AiClient {
     public AiReply complete(String prompt, AiOptions options) {
         String text = complete(prompt);
         return new AiReply(text, estimateTokens(prompt), estimateTokens(text));
+    }
+
+    /** Chỉ xét câu hỏi mới nhất: tin cũ và quy tắc hệ thống luôn có chữ "nghề nghiệp". */
+    @Override
+    public AiReply stream(ChatPrompt prompt, AiOptions options, Consumer<String> onDelta) {
+        String text = CHAT_ON_TOPIC.matcher(prompt.lastQuestion().toLowerCase(Locale.ROOT)).find()
+                ? careerAdvice(prompt.system()) : "[Mock] " + CHAT_REFUSAL;
+        for (String word : text.split("(?<=\\s)")) {
+            try {
+                Thread.sleep(chatDelayMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Đã dừng", e);
+            }
+            onDelta.accept(word);
+        }
+        return new AiReply(text, estimateTokens(prompt.asText()), estimateTokens(text));
+    }
+
+    private static String careerAdvice(String system) {
+        List<String> skills = new ArrayList<>();
+        Matcher m = CHAT_SKILL.matcher(system);
+        while (m.find() && skills.size() < 3) {
+            skills.add(m.group(1) + " (" + m.group(2) + "/100)");
+        }
+        return "[Mock] Gợi ý dựa trên hồ sơ năng lực của bạn:\n\n"
+                + (skills.isEmpty() ? "- **Điểm đang có:** chưa có kỹ năng nào được xác thực.\n"
+                        : "- **Điểm đang có:** " + String.join(", ", skills) + ".\n")
+                + "- **Nên học tiếp:** chọn một kỹ năng mà tin tuyển dụng bạn nhắm tới yêu cầu, rồi làm một dự án nhỏ với nó.\n"
+                + "- **Chuẩn bị ứng tuyển:** cập nhật CV và luyện phỏng vấn theo JD.\n\n"
+                + "Bạn đang nhắm tới vị trí nào?";
     }
 
     static int estimateTokens(String text) {

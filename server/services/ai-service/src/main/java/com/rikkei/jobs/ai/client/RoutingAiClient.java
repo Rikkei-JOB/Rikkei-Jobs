@@ -5,6 +5,7 @@ import com.rikkei.jobs.ai.config.AiProvider;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * Chọn client theo provider của từng lần gọi, để quản trị đổi provider trong ai_config mà không cần khởi động lại.
@@ -18,7 +19,7 @@ public class RoutingAiClient implements AiClient {
 
     public RoutingAiClient(AiProperties props) {
         this.props = props;
-        this.mock = new MockAiClient(props.getMockCvExtra());
+        this.mock = new MockAiClient(props.getMockCvExtra(), props.getMockChatDelayMs());
     }
 
     @Override
@@ -26,7 +27,16 @@ public class RoutingAiClient implements AiClient {
         if (options.provider() == AiProvider.MOCK) {
             return mock.complete(prompt, options);
         }
-        return http.computeIfAbsent(options.provider(), p -> new HttpAiClient(p, props.apiKeyFor(p),
-                Duration.ofSeconds(props.getTimeoutSeconds()))).complete(prompt, options);
+        return http(options.provider()).complete(prompt, options);
+    }
+
+    @Override
+    public AiReply stream(ChatPrompt prompt, AiOptions options, Consumer<String> onDelta) {
+        return (options.provider() == AiProvider.MOCK ? mock : http(options.provider())).stream(prompt, options, onDelta);
+    }
+
+    private HttpAiClient http(AiProvider provider) {
+        return http.computeIfAbsent(provider, p -> new HttpAiClient(p, props.apiKeyFor(p),
+                Duration.ofSeconds(props.getTimeoutSeconds())));
     }
 }
