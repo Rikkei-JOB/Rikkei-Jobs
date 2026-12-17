@@ -11,41 +11,21 @@ import {
   Award,
   Layers,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/app/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/app/components/ui/card";
 import { Alert } from "@/app/components/ui/alert";
 import { skillService } from "@/services/skill.service";
-import type { SkillProfileItem, SkillEvidence, SkillLevel, SkillSource } from "@/interface/skill";
+import type { SkillProfileItem, SkillEvidence, SkillSource } from "@/interface/skill";
 import { getErrorMessage } from "@/services/api";
 import { EvidenceReport, type ReportsByEvidence, useReportsByEvidence } from "@/app/components/skills/data-reports";
+import { CompositeIndexCard } from "@/app/components/skills/composite-index-card";
+import { LEVEL_CONFIG } from "@/app/components/skills/level-config";
+import { BadgeSection } from "@/app/components/skills/badge-strip";
+import { SourceContributionPopover, AdjustedBadge } from "@/app/components/skills/source-contribution";
+import { skillProfileKeys } from "@/hooks/use-skill-profile";
+import { useAuthStore } from "@/hooks/use-auth-store";
 import { BADGE, META, SECONDARY_CTA, SECTION_TITLE, TONE } from "@/app/components/profile/display";
-
-// Bậc kỹ năng theo thang đỏ thương hiệu (DESIGN.md: không thêm màu ngoài bảng màu).
-export const LEVEL_CONFIG: Record<
-  NonNullable<SkillLevel>,
-  { label: string; badgeClass: string; barClass: string }
-> = {
-  EXCELLENT: {
-    label: "Xuất sắc",
-    badgeClass: "bg-[#B4232D] text-white border-[#B4232D]",
-    barClass: "bg-[#941C25]",
-  },
-  GOOD: {
-    label: "Tốt",
-    badgeClass: "bg-[#FFF1F2] text-[#941C25] border-[#FECDD3]",
-    barClass: "bg-[#B4232D]",
-  },
-  FAIR: {
-    label: "Khá",
-    badgeClass: "bg-[#FFF7F7] text-[#B4232D] border-[#FBD5D8]",
-    barClass: "bg-[#E07A82]",
-  },
-  BASIC: {
-    label: "Cơ bản",
-    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
-    barClass: "bg-slate-400",
-  },
-};
 
 const SOURCE_LABEL: Record<SkillSource, { label: string; badgeClass: string }> = {
   LMS: {
@@ -91,6 +71,9 @@ function SkillProfileContent({ userId, readOnly = false, previewSkills }: SkillP
   const [reloadKey, setReloadKey] = React.useState(0);
   // NT-12: chỉ ở hồ sơ của chính ứng viên mới báo được dữ liệu sai.
   const reports = useReportsByEvidence(!readOnly && !userId);
+  const queryClient = useQueryClient();
+  const viewerId = useAuthStore((s) => s.user?.id);
+  const isOwner = !userId && !readOnly;
 
   React.useEffect(() => {
     if (previewSkills) return;
@@ -126,6 +109,8 @@ function SkillProfileContent({ userId, readOnly = false, previewSkills }: SkillP
     try {
       const updated = await skillService.recomputeSkills();
       setSkills(updated);
+      // Điểm kỹ năng đổi nên chỉ số chung và huy hiệu cũng phải tải lại.
+      void queryClient.invalidateQueries({ queryKey: skillProfileKeys.all(viewerId) });
       setActionMessage({
         type: "success",
         text: "Đã tính lại chỉ số kỹ năng thành công từ các nguồn bằng chứng mới nhất.",
@@ -250,6 +235,13 @@ function SkillProfileContent({ userId, readOnly = false, previewSkills }: SkillP
           </Alert>
         )}
 
+        {!previewSkills && (
+          <>
+            <CompositeIndexCard userId={userId} isOwner={isOwner} />
+            <BadgeSection userId={userId} />
+          </>
+        )}
+
         {groupedSkills.length === 0 ? (
           <div className="rounded-xl border border-dashed p-8 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
@@ -322,7 +314,7 @@ function SkillRow({ item, expanded, onToggle, reports }: { item: SkillProfileIte
             ) : null}
           </div>
           <p className={`flex flex-wrap gap-x-3 ${META}`}>
-            {verified !== null ? <span>Xác thực <span className="font-semibold text-foreground">{verified.toFixed(1)}</span></span> : null}
+            {verified !== null ? <span>Xác thực <span className="font-semibold text-foreground">{verified.toFixed(1)}</span><AdjustedBadge manual={item.manual} /></span> : null}
             {item.selfScore !== null ? <span>Tự đánh giá <span className="font-semibold text-foreground">{item.selfScore.toFixed(1)}</span></span> : null}
             {verified === null && item.selfScore === null ? <span>Chưa có chỉ số</span> : null}
           </p>
@@ -334,6 +326,9 @@ function SkillRow({ item, expanded, onToggle, reports }: { item: SkillProfileIte
           ) : (
             <span className={`${BADGE} ${TONE.neutral}`}>Chưa xác thực</span>
           )}
+          {item.sources?.length || item.manual ? (
+            <SourceContributionPopover skillName={item.skill.name} sources={item.sources} manual={item.manual} />
+          ) : null}
           <button type="button" onClick={onToggle} aria-expanded={expanded}
             className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-medium text-[#475569] hover:bg-[#FFF1F2] hover:text-[#B4232D]">
             <Award className="h-3.5 w-3.5" aria-hidden />

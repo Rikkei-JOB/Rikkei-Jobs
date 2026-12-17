@@ -1,17 +1,24 @@
 package com.rikkei.jobs.profile.service;
 
 import com.rikkei.jobs.profile.dto.LmsCourseEvidenceRequest;
+import com.rikkei.jobs.profile.dto.ManualScoreView;
 import com.rikkei.jobs.profile.dto.LmsCourseEvidenceResult;
 import com.rikkei.jobs.profile.dto.SkillProfileView;
 import com.rikkei.jobs.profile.dto.SkillProfileView.EvidenceView;
 import com.rikkei.jobs.profile.dto.SkillProfileView.SkillInfo;
+import com.rikkei.jobs.profile.dto.SourceContributionView;
 import com.rikkei.jobs.profile.dto.VerifiedSkillRecord;
 import com.rikkei.jobs.profile.dto.MentorSkillRecord;
 import com.rikkei.jobs.profile.dto.SelfSkillRequest;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.profile.entity.*;
 import com.rikkei.jobs.profile.repository.*;
-import com.rikkei.jobs.profile.service.SkillScoreCalculator.ScoreEvidence;
+import com.rikkei.jobs.profile.entity.admin.ScoreAdjustment;
+import com.rikkei.jobs.profile.mapper.ScoreAdjustmentMapper;
+import com.rikkei.jobs.profile.repository.admin.ScoreAdjustmentRepository;
+import com.rikkei.jobs.profile.repository.admin.ScoreWeightRepository;
+import com.rikkei.jobs.profile.service.CompositeScoreCalculator.SourceEvidence;
+import com.rikkei.jobs.profile.service.badge.BadgeService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,24 +39,36 @@ public class SkillProfileService {
     private final SkillMappingRepository mappings;
     private final SkillEvidenceRepository evidences;
     private final SkillScoreRepository scores;
-    private final SkillScoreCalculator calculator;
+    private final ScoreWeightRepository scoreWeights;
+    private final CompositeScoreCalculator composite;
     private final Clock clock;
     private final ExternalSkillRecordRepository external;
     private final SkillProfileStateRepository states;
+    private final ScoreAdjustmentRepository adjustments;
+    private final ScoreAdjustmentMapper adjustmentMapper;
+    private final SkillScoreCalculator calculator;
+    private final BadgeService badges;
 
     public SkillProfileService(SkillRepository skills, SkillMappingRepository mappings,
                                SkillEvidenceRepository evidences, SkillScoreRepository scores,
-                               SkillScoreCalculator calculator,
+                               ScoreWeightRepository scoreWeights, CompositeScoreCalculator composite,
                                @Qualifier("skillProfileClock") Clock clock,
-                               ExternalSkillRecordRepository external, SkillProfileStateRepository states) {
+                               ExternalSkillRecordRepository external, SkillProfileStateRepository states,
+                               ScoreAdjustmentRepository adjustments, ScoreAdjustmentMapper adjustmentMapper,
+                               SkillScoreCalculator calculator, BadgeService badges) {
         this.skills = skills;
         this.mappings = mappings;
         this.evidences = evidences;
         this.scores = scores;
-        this.calculator = calculator;
+        this.scoreWeights = scoreWeights;
+        this.composite = composite;
         this.clock = clock;
         this.external = external;
         this.states = states;
+        this.adjustments = adjustments;
+        this.adjustmentMapper = adjustmentMapper;
+        this.calculator = calculator;
+        this.badges = badges;
     }
 
     /** Incremental import: absent records are retained; corrections use the same stable sourceRef. */
@@ -246,26 +265,64 @@ public class SkillProfileService {
                 .collect(Collectors.toMap(s -> s.getId().getSkillId(), Function.identity()));
         Set<UUID> skillIds = new HashSet<>(existing.keySet());
         skillIds.addAll(bySkill.keySet());
+        // DG-03 M2: điểm chỉnh tay đang hiệu lực (một truy vấn) ghi đè điểm xác thực và bậc.
+        Map<UUID, ScoreAdjustment> manual = effectiveAdjustments(userId);
+        skillIds.addAll(manual.keySet());
         List<SkillScore> changed = new ArrayList<>();
+        // DG-03: đọc trọng số nguồn một lần cho cả lần tính lại.
+        Map<EvidenceSource, BigDecimal> weights = currentWeights();
 
         for (UUID skillId : skillIds) {
             SkillScore score = existing.getOrDefault(skillId, new SkillScore());
             List<SkillEvidence> inputs = bySkill.getOrDefault(skillId, List.of());
-            if (inputs.isEmpty() && score.getSelfScore() == null) {
+            ScoreAdjustment adjustment = manual.get(skillId);
+            if (inputs.isEmpty() && score.getSelfScore() == null && adjustment == null) {
                 scores.delete(score);
                 continue;
             }
-            var result = calculator.calculate(inputs.stream().map(e -> new ScoreEvidence(
-                    e.getScore(), e.getWeight(), e.getRecordedAt(),
-                    e.isVerified() && e.getSource() != EvidenceSource.SELF)).toList(), now);
+            var result = composite.calculate(inputs.stream().map(e -> new SourceEvidence(
+                    e.getSource(), e.getScore(), e.getWeight(), e.getRecordedAt(), e.isVerified())).toList(),
+                    weights, now);
             score.setId(new SkillScoreId(userId, skillId));
-            score.setVerifiedScore(result.verifiedScore());
-            score.setLevel(result.level());
+            if (adjustment != null) {
+                score.setVerifiedScore(adjustment.getNewScore());
+                score.setLevel(calculator.levelOf(adjustment.getNewScore(), BigDecimal.ONE));
+            } else {
+                score.setVerifiedScore(result.verifiedScore());
+                score.setLevel(result.level());
+            }
             score.setUpdatedAt(now);
             changed.add(score);
         }
         scores.saveAll(changed);
+        // DG-03 M3: đẩy điểm mới xuống DB rồi xét huy hiệu trong cùng giao dịch (đã giữ khoá hồ sơ).
+        scores.flush();
+        badges.evaluate(userId);
         return getSkills(userId);
+    }
+
+    /** Điểm chỉnh tay đang hiệu lực của ứng viên, theo skillId. */
+    private Map<UUID, ScoreAdjustment> effectiveAdjustments(UUID userId) {
+        return adjustments.findAllByUserIdAndRemovedAtIsNull(userId).stream()
+                .collect(Collectors.toMap(ScoreAdjustment::getSkillId, Function.identity(), (a, b) ->
+                        a.getCreatedAt().isAfter(b.getCreatedAt()) ? a : b));
+    }
+
+    /** Trọng số nguồn hiện hành từ score_weights; nguồn thiếu dòng dùng mặc định 30/20/25/25. */
+    private Map<EvidenceSource, BigDecimal> currentWeights() {
+        Map<EvidenceSource, BigDecimal> result = new EnumMap<>(EvidenceSource.class);
+        result.put(EvidenceSource.LMS, BigDecimal.valueOf(30));
+        result.put(EvidenceSource.EXAM, BigDecimal.valueOf(20));
+        result.put(EvidenceSource.INTERNSHIP, BigDecimal.valueOf(25));
+        result.put(EvidenceSource.MENTOR, BigDecimal.valueOf(25));
+        for (var w : scoreWeights.findAll()) {
+            try {
+                result.put(EvidenceSource.valueOf(w.getSource()), w.getWeight());
+            } catch (IllegalArgumentException ignored) {
+                // Nguồn lạ trong score_weights: bỏ qua.
+            }
+        }
+        return result;
     }
 
     public List<SkillInfo> getCatalogue() {
@@ -372,25 +429,45 @@ public class SkillProfileService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<SkillProfileView> getSkills(UUID userId) {
+        return getSkills(userId, true);
+    }
+
+    /**
+     * {@code includeManualReason=false} ẩn lý do chỉnh tay (dành cho người xem công khai không phải chủ hồ sơ/admin);
+     * điểm chỉnh tay và các trường khác vẫn giữ nguyên.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<SkillProfileView> getSkills(UUID userId, boolean includeManualReason) {
         requireUser(userId);
+        // DG-03: đọc trọng số nguồn và mốc thời gian một lần cho cả lần đọc hồ sơ kỹ năng.
+        Map<EvidenceSource, BigDecimal> weights = currentWeights();
+        Instant now = clock.instant();
         Map<UUID, SkillScore> bySkill = scores.findAllByIdUserId(userId).stream()
                 .collect(Collectors.toMap(s -> s.getId().getSkillId(), Function.identity()));
         Map<UUID, List<SkillEvidence>> evidenceBySkill = evidences.findAllByUserId(userId).stream()
                 .collect(Collectors.groupingBy(SkillEvidence::getSkillId));
         Set<UUID> skillIds = new HashSet<>(bySkill.keySet());
         skillIds.addAll(evidenceBySkill.keySet());
+        Map<UUID, ScoreAdjustment> manual = effectiveAdjustments(userId);
+        skillIds.addAll(manual.keySet());
         return skills.findAllById(skillIds).stream()
                 .sorted(Comparator.comparing(Skill::getGroup).thenComparing(Skill::getCode))
                 .map(skill -> {
                     SkillScore score = bySkill.get(skill.getId());
-                    List<EvidenceView> details = evidenceBySkill.getOrDefault(skill.getId(), List.of()).stream()
+                    List<SkillEvidence> skillEvidences = evidenceBySkill.getOrDefault(skill.getId(), List.of());
+                    List<EvidenceView> details = skillEvidences.stream()
                             .sorted(Comparator.comparing(SkillEvidence::getRecordedAt).reversed()
                                     .thenComparing(e -> e.getSource().name()).thenComparing(SkillEvidence::getSourceRef))
                             .map(e -> new EvidenceView(e.getId(), e.getSource(), e.getTitle(), e.getScore(),
                                     e.getRecordedAt(), e.isVerified())).toList();
+                    List<SourceContributionView> sources = composite.calculate(
+                            skillEvidences.stream().map(e -> new SourceEvidence(
+                                    e.getSource(), e.getScore(), e.getWeight(), e.getRecordedAt(), e.isVerified())).toList(),
+                            weights, now).sources();
                     return new SkillProfileView(new SkillInfo(skill.getId(), skill.getCode(),
                             skill.getName(), skill.getGroup(), skill.isActive()), score == null ? null : score.getVerifiedScore(),
-                            score == null ? null : score.getSelfScore(), score == null ? null : score.getLevel(), details);
+                            score == null ? null : score.getSelfScore(), score == null ? null : score.getLevel(), details, sources,
+                            adjustmentMapper.toManual(manual.get(skill.getId()), includeManualReason));
                 }).toList();
     }
 

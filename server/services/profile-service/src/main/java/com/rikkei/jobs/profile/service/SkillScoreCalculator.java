@@ -41,7 +41,7 @@ public class SkillScoreCalculator {
 
         return new CalculatedSkillScore(
                 numerator.divide(denominator, 6, RoundingMode.HALF_UP),
-                determineLevel(numerator, denominator));
+                levelOf(numerator, denominator));
     }
 
     private void validateEvidence(ScoreEvidence evidence) {
@@ -57,7 +57,7 @@ public class SkillScoreCalculator {
         }
     }
 
-    private SkillLevel determineLevel(BigDecimal numerator, BigDecimal denominator) {
+    public SkillLevel levelOf(BigDecimal numerator, BigDecimal denominator) {
         if (numerator.compareTo(denominator.multiply(BigDecimal.valueOf(40))) < 0) {
             return SkillLevel.BASIC;
         }

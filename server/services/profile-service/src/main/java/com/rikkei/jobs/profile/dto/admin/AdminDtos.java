@@ -95,6 +95,16 @@ public final class AdminDtos {
                                     String title, BigDecimal score, Instant recordedAt, boolean verified,
                                     boolean fromExternalRecord) { }
 
+    // ---------- Điểm chỉnh tay ----------
+
+    public record SetScoreAdjustmentRequest(
+            @NotNull(message = "Phải nhập điểm") @DecimalMin("0") @DecimalMax("100") BigDecimal score,
+            @NotBlank(message = "Phải nhập lý do chỉnh điểm") @Size(max = 1000) String reason) { }
+
+    public record ScoreAdjustmentView(UUID id, UUID userId, UUID skillId, BigDecimal oldScore, BigDecimal newScore,
+                                      String reason, UUID adminId, Instant createdAt, Instant removedAt,
+                                      UUID removedBy) { }
+
     // ---------- Báo dữ liệu sai ----------
 
     public record CreateDataReportRequest(@NotNull UUID evidenceId,

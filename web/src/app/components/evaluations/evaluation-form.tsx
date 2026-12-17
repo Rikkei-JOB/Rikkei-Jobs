@@ -5,7 +5,7 @@ import { CheckCircle2, MessageSquarePlus } from "lucide-react";
 import { cn } from "cn";
 import { ConfirmDialog } from "@/app/components/job/confirm-dialog";
 import { BADGE, TONE } from "@/app/components/profile/display";
-import { LEVEL_CONFIG } from "@/app/components/skills/skill-profile";
+import { LEVEL_CONFIG } from "@/app/components/skills/level-config";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Slider } from "@/app/components/ui/slider";

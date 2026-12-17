@@ -1,0 +1,324 @@
+# DG-03 - request mẫu chỉ số năng lực tổng hợp, huy hiệu đã xác thực và điểm chỉnh tay (IntelliJ HTTP Client hoặc VS Code REST Client).
+# Chạy theo thứ tự từ trên xuống dưới.
+#
+# Service cần chạy trước:
+#   - Postgres (infra/compose.yaml), mock (cổng 9000)
+#   - identity-service (profile dev, cổng 8081)
+#   - profile-service (profile dev + PROFILE_DEMO_DATA_ENABLED=true, cổng 8082)
+#   - learning-service (cổng 8084)
+#   - api-gateway (cổng 8080)
+# Lưu ý INTERNAL_SERVICE_KEY: mặc định đã là dev-internal-key ở profile-service và learning-service;
+# chỉ cần đặt biến môi trường này khi bạn đã đổi khỏi dev-internal-key (lệch khoá thì chỉ số chung trả unavailable=true).
+#
+# Tài khoản mẫu (SSO dev): lms-sv-001 (C1), lms-sv-002 (C2, hồ sơ PRIVATE), lms-ad-001 (ADMIN).
+# Lưu ý biến UUID: userId của C1 và C2 được lấy tự động từ phản hồi bước 1 ({{c1Sso.response.body.user.id}},
+# {{c2Sso.response.body.user.id}}). Nếu client không hỗ trợ biến lồng nhau, chép trực tiếp user.id từ bước 1b/1d.
+# javaSkillId là UUID cố định từ danh mục kỹ năng (V2__skill_catalog.sql).
+#
+# CHẠY LẠI TỪ ĐẦU: mục 7 ở cuối file tự gỡ điểm chỉnh tay còn lại và khôi phục trọng số về 30/20/25/25
+# để chạy lại từ trên xuống dưới không lệch số.
+
+@gw = http://localhost:8080/api/v1
+@javaSkillId = 00000000-0000-0000-0001-000000000001
+@unknownSkillId = 00000000-0000-0000-0001-0000000000ff
+@posJava = 00000000-0000-0000-0004-000000000001
+
+############################## 1. Token ##############################
+
+### 1a. Xin vé SSO cho lms-sv-001 (C1, chỉ dev) -> 200 {ticket, issuedAt}
+# @name c1Ticket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-sv-001" }
+
+### 1b. Đổi vé lấy token ứng viên C1 (hạn 60 giây, dùng một lần) -> 200 {accessToken, user}
+# @name c1Sso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{c1Ticket.response.body.ticket}}" }
+
+### 1c. Xin vé SSO cho lms-sv-002 (C2, chỉ dev) -> 200 {ticket, issuedAt}
+# @name c2Ticket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-sv-002" }
+
+### 1d. Đổi vé lấy token ứng viên C2 (hạn 60 giây, dùng một lần) -> 200 {accessToken, user}
+# @name c2Sso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{c2Ticket.response.body.ticket}}" }
+
+### 1e. Xin vé SSO cho ADMIN (lms-ad-001, chỉ dev) -> 200 {ticket, issuedAt}
+# @name adminTicket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-ad-001" }
+
+### 1f. Đổi vé lấy token ADMIN -> 200 {accessToken, user}
+# @name adminSso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{adminTicket.response.body.ticket}}" }
+
+############################## 2. Đọc kỹ năng, chỉ số chung, huy hiệu ##############################
+# Trọng số mặc định: LMS 30, EXAM 20, INTERNSHIP 25, MENTOR 25.
+# Nếu DB mới chưa đặt mục tiêu nghề nghiệp cho C1/C2, chạy trước PUT {{gw}}/me/target với {"positionId": "{{posJava}}"}.
+
+### 2.1 Hồ sơ kỹ năng của C1 (lms-sv-001) -> 200
+# Kết quả mong đợi:
+#   JAVA:        verifiedScore 83.666667, level GOOD, selfScore 98, manual null
+#                sources: LMS (score 85, weight 30, share 34), EXAM (80, 20, 21.333333), INTERNSHIP (85, 25, 28.333333)
+#   SPRING_BOOT: verifiedScore 79.545455, level GOOD (LMS 75/30/40.909091, INTERNSHIP 85/25/38.636364)
+#   SQL:         verifiedScore 82.902098, level GOOD (LMS 81.153846/30/44.265734, INTERNSHIP 85/25/38.636364)
+#   REST_API:    75 GOOD; DOCKER: 70 GOOD; GIT: 90 EXCELLENT; OOP: 80 GOOD; TEAMWORK: 90 EXCELLENT
+GET {{gw}}/profiles/me/skills
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.2 Chỉ số năng lực chung của C1 -> 200
+# Kết quả mong đợi (vị trí mục tiêu Java Backend Fresher):
+#   {"score": 70.139278, "level": "GOOD", "targetName": "Java Backend Fresher", "reason": null, "unavailable": false}
+GET {{gw}}/profiles/me/composite
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.3 Huy hiệu đang hiệu lực của C1 -> 200
+# Kết quả mong đợi: [IOC_COMPLETED ("Hoàn thành IOC", revokedAt null)].
+# Chưa có JAVA_PROFICIENT vì Java 83.666667 < 85.
+GET {{gw}}/profiles/me/badges
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.4 Hồ sơ kỹ năng của C2 (lms-sv-002) -> 200
+# Kết quả mong đợi:
+#   JAVA: 65 FAIR (LMS 65/30/65); REST_API: 80 GOOD; SQL: 65 FAIR; GIT: 80 GOOD;
+#   HTML_CSS: 90 EXCELLENT; JAVASCRIPT: 88.125 EXCELLENT; REACTJS: 83 GOOD (LMS 85/30/51, EXAM 80/20/32); TEAMWORK: 80 GOOD
+GET {{gw}}/profiles/me/skills
+Authorization: Bearer {{c2Sso.response.body.accessToken}}
+
+### 2.5 Chỉ số năng lực chung của C2 -> 200
+# Kết quả mong đợi (vị trí mục tiêu Java Backend Fresher):
+#   {"score": 36.25, "level": "BASIC", "targetName": "Java Backend Fresher", "reason": null, "unavailable": false}
+GET {{gw}}/profiles/me/composite
+Authorization: Bearer {{c2Sso.response.body.accessToken}}
+
+### 2.6 Huy hiệu đang hiệu lực của C2 -> 200
+# Kết quả mong đợi: [] (chưa đạt huy hiệu nào)
+GET {{gw}}/profiles/me/badges
+Authorization: Bearer {{c2Sso.response.body.accessToken}}
+
+############################## 3. Đổi trọng số nguồn điểm ##############################
+
+### 3.1 ADMIN đổi trọng số (LMS 50 / EXAM 10 / INTERNSHIP 15 / MENTOR 25) -> 200 {weights, total: 100.00, updatedAt}
+# Sau khi giao dịch lưu commit, hệ thống tính lại đồng bộ mọi hồ sơ.
+PUT {{gw}}/admin/score-weights
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "reason": "Tăng trọng số LMS để thử DG-03",
+  "weights": [
+    { "source": "LMS", "weight": 50 },
+    { "source": "EXAM", "weight": 10 },
+    { "source": "INTERNSHIP", "weight": 15 },
+    { "source": "MENTOR", "weight": 25 }
+  ]
+}
+
+### 3.2 Đọc lại hồ sơ kỹ năng của C1 sau khi đổi trọng số -> 200
+# Kết quả mong đợi:
+#   JAVA tăng từ 83.666667 thành 84.333333 (GOOD)
+#   sources đổi thành: LMS (85, w50, share 56.666667), EXAM (80, w10, share 10.666667), INTERNSHIP (85, w15, share 17)
+GET {{gw}}/profiles/me/skills
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 3.3 Đọc lại chỉ số năng lực chung của C1 sau khi đổi trọng số -> 200
+# Kết quả mong đợi: giảm từ 70.139278 (GOOD) xuống 69.835306 (FAIR)
+#   {"score": 69.835306, "level": "FAIR", "targetName": "Java Backend Fresher", "reason": null, "unavailable": false}
+GET {{gw}}/profiles/me/composite
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 3.4 Trả trọng số về mặc định 30/20/25/25 trước khi thử điểm chỉnh tay -> 200 {weights, total: 100.00, updatedAt}
+# C1 JAVA quay về 83.666667 (GOOD), chỉ số chung quay về 70.139278 (GOOD).
+PUT {{gw}}/admin/score-weights
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "reason": "Trả trọng số mặc định 30/20/25/25",
+  "weights": [
+    { "source": "LMS", "weight": 30 },
+    { "source": "EXAM", "weight": 20 },
+    { "source": "INTERNSHIP", "weight": 25 },
+    { "source": "MENTOR", "weight": 25 }
+  ]
+}
+
+### 3.5 Lỗi: tổng trọng số khác 100 (tổng = 90) -> 400 VALIDATION_ERROR
+# Kết quả mong đợi: errors.weights = "Tổng trọng số phải bằng 100 (hiện tại: 90)"
+PUT {{gw}}/admin/score-weights
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "weights": [
+    { "source": "LMS", "weight": 30 },
+    { "source": "EXAM", "weight": 20 },
+    { "source": "INTERNSHIP", "weight": 20 },
+    { "source": "MENTOR", "weight": 20 }
+  ]
+}
+
+############################## 4. Chỉnh tay điểm kỹ năng và thu hồi huy hiệu ##############################
+
+### 4.1 Lỗi: thiếu reason -> 400 VALIDATION_ERROR
+# Kết quả mong đợi: {"code":"VALIDATION_ERROR","message":"Dữ liệu không hợp lệ","errors":{"reason":"Phải nhập lý do chỉnh điểm"}}
+PUT {{gw}}/admin/users/{{c1Sso.response.body.user.id}}/skills/{{javaSkillId}}/score
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "score": 60 }
+
+### 4.2 Lỗi: reason toàn khoảng trắng -> 400 VALIDATION_ERROR
+# Kết quả mong đợi: errors.reason = "Phải nhập lý do chỉnh điểm"
+PUT {{gw}}/admin/users/{{c1Sso.response.body.user.id}}/skills/{{javaSkillId}}/score
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "score": 60, "reason": "   " }
+
+### 4.3 Lỗi: score vượt 100 (101) -> 400 VALIDATION_ERROR
+# Kết quả mong đợi: errors.score = "must be less than or equal to 100"
+PUT {{gw}}/admin/users/{{c1Sso.response.body.user.id}}/skills/{{javaSkillId}}/score
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "score": 101, "reason": "Thử điểm vượt 100" }
+
+### 4.4 Lỗi: skillId lạ không tồn tại -> 404 NOT_FOUND
+# Kết quả mong đợi: {"code":"NOT_FOUND","message":"Không tìm thấy kỹ năng"}
+PUT {{gw}}/admin/users/{{c1Sso.response.body.user.id}}/skills/{{unknownSkillId}}/score
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "score": 90, "reason": "Thử kỹ năng không tồn tại" }
+
+### 4.5 Hợp lệ: ADMIN nâng điểm JAVA của C1 lên 90 -> 200
+# Kết quả mong đợi: oldScore 83.666667, newScore 90.000000, removedAt null.
+# Vì JAVA đạt 90 (>= 85) và có 3 nguồn xác thực (>= 2), hệ thống tự cấp huy hiệu JAVA_PROFICIENT.
+PUT {{gw}}/admin/users/{{c1Sso.response.body.user.id}}/skills/{{javaSkillId}}/score
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "score": 90,
+  "reason": "Nâng điểm theo biên bản phúc khảo bài thi thực hành"
+}
+
+### 4.6 Đọc trường manual ở kỹ năng của C1 -> 200
+# Kết quả mong đợi:
+#   JAVA: verifiedScore 90, level EXCELLENT, manual = {score: 90, reason: "Nâng điểm...", createdAt: "..."}
+#   sources vẫn giữ nguyên 3 nguồn gốc (LMS 85/30/34, EXAM 80/20/21.333333, INTERNSHIP 85/25/28.333333).
+GET {{gw}}/profiles/me/skills
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 4.7 Chỉ số chung của C1 khi JAVA đang chỉnh tay 90 -> 200
+# Kết quả mong đợi: {"score": 70.930944, "level": "GOOD", "targetName": "Java Backend Fresher", "reason": null, "unavailable": false}
+GET {{gw}}/profiles/me/composite
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 4.8 Huy hiệu của C1 sau khi nâng JAVA lên 90 -> 200
+# Kết quả mong đợi: gồm 2 huy hiệu đang hiệu lực [JAVA_PROFICIENT, IOC_COMPLETED] (revokedAt null).
+GET {{gw}}/profiles/me/badges
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 4.9 Hợp lệ: ADMIN hạ điểm JAVA của C1 xuống 60 (đóng dòng 90 cũ, thu hồi JAVA_PROFICIENT) -> 200
+# Kết quả mong đợi: oldScore 90.000000, newScore 60.000000, removedAt null.
+# JAVA thành 60 FAIR, composite giảm xuống 67.180944 FAIR, huy hiệu JAVA_PROFICIENT bị thu hồi (revokedAt != null).
+PUT {{gw}}/admin/users/{{c1Sso.response.body.user.id}}/skills/{{javaSkillId}}/score
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "score": 60,
+  "reason": "Hạ điểm theo biên bản phúc khảo lần hai"
+}
+
+### 4.10 Lịch sử điểm chỉnh tay của JAVA (C1) -> 200 (mới nhất trước)
+# Kết quả mong đợi: 2 dòng gần nhất là [oldScore 90 -> newScore 60 (removedAt null), oldScore 83.666667 -> newScore 90 (removedAt != null)].
+GET {{gw}}/admin/users/{{c1Sso.response.body.user.id}}/skills/{{javaSkillId}}/score/history
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+
+### 4.11 ADMIN xem huy hiệu của C1 kèm huy hiệu đã thu hồi -> 200
+# Kết quả mong đợi: IOC_COMPLETED (revokedAt null) và JAVA_PROFICIENT (revokedAt != null).
+GET {{gw}}/admin/users/{{c1Sso.response.body.user.id}}/badges?includeRevoked=true
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+
+############################## 5. Bỏ điểm chỉnh tay ##############################
+
+### 5.1 ADMIN bỏ điểm chỉnh tay đang hiệu lực của JAVA (C1) -> 200
+# Kết quả mong đợi: trả dòng chỉnh tay 60 vừa được đóng (removedAt != null).
+DELETE {{gw}}/admin/users/{{c1Sso.response.body.user.id}}/skills/{{javaSkillId}}/score
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+
+### 5.2 Đọc lại kỹ năng C1 sau khi bỏ điểm chỉnh tay -> 200
+# Kết quả mong đợi: JAVA quay về điểm tính từ nguồn gốc 83.666667 (GOOD), manual = null.
+GET {{gw}}/profiles/me/skills
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 5.3 Đọc lại chỉ số chung của C1 -> 200
+# Kết quả mong đợi: quay về {"score": 70.139278, "level": "GOOD", "targetName": "Java Backend Fresher", "reason": null, "unavailable": false}
+GET {{gw}}/profiles/me/composite
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 5.4 Đọc lại huy hiệu của C1 (kèm thu hồi) -> 200
+# Kết quả mong đợi: IOC_COMPLETED đang hiệu lực; JAVA_PROFICIENT giữ trạng thái đã thu hồi vì điểm tính lại của C1 là 83.666667 < 85
+# (khi điểm tính lại >= 85 và đủ >= 2 nguồn xác thực, bước DELETE sẽ tự cấp lại huy hiệu JAVA_PROFICIENT).
+GET {{gw}}/profiles/me/badges?includeRevoked=true
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+############################## 6. Quyền và riêng tư ##############################
+
+### 6.1 CANDIDATE gọi PUT điểm chỉnh tay -> 403 FORBIDDEN
+# Kết quả mong đợi: {"code":"FORBIDDEN","message":"Bạn không có quyền thực hiện thao tác này."}
+PUT {{gw}}/admin/users/{{c1Sso.response.body.user.id}}/skills/{{javaSkillId}}/score
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "score": 95, "reason": "Ứng viên tự thử chỉnh điểm" }
+
+### 6.2 Không gửi token -> 401 UNAUTHORIZED
+# Kết quả mong đợi: {"code":"UNAUTHORIZED","message":"Bạn cần đăng nhập hoặc cung cấp Token hợp lệ để truy cập tài nguyên này."}
+GET {{gw}}/profiles/me/composite
+
+### 6.3 ADMIN gọi /profiles/{id}/badges của hồ sơ riêng (C2 PRIVATE) -> 404 NOT_FOUND
+# Kết quả mong đợi: {"code":"NOT_FOUND","message":"Không tìm thấy hồ sơ năng lực"}
+# ADMIN muốn xem huy hiệu hồ sơ riêng phải dùng GET /admin/users/{userId}/badges.
+GET {{gw}}/profiles/{{c2Sso.response.body.user.id}}/badges
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+
+############################## 7. Khôi phục dữ liệu (bắt buộc ở cuối) ##############################
+
+### 7.1 Gỡ điểm chỉnh tay còn lại của C1 JAVA (nếu chưa gỡ ở bước 5.1) -> 200 (hoặc 404 nếu đã gỡ ở 5.1)
+DELETE {{gw}}/admin/users/{{c1Sso.response.body.user.id}}/skills/{{javaSkillId}}/score
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+
+### 7.2 Khôi phục trọng số mặc định 30/20/25/25 -> 200 {weights, total: 100.00, updatedAt}
+# Bảo đảm chạy lại file từ trên xuống dưới không bị lệch số liệu.
+PUT {{gw}}/admin/score-weights
+Authorization: Bearer {{adminSso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "reason": "Khôi phục trọng số mặc định 30/20/25/25",
+  "weights": [
+    { "source": "LMS", "weight": 30 },
+    { "source": "EXAM", "weight": 20 },
+    { "source": "INTERNSHIP", "weight": 25 },
+    { "source": "MENTOR", "weight": 25 }
+  ]
+}

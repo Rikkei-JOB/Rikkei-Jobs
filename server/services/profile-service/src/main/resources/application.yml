@@ -36,6 +36,7 @@ spring:
 app:
   profile:
     assessment-base-url: ${ASSESSMENT_SERVICE_URL:http://localhost:8087}
+    learning-base-url: ${LEARNING_SERVICE_URL:http://localhost:8084}
     demo-data-enabled: false
     files-dir: ${PROFILE_FILES_DIR:.runtime/profile-files}
     # HS-04: QR trên CV trỏ tới ${web-base-url}/p/{public_token}.

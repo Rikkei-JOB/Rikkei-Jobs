@@ -47,8 +47,9 @@ class LmsCourseEvidenceScoreTest {
         LmsCourseEvidenceResult result = service.importLmsCourseEvidence(
                 userId, courseRequest("DT02:a1", javaSkillId, "90", "1"));
 
-        assertThat(result.verifiedScore()).isEqualByComparingTo("80");
-        assertThat(verifiedScoreOf(userId, "JAVA")).isEqualByComparingTo("80");
+        // Gộp theo nguồn (mặc định LMS 30, MENTOR 25): (90 × 30 + 70 × 25) / (30 + 25) = 4450 / 55 = 80.909091.
+        assertThat(result.verifiedScore()).isEqualByComparingTo("80.909091");
+        assertThat(verifiedScoreOf(userId, "JAVA")).isEqualByComparingTo("80.909091");
     }
 
     @Test
@@ -62,8 +63,9 @@ class LmsCourseEvidenceScoreTest {
         LmsCourseEvidenceResult result = service.importLmsCourseEvidence(
                 userId, courseRequest("DT02:a1", javaSkillId, "40", "1"));
 
-        assertThat(result.verifiedScore()).isEqualByComparingTo("55");
-        assertThat(verifiedScoreOf(userId, "JAVA")).isEqualByComparingTo("55");
+        // Gộp theo nguồn (mặc định LMS 30, MENTOR 25): (40 × 30 + 70 × 25) / (30 + 25) = 2950 / 55 = 53.636364.
+        assertThat(result.verifiedScore()).isEqualByComparingTo("53.636364");
+        assertThat(verifiedScoreOf(userId, "JAVA")).isEqualByComparingTo("53.636364");
     }
 
     @Test
@@ -74,13 +76,15 @@ class LmsCourseEvidenceScoreTest {
 
         LmsCourseEvidenceResult first = service.importLmsCourseEvidence(
                 userId, courseRequest("DT02:a1", javaSkillId, "90", "1"));
-        assertThat(first.verifiedScore()).isEqualByComparingTo("80");
+        // Lần 1 (LMS 90, MENTOR 70): (90 × 30 + 70 × 25) / (30 + 25) = 4450 / 55 = 80.909091.
+        assertThat(first.verifiedScore()).isEqualByComparingTo("80.909091");
 
         LmsCourseEvidenceResult second = service.importLmsCourseEvidence(
                 userId, courseRequest("DT02:a1", javaSkillId, "100", "1"));
 
-        assertThat(second.verifiedScore()).isEqualByComparingTo("85");
-        assertThat(verifiedScoreOf(userId, "JAVA")).isEqualByComparingTo("85");
+        // Lần 2 cập nhật điểm LMS thành 100: (100 × 30 + 70 × 25) / (30 + 25) = 4750 / 55 = 86.363636.
+        assertThat(second.verifiedScore()).isEqualByComparingTo("86.363636");
+        assertThat(verifiedScoreOf(userId, "JAVA")).isEqualByComparingTo("86.363636");
         List<SkillEvidence> dt02JavaEvidences = evidences.findAllByUserId(userId).stream()
                 .filter(e -> javaSkillId.equals(e.getSkillId())
                         && e.getSourceRef() != null
@@ -102,8 +106,9 @@ class LmsCourseEvidenceScoreTest {
         LmsCourseEvidenceResult result = service.importLmsCourseEvidence(
                 userId, courseRequest("DT02:a1", javaSkillId, "100", "3"));
 
-        assertThat(result.verifiedScore()).isEqualByComparingTo("92.5");
-        assertThat(verifiedScoreOf(userId, "JAVA")).isEqualByComparingTo("92.5");
+        // Điểm nguồn LMS (100 × 3 / 3 = 100), MENTOR = 70; gộp theo nguồn: (100 × 30 + 70 × 25) / (30 + 25) = 4750 / 55 = 86.363636.
+        assertThat(result.verifiedScore()).isEqualByComparingTo("86.363636");
+        assertThat(verifiedScoreOf(userId, "JAVA")).isEqualByComparingTo("86.363636");
     }
 
     @Test
@@ -125,7 +130,8 @@ class LmsCourseEvidenceScoreTest {
         seedJavaBaseScore(userId);
         LmsCourseEvidenceResult written = service.importLmsCourseEvidence(
                 userId, courseRequest("DT02:a1", javaSkillId, "90", "1"));
-        assertThat(written.verifiedScore()).isEqualByComparingTo("80");
+        // Gộp theo nguồn (mặc định LMS 30, MENTOR 25): (90 × 30 + 70 × 25) / (30 + 25) = 4450 / 55 = 80.909091.
+        assertThat(written.verifiedScore()).isEqualByComparingTo("80.909091");
 
         List<SkillProfileView> afterRecompute = service.recomputeSkills(userId);
 
@@ -143,7 +149,8 @@ class LmsCourseEvidenceScoreTest {
                 .orElseThrow()
                 .verifiedScore();
         assertThat(recomputedJavaScore).isEqualByComparingTo(written.verifiedScore());
-        assertThat(recomputedJavaScore).isEqualByComparingTo("80");
+        // Sau khi tính lại vẫn giữ điểm gộp theo nguồn: (90 × 30 + 70 × 25) / (30 + 25) = 4450 / 55 = 80.909091.
+        assertThat(recomputedJavaScore).isEqualByComparingTo("80.909091");
     }
 
     @Test
@@ -163,8 +170,9 @@ class LmsCourseEvidenceScoreTest {
         LmsCourseEvidenceResult javaResult = service.importLmsCourseEvidence(
                 userId, courseRequest("DT02:a1", javaSkillId, "90", "1"));
 
-        assertThat(javaResult.verifiedScore()).isEqualByComparingTo("80");
-        assertThat(verifiedScoreOf(userId, "JAVA")).isEqualByComparingTo("80");
+        // JAVA gộp theo nguồn (LMS 90, MENTOR 70): (90 × 30 + 70 × 25) / (30 + 25) = 4450 / 55 = 80.909091.
+        assertThat(javaResult.verifiedScore()).isEqualByComparingTo("80.909091");
+        assertThat(verifiedScoreOf(userId, "JAVA")).isEqualByComparingTo("80.909091");
         assertThat(verifiedScoreOf(userId, "SQL")).isEqualByComparingTo(sqlBefore);
     }
 

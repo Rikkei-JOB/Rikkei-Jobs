@@ -33,7 +33,8 @@ import static org.assertj.core.api.Assertions.*;
 })
 @org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase(replace =
         org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase.Replace.NONE)
-@Import({SkillProfileService.class, MentorEvidenceServiceTest.FixedClockConfiguration.class, SkillScoreCalculator.class})
+@Import({SkillProfileService.class, com.rikkei.jobs.profile.service.badge.BadgeService.class, com.rikkei.jobs.profile.service.badge.BadgeRuleParser.class, com.rikkei.jobs.profile.mapper.BadgeMapper.class, MentorEvidenceServiceTest.FixedClockConfiguration.class, SkillScoreCalculator.class,
+        CompositeScoreCalculator.class, com.rikkei.jobs.profile.mapper.ScoreAdjustmentMapper.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class MentorEvidenceServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-30T00:00:00Z");

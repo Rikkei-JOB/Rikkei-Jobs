@@ -2,10 +2,15 @@ package com.rikkei.jobs.profile.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rikkei.jobs.profile.dto.SelfSkillRequest;
 import com.rikkei.jobs.profile.dto.SkillProfileView;
+import com.rikkei.jobs.profile.dto.SourceContributionView;
 import com.rikkei.jobs.profile.dto.VerifiedSkillRecord;
 import com.rikkei.jobs.profile.entity.*;
+import com.rikkei.jobs.profile.entity.admin.ScoreAdjustment;
+import com.rikkei.jobs.profile.mapper.ScoreAdjustmentMapper;
 import com.rikkei.jobs.profile.repository.*;
+import com.rikkei.jobs.profile.repository.admin.ScoreAdjustmentRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +49,8 @@ import static org.mockito.Mockito.reset;
 })
 @org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase(replace =
         org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase.Replace.NONE)
-@Import({SkillProfileService.class, SkillProfileServiceTest.FixedClockConfiguration.class, SkillScoreCalculator.class})
+@Import({SkillProfileService.class, com.rikkei.jobs.profile.service.badge.BadgeService.class, com.rikkei.jobs.profile.service.badge.BadgeRuleParser.class, com.rikkei.jobs.profile.mapper.BadgeMapper.class, SkillProfileServiceTest.FixedClockConfiguration.class, SkillScoreCalculator.class,
+        CompositeScoreCalculator.class, ScoreAdjustmentMapper.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SkillProfileServiceTest {
     private static final Instant RECORDED_AT = Instant.parse("2026-10-20T08:00:00Z");
@@ -54,6 +60,7 @@ class SkillProfileServiceTest {
     @Autowired SkillMappingRepository mappings;
     @Autowired SkillEvidenceRepository evidences;
     @Autowired SkillScoreRepository scores;
+    @Autowired ScoreAdjustmentRepository adjustments;
     @Autowired Flyway flyway;
     @SpyBean SkillScoreCalculator calculator;
 
@@ -203,10 +210,65 @@ class SkillProfileServiceTest {
                     .withComparatorForType(BigDecimal::compareTo, BigDecimal.class).isEqualTo(result);
         }
         var first = service.getSkills(candidates.getFirst().fixtureUserId());
-        // JAVA: (85 * .7 + 80 * 1) / (.7 + 1) = 82.058824.
-        assertThat(find(first, "JAVA").verifiedScore()).isEqualByComparingTo("82.058824");
+        // JAVA (DG-03): gộp theo nguồn, (LMS 85 × 30 + EXAM 80 × 20) / (30 + 20) = 83.
+        assertThat(find(first, "JAVA").verifiedScore()).isEqualByComparingTo("83");
         assertThat(find(first, "REST_API").evidences()).extracting(SkillProfileView.EvidenceView::source)
                 .contains(EvidenceSource.INTERNSHIP);
+    }
+
+    @Test
+    void compositeUsesSourceWeights() {
+        UUID user = UUID.randomUUID();
+        var exam = new VerifiedSkillRecord(MappingSource.EXAM, "JAVA01", "exam-java-1", "Thi Java",
+                new BigDecimal("80"), RECORDED_AT);
+        var result = service.importVerifiedRecords(user, List.of(record("JAVA01", "java-1", "85"), exam));
+
+        // JAVA (DG-03): (LMS 85 × 30 + EXAM 80 × 20) / (30 + 20) = 83.
+        assertThat(find(result, "JAVA").verifiedScore()).isEqualByComparingTo("83");
+    }
+
+    @Test
+    void getSkillsReturnsSourceBreakdown() {
+        UUID user = UUID.randomUUID();
+        var exam = new VerifiedSkillRecord(MappingSource.EXAM, "JAVA01", "exam-java-1", "Thi Java",
+                new BigDecimal("80"), RECORDED_AT);
+        service.importVerifiedRecords(user, List.of(record("JAVA01", "java-1", "85"), exam));
+
+        var java = find(service.getSkills(user), "JAVA");
+
+        // Mặc định 30/20/25/25: LMS share = 85 × 30 / (30 + 20) = 51; EXAM share = 80 × 20 / (30 + 20) = 32; tổng = 83.
+        assertThat(java.verifiedScore()).isEqualByComparingTo("83");
+        assertThat(java.sources()).satisfiesExactly(
+                lms -> {
+                    assertThat(lms.source()).isEqualTo(EvidenceSource.LMS);
+                    assertThat(lms.score()).isEqualByComparingTo("85");
+                    assertThat(lms.weight()).isEqualByComparingTo("30");
+                    assertThat(lms.share()).isEqualByComparingTo("51");
+                },
+                examSource -> {
+                    assertThat(examSource.source()).isEqualTo(EvidenceSource.EXAM);
+                    assertThat(examSource.score()).isEqualByComparingTo("80");
+                    assertThat(examSource.weight()).isEqualByComparingTo("20");
+                    assertThat(examSource.share()).isEqualByComparingTo("32");
+                }
+        );
+        BigDecimal totalShare = java.sources().stream()
+                .map(SourceContributionView::share)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(totalShare).isEqualByComparingTo(java.verifiedScore()).isEqualByComparingTo("83");
+    }
+
+    @Test
+    void skillWithOnlySelfScoreHasEmptySources() {
+        UUID user = UUID.randomUUID();
+        Skill git = skills.findByCode("GIT").orElseThrow();
+        service.replaceSelfSkills(user, List.of(new SelfSkillRequest(git.getId(), new BigDecimal("75"))));
+
+        var gitProfile = find(service.getSkills(user), "GIT");
+
+        assertThat(gitProfile.verifiedScore()).isNull();
+        assertThat(gitProfile.selfScore()).isEqualByComparingTo("75");
+        assertThat(gitProfile.sources()).isNotNull().isEmpty();
     }
 
     @Test
@@ -286,6 +348,96 @@ class SkillProfileServiceTest {
         invalid.setWeight(BigDecimal.ZERO);
         assertThatThrownBy(() -> evidences.saveAndFlush(invalid))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    private ScoreAdjustment adjust(UUID user, String skillCode, String score, Instant removedAt) {
+        ScoreAdjustment a = new ScoreAdjustment();
+        a.setId(UUID.randomUUID());
+        a.setUserId(user);
+        a.setSkillId(skills.findByCode(skillCode).orElseThrow().getId());
+        a.setNewScore(new BigDecimal(score));
+        a.setReason("Lý do chỉnh tay");
+        a.setAdminId(UUID.randomUUID());
+        a.setCreatedAt(RECORDED_AT);
+        a.setRemovedAt(removedAt);
+        return adjustments.saveAndFlush(a);
+    }
+
+    private List<SkillProfileView> importJava83(UUID user) {
+        var exam = new VerifiedSkillRecord(MappingSource.EXAM, "JAVA01", "exam-java-1", "Thi Java",
+                new BigDecimal("80"), RECORDED_AT);
+        return service.importVerifiedRecords(user, List.of(record("JAVA01", "java-1", "85"), exam));
+    }
+
+    @Test
+    void manualScoreOverridesVerifiedScoreAndLevel() {
+        UUID user = UUID.randomUUID();
+        assertThat(find(importJava83(user), "JAVA").level()).isEqualTo(SkillLevel.GOOD);
+        adjust(user, "JAVA", "60", null);
+
+        var java = find(service.recomputeScores(user), "JAVA");
+
+        assertThat(java.verifiedScore()).isEqualByComparingTo("60");
+        assertThat(java.level()).isEqualTo(SkillLevel.FAIR);
+        assertThat(java.manual().score()).isEqualByComparingTo("60");
+        assertThat(java.manual().reason()).isEqualTo("Lý do chỉnh tay");
+        assertThat(java.sources()).extracting(SourceContributionView::source)
+                .containsExactly(EvidenceSource.LMS, EvidenceSource.EXAM);
+    }
+
+    @Test
+    void manualScoreSurvivesWithoutEvidence() {
+        UUID user = UUID.randomUUID();
+        adjust(user, "GIT", "60", null);
+
+        var result = service.recomputeScores(user);
+
+        var git = find(result, "GIT");
+        assertThat(git.verifiedScore()).isEqualByComparingTo("60");
+        assertThat(git.level()).isEqualTo(SkillLevel.FAIR);
+        assertThat(git.evidences()).isEmpty();
+        assertThat(git.sources()).isEmpty();
+        assertThat(scores.findAllByIdUserId(user)).hasSize(1);
+        assertThat(find(service.getSkills(user), "GIT").manual()).isNotNull();
+    }
+
+    @Test
+    void removedAdjustmentIsIgnored() {
+        UUID user = UUID.randomUUID();
+        importJava83(user);
+        adjust(user, "JAVA", "60", Instant.parse("2026-11-01T00:00:00Z"));
+
+        var java = find(service.recomputeScores(user), "JAVA");
+
+        assertThat(java.verifiedScore()).isEqualByComparingTo("83");
+        assertThat(java.manual()).isNull();
+    }
+
+    @Test
+    void manualScoreBoundaries() {
+        UUID user = UUID.randomUUID();
+        adjust(user, "JAVA", "85", null);
+        adjust(user, "SQL", "84.9", null);
+        adjust(user, "GIT", "0", null);
+
+        var result = service.recomputeScores(user);
+
+        assertThat(find(result, "JAVA").level()).isEqualTo(SkillLevel.EXCELLENT);
+        assertThat(find(result, "SQL").level()).isEqualTo(SkillLevel.GOOD);
+        assertThat(find(result, "GIT").level()).isEqualTo(SkillLevel.BASIC);
+    }
+
+    @Test
+    void manualScoreKeepsSelfScore() {
+        UUID user = UUID.randomUUID();
+        Skill git = skills.findByCode("GIT").orElseThrow();
+        service.replaceSelfSkills(user, List.of(new SelfSkillRequest(git.getId(), new BigDecimal("70"))));
+        adjust(user, "GIT", "60", null);
+
+        var result = find(service.recomputeScores(user), "GIT");
+
+        assertThat(result.selfScore()).isEqualByComparingTo("70");
+        assertThat(result.verifiedScore()).isEqualByComparingTo("60");
     }
 
     private VerifiedSkillRecord record(String code, String reference, String score) {
