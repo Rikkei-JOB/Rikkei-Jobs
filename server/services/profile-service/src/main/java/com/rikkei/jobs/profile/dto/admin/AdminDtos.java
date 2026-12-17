@@ -102,7 +102,8 @@ public final class AdminDtos {
             @NotBlank(message = "Phải nhập lý do chỉnh điểm") @Size(max = 1000) String reason) { }
 
     public record ScoreAdjustmentView(UUID id, UUID userId, UUID skillId, BigDecimal oldScore, BigDecimal newScore,
-                                      String reason, UUID adminId, Instant createdAt, Instant removedAt) { }
+                                      String reason, UUID adminId, Instant createdAt, Instant removedAt,
+                                      UUID removedBy) { }
 
     // ---------- Báo dữ liệu sai ----------
 

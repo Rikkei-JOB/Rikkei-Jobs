@@ -125,6 +125,22 @@ class ScoreAdjustmentServiceTest {
     }
 
     @Test
+    void removeAndSupersedeRecordRemovedBy() {
+        UUID java = javaEvidence();
+        UUID admin2 = UUID.fromString("30000000-0000-0000-0000-00000000000a");
+        service.set(USER, java, req("60", "Lần 1"), ADMIN);
+        // Admin khác thay thế: dòng cũ phải ghi admin thực hiện việc đóng.
+        service.set(USER, java, req("70", "Lần 2"), admin2);
+        assertThat(jdbc.queryForObject("SELECT removed_by FROM profile.score_adjustments WHERE new_score = 60",
+                UUID.class)).isEqualTo(admin2);
+        // Gỡ hẳn dòng đang hiệu lực: phải ghi admin gỡ.
+        ScoreAdjustmentView closed = service.remove(USER, java, ADMIN);
+        assertThat(closed.removedBy()).isEqualTo(ADMIN);
+        assertThat(jdbc.queryForObject("SELECT removed_by FROM profile.score_adjustments WHERE new_score = 70",
+                UUID.class)).isEqualTo(ADMIN);
+    }
+
+    @Test
     void removeWithoutActiveIs404() {
         UUID java = javaEvidence();
         assertThatThrownBy(() -> service.remove(USER, java, ADMIN)).isInstanceOf(ResourceNotFoundException.class);
@@ -161,6 +177,15 @@ class ScoreAdjustmentServiceTest {
         assertThat(after).hasSize(1);
         assertThat(after.get(0).get("old_value").toString()).startsWith("60");
         assertThat(after.get(0).get("new_value").toString()).startsWith("83");
+    }
+
+    @Test
+    void historyUnknownUserOrSkillIs404() {
+        UUID java = javaEvidence();
+        assertThatThrownBy(() -> service.history(UUID.randomUUID(), java))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.history(USER, UUID.randomUUID()))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test

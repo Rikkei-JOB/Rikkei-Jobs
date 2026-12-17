@@ -76,6 +76,7 @@ public class ScoreAdjustmentService {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         adjustments.findByUserIdAndSkillIdAndRemovedAtIsNull(userId, skillId).ifPresent(active -> {
             active.setRemovedAt(now);
+            active.setRemovedBy(adminId);
             adjustments.saveAndFlush(active);
         });
 
@@ -104,6 +105,7 @@ public class ScoreAdjustmentService {
         ScoreAdjustment active = adjustments.findByUserIdAndSkillIdAndRemovedAtIsNull(userId, skillId)
                 .orElseThrow(() -> new ResourceNotFoundException("Kỹ năng này chưa có điểm chỉnh tay"));
         active.setRemovedAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
+        active.setRemovedBy(adminId);
         adjustments.saveAndFlush(active);
 
         skillProfile.recomputeScores(userId);
@@ -115,6 +117,7 @@ public class ScoreAdjustmentService {
 
     @Transactional(readOnly = true)
     public List<ScoreAdjustmentView> history(UUID userId, UUID skillId) {
+        requireTarget(userId, skillId);
         return adjustments.findAllByUserIdAndSkillIdOrderByCreatedAtDescIdAsc(userId, skillId).stream()
                 .map(mapper::toView).toList();
     }

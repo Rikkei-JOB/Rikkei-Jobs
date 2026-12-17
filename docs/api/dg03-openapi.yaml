@@ -276,6 +276,7 @@ paths:
                 adminId: 7d0b185d-4605-4f8f-a87c-f42a37373b34
                 createdAt: '2026-12-17T10:11:45.114987Z'
                 removedAt: null
+                removedBy: null
         '400':
           description: VALIDATION_ERROR (thiếu lý do, lý do chỉ gồm khoảng trắng/quá 1000 ký tự, thiếu điểm hoặc điểm ngoài khoảng 0..100) hoặc BAD_REQUEST (JSON/UUID sai định dạng)
           content:
@@ -356,6 +357,7 @@ paths:
                 adminId: 7d0b185d-4605-4f8f-a87c-f42a37373b34
                 createdAt: '2026-12-17T10:12:00.891573Z'
                 removedAt: '2026-12-17T10:12:11.361280Z'
+                removedBy: 7d0b185d-4605-4f8f-a87c-f42a37373b34
         '400':
           $ref: '#/components/responses/BadRequestParam'
         '401':
@@ -393,7 +395,7 @@ paths:
       description: |
         Vai trò: `ADMIN`. Trả toàn bộ lịch sử các lần chỉnh tay của cặp `(userId, skillId)` (gồm cả dòng đang hiệu lực có `removedAt = null`
         và các dòng cũ đã đóng có `removedAt != null`), sắp xếp mới nhất trước (`createdAt` giảm dần, `id` tăng dần).
-        Trả mảng rỗng `[]` nếu chưa từng có điểm chỉnh tay cho cặp `(userId, skillId)` đó.
+        Trả mảng rỗng `[]` khi cặp `(userId, skillId)` hợp lệ nhưng chưa từng có điểm chỉnh tay; trả `404` nếu ứng viên hoặc kỹ năng không tồn tại.
       security:
         - bearerAuth: []
       parameters:
@@ -418,6 +420,7 @@ paths:
                   adminId: 7d0b185d-4605-4f8f-a87c-f42a37373b34
                   createdAt: '2026-12-17T10:12:00.891573Z'
                   removedAt: null
+                  removedBy: null
                 - id: aa5d2003-bae3-4faf-a73c-77b93be4bacf
                   userId: 6de4a69d-ffb7-48f3-a9ad-04b88a77d1bf
                   skillId: 00000000-0000-0000-0001-000000000001
@@ -427,12 +430,30 @@ paths:
                   adminId: 7d0b185d-4605-4f8f-a87c-f42a37373b34
                   createdAt: '2026-12-17T10:11:45.114987Z'
                   removedAt: '2026-12-17T10:12:00.891573Z'
+                  removedBy: 7d0b185d-4605-4f8f-a87c-f42a37373b34
         '400':
           $ref: '#/components/responses/BadRequestParam'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND - ứng viên hoặc kỹ năng không tồn tại
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                khongTimThayUngVien:
+                  summary: userId không tồn tại
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy ứng viên
+                khongTimThayKyNang:
+                  summary: skillId không tồn tại
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy kỹ năng
 
   /admin/score-weights:
     put:
@@ -1050,8 +1071,11 @@ components:
           example: 60
         reason:
           type: string
+          nullable: true
           maxLength: 1000
-          description: Lý do quản trị viên đặt điểm chỉnh tay
+          description: >-
+            Lý do quản trị viên đặt điểm chỉnh tay. Chỉ hiện với chủ hồ sơ và ADMIN; người xem công khai khác
+            nhận null (điểm score vẫn hiện).
           example: Hạ điểm theo biên bản phúc khảo lần hai
         createdAt:
           type: string
@@ -1200,7 +1224,7 @@ components:
     ScoreAdjustment:
       type: object
       description: Bản ghi điểm chỉnh tay của quản trị viên cho một cặp (ứng viên, kỹ năng) theo ScoreAdjustmentView
-      required: [id, userId, skillId, oldScore, newScore, reason, adminId, createdAt, removedAt]
+      required: [id, userId, skillId, oldScore, newScore, reason, adminId, createdAt, removedAt, removedBy]
       properties:
         id:
           type: string
@@ -1242,6 +1266,11 @@ components:
           format: date-time
           nullable: true
           description: Thời điểm bản ghi chỉnh tay hết hiệu lực (do bị gỡ bằng DELETE hoặc bị thay thế bởi lần PUT mới); null khi đang hiệu lực
+        removedBy:
+          type: string
+          format: uuid
+          nullable: true
+          description: UUID của ADMIN đã gỡ/thay thế bản ghi; null khi đang hiệu lực hoặc chưa từng bị gỡ
 
     ScoreWeightItem:
       type: object

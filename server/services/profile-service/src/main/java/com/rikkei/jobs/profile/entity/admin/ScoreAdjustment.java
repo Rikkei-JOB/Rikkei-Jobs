@@ -46,4 +46,8 @@ public class ScoreAdjustment {
 
     @Column(name = "removed_at")
     private Instant removedAt;
+
+    /** Admin đã gỡ/thay thế dòng này; null khi đang hiệu lực hoặc chưa từng bị gỡ. */
+    @Column(name = "removed_by")
+    private UUID removedBy;
 }

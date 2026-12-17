@@ -427,8 +427,16 @@ public class SkillProfileService {
         return getSkills(userId);
     }
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<SkillProfileView> getSkills(UUID userId) {
+        return getSkills(userId, true);
+    }
+
+    /**
+     * {@code includeManualReason=false} ẩn lý do chỉnh tay (dành cho người xem công khai không phải chủ hồ sơ/admin);
+     * điểm chỉnh tay và các trường khác vẫn giữ nguyên.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<SkillProfileView> getSkills(UUID userId, boolean includeManualReason) {
         requireUser(userId);
         // DG-03: đọc trọng số nguồn và mốc thời gian một lần cho cả lần đọc hồ sơ kỹ năng.
         Map<EvidenceSource, BigDecimal> weights = currentWeights();
@@ -458,7 +466,7 @@ public class SkillProfileService {
                     return new SkillProfileView(new SkillInfo(skill.getId(), skill.getCode(),
                             skill.getName(), skill.getGroup(), skill.isActive()), score == null ? null : score.getVerifiedScore(),
                             score == null ? null : score.getSelfScore(), score == null ? null : score.getLevel(), details, sources,
-                            adjustmentMapper.toManual(manual.get(skill.getId())));
+                            adjustmentMapper.toManual(manual.get(skill.getId()), includeManualReason));
                 }).toList();
     }
 

@@ -339,6 +339,7 @@ erDiagram
         UUID admin_id "ADMIN (identity users.id, không FK)"
         TIMESTAMPTZ created_at
         TIMESTAMPTZ removed_at "NULL = đang hiệu lực"
+        UUID removed_by "admin đã gỡ/thay thế; NULL khi đang hiệu lực"
     }
 
     badges {

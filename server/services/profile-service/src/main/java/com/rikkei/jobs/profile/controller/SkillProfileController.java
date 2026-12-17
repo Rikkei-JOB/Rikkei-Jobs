@@ -46,14 +46,14 @@ public class SkillProfileController {
     public List<SkillProfileView> ownSkills(@AuthenticationPrincipal AuthPrincipal principal) {
         // NT-05: lần đồng bộ cuối quá 1 giờ thì đồng bộ ở luồng nền; trang trả ngay với dữ liệu hiện có.
         sync.syncInBackgroundIfStale(principal.getUserId());
-        return access.getSkills(principal.getUserId(), principal.getUserId());
+        return access.getSkills(principal.getUserId(), principal.getUserId(), principal.getRole());
     }
 
     @GetMapping("/{userId}/skills")
     @PreAuthorize("isAuthenticated()")
     public List<SkillProfileView> profileSkills(@PathVariable UUID userId,
                                                @AuthenticationPrincipal AuthPrincipal principal) {
-        return access.getSkills(userId, principal.getUserId());
+        return access.getSkills(userId, principal.getUserId(), principal.getRole());
     }
 
     @GetMapping("/me/badges")

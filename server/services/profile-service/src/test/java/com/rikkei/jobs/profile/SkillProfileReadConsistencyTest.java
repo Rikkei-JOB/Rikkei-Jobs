@@ -1,5 +1,6 @@
 package com.rikkei.jobs.profile;
 
+import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.profile.dto.VerifiedSkillRecord;
 import com.rikkei.jobs.profile.entity.MappingSource;
 import com.rikkei.jobs.profile.repository.SkillScoreRepository;
@@ -46,7 +47,7 @@ class SkillProfileReadConsistencyTest {
 
         ExecutorService reader = Executors.newSingleThreadExecutor(r -> new Thread(r, "hs01-snapshot-reader"));
         try {
-            var pending = reader.submit(() -> access.getSkills(user, user));
+            var pending = reader.submit(() -> access.getSkills(user, user, Role.CANDIDATE));
             if (!pause.scoreRead.await(10, TimeUnit.SECONDS)) {
                 pending.get(1, TimeUnit.SECONDS);
                 throw new IllegalStateException("Reader did not reach the score query");

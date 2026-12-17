@@ -1,6 +1,7 @@
 package com.rikkei.jobs.profile.service;
 
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
+import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.profile.dto.BadgeView;
 import com.rikkei.jobs.profile.dto.SkillProfileView;
 import com.rikkei.jobs.profile.repository.CandidateProfileRepository;
@@ -32,9 +33,13 @@ public class SkillProfileAccessService {
         }
     }
 
-    public List<SkillProfileView> getSkills(UUID ownerId, UUID viewerId) {
+    /**
+     * Lý do chỉnh tay chỉ hiện với chủ hồ sơ hoặc admin; người xem công khai khác nhận {@code reason=null}.
+     */
+    public List<SkillProfileView> getSkills(UUID ownerId, UUID viewerId, Role viewerRole) {
         requireVisible(ownerId, viewerId);
-        return core.getSkills(ownerId);
+        boolean includeManualReason = ownerId.equals(viewerId) || viewerRole == Role.ADMIN;
+        return core.getSkills(ownerId, includeManualReason);
     }
 
     public List<BadgeView> getBadges(UUID ownerId, UUID viewerId, boolean includeRevoked) {

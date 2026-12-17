@@ -1,5 +1,8 @@
 package com.rikkei.jobs.profile.service.admin;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.rikkei.jobs.profile.config.SyncProperties;
 import com.rikkei.jobs.profile.dto.SelfSkillRequest;
 import com.rikkei.jobs.profile.dto.SkillProfileView;
@@ -123,6 +126,29 @@ class ScoreWeightApplyServiceTest {
 
         assertThat(java(healthy).verifiedScore()).isEqualByComparingTo("81.666667");
         assertThat(java(broken).verifiedScore()).isEqualByComparingTo("83");
+    }
+
+    @Test
+    void failedRecomputesAreLoggedAtErrorWithCount() {
+        UUID broken = userWithLmsAndExam();
+        userWithLmsAndExam();
+        doThrow(new IllegalStateException("Lỗi giả lập")).when(profiles).recomputeScores(broken);
+
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ScoreWeightApplyService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            applyService.updateAndRecompute(request(20, 40, 20, 20), ADMIN);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).anySatisfy(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+            assertThat(event.getFormattedMessage()).contains("1").contains("thất bại");
+        });
     }
 
     @Test

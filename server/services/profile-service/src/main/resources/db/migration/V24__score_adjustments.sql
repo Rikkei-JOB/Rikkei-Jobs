@@ -11,6 +11,7 @@ CREATE TABLE score_adjustments (
     admin_id   UUID                     NOT NULL,
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
     removed_at TIMESTAMP(6) WITH TIME ZONE,
+    removed_by UUID,
     CONSTRAINT ck_score_adjustments_new CHECK (new_score BETWEEN 0 AND 100),
     CONSTRAINT ck_score_adjustments_old CHECK (old_score IS NULL OR old_score BETWEEN 0 AND 100),
     CONSTRAINT ck_score_adjustments_reason CHECK (LENGTH(TRIM(reason)) > 0)

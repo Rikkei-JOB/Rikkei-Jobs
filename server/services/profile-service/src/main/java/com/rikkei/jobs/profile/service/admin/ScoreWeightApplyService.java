@@ -5,7 +5,9 @@ import com.rikkei.jobs.profile.dto.admin.AdminDtos.UpdateScoreWeightsRequest;
 import com.rikkei.jobs.profile.repository.SkillEvidenceRepository;
 import com.rikkei.jobs.profile.repository.SkillScoreRepository;
 import com.rikkei.jobs.profile.service.SkillProfileService;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -41,12 +43,19 @@ public class ScoreWeightApplyService {
 
         Set<UUID> userIds = new LinkedHashSet<>(skillEvidences.findDistinctUserIds());
         userIds.addAll(skillScores.findDistinctUserIds());
+        List<UUID> failed = new ArrayList<>();
         for (UUID userId : userIds) {
             try {
                 profiles.recomputeScores(userId);
             } catch (Exception ex) {
+                failed.add(userId);
                 log.warn("Không tính lại được điểm kỹ năng của người dùng {} sau khi đổi trọng số", userId, ex);
             }
+        }
+        if (!failed.isEmpty()) {
+            // Gộp một dòng ERROR để cảnh báo/alert thấy được tổng số ca lỗi, dù mỗi ca đã có log.warn riêng ở trên.
+            log.error("Đổi trọng số: tính lại điểm thất bại cho {}/{} ứng viên; userId lỗi: {}",
+                    failed.size(), userIds.size(), failed);
         }
         return view;
     }
