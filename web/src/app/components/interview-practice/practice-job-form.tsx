@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Mic } from "lucide-react";
+import { MessageSquareText } from "lucide-react";
 import { Alert } from "@/app/components/ui/alert";
 import { Button } from "@/app/components/ui/button";
 import { Label } from "@/app/components/ui/label";
@@ -33,7 +33,7 @@ export function PracticeJobForm({ pending, error, onStart }: { pending: boolean;
     </div>
     {Boolean(error) && <Alert variant="destructive">{getErrorMessage(error, "Không tạo được câu hỏi. Vui lòng thử lại.")}</Alert>}
     <Button className={PRIMARY_CTA} disabled={!jobId || pending} onClick={() => onStart(jobId)}>
-      <Mic aria-hidden="true" />{pending ? "AI đang soạn câu hỏi…" : "Bắt đầu luyện"}
+      <MessageSquareText aria-hidden="true" />{pending ? "AI đang soạn câu hỏi…" : "Bắt đầu luyện"}
     </Button>
   </>;
 }

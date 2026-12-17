@@ -77,7 +77,7 @@ export function AssistantView() {
       {mode === "INTERVIEW" && !chatId
         ? <section aria-labelledby="assistant-interview" className={`${ITEM_CARD} h-fit space-y-3 p-5`}>
           <h2 id="assistant-interview" className={SECTION_TITLE}>Chọn tin tuyển dụng để luyện</h2>
-          <p className={META}>AI hỏi 5 câu theo tin bạn chọn, chấm điểm từng câu rồi tổng kết. Một buổi dùng khoảng 7 lượt AI.</p>
+          <p className={META}>AI hỏi 5 câu theo tin bạn chọn, bạn gõ câu trả lời, AI chấm điểm từng câu rồi tổng kết. Một buổi dùng khoảng 7 lượt AI.</p>
           <PracticeJobForm pending={create.isPending} error={create.error} onStart={startInterview} />
         </section>
         : <ChatPane key={chatId ?? "new"} chatId={chatId} mode={mode} disabled={status?.enabled === false}
