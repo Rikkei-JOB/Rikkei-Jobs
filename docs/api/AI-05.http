@@ -41,7 +41,7 @@ PUT {{gw}}/admin/ai-config
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
-{"provider": "MOCK", "model": "", "temperature": 0.7, "maxTokens": 300, "dailyLimitPerUser": 50, "enabled": false}
+{"provider": "MOCK", "model": "", "temperature": 0.7, "maxTokens": 300, "dailyLimitPerUser": 30, "enabled": false}
 
 ### 8. Trang thai AI cho nguoi dung thuong
 GET {{gw}}/ai/status

@@ -130,7 +130,7 @@ Các thư mục khung có thể chỉ chứa `.gitkeep`. Mock đã đủ 11 endp
 | assessment-service | 8087 | Phiếu đánh giá mentor, tự đánh giá, chỉ số năng lực |
 | learning-service | 8084 | Skill gap, gợi ý môn học bổ sung qua LMS |
 | recruitment-service | 8083 | Ứng tuyển, phỏng vấn, offer, nhận việc |
-| ai-service | 8088 | Gợi ý việc làm (AI-01), hỗ trợ CV, phỏng vấn bằng AI (OpenAI / Gemini / Claude / mock) |
+| ai-service | 8088 | Gợi ý việc làm (AI-01), hỗ trợ CV, phỏng vấn bằng AI, trợ lý hỏi đáp (AI-04) (OpenAI / Gemini / Claude / mock) |
 
 Đây là phạm vi nghiệp vụ dự kiến. Hiện đã triển khai: đăng nhập và JWT ở `identity-service` (NT-01),
 Skill Profile ở `profile-service` (HS-01), hồ sơ doanh nghiệp, tài khoản HR và logo ở `company-service` (DN-01);
