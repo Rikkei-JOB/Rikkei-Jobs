@@ -5,7 +5,7 @@ import { RefreshCw, Target } from "lucide-react";
 import { Button, buttonVariants } from "@/app/components/ui/button";
 import { BADGE, META, SECONDARY_CTA } from "@/app/components/profile/display";
 import { useComposite } from "@/hooks/use-skill-profile";
-import { LEVEL_CONFIG } from "./skill-profile";
+import { LEVEL_CONFIG } from "./level-config";
 
 const GAP_ANALYSIS_PATH = "/candidate/gap-analysis";
 const SECTION_LABEL = "Chỉ số năng lực chung";

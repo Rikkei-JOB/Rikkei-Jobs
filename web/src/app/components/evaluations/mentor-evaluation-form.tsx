@@ -7,7 +7,7 @@ import { ArrowLeft, CalendarClock, ChevronDown, GraduationCap } from "lucide-rea
 import { cn } from "cn";
 import { EvaluationForm, EvaluationStatusBadge, type EvaluationFormSource } from "@/app/components/evaluations/evaluation-form";
 import { PersonAvatar, TaskDue } from "@/app/components/evaluations/evaluation-task-parts";
-import { LEVEL_CONFIG } from "@/app/components/skills/skill-profile";
+import { LEVEL_CONFIG } from "@/app/components/skills/level-config";
 import { Button } from "@/app/components/ui/button";
 import { levelOfScore } from "@/config/course-level";
 import { getErrorMessage } from "@/services/api";
