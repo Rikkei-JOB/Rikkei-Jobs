@@ -360,13 +360,23 @@ Các lớp kiểm thử tự động của DG-03 trong repo:
 
 ## 12. Trạng thái xác minh
 
-Điền khi kiểm tra cuối.
+Kết quả kiểm tra ngày 2026-12-17 trên nhánh `feature/DG-03-composite-badges` (JDK 21, Node 24):
+
+| Lệnh | Kết quả | Số test |
+| --- | --- | --- |
+| `mvn -f server/pom.xml clean test` | Đạt, 12/12 module `SUCCESS` | 2688 test, 0 lỗi, 0 thất bại, 1 bỏ qua (common-core 58, api-gateway 63, identity 348, profile 483, company 559, internship 5, assessment 225, learning 403, recruitment 439, ai 105) |
+| `npm run type-check` (web) | Đạt | Không có lỗi kiểu |
+| `npm run lint` (web) | Đạt | 0 lỗi, 1 cảnh báo cũ ở `commitlint.config.mjs` |
+| `npm run build` (web) | Đạt | Build production thành công |
+| `npx playwright test e2e/dg03-composite-badges.spec.ts e2e/hs02-profile.spec.ts e2e/dg02-skill-comparison.spec.ts e2e/candidate-topbar.spec.ts` | Đạt | 29 test đạt, 0 thất bại |
+
+Ảnh màn hình trong `docs/screenshots/DG-03/` là ảnh thật chụp từ stack đầy đủ; lượt chạy e2e ở trên không đặt `DG03_SCREENSHOTS` nên không ghi đè ảnh.
 
 ## 13. Checklist nộp PR
 
-- [ ] Nhánh `feature/DG-03-composite-badges`, mở PR **vào `test`** (không vào `main`), tiêu đề bắt đầu bằng `[DG-03]` (ví dụ `[DG-03] Chỉ số năng lực tổng hợp và huy hiệu đã xác thực`)
-- [ ] Có đặc tả OpenAPI [dg03-openapi.yaml](dg03-openapi.yaml), request mẫu chạy tuần tự [DG-03.http](DG-03.http) (có bước khôi phục cuối file), cập nhật [erd.md](../database/erd.md) và đủ các migration `V23__default_score_weights.sql`, `V24__score_adjustments.sql`, `V25__badges.sql`
-- [ ] Tài liệu có đủ công thức, ví dụ tính tay khớp phản hồi API thật, hướng dẫn cách chạy stack (gồm `learning-service`) và bảng dữ liệu mẫu 3 ứng viên (`PROFILE_DEMO_DATA_ENABLED=true`)
-- [ ] Đủ 5 ảnh màn hình thực tế trong `docs/screenshots/DG-03/` (không chứa token, mật khẩu hay khoá nội bộ ngoài `dev-internal-key`)
-- [ ] Chạy toàn bộ kiểm thử backend (`mvn -f server/pom.xml clean test`), kiểm tra frontend (`npm run type-check`, `npm run lint`, `npm run build`) và Playwright e2e (`npx playwright test e2e/dg03-composite-badges.spec.ts`), điền kết quả vào mục 12
+- [x] Nhánh `feature/DG-03-composite-badges`, mở PR **vào `test`** (không vào `main`), tiêu đề bắt đầu bằng `[DG-03]` (ví dụ `[DG-03] Chỉ số năng lực tổng hợp và huy hiệu đã xác thực`)
+- [x] Có đặc tả OpenAPI [dg03-openapi.yaml](dg03-openapi.yaml), request mẫu chạy tuần tự [DG-03.http](DG-03.http) (có bước khôi phục cuối file), cập nhật [erd.md](../database/erd.md) và đủ các migration `V23__default_score_weights.sql`, `V24__score_adjustments.sql`, `V25__badges.sql`
+- [x] Tài liệu có đủ công thức, ví dụ tính tay khớp phản hồi API thật, hướng dẫn cách chạy stack (gồm `learning-service`) và bảng dữ liệu mẫu 3 ứng viên (`PROFILE_DEMO_DATA_ENABLED=true`)
+- [x] Đủ 5 ảnh màn hình thực tế trong `docs/screenshots/DG-03/` (không chứa token, mật khẩu hay khoá nội bộ ngoài `dev-internal-key`)
+- [x] Chạy toàn bộ kiểm thử backend (`mvn -f server/pom.xml clean test`), kiểm tra frontend (`npm run type-check`, `npm run lint`, `npm run build`) và Playwright e2e (`npx playwright test e2e/dg03-composite-badges.spec.ts`), điền kết quả vào mục 12
 - [ ] Một thành viên trong nhóm review trước, mentor duyệt PR
