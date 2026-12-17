@@ -1,0 +1,1366 @@
+openapi: 3.0.3
+info:
+  title: Rikkei Jobs - profile-service (DG-03)
+  version: 1.0.0
+  description: >-
+    DG-03 tổng hợp điểm kỹ năng đa nguồn theo trọng số, chỉ số năng lực chung theo vị trí mục tiêu,
+    huy hiệu đã xác thực và điểm chỉnh tay của quản trị viên.
+    Điểm xác thực của mỗi kỹ năng tính từ bốn nguồn bằng chứng đã xác thực LMS, EXAM, INTERNSHIP, MENTOR
+    (trọng số mặc định 30/20/25/25) theo công thức Σ(điểm nguồn × trọng số) / Σ(trọng số nguồn có dữ liệu),
+    làm tròn 6 chữ số thập phân (HALF_UP); điểm từng nguồn tính theo công thức HS-01 (bằng chứng quá 1 năm nhân hệ số 0.5)
+    và bậc năng lực (BASIC/FAIR/GOOD/EXCELLENT) xét trên giá trị chưa làm tròn.
+    Chỉ số năng lực chung là trung bình cộng điểm đã xác thực của tập kỹ năng thuộc vị trí mục tiêu hiện tại,
+    trong đó kỹ năng thiếu của vị trí mục tiêu tính 0.
+    Điểm tự khai (SELF) lưu riêng ở selfScore, không bao giờ đi vào điểm xác thực (verifiedScore),
+    chỉ số năng lực chung hay điều kiện xét huy hiệu.
+    Theo quy ước dịch vụ: thành công trả thẳng DTO (không bọc), lỗi theo dạng { code, message, errors? } bằng tiếng Việt.
+    Các endpoint hồ sơ và quản trị đi qua api-gateway (http://localhost:8080/api/v1; gateway bỏ tiền tố /api/v1 và chuyển tới profile-service cổng 8082);
+    riêng GET /internal/users/{userId}/target-skills gọi thẳng learning-service ở http://localhost:8084, không qua gateway.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Qua api-gateway (gateway bỏ /api/v1; chuyển tới profile-service cổng 8082)
+tags:
+  - name: profile
+    description: Hồ sơ kỹ năng, chỉ số năng lực chung, huy hiệu đã xác thực và trang hồ sơ công khai (DG-03)
+  - name: admin
+    description: Quản trị huy hiệu ứng viên, điểm chỉnh tay và trọng số nguồn điểm (DG-03), vai trò ADMIN
+  - name: internal
+    description: API nội bộ của learning-service phục vụ tính chỉ số năng lực chung, KHÔNG qua gateway (gọi thẳng cổng 8084)
+security:
+  - bearerAuth: []
+paths:
+  /profiles/me/skills:
+    get:
+      tags: [profile]
+      operationId: getOwnSkills
+      summary: Xem hồ sơ kỹ năng của ứng viên đang đăng nhập (bổ sung sources và manual)
+      description: |
+        Vai trò: `CANDIDATE` (chủ hồ sơ lấy từ claim `sub` trong JWT; đồng bộ nền nếu lần đồng bộ cuối quá 1 giờ).
+        DG-03 bổ sung hai trường mới vào từng phần tử `SkillProfile`:
+        - `sources`: danh sách đóng góp của các nguồn xác thực có dữ liệu theo thứ tự `LMS`, `EXAM`, `INTERNSHIP`, `MENTOR` (`{source, score, weight, share}`). Bằng chứng `SELF` không xuất hiện trong `sources`.
+        - `manual`: điểm chỉnh tay đang hiệu lực của `ADMIN` (`{score, reason, createdAt}`) hoặc `null` khi không có điểm chỉnh tay. Khi `manual` khác `null`, `verifiedScore` và `level` lấy theo điểm chỉnh tay nhưng `sources` vẫn giữ nguyên đóng góp tính từ bằng chứng gốc.
+
+        *Lưu ý: các số liệu điểm trong ví dụ dưới đây là số tạm để minh hoạ cấu trúc hợp đồng.*
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/SkillProfileListOk'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /profiles/{userId}/skills:
+    get:
+      tags: [profile]
+      operationId: getProfileSkills
+      summary: Xem hồ sơ kỹ năng theo userId (bổ sung sources và manual)
+      description: |
+        Yêu cầu JWT hợp lệ (mọi vai trò đã đăng nhập).
+        Chỉ chủ hồ sơ (`userId` trùng claim `sub`) hoặc người xem hồ sơ đã công khai (`PUBLIC` kèm đồng thuận hiệu lực) mới đọc được;
+        hồ sơ không tồn tại hoặc hồ sơ riêng của người khác (kể cả khi người gọi là `ADMIN`) đều trả `404 NOT_FOUND`.
+        Cấu trúc phần tử `SkillProfile` giống hệt `GET /profiles/me/skills`, gồm hai trường mới `sources` và `manual`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/SkillProfileListOk'
+        '400':
+          $ref: '#/components/responses/BadRequestParam'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ProfileNotVisible'
+
+  /profiles/me/composite:
+    get:
+      tags: [profile]
+      operationId: getOwnCompositeIndex
+      summary: Xem chỉ số năng lực chung của ứng viên đang đăng nhập
+      description: |
+        Vai trò: `CANDIDATE` (chủ hồ sơ lấy từ claim `sub` trong JWT).
+        Đọc mục tiêu nghề nghiệp và danh sách kỹ năng của vị trí mục tiêu từ `learning-service` (`GET /internal/users/{userId}/target-skills`),
+        sau đó lấy trung bình cộng `verifiedScore` của các kỹ năng thuộc vị trí mục tiêu (mỗi kỹ năng tính một lần; kỹ năng thiếu điểm xác thực tính `0`;
+        điểm tự khai `SELF` không được tính; điểm chỉnh tay đang hiệu lực của `ADMIN` đã nằm trong `verifiedScore` nên được dùng trực tiếp).
+        Khi không tính được điểm (`NO_TARGET`, `JOB_TARGET`, `NO_SKILLS`) hoặc `learning-service` không phản hồi (`unavailable: true`),
+        endpoint vẫn trả HTTP `200` với `score: null` và `level: null` để trang hồ sơ không bị lỗi.
+
+        *Lưu ý: điểm ví dụ (`46.666667 FAIR`) là số tạm để minh hoạ hợp đồng.*
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/CompositeIndexOk'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /profiles/{userId}/composite:
+    get:
+      tags: [profile]
+      operationId: getProfileCompositeIndex
+      summary: Xem chỉ số năng lực chung của ứng viên theo userId
+      description: |
+        Yêu cầu JWT hợp lệ (mọi vai trò đã đăng nhập).
+        Kiểm tra quyền xem hồ sơ trước khi gọi sang `learning-service`: chỉ chủ hồ sơ hoặc hồ sơ đã công khai mới xem được;
+        hồ sơ không tồn tại hoặc hồ sơ riêng của người khác (kể cả khi người gọi là `ADMIN`) trả `404 NOT_FOUND` mà không gọi `learning-service`.
+        Cách tính và các trạng thái `reason` / `unavailable` giống hệt `GET /profiles/me/composite`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/CompositeIndexOk'
+        '400':
+          $ref: '#/components/responses/BadRequestParam'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ProfileNotVisible'
+
+  /profiles/me/badges:
+    get:
+      tags: [profile]
+      operationId: getOwnBadges
+      summary: Xem danh sách huy hiệu đã xác thực của ứng viên đang đăng nhập
+      description: |
+        Vai trò: `CANDIDATE` (chủ hồ sơ lấy từ claim `sub` trong JWT).
+        Mặc định (`includeRevoked=false`) chỉ trả các huy hiệu đang có hiệu lực (`revokedAt = null`).
+        Vì người gọi là chính chủ hồ sơ, truyền `includeRevoked=true` sẽ trả kèm cả các huy hiệu đã bị thu hồi (`revokedAt != null`).
+        Danh sách sắp xếp huy hiệu đang hiệu lực trước, sau đó theo `grantedAt` mới nhất trước.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: includeRevoked
+          in: query
+          required: false
+          description: Kèm cả huy hiệu đã bị thu hồi (chỉ có tác dụng với chủ hồ sơ; ở endpoint /me người gọi luôn là chủ hồ sơ)
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          $ref: '#/components/responses/BadgeListOk'
+        '400':
+          $ref: '#/components/responses/BadRequestParam'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /profiles/{userId}/badges:
+    get:
+      tags: [profile]
+      operationId: getProfileBadges
+      summary: Xem danh sách huy hiệu đã xác thực của hồ sơ theo userId
+      description: |
+        Yêu cầu JWT hợp lệ (mọi vai trò đã đăng nhập).
+        Quy tắc quyền và riêng tư:
+        - Hồ sơ không tồn tại hoặc **hồ sơ riêng của người khác (kể cả khi người gọi có vai trò `ADMIN`) đều trả `404 NOT_FOUND`**.
+          `ADMIN` muốn tra cứu huy hiệu của ứng viên bất kỳ (kể cả hồ sơ riêng và huy hiệu đã thu hồi) phải dùng `GET /admin/users/{userId}/badges`.
+        - Tham số `includeRevoked=true` **chỉ có tác dụng khi người gọi là chính chủ hồ sơ** (`userId` trùng claim `sub` trong JWT).
+          Khi người khác xem hồ sơ công khai, `includeRevoked` bị bỏ qua và API luôn chỉ trả huy hiệu đang hiệu lực (`revokedAt = null`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+        - name: includeRevoked
+          in: query
+          required: false
+          description: >-
+            Kèm cả huy hiệu đã bị thu hồi; chỉ có tác dụng khi người gọi là chính chủ hồ sơ (userId trùng sub trong JWT),
+            người xem khác truyền true vẫn bị bỏ qua.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          $ref: '#/components/responses/BadgeListOk'
+        '400':
+          $ref: '#/components/responses/BadRequestParam'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ProfileNotVisible'
+
+  /admin/users/{userId}/badges:
+    get:
+      tags: [admin]
+      operationId: adminListUserBadges
+      summary: ADMIN xem huy hiệu của một ứng viên (kể cả hồ sơ riêng và huy hiệu đã thu hồi)
+      description: |
+        Vai trò: `ADMIN` (định tuyến qua route gateway `profile-admin-user-skills` tới `profile-service`).
+        Cho phép quản trị viên xem danh sách huy hiệu của ứng viên bất kỳ (kể cả khi hồ sơ ứng viên đang ở chế độ riêng tư).
+        Truyền `includeRevoked=true` để lấy kèm các huy hiệu đã bị thu hồi (`revokedAt != null`), xếp huy hiệu đang hiệu lực trước rồi theo `grantedAt` mới nhất trước.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+        - name: includeRevoked
+          in: query
+          required: false
+          description: Khi bằng true, trả kèm cả huy hiệu đã bị thu hồi của ứng viên
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          $ref: '#/components/responses/BadgeListOk'
+        '400':
+          $ref: '#/components/responses/BadRequestParam'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND - không tìm thấy ứng viên
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: NOT_FOUND
+                message: Không tìm thấy ứng viên
+
+  /admin/users/{userId}/skills/{skillId}/score:
+    put:
+      tags: [admin]
+      operationId: adminSetScoreAdjustment
+      summary: ADMIN đặt điểm chỉnh tay cho kỹ năng của ứng viên
+      description: |
+        Vai trò: `ADMIN` (định tuyến qua route gateway `profile-admin-user-skills` tới `profile-service`).
+        Ghi đè trực tiếp `verifiedScore` và `level` của kỹ năng cho ứng viên mà không sửa các bằng chứng gốc.
+        Nếu kỹ năng đang có dòng chỉnh tay hiệu lực (`removedAt = null`), hệ thống tự đóng dòng cũ (`removedAt = now`) trước khi tạo dòng mới.
+        Trong cùng giao dịch (dưới khoá hồ sơ ứng viên), hệ thống lưu `score_adjustments`, tính lại điểm kỹ năng,
+        đánh giá lại huy hiệu (có thể cấp mới hoặc thu hồi huy hiệu) và ghi nhật ký `change_logs` (`entity = SCORE_ADJUSTMENT`, `field = score:<MÃ_KỸ_NĂNG>`).
+        Điểm chỉnh tay tiếp tục giữ hiệu lực qua các lần đổi trọng số nguồn cho tới khi được gỡ bằng `DELETE`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+        - $ref: '#/components/parameters/SkillIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetScoreAdjustmentRequest'
+            example:
+              score: 60
+              reason: Hạ điểm theo biên bản phúc khảo bài thi thực hành (ví dụ tạm)
+      responses:
+        '200':
+          description: Dòng điểm chỉnh tay vừa đặt (đang có hiệu lực, removedAt là null)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreAdjustment'
+              example:
+                id: 30000000-0000-0000-0000-000000000001
+                userId: 12000000-0000-0000-0000-000000000001
+                skillId: 00000000-0000-0000-0001-000000000001
+                oldScore: 78.666667
+                newScore: 60
+                reason: Hạ điểm theo biên bản phúc khảo bài thi thực hành (ví dụ tạm)
+                adminId: 12000000-0000-0000-0000-000000000009
+                createdAt: '2026-12-15T09:00:00Z'
+                removedAt: null
+        '400':
+          description: VALIDATION_ERROR (thiếu lý do, lý do chỉ gồm khoảng trắng/quá 1000 ký tự, thiếu điểm hoặc điểm ngoài khoảng 0..100) hoặc BAD_REQUEST (JSON/UUID sai định dạng)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                thieuLyDo:
+                  summary: Thiếu reason hoặc reason chỉ gồm khoảng trắng
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Dữ liệu không hợp lệ
+                    errors:
+                      reason: Phải nhập lý do chỉnh điểm
+                diemNgoaiKhoang:
+                  summary: Điểm nhỏ hơn 0 hoặc lớn hơn 100
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Dữ liệu không hợp lệ
+                    errors:
+                      score: Điểm phải nằm trong khoảng từ 0 đến 100
+                thieuDiem:
+                  summary: Không gửi trường score
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Dữ liệu không hợp lệ
+                    errors:
+                      score: Phải nhập điểm
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND - người dùng (ứng viên) hoặc kỹ năng không tồn tại
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                khongTimThayUngVien:
+                  summary: userId không tồn tại trong danh mục ứng viên
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy ứng viên
+                khongTimThayKyNang:
+                  summary: skillId không tồn tại trong danh mục kỹ năng
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy kỹ năng
+    delete:
+      tags: [admin]
+      operationId: adminRemoveScoreAdjustment
+      summary: ADMIN bỏ điểm chỉnh tay đang hiệu lực của kỹ năng
+      description: |
+        Vai trò: `ADMIN`. Đóng dòng điểm chỉnh tay đang hiệu lực (`removedAt = now`), tính lại `verifiedScore` và `level`
+        từ các bằng chứng gốc theo trọng số hiện hành, đánh giá lại huy hiệu (cấp lại huy hiệu nếu điểm tính lại đủ điều kiện)
+        và ghi `change_logs` (`entity = SCORE_ADJUSTMENT`, `reason = null`) trong cùng giao dịch.
+        Trả `200` kèm dòng `ScoreAdjustment` vừa đóng; nếu ứng viên/kỹ năng không tồn tại hoặc kỹ năng đang không có điểm chỉnh tay hiệu lực thì trả `404`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+        - $ref: '#/components/parameters/SkillIdPath'
+      responses:
+        '200':
+          description: Dòng điểm chỉnh tay vừa được đóng (removedAt khác null)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreAdjustment'
+              example:
+                id: 30000000-0000-0000-0000-000000000001
+                userId: 12000000-0000-0000-0000-000000000001
+                skillId: 00000000-0000-0000-0001-000000000001
+                oldScore: 78.666667
+                newScore: 60
+                reason: Hạ điểm theo biên bản phúc khảo bài thi thực hành (ví dụ tạm)
+                adminId: 12000000-0000-0000-0000-000000000009
+                createdAt: '2026-12-15T09:00:00Z'
+                removedAt: '2026-12-15T09:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequestParam'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND - không tìm thấy ứng viên, không tìm thấy kỹ năng, hoặc kỹ năng chưa có điểm chỉnh tay đang hiệu lực
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                chuaCoDiemChinhTay:
+                  summary: Kỹ năng hiện không có điểm chỉnh tay đang hiệu lực
+                  value:
+                    code: NOT_FOUND
+                    message: Kỹ năng này chưa có điểm chỉnh tay
+                khongTimThayUngVien:
+                  summary: userId không tồn tại
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy ứng viên
+                khongTimThayKyNang:
+                  summary: skillId không tồn tại
+                  value:
+                    code: NOT_FOUND
+                    message: Không tìm thấy kỹ năng
+
+  /admin/users/{userId}/skills/{skillId}/score/history:
+    get:
+      tags: [admin]
+      operationId: adminGetScoreAdjustmentHistory
+      summary: ADMIN xem lịch sử điểm chỉnh tay của một kỹ năng
+      description: |
+        Vai trò: `ADMIN`. Trả toàn bộ lịch sử các lần chỉnh tay của cặp `(userId, skillId)` (gồm cả dòng đang hiệu lực có `removedAt = null`
+        và các dòng cũ đã đóng có `removedAt != null`), sắp xếp mới nhất trước (`createdAt` giảm dần, `id` tăng dần).
+        Trả mảng rỗng `[]` nếu chưa từng có điểm chỉnh tay cho cặp `(userId, skillId)` đó.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+        - $ref: '#/components/parameters/SkillIdPath'
+      responses:
+        '200':
+          description: Danh sách lịch sử điểm chỉnh tay (mới nhất trước)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScoreAdjustment'
+              example:
+                - id: 30000000-0000-0000-0000-000000000002
+                  userId: 12000000-0000-0000-0000-000000000001
+                  skillId: 00000000-0000-0000-0001-000000000001
+                  oldScore: 60
+                  newScore: 70
+                  reason: Cập nhật lại sau khi bổ sung biên bản (ví dụ tạm)
+                  adminId: 12000000-0000-0000-0000-000000000009
+                  createdAt: '2026-12-15T10:00:00Z'
+                  removedAt: null
+                - id: 30000000-0000-0000-0000-000000000001
+                  userId: 12000000-0000-0000-0000-000000000001
+                  skillId: 00000000-0000-0000-0001-000000000001
+                  oldScore: 78.666667
+                  newScore: 60
+                  reason: Hạ điểm theo biên bản phúc khảo bài thi thực hành (ví dụ tạm)
+                  adminId: 12000000-0000-0000-0000-000000000009
+                  createdAt: '2026-12-15T09:00:00Z'
+                  removedAt: '2026-12-15T10:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequestParam'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/score-weights:
+    put:
+      tags: [admin]
+      operationId: adminUpdateScoreWeights
+      summary: ADMIN lưu trọng số bốn nguồn điểm và tính lại toàn bộ hồ sơ đồng bộ
+      description: |
+        Vai trò: `ADMIN` (endpoint đã có từ NT-12; trọng số mặc định từ V23 là `LMS: 30`, `EXAM: 20`, `INTERNSHIP: 25`, `MENTOR: 25`).
+        Phần DG-03 bổ sung:
+        - Body phải gửi đủ 4 nguồn `LMS`, `EXAM`, `INTERNSHIP`, `MENTOR` (mỗi nguồn một lần, tối đa 2 chữ số thập phân) và **tổng phải đúng bằng `100`**; nếu tổng khác `100` thì trả `400 VALIDATION_ERROR` và không tính lại hồ sơ nào.
+        - Ngay sau khi giao dịch lưu `score_weights` (kèm `change_logs`) được commit, hệ thống **tính lại điểm kỹ năng và đánh giá lại huy hiệu cho mọi hồ sơ ứng viên có bằng chứng hoặc điểm kỹ năng một cách đồng bộ ngay trong cùng request** (các kỹ năng đang có điểm chỉnh tay `manual` vẫn giữ nguyên điểm chỉnh tay).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateScoreWeightsRequest'
+            example:
+              reason: Khôi phục trọng số mặc định 30/20/25/25
+              weights:
+                - source: LMS
+                  weight: 30
+                - source: EXAM
+                  weight: 20
+                - source: INTERNSHIP
+                  weight: 25
+                - source: MENTOR
+                  weight: 25
+      responses:
+        '200':
+          description: Trọng số bốn nguồn sau khi lưu và hoàn tất tính lại đồng bộ mọi hồ sơ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreWeights'
+              example:
+                weights:
+                  - source: LMS
+                    weight: 30
+                  - source: EXAM
+                    weight: 20
+                  - source: INTERNSHIP
+                    weight: 25
+                  - source: MENTOR
+                    weight: 25
+                total: 100
+                updatedAt: '2026-12-15T10:15:00Z'
+        '400':
+          description: VALIDATION_ERROR - tổng trọng số khác 100, thiếu/lặp/sai tên nguồn, quá 2 chữ số thập phân hoặc reason quá 500 ký tự
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: VALIDATION_ERROR
+                message: Dữ liệu không hợp lệ
+                errors:
+                  weights: 'Tổng trọng số phải bằng 100 (hiện tại: 90)'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /profile/public/{token}:
+    get:
+      tags: [profile]
+      operationId: getPublicProfileByToken
+      summary: Xem trang hồ sơ công khai qua mã QR trên CV (bổ sung trường badges)
+      description: |
+        Endpoint công khai (`permitAll`, không cần đăng nhập; header `Cache-Control: no-store`).
+        DG-03 chỉ bổ sung trường mới `badges` (mảng `PublicBadge {code, name, icon, condition, grantedAt}`):
+        - Chỉ chứa **các huy hiệu đang có hiệu lực** (`revokedAt = null`) của chủ hồ sơ, sắp xếp theo `grantedAt` mới nhất trước; **không bao giờ xuất hiện huy hiệu đã bị thu hồi**.
+        - Khi hồ sơ ứng viên không ở trạng thái công khai (`visible = false`), `badges` trả mảng rỗng `[]` (các trường khác xem tài liệu HS-04).
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: Mã công khai (publicToken) gắn với CV của ứng viên
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Dữ liệu hồ sơ công khai kèm danh sách huy hiệu đang hiệu lực (hoặc visible=false nếu hồ sơ đang ẩn)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicProfile'
+              examples:
+                congKhai:
+                  summary: Hồ sơ đang công khai có huy hiệu đang hiệu lực (số liệu tạm)
+                  value:
+                    visible: true
+                    fullName: Nguyễn Văn An
+                    headline: Thực tập sinh Java Backend
+                    program: Java Backend
+                    courseName: Khoá 09
+                    skills:
+                      - name: Java
+                        group: Backend
+                        level: Xuất sắc
+                        verifiedScore: 90
+                    internships: []
+                    iocInternships: []
+                    badges:
+                      - code: JAVA_PROFICIENT
+                        name: Java Thành thạo
+                        icon: award
+                        condition: Kỹ năng JAVA từ 85 điểm trở lên, có ít nhất 2 nguồn xác thực
+                        grantedAt: '2026-12-10T08:00:00Z'
+                      - code: IOC_COMPLETED
+                        name: Hoàn thành IOC
+                        icon: graduation-cap
+                        condition: Điểm tổng kết thực tập IOC từ 7 trở lên (thang 10)
+                        grantedAt: '2026-12-09T08:00:00Z'
+                hoSoAn:
+                  summary: Hồ sơ không công khai (visible = false, badges rỗng)
+                  value:
+                    visible: false
+                    fullName: null
+                    headline: null
+                    program: null
+                    courseName: null
+                    skills: []
+                    internships: []
+                    iocInternships: []
+                    badges: []
+        '404':
+          description: NOT_FOUND - không tìm thấy CV tương ứng với token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: NOT_FOUND
+                message: Không tìm thấy hồ sơ
+
+  /internal/users/{userId}/target-skills:
+    get:
+      tags: [internal]
+      operationId: getInternalUserTargetSkills
+      summary: Lấy mục tiêu nghề nghiệp và danh sách kỹ năng vị trí mục tiêu (nội bộ learning-service)
+      description: |
+        Endpoint nội bộ của `learning-service` phục vụ `profile-service` tính chỉ số năng lực chung:
+        - **KHÔNG qua gateway**: `api-gateway` không có route cho `/internal/**`; chỉ gọi thẳng `learning-service` ở `http://localhost:8084` (`LEARNING_SERVICE_URL`).
+        - Không dùng Bearer JWT (vì khách hoặc người xem hồ sơ công khai không có JWT của chủ hồ sơ); `LearningSecurityConfig` chỉ mở `permitAll` đúng mẫu `GET /internal/users/*/target-skills`.
+        - Bảo vệ duy nhất bằng header `X-Internal-Key` so khớp hằng thời gian (`MessageDigest.isEqual`) với `INTERNAL_SERVICE_KEY` (mặc định môi trường dev là `dev-internal-key`).
+        - **Khoá cấu hình trên server rỗng hoặc chỉ gồm khoảng trắng sẽ từ chối tất cả lời gọi.** Thiếu hoặc sai header `X-Internal-Key` trả `401 UNAUTHORIZED`.
+        - Khi mục tiêu của ứng viên là `JOB`, API trả `targetType: "JOB"`, `targetName: null`, `skillIds: []` mà không gọi sang `company-service`.
+      servers:
+        - url: http://localhost:8084
+          description: Gọi thẳng learning-service (KHÔNG qua gateway)
+      security:
+        - internalKey: []
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+      responses:
+        '200':
+          description: Loại mục tiêu hiện tại, tên vị trí mục tiêu và danh sách UUID kỹ năng yêu cầu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetSkills'
+              examples:
+                viTriMucTieu:
+                  summary: Ứng viên đã chọn vị trí mục tiêu mẫu (POSITION)
+                  value:
+                    targetType: POSITION
+                    targetName: Java Backend Fresher
+                    skillIds:
+                      - 00000000-0000-0000-0001-000000000001
+                      - 00000000-0000-0000-0001-000000000003
+                      - 00000000-0000-0000-0001-000000000004
+                mucTieuTinTuyenDung:
+                  summary: Ứng viên đang chọn một tin tuyển dụng (JOB) làm mục tiêu
+                  value:
+                    targetType: JOB
+                    targetName: null
+                    skillIds: []
+                chuaChonMucTieu:
+                  summary: Ứng viên chưa chọn mục tiêu nghề nghiệp
+                  value:
+                    targetType: null
+                    targetName: null
+                    skillIds: []
+        '400':
+          $ref: '#/components/responses/BadRequestParam'
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai header X-Internal-Key, hoặc khoá nội bộ trên server cấu hình rỗng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: UNAUTHORIZED
+                message: Khoá dịch vụ nội bộ không hợp lệ.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        JWT HS256 do identity-service cấp; mọi service dùng chung JWT_SECRET.
+        Token có mustChangePassword=true bị bộ lọc JWT từ chối với 403 MUST_CHANGE_PASSWORD trước khi vào controller.
+    internalKey:
+      type: apiKey
+      in: header
+      name: X-Internal-Key
+      description: >-
+        Khoá dịch vụ nội bộ (INTERNAL_SERVICE_KEY, mặc định môi trường dev là dev-internal-key).
+        Chỉ dùng cho giao tiếp trực tiếp giữa các service; khoá cấu hình rỗng trên server sẽ từ chối mọi lời gọi.
+
+  parameters:
+    UserIdPath:
+      name: userId
+      in: path
+      required: true
+      description: UUID định danh nội bộ của ứng viên (identity users.id)
+      schema:
+        type: string
+        format: uuid
+    SkillIdPath:
+      name: skillId
+      in: path
+      required: true
+      description: UUID của kỹ năng trong danh mục profile-service
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    SkillProfileListOk:
+      description: Danh sách kỹ năng của ứng viên xếp theo nhóm và mã kỹ năng (kèm sources và manual)
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/SkillProfile'
+          example:
+            - skill:
+                id: 00000000-0000-0000-0001-000000000001
+                code: JAVA
+                name: Java
+                group: Backend
+                active: true
+              verifiedScore: 78.666667
+              selfScore: 85
+              level: GOOD
+              evidences:
+                - id: 00000000-0000-0000-0008-000000000001
+                  source: MENTOR
+                  title: Đánh giá thực tập Java (ví dụ tạm)
+                  score: 70
+                  recordedAt: '2026-11-15T08:00:00Z'
+                  verified: true
+                - id: 00000000-0000-0000-0008-000000000002
+                  source: EXAM
+                  title: Bài thi Java (ví dụ tạm)
+                  score: 80
+                  recordedAt: '2026-10-20T01:00:00Z'
+                  verified: true
+                - id: 00000000-0000-0000-0008-000000000003
+                  source: LMS
+                  title: Khoá học Lập trình Java (ví dụ tạm)
+                  score: 85
+                  recordedAt: '2026-10-01T08:00:00Z'
+                  verified: true
+                - id: 00000000-0000-0000-0008-000000000004
+                  source: SELF
+                  title: Tự khai
+                  score: 85
+                  recordedAt: '2026-12-01T08:00:00Z'
+                  verified: false
+              sources:
+                - source: LMS
+                  score: 85
+                  weight: 30
+                  share: 34
+                - source: EXAM
+                  score: 80
+                  weight: 20
+                  share: 21.333333
+                - source: MENTOR
+                  score: 70
+                  weight: 25
+                  share: 23.333333
+              manual: null
+            - skill:
+                id: 00000000-0000-0000-0001-000000000003
+                code: SQL
+                name: SQL
+                group: Backend
+                active: true
+              verifiedScore: 60
+              selfScore: null
+              level: FAIR
+              evidences:
+                - id: 00000000-0000-0000-0008-000000000005
+                  source: LMS
+                  title: Khoá học SQL cơ bản (ví dụ tạm)
+                  score: 75
+                  recordedAt: '2026-10-10T08:00:00Z'
+                  verified: true
+              sources:
+                - source: LMS
+                  score: 75
+                  weight: 30
+                  share: 75
+              manual:
+                score: 60
+                reason: Hạ điểm theo biên bản phúc khảo (ví dụ tạm)
+                createdAt: '2026-12-15T09:00:00Z'
+
+    CompositeIndexOk:
+      description: Chỉ số năng lực chung theo vị trí mục tiêu (luôn trả HTTP 200 kể cả khi chưa có điểm hoặc learning-service tạm lỗi)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CompositeIndex'
+          examples:
+            coDiem:
+              summary: Có điểm theo vị trí mục tiêu (ví dụ số tạm 46.666667 FAIR, kỹ năng thiếu tính 0)
+              value:
+                score: 46.666667
+                level: FAIR
+                targetName: Java Backend Fresher
+                reason: null
+                unavailable: false
+            chuaChonMucTieu:
+              summary: Ứng viên chưa chọn mục tiêu nghề nghiệp (NO_TARGET)
+              value:
+                score: null
+                level: null
+                targetName: null
+                reason: NO_TARGET
+                unavailable: false
+            mucTieuTinTuyenDung:
+              summary: Mục tiêu đang chọn là một tin tuyển dụng cụ thể (JOB_TARGET)
+              value:
+                score: null
+                level: null
+                targetName: null
+                reason: JOB_TARGET
+                unavailable: false
+            viTriKhongCoKyNang:
+              summary: Vị trí mục tiêu hiện chưa cấu hình kỹ năng yêu cầu (NO_SKILLS)
+              value:
+                score: null
+                level: null
+                targetName: Tester
+                reason: NO_SKILLS
+                unavailable: false
+            dichVuTamKhongKhaDung:
+              summary: Không đọc được mục tiêu từ learning-service (unavailable = true, HTTP vẫn 200)
+              value:
+                score: null
+                level: null
+                targetName: null
+                reason: null
+                unavailable: true
+
+    BadgeListOk:
+      description: Danh sách huy hiệu của ứng viên (đang hiệu lực đứng trước, sau đó theo thời điểm cấp mới nhất trước)
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Badge'
+          examples:
+            chiDangHieuLuc:
+              summary: Danh sách mặc định chỉ gồm huy hiệu đang có hiệu lực
+              value:
+                - badgeId: 00000000-0000-0000-0002-000000000001
+                  code: JAVA_PROFICIENT
+                  name: Java Thành thạo
+                  icon: award
+                  condition: Kỹ năng JAVA từ 85 điểm trở lên, có ít nhất 2 nguồn xác thực
+                  grantedAt: '2026-12-10T08:00:00Z'
+                  revokedAt: null
+            kemDaThuHoi:
+              summary: Khi chủ hồ sơ hoặc endpoint ADMIN truyền includeRevoked=true
+              value:
+                - badgeId: 00000000-0000-0000-0002-000000000002
+                  code: IOC_COMPLETED
+                  name: Hoàn thành IOC
+                  icon: graduation-cap
+                  condition: Điểm tổng kết thực tập IOC từ 7 trở lên (thang 10)
+                  grantedAt: '2026-12-12T08:00:00Z'
+                  revokedAt: null
+                - badgeId: 00000000-0000-0000-0002-000000000001
+                  code: JAVA_PROFICIENT
+                  name: Java Thành thạo
+                  icon: award
+                  condition: Kỹ năng JAVA từ 85 điểm trở lên, có ít nhất 2 nguồn xác thực
+                  grantedAt: '2026-12-10T08:00:00Z'
+                  revokedAt: '2026-12-15T09:00:00Z'
+
+    BadRequestParam:
+      description: BAD_REQUEST - tham số đường dẫn hoặc truy vấn không đúng định dạng (ví dụ UUID không hợp lệ)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: BAD_REQUEST
+            message: Tham số 'userId' có giá trị 'abc' không đúng định dạng.
+
+    Unauthorized:
+      description: UNAUTHORIZED - thiếu hoặc sai Bearer token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: UNAUTHORIZED
+            message: Bạn cần đăng nhập hoặc cung cấp Token hợp lệ để truy cập tài nguyên này.
+
+    Forbidden:
+      description: FORBIDDEN (vai trò không được phép gọi endpoint này) hoặc MUST_CHANGE_PASSWORD
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: FORBIDDEN
+            message: Bạn không có quyền thực hiện thao tác này.
+
+    ProfileNotVisible:
+      description: NOT_FOUND - hồ sơ không tồn tại hoặc đang ở chế độ riêng tư đối với người xem (kể cả ADMIN)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: NOT_FOUND
+            message: Không tìm thấy hồ sơ năng lực
+
+  schemas:
+    SkillInfo:
+      type: object
+      description: Thông tin kỹ năng từ danh mục trong SkillProfileView
+      required: [id, code, name, group, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: JAVA
+        name:
+          type: string
+          example: Java
+        group:
+          type: string
+          example: Backend
+        active:
+          type: boolean
+          example: true
+
+    SkillEvidence:
+      type: object
+      description: Bằng chứng kỹ năng trong SkillProfileView
+      required: [id, source, title, score, recordedAt, verified]
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [LMS, EXAM, INTERNSHIP, MENTOR, SELF]
+        title:
+          type: string
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+        recordedAt:
+          type: string
+          format: date-time
+        verified:
+          type: boolean
+
+    SourceContribution:
+      type: object
+      description: >-
+        Đóng góp của một nguồn bằng chứng đã xác thực vào điểm kỹ năng (DG-03).
+        Chỉ gồm các nguồn trong bốn nguồn LMS, EXAM, INTERNSHIP, MENTOR có dữ liệu xác thực; nguồn SELF không xuất hiện.
+      required: [source, score, weight, share]
+      properties:
+        source:
+          type: string
+          enum: [LMS, EXAM, INTERNSHIP, MENTOR]
+          description: Nguồn bằng chứng đã xác thực
+          example: LMS
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Điểm tổng hợp của riêng nguồn này tính theo công thức HS-01 (0..100, tối đa 6 chữ số thập phân)
+          example: 85
+        weight:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Trọng số cấu hình hiện hành của nguồn tại thời điểm tính (mặc định LMS 30, EXAM 20, INTERNSHIP 25, MENTOR 25)
+          example: 30
+        share:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Phần đóng góp score × weight / Σ(trọng số các nguồn có dữ liệu), làm tròn 6 chữ số thập phân
+          example: 34
+
+    ManualScore:
+      type: object
+      nullable: true
+      description: >-
+        Điểm chỉnh tay đang có hiệu lực do ADMIN đặt cho kỹ năng này (DG-03); bằng null khi kỹ năng không có điểm chỉnh tay.
+        Khi khác null, verifiedScore và level của kỹ năng phản ánh điểm chỉnh tay.
+      required: [score, reason, createdAt]
+      properties:
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Điểm chỉnh tay đang hiệu lực (0..100, tối đa 6 chữ số thập phân)
+          example: 60
+        reason:
+          type: string
+          maxLength: 1000
+          description: Lý do quản trị viên đặt điểm chỉnh tay
+          example: Hạ điểm theo biên bản phúc khảo (ví dụ tạm)
+        createdAt:
+          type: string
+          format: date-time
+          description: Thời điểm đặt điểm chỉnh tay (ISO 8601 có múi giờ)
+          example: '2026-12-15T09:00:00Z'
+
+    SkillProfile:
+      type: object
+      description: >-
+        Hồ sơ một kỹ năng của ứng viên theo SkillProfileView. Các trường cũ (skill, verifiedScore, selfScore, level, evidences)
+        giữ nguyên; DG-03 bổ sung hai trường mới sources và manual.
+      required: [skill, verifiedScore, selfScore, level, evidences, sources, manual]
+      properties:
+        skill:
+          $ref: '#/components/schemas/SkillInfo'
+        verifiedScore:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 100
+        selfScore:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 100
+        level:
+          type: string
+          nullable: true
+          enum: [BASIC, FAIR, GOOD, EXCELLENT, null]
+        evidences:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillEvidence'
+        sources:
+          type: array
+          description: >-
+            Danh sách đóng góp của từng nguồn xác thực có dữ liệu theo thứ tự LMS, EXAM, INTERNSHIP, MENTOR.
+            Vẫn phản ánh đóng góp từ bằng chứng gốc ngay cả khi kỹ năng đang có điểm chỉnh tay manual.
+          items:
+            $ref: '#/components/schemas/SourceContribution'
+        manual:
+          $ref: '#/components/schemas/ManualScore'
+
+    CompositeIndex:
+      type: object
+      description: >-
+        Chỉ số năng lực chung của ứng viên theo vị trí mục tiêu (CompositeIndexView).
+        Tính bằng trung bình cộng verifiedScore của các kỹ năng thuộc vị trí mục tiêu, kỹ năng thiếu tính 0,
+        làm tròn 6 chữ số thập phân (bậc xét trên giá trị chưa làm tròn).
+      required: [score, level, targetName, reason, unavailable]
+      properties:
+        score:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 100
+          description: Điểm trung bình các kỹ năng của vị trí mục tiêu (tối đa 6 chữ số thập phân); null khi không tính được
+          example: 46.666667
+        level:
+          type: string
+          nullable: true
+          enum: [BASIC, FAIR, GOOD, EXCELLENT, null]
+          description: Bậc năng lực tương ứng xét trên giá trị chưa làm tròn; null khi score là null
+          example: FAIR
+        targetName:
+          type: string
+          nullable: true
+          description: >-
+            Tên vị trí mục tiêu (có giá trị khi tính được điểm hoặc khi reason là NO_SKILLS);
+            null khi reason là NO_TARGET, JOB_TARGET hoặc khi unavailable = true.
+          example: Java Backend Fresher
+        reason:
+          type: string
+          nullable: true
+          enum: [NO_TARGET, JOB_TARGET, NO_SKILLS, null]
+          description: >-
+            Lý do chưa có điểm: NO_TARGET (chưa chọn mục tiêu), JOB_TARGET (mục tiêu là tin tuyển dụng),
+            NO_SKILLS (vị trí mục tiêu chưa có kỹ năng yêu cầu), hoặc null (khi đã có điểm hoặc khi unavailable = true).
+          example: null
+        unavailable:
+          type: boolean
+          description: true khi không đọc được dữ liệu mục tiêu từ learning-service (phản hồi HTTP vẫn là 200)
+          example: false
+
+    Badge:
+      type: object
+      description: Thông tin huy hiệu đã xác thực của ứng viên (BadgeView)
+      required: [badgeId, code, name, icon, condition, grantedAt, revokedAt]
+      properties:
+        badgeId:
+          type: string
+          format: uuid
+          description: UUID định danh của danh mục huy hiệu
+          example: 00000000-0000-0000-0002-000000000001
+        code:
+          type: string
+          maxLength: 50
+          description: Mã huy hiệu duy nhất (ví dụ JAVA_PROFICIENT, IOC_COMPLETED)
+          example: JAVA_PROFICIENT
+        name:
+          type: string
+          maxLength: 200
+          description: Tên hiển thị tiếng Việt của huy hiệu
+          example: Java Thành thạo
+        icon:
+          type: string
+          nullable: true
+          maxLength: 100
+          description: Tên biểu tượng hiển thị trên giao diện
+          example: award
+        condition:
+          type: string
+          description: Câu mô tả điều kiện đạt huy hiệu bằng tiếng Việt sinh từ quy tắc của huy hiệu
+          example: Kỹ năng JAVA từ 85 điểm trở lên, có ít nhất 2 nguồn xác thực
+        grantedAt:
+          type: string
+          format: date-time
+          description: Thời điểm cấp huy hiệu (ISO 8601 có múi giờ)
+          example: '2026-12-10T08:00:00Z'
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Thời điểm thu hồi huy hiệu (ISO 8601 có múi giờ); null khi huy hiệu đang có hiệu lực
+          example: null
+
+    SetScoreAdjustmentRequest:
+      type: object
+      description: Yêu cầu đặt điểm chỉnh tay cho một kỹ năng của ứng viên
+      required: [score, reason]
+      properties:
+        score:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Điểm chỉnh tay trên thang 0..100 (làm tròn 6 chữ số thập phân)
+          example: 60
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Lý do chỉnh điểm; bắt buộc, không được rỗng sau khi cắt khoảng trắng ở hai đầu, tối đa 1000 ký tự
+          example: Hạ điểm theo biên bản phúc khảo bài thi thực hành (ví dụ tạm)
+
+    ScoreAdjustment:
+      type: object
+      description: Bản ghi điểm chỉnh tay của quản trị viên cho một cặp (ứng viên, kỹ năng) theo ScoreAdjustmentView
+      required: [id, userId, skillId, oldScore, newScore, reason, adminId, createdAt, removedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID của bản ghi chỉnh tay
+        userId:
+          type: string
+          format: uuid
+          description: UUID của ứng viên được chỉnh điểm
+        skillId:
+          type: string
+          format: uuid
+          description: UUID của kỹ năng được chỉnh điểm
+        oldScore:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 100
+          description: Điểm verifiedScore ngay trước khi đặt chỉnh tay (tối đa 6 chữ số thập phân); null nếu trước đó chưa có điểm xác thực
+        newScore:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Điểm chỉnh tay do ADMIN đặt (0..100, tối đa 6 chữ số thập phân)
+        reason:
+          type: string
+          maxLength: 1000
+          description: Lý do chỉnh điểm đã cắt khoảng trắng hai đầu
+        adminId:
+          type: string
+          format: uuid
+          description: UUID của quản trị viên thực hiện chỉnh điểm
+        createdAt:
+          type: string
+          format: date-time
+          description: Thời điểm tạo bản ghi chỉnh tay (ISO 8601 có múi giờ)
+        removedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Thời điểm bản ghi chỉnh tay hết hiệu lực (do bị gỡ bằng DELETE hoặc bị thay thế bởi lần PUT mới); null khi đang hiệu lực
+
+    ScoreWeightItem:
+      type: object
+      description: Trọng số của một nguồn bằng chứng xác thực
+      required: [source, weight]
+      properties:
+        source:
+          type: string
+          enum: [LMS, EXAM, INTERNSHIP, MENTOR]
+          description: Mã nguồn điểm xác thực
+          example: LMS
+        weight:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Trọng số phần trăm (0..100, tối đa 2 chữ số thập phân)
+          example: 30
+
+    UpdateScoreWeightsRequest:
+      type: object
+      description: Body cập nhật trọng số nguồn điểm (AdminDtos.UpdateScoreWeightsRequest); phải đủ 4 nguồn và tổng bằng 100
+      required: [weights]
+      properties:
+        weights:
+          type: array
+          minItems: 4
+          maxItems: 4
+          description: Danh sách trọng số của đủ 4 nguồn LMS, EXAM, INTERNSHIP, MENTOR (tổng bằng 100)
+          items:
+            $ref: '#/components/schemas/ScoreWeightItem'
+        reason:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: Lý do thay đổi trọng số ghi vào nhật ký change_logs (tuỳ chọn, tối đa 500 ký tự)
+
+    ScoreWeights:
+      type: object
+      description: Cấu hình trọng số bốn nguồn điểm hiện hành (AdminDtos.ScoreWeightsView)
+      required: [weights, total, updatedAt]
+      properties:
+        weights:
+          type: array
+          description: Bốn nguồn điểm theo thứ tự cố định LMS, EXAM, INTERNSHIP, MENTOR
+          items:
+            $ref: '#/components/schemas/ScoreWeightItem'
+        total:
+          type: number
+          description: Tổng trọng số của bốn nguồn (luôn bằng 100)
+          example: 100
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Thời điểm cập nhật trọng số gần nhất (ISO 8601 có múi giờ); null nếu chưa từng chỉnh qua API
+
+    PublicSkill:
+      type: object
+      description: Kỹ năng đã xác thực trên trang hồ sơ công khai (CvDtos.PublicSkill)
+      required: [name, group, level, verifiedScore]
+      properties:
+        name:
+          type: string
+        group:
+          type: string
+        level:
+          type: string
+          nullable: true
+        verifiedScore:
+          type: number
+
+    PublicInternship:
+      type: object
+      description: Dự án thực tập hiển thị trên trang hồ sơ công khai (CvDtos.PublicInternship)
+      required: [name, techStack]
+      properties:
+        name:
+          type: string
+        role:
+          type: string
+          nullable: true
+        techStack:
+          type: array
+          items:
+            type: string
+        period:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+
+    PublicBadge:
+      type: object
+      description: >-
+        Huy hiệu hiển thị trên trang hồ sơ công khai /p/{token} (CvDtos.PublicBadge, mới ở DG-03).
+        Chỉ gồm các huy hiệu đang có hiệu lực, không có badgeId và không có huy hiệu đã thu hồi.
+      required: [code, name, icon, condition, grantedAt]
+      properties:
+        code:
+          type: string
+          maxLength: 50
+          description: Mã huy hiệu
+          example: JAVA_PROFICIENT
+        name:
+          type: string
+          maxLength: 200
+          description: Tên hiển thị của huy hiệu
+          example: Java Thành thạo
+        icon:
+          type: string
+          nullable: true
+          maxLength: 100
+          description: Tên biểu tượng của huy hiệu
+          example: award
+        condition:
+          type: string
+          description: Câu mô tả điều kiện đạt huy hiệu bằng tiếng Việt
+          example: Kỹ năng JAVA từ 85 điểm trở lên, có ít nhất 2 nguồn xác thực
+        grantedAt:
+          type: string
+          format: date-time
+          description: Thời điểm được cấp huy hiệu (ISO 8601 có múi giờ)
+          example: '2026-12-10T08:00:00Z'
+
+    PublicProfile:
+      type: object
+      description: >-
+        Phản hồi trang hồ sơ công khai qua token CV (CvDtos.PublicProfile).
+        Các trường cũ giữ nguyên theo HS-04; DG-03 chỉ bổ sung trường badges chứa danh sách huy hiệu đang hiệu lực.
+      required: [visible, fullName, headline, program, courseName, skills, internships, iocInternships, badges]
+      properties:
+        visible:
+          type: boolean
+        fullName:
+          type: string
+          nullable: true
+        headline:
+          type: string
+          nullable: true
+        program:
+          type: string
+          nullable: true
+        courseName:
+          type: string
+          nullable: true
+        skills:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicSkill'
+        internships:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicInternship'
+        iocInternships:
+          type: array
+          items:
+            type: object
+        badges:
+          type: array
+          description: Danh sách huy hiệu đã xác thực đang có hiệu lực của chủ hồ sơ (không chứa huy hiệu đã bị thu hồi; mảng rỗng khi visible = false)
+          items:
+            $ref: '#/components/schemas/PublicBadge'
+
+    TargetSkills:
+      type: object
+      description: >-
+        Mục tiêu nghề nghiệp hiện tại của ứng viên và danh sách kỹ năng của vị trí mục tiêu (TargetSkillsResponse của learning-service).
+      required: [targetType, targetName, skillIds]
+      properties:
+        targetType:
+          type: string
+          nullable: true
+          enum: [POSITION, JOB, null]
+          description: Loại mục tiêu hiện tại (POSITION hoặc JOB); null khi ứng viên chưa chọn mục tiêu nghề nghiệp
+          example: POSITION
+        targetName:
+          type: string
+          nullable: true
+          description: Tên vị trí mục tiêu khi targetType là POSITION; bằng null khi targetType là JOB hoặc null
+          example: Java Backend Fresher
+        skillIds:
+          type: array
+          description: Danh sách UUID kỹ năng yêu cầu của vị trí mục tiêu (đã loại trùng, giữ thứ tự); mảng rỗng khi targetType là JOB hoặc null
+          items:
+            type: string
+            format: uuid
+
+    ErrorResponse:
+      type: object
+      description: Định dạng lỗi chuẩn của dịch vụ; trường errors chỉ xuất hiện khi có chi tiết lỗi theo từng trường
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Dữ liệu không hợp lệ
+        errors:
+          type: object
+          additionalProperties:
+            type: string
+          nullable: true
