@@ -40,7 +40,7 @@ paths:
         - `sources`: danh sách đóng góp của các nguồn xác thực có dữ liệu theo thứ tự `LMS`, `EXAM`, `INTERNSHIP`, `MENTOR` (`{source, score, weight, share}`). Bằng chứng `SELF` không xuất hiện trong `sources`.
         - `manual`: điểm chỉnh tay đang hiệu lực của `ADMIN` (`{score, reason, createdAt}`) hoặc `null` khi không có điểm chỉnh tay. Khi `manual` khác `null`, `verifiedScore` và `level` lấy theo điểm chỉnh tay nhưng `sources` vẫn giữ nguyên đóng góp tính từ bằng chứng gốc.
 
-        *Lưu ý: các số liệu điểm trong ví dụ dưới đây là số tạm để minh hoạ cấu trúc hợp đồng.*
+        Số liệu trong ví dụ lấy từ phản hồi thật của dữ liệu mẫu (ứng viên `lms-sv-001`, trọng số mặc định 30/20/25/25).
       security:
         - bearerAuth: []
       responses:
@@ -90,7 +90,7 @@ paths:
         Khi không tính được điểm (`NO_TARGET`, `JOB_TARGET`, `NO_SKILLS`) hoặc `learning-service` không phản hồi (`unavailable: true`),
         endpoint vẫn trả HTTP `200` với `score: null` và `level: null` để trang hồ sơ không bị lỗi.
 
-        *Lưu ý: điểm ví dụ (`46.666667 FAIR`) là số tạm để minh hoạ hợp đồng.*
+        Số liệu trong ví dụ lấy từ phản hồi thật của dữ liệu mẫu (ứng viên `lms-sv-001`, vị trí `Java Backend Fresher`).
       security:
         - bearerAuth: []
       responses:
@@ -257,8 +257,8 @@ paths:
             schema:
               $ref: '#/components/schemas/SetScoreAdjustmentRequest'
             example:
-              score: 60
-              reason: Hạ điểm theo biên bản phúc khảo bài thi thực hành (ví dụ tạm)
+              score: 90
+              reason: Nâng điểm theo biên bản phúc khảo bài thi thực hành
       responses:
         '200':
           description: Dòng điểm chỉnh tay vừa đặt (đang có hiệu lực, removedAt là null)
@@ -267,14 +267,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/ScoreAdjustment'
               example:
-                id: 30000000-0000-0000-0000-000000000001
-                userId: 12000000-0000-0000-0000-000000000001
+                id: aa5d2003-bae3-4faf-a73c-77b93be4bacf
+                userId: 6de4a69d-ffb7-48f3-a9ad-04b88a77d1bf
                 skillId: 00000000-0000-0000-0001-000000000001
-                oldScore: 78.666667
-                newScore: 60
-                reason: Hạ điểm theo biên bản phúc khảo bài thi thực hành (ví dụ tạm)
-                adminId: 12000000-0000-0000-0000-000000000009
-                createdAt: '2026-12-15T09:00:00Z'
+                oldScore: 83.666667
+                newScore: 90.000000
+                reason: Nâng điểm theo biên bản phúc khảo bài thi thực hành
+                adminId: 7d0b185d-4605-4f8f-a87c-f42a37373b34
+                createdAt: '2026-12-17T10:11:45.114987Z'
                 removedAt: null
         '400':
           description: VALIDATION_ERROR (thiếu lý do, lý do chỉ gồm khoảng trắng/quá 1000 ký tự, thiếu điểm hoặc điểm ngoài khoảng 0..100) hoặc BAD_REQUEST (JSON/UUID sai định dạng)
@@ -296,7 +296,7 @@ paths:
                     code: VALIDATION_ERROR
                     message: Dữ liệu không hợp lệ
                     errors:
-                      score: Điểm phải nằm trong khoảng từ 0 đến 100
+                      score: must be less than or equal to 100
                 thieuDiem:
                   summary: Không gửi trường score
                   value:
@@ -347,15 +347,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/ScoreAdjustment'
               example:
-                id: 30000000-0000-0000-0000-000000000001
-                userId: 12000000-0000-0000-0000-000000000001
+                id: a9eb1b73-861f-49c5-97b6-087e44a6a2b6
+                userId: 6de4a69d-ffb7-48f3-a9ad-04b88a77d1bf
                 skillId: 00000000-0000-0000-0001-000000000001
-                oldScore: 78.666667
-                newScore: 60
-                reason: Hạ điểm theo biên bản phúc khảo bài thi thực hành (ví dụ tạm)
-                adminId: 12000000-0000-0000-0000-000000000009
-                createdAt: '2026-12-15T09:00:00Z'
-                removedAt: '2026-12-15T09:30:00Z'
+                oldScore: 90.000000
+                newScore: 60.000000
+                reason: Hạ điểm theo biên bản phúc khảo lần hai
+                adminId: 7d0b185d-4605-4f8f-a87c-f42a37373b34
+                createdAt: '2026-12-17T10:12:00.891573Z'
+                removedAt: '2026-12-17T10:12:11.361280Z'
         '400':
           $ref: '#/components/responses/BadRequestParam'
         '401':
@@ -409,24 +409,24 @@ paths:
                 items:
                   $ref: '#/components/schemas/ScoreAdjustment'
               example:
-                - id: 30000000-0000-0000-0000-000000000002
-                  userId: 12000000-0000-0000-0000-000000000001
+                - id: a9eb1b73-861f-49c5-97b6-087e44a6a2b6
+                  userId: 6de4a69d-ffb7-48f3-a9ad-04b88a77d1bf
                   skillId: 00000000-0000-0000-0001-000000000001
-                  oldScore: 60
-                  newScore: 70
-                  reason: Cập nhật lại sau khi bổ sung biên bản (ví dụ tạm)
-                  adminId: 12000000-0000-0000-0000-000000000009
-                  createdAt: '2026-12-15T10:00:00Z'
+                  oldScore: 90.000000
+                  newScore: 60.000000
+                  reason: Hạ điểm theo biên bản phúc khảo lần hai
+                  adminId: 7d0b185d-4605-4f8f-a87c-f42a37373b34
+                  createdAt: '2026-12-17T10:12:00.891573Z'
                   removedAt: null
-                - id: 30000000-0000-0000-0000-000000000001
-                  userId: 12000000-0000-0000-0000-000000000001
+                - id: aa5d2003-bae3-4faf-a73c-77b93be4bacf
+                  userId: 6de4a69d-ffb7-48f3-a9ad-04b88a77d1bf
                   skillId: 00000000-0000-0000-0001-000000000001
-                  oldScore: 78.666667
-                  newScore: 60
-                  reason: Hạ điểm theo biên bản phúc khảo bài thi thực hành (ví dụ tạm)
-                  adminId: 12000000-0000-0000-0000-000000000009
-                  createdAt: '2026-12-15T09:00:00Z'
-                  removedAt: '2026-12-15T10:00:00Z'
+                  oldScore: 83.666667
+                  newScore: 90.000000
+                  reason: Nâng điểm theo biên bản phúc khảo bài thi thực hành
+                  adminId: 7d0b185d-4605-4f8f-a87c-f42a37373b34
+                  createdAt: '2026-12-17T10:11:45.114987Z'
+                  removedAt: '2026-12-17T10:12:00.891573Z'
         '400':
           $ref: '#/components/responses/BadRequestParam'
         '401':
@@ -473,15 +473,15 @@ paths:
               example:
                 weights:
                   - source: LMS
-                    weight: 30
+                    weight: 30.00
                   - source: EXAM
-                    weight: 20
+                    weight: 20.00
                   - source: INTERNSHIP
-                    weight: 25
+                    weight: 25.00
                   - source: MENTOR
-                    weight: 25
-                total: 100
-                updatedAt: '2026-12-15T10:15:00Z'
+                    weight: 25.00
+                total: 100.00
+                updatedAt: '2026-12-17T10:09:15.173081Z'
         '400':
           description: VALIDATION_ERROR - tổng trọng số khác 100, thiếu/lặp/sai tên nguồn, quá 2 chữ số thập phân hoặc reason quá 500 ký tự
           content:
@@ -525,31 +525,57 @@ paths:
                 $ref: '#/components/schemas/PublicProfile'
               examples:
                 congKhai:
-                  summary: Hồ sơ đang công khai có huy hiệu đang hiệu lực (số liệu tạm)
+                  summary: Hồ sơ đang công khai có huy hiệu đang hiệu lực (phản hồi thật khi Java đang có điểm chỉnh tay 90)
                   value:
                     visible: true
                     fullName: Nguyễn Văn An
-                    headline: Thực tập sinh Java Backend
-                    program: Java Backend
-                    courseName: Khoá 09
+                    headline: null
+                    program: Kỹ sư phần mềm
+                    courseName: K25
                     skills:
                       - name: Java
                         group: Backend
                         level: Xuất sắc
                         verifiedScore: 90
-                    internships: []
-                    iocInternships: []
+                      - name: REST API
+                        group: Backend
+                        level: Tốt
+                        verifiedScore: 75
+                      - name: Spring Boot
+                        group: Backend
+                        level: Tốt
+                        verifiedScore: 80
+                    internships:
+                      - name: Hệ thống đặt lịch phòng họp
+                        role: Thực tập sinh – Nhóm 2
+                        techStack: [Java, Spring Boot, PostgreSQL, Next.js]
+                        period: 09/2026 – 10/2026
+                        description: Dự án thực tập IOC mẫu (seed HS-03, thay bằng dữ liệu TT-01 khi có).
+                    iocInternships:
+                      - id: 30000000-0000-0000-0000-000000000001
+                        batchId: IOC-JB-2026-09
+                        batchName: IOC Java Backend 09/2026
+                        groupName: Nhóm 2
+                        topicName: Hệ thống đặt lịch phòng họp
+                        mentorName: Phạm Quốc Dũng
+                        startDate: '2026-09-07'
+                        endDate: '2026-10-30'
+                        finalScore: 8.5
+                        acceptedTaskCount: 3
+                        status: COMPLETED
+                        verifiedSource: lms-pm
+                        syncedAt: '2026-12-17T10:07:58.536461Z'
                     badges:
                       - code: JAVA_PROFICIENT
                         name: Java Thành thạo
                         icon: award
                         condition: Kỹ năng JAVA từ 85 điểm trở lên, có ít nhất 2 nguồn xác thực
-                        grantedAt: '2026-12-10T08:00:00Z'
+                        grantedAt: '2026-12-17T10:11:45.140518Z'
                       - code: IOC_COMPLETED
                         name: Hoàn thành IOC
                         icon: graduation-cap
                         condition: Điểm tổng kết thực tập IOC từ 7 trở lên (thang 10)
-                        grantedAt: '2026-12-09T08:00:00Z'
+                        grantedAt: '2026-12-17T10:05:49.369694Z'
                 hoSoAn:
                   summary: Hồ sơ không công khai (visible = false, badges rỗng)
                   value:
@@ -676,80 +702,136 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/SkillProfile'
-          example:
-            - skill:
-                id: 00000000-0000-0000-0001-000000000001
-                code: JAVA
-                name: Java
-                group: Backend
-                active: true
-              verifiedScore: 78.666667
-              selfScore: 85
-              level: GOOD
-              evidences:
-                - id: 00000000-0000-0000-0008-000000000001
-                  source: MENTOR
-                  title: Đánh giá thực tập Java (ví dụ tạm)
-                  score: 70
-                  recordedAt: '2026-11-15T08:00:00Z'
-                  verified: true
-                - id: 00000000-0000-0000-0008-000000000002
-                  source: EXAM
-                  title: Bài thi Java (ví dụ tạm)
-                  score: 80
-                  recordedAt: '2026-10-20T01:00:00Z'
-                  verified: true
-                - id: 00000000-0000-0000-0008-000000000003
-                  source: LMS
-                  title: Khoá học Lập trình Java (ví dụ tạm)
-                  score: 85
-                  recordedAt: '2026-10-01T08:00:00Z'
-                  verified: true
-                - id: 00000000-0000-0000-0008-000000000004
-                  source: SELF
-                  title: Tự khai
-                  score: 85
-                  recordedAt: '2026-12-01T08:00:00Z'
-                  verified: false
-              sources:
-                - source: LMS
-                  score: 85
-                  weight: 30
-                  share: 34
-                - source: EXAM
-                  score: 80
-                  weight: 20
-                  share: 21.333333
-                - source: MENTOR
-                  score: 70
-                  weight: 25
-                  share: 23.333333
-              manual: null
-            - skill:
-                id: 00000000-0000-0000-0001-000000000003
-                code: SQL
-                name: SQL
-                group: Backend
-                active: true
-              verifiedScore: 60
-              selfScore: null
-              level: FAIR
-              evidences:
-                - id: 00000000-0000-0000-0008-000000000005
-                  source: LMS
-                  title: Khoá học SQL cơ bản (ví dụ tạm)
-                  score: 75
-                  recordedAt: '2026-10-10T08:00:00Z'
-                  verified: true
-              sources:
-                - source: LMS
-                  score: 75
-                  weight: 30
-                  share: 75
-              manual:
-                score: 60
-                reason: Hạ điểm theo biên bản phúc khảo (ví dụ tạm)
-                createdAt: '2026-12-15T09:00:00Z'
+          examples:
+            khongChinhTay:
+              summary: Java của lms-sv-001 chưa có điểm chỉnh tay (manual = null)
+              value:
+              - skill:
+                  id: 00000000-0000-0000-0001-000000000001
+                  code: JAVA
+                  name: Java
+                  group: Backend
+                  active: true
+                verifiedScore: 83.666667
+                selfScore: 98
+                level: GOOD
+                evidences:
+                  - id: 681a9e3d-56e6-4407-b047-32cb68dffa4f
+                    source: SELF
+                    title: Tự khai
+                    score: 98
+                    recordedAt: '2026-12-10T02:20:06.085027Z'
+                    verified: false
+                  - id: 0dc79c55-7f94-4c04-80b4-c41d6a3fa312
+                    source: LMS
+                    title: Lập trình Java
+                    score: 85
+                    recordedAt: '2026-12-03T02:41:31.733248Z'
+                    verified: true
+                  - id: 24f43523-3fdb-4c33-aa78-c73a311c97b5
+                    source: INTERNSHIP
+                    title: IOC Java Backend 09/2026 – Hệ thống đặt lịch phòng họp
+                    score: 85
+                    recordedAt: '2026-10-23T10:00:00Z'
+                    verified: true
+                  - id: 13483bdc-949b-4704-bea0-e16a59245060
+                    source: EXAM
+                    title: Thi Java (mẫu điểm chính thức)
+                    score: 80
+                    recordedAt: '2026-10-20T01:00:00Z'
+                    verified: true
+                  - id: 94e1a95e-b5ba-47fc-8757-d3747255a9bf
+                    source: EXAM
+                    title: Bài thi EX-JAVA-2026-10
+                    score: 80
+                    recordedAt: '2026-10-20T01:00:00Z'
+                    verified: true
+                  - id: 3064d1fe-e6ac-45c5-b8e2-455150b244ed
+                    source: LMS
+                    title: Lập trình Java (mẫu đã chốt)
+                    score: 85
+                    recordedAt: '2026-10-01T08:00:00Z'
+                    verified: true
+                sources:
+                  - source: LMS
+                    score: 85
+                    weight: 30
+                    share: 34
+                  - source: EXAM
+                    score: 80
+                    weight: 20
+                    share: 21.333333
+                  - source: INTERNSHIP
+                    score: 85
+                    weight: 25
+                    share: 28.333333
+                manual: null
+            coDiemChinhTay:
+              summary: Cùng kỹ năng sau khi ADMIN chỉnh tay 60 (sources giữ nguyên, manual có giá trị)
+              value:
+              - skill:
+                  id: 00000000-0000-0000-0001-000000000001
+                  code: JAVA
+                  name: Java
+                  group: Backend
+                  active: true
+                verifiedScore: 60
+                selfScore: 98
+                level: FAIR
+                evidences:
+                  - id: 681a9e3d-56e6-4407-b047-32cb68dffa4f
+                    source: SELF
+                    title: Tự khai
+                    score: 98
+                    recordedAt: '2026-12-10T02:20:06.085027Z'
+                    verified: false
+                  - id: 0dc79c55-7f94-4c04-80b4-c41d6a3fa312
+                    source: LMS
+                    title: Lập trình Java
+                    score: 85
+                    recordedAt: '2026-12-03T02:41:31.733248Z'
+                    verified: true
+                  - id: 24f43523-3fdb-4c33-aa78-c73a311c97b5
+                    source: INTERNSHIP
+                    title: IOC Java Backend 09/2026 – Hệ thống đặt lịch phòng họp
+                    score: 85
+                    recordedAt: '2026-10-23T10:00:00Z'
+                    verified: true
+                  - id: 13483bdc-949b-4704-bea0-e16a59245060
+                    source: EXAM
+                    title: Thi Java (mẫu điểm chính thức)
+                    score: 80
+                    recordedAt: '2026-10-20T01:00:00Z'
+                    verified: true
+                  - id: 94e1a95e-b5ba-47fc-8757-d3747255a9bf
+                    source: EXAM
+                    title: Bài thi EX-JAVA-2026-10
+                    score: 80
+                    recordedAt: '2026-10-20T01:00:00Z'
+                    verified: true
+                  - id: 3064d1fe-e6ac-45c5-b8e2-455150b244ed
+                    source: LMS
+                    title: Lập trình Java (mẫu đã chốt)
+                    score: 85
+                    recordedAt: '2026-10-01T08:00:00Z'
+                    verified: true
+                sources:
+                  - source: LMS
+                    score: 85
+                    weight: 30
+                    share: 34
+                  - source: EXAM
+                    score: 80
+                    weight: 20
+                    share: 21.333333
+                  - source: INTERNSHIP
+                    score: 85
+                    weight: 25
+                    share: 28.333333
+                manual:
+                  score: 60
+                  reason: Hạ điểm theo biên bản phúc khảo lần hai
+                  createdAt: '2026-12-17T10:12:00.891573Z'
 
     CompositeIndexOk:
       description: Chỉ số năng lực chung theo vị trí mục tiêu (luôn trả HTTP 200 kể cả khi chưa có điểm hoặc learning-service tạm lỗi)
@@ -759,10 +841,10 @@ components:
             $ref: '#/components/schemas/CompositeIndex'
           examples:
             coDiem:
-              summary: Có điểm theo vị trí mục tiêu (ví dụ số tạm 46.666667 FAIR, kỹ năng thiếu tính 0)
+              summary: Có điểm theo vị trí mục tiêu (kỹ năng thiếu điểm xác thực tính 0)
               value:
-                score: 46.666667
-                level: FAIR
+                score: 70.139278
+                level: GOOD
                 targetName: Java Backend Fresher
                 reason: null
                 unavailable: false
@@ -787,7 +869,7 @@ components:
               value:
                 score: null
                 level: null
-                targetName: Tester
+                targetName: Fullstack
                 reason: NO_SKILLS
                 unavailable: false
             dichVuTamKhongKhaDung:
@@ -811,30 +893,30 @@ components:
             chiDangHieuLuc:
               summary: Danh sách mặc định chỉ gồm huy hiệu đang có hiệu lực
               value:
-                - badgeId: 00000000-0000-0000-0002-000000000001
-                  code: JAVA_PROFICIENT
-                  name: Java Thành thạo
-                  icon: award
-                  condition: Kỹ năng JAVA từ 85 điểm trở lên, có ít nhất 2 nguồn xác thực
-                  grantedAt: '2026-12-10T08:00:00Z'
+                - badgeId: 00000000-0000-0000-0002-000000000002
+                  code: IOC_COMPLETED
+                  name: Hoàn thành IOC
+                  icon: graduation-cap
+                  condition: Điểm tổng kết thực tập IOC từ 7 trở lên (thang 10)
+                  grantedAt: '2026-12-17T10:05:49.369694Z'
                   revokedAt: null
             kemDaThuHoi:
-              summary: Khi chủ hồ sơ hoặc endpoint ADMIN truyền includeRevoked=true
+              summary: Khi chủ hồ sơ hoặc endpoint ADMIN truyền includeRevoked=true (Java Thành thạo đã bị thu hồi sau khi hạ điểm chỉnh tay)
               value:
                 - badgeId: 00000000-0000-0000-0002-000000000002
                   code: IOC_COMPLETED
                   name: Hoàn thành IOC
                   icon: graduation-cap
                   condition: Điểm tổng kết thực tập IOC từ 7 trở lên (thang 10)
-                  grantedAt: '2026-12-12T08:00:00Z'
+                  grantedAt: '2026-12-17T10:05:49.369694Z'
                   revokedAt: null
                 - badgeId: 00000000-0000-0000-0002-000000000001
                   code: JAVA_PROFICIENT
                   name: Java Thành thạo
                   icon: award
                   condition: Kỹ năng JAVA từ 85 điểm trở lên, có ít nhất 2 nguồn xác thực
-                  grantedAt: '2026-12-10T08:00:00Z'
-                  revokedAt: '2026-12-15T09:00:00Z'
+                  grantedAt: '2026-12-17T10:11:45.140518Z'
+                  revokedAt: '2026-12-17T10:12:00.909155Z'
 
     BadRequestParam:
       description: BAD_REQUEST - tham số đường dẫn hoặc truy vấn không đúng định dạng (ví dụ UUID không hợp lệ)
@@ -970,12 +1052,12 @@ components:
           type: string
           maxLength: 1000
           description: Lý do quản trị viên đặt điểm chỉnh tay
-          example: Hạ điểm theo biên bản phúc khảo (ví dụ tạm)
+          example: Hạ điểm theo biên bản phúc khảo lần hai
         createdAt:
           type: string
           format: date-time
           description: Thời điểm đặt điểm chỉnh tay (ISO 8601 có múi giờ)
-          example: '2026-12-15T09:00:00Z'
+          example: '2026-12-17T10:12:00.891573Z'
 
     SkillProfile:
       type: object
@@ -1028,13 +1110,13 @@ components:
           minimum: 0
           maximum: 100
           description: Điểm trung bình các kỹ năng của vị trí mục tiêu (tối đa 6 chữ số thập phân); null khi không tính được
-          example: 46.666667
+          example: 70.139278
         level:
           type: string
           nullable: true
           enum: [BASIC, FAIR, GOOD, EXCELLENT, null]
           description: Bậc năng lực tương ứng xét trên giá trị chưa làm tròn; null khi score là null
-          example: FAIR
+          example: GOOD
         targetName:
           type: string
           nullable: true
@@ -1089,7 +1171,7 @@ components:
           type: string
           format: date-time
           description: Thời điểm cấp huy hiệu (ISO 8601 có múi giờ)
-          example: '2026-12-10T08:00:00Z'
+          example: '2026-12-17T10:11:45.140518Z'
         revokedAt:
           type: string
           format: date-time
@@ -1113,7 +1195,7 @@ components:
           minLength: 1
           maxLength: 1000
           description: Lý do chỉnh điểm; bắt buộc, không được rỗng sau khi cắt khoảng trắng ở hai đầu, tối đa 1000 ký tự
-          example: Hạ điểm theo biên bản phúc khảo bài thi thực hành (ví dụ tạm)
+          example: Hạ điểm theo biên bản phúc khảo lần hai
 
     ScoreAdjustment:
       type: object
@@ -1283,7 +1365,7 @@ components:
           type: string
           format: date-time
           description: Thời điểm được cấp huy hiệu (ISO 8601 có múi giờ)
-          example: '2026-12-10T08:00:00Z'
+          example: '2026-12-17T10:11:45.140518Z'
 
     PublicProfile:
       type: object
