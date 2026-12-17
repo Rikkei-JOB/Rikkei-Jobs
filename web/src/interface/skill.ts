@@ -33,7 +33,8 @@ export interface SourceContribution {
 /** Điểm admin chỉnh tay đang hiệu lực cho kỹ năng (DG-03). */
 export interface ManualScore {
   score: number;
-  reason: string;
+  /** Chỉ chủ hồ sơ và ADMIN nhận lý do; người xem công khai khác nhận null. */
+  reason: string | null;
   createdAt: string;
 }
 

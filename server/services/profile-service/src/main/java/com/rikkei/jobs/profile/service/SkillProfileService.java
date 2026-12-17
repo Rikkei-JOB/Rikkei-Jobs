@@ -427,6 +427,7 @@ public class SkillProfileService {
         return getSkills(userId);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<SkillProfileView> getSkills(UUID userId) {
         return getSkills(userId, true);
     }
