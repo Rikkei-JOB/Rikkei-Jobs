@@ -14,7 +14,7 @@ const ITEM_HINT: Record<string, string> = {
   "/candidate/applications": "Theo dõi trạng thái sàng lọc, phỏng vấn và kết quả các đơn đã nộp.",
   "/candidate/interviews": "Chọn khung giờ phỏng vấn phù hợp và tham gia phòng họp trực tuyến.",
   "/candidate/offers": "Xem thư mời nhận việc, mức đãi ngộ và phản hồi xác nhận đúng hạn.",
-  "/candidate/roadmap": "Định hướng lộ trình học tập bổ sung kỹ năng còn thiếu qua LMS.",
+  "/candidate/learning-path": "Định hướng lộ trình học tập bổ sung kỹ năng còn thiếu qua LMS.",
   "/candidate/assistant": "Gợi ý nghề nghiệp, rà soát CV và luyện tập phỏng vấn cùng AI.",
   "/hr/company": "Quản lý thương hiệu, quy mô, địa chỉ và giới thiệu doanh nghiệp tuyển dụng.",
   "/hr/jobs": "Tạo tin tuyển dụng mới, thiết lập trọng số kỹ năng và theo dõi duyệt JD.",

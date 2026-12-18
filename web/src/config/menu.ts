@@ -56,7 +56,7 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Luyện phỏng vấn", href: "/candidate/interview-practice", icon: MessageSquareText },
     { label: "Tự đánh giá", href: "/candidate/self-assessment", icon: ClipboardCheck },
     { label: "So sánh năng lực", href: "/candidate/skill-comparison", icon: Scale },
-    { label: "Lộ trình", href: "/candidate/roadmap", icon: Map },
+    { label: "Lộ trình của tôi", href: "/candidate/learning-path", icon: Map },
     { label: "Trợ lý AI", href: "/candidate/assistant", icon: Bot },
   ],
   HR: [

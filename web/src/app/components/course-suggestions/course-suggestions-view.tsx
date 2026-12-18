@@ -74,14 +74,19 @@ export function CourseSuggestionsView() {
     <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-semibold">Khoá học gợi ý</h1>
-        <Button
-          variant="outline"
-          className="w-full sm:w-auto"
-          disabled={refresh.isPending}
-          onClick={() => refresh.mutate()}
-        >
-          {refresh.isPending ? "Đang cập nhật…" : "Cập nhật tiến độ"}
-        </Button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button variant="outline" className="w-full sm:w-auto" render={<Link href="/candidate/learning-path" />} nativeButton={false}>
+            Xem lộ trình của tôi
+          </Button>
+          <Button
+            variant="outline"
+            className="w-full sm:w-auto"
+            disabled={refresh.isPending}
+            onClick={() => refresh.mutate()}
+          >
+            {refresh.isPending ? "Đang cập nhật…" : "Cập nhật tiến độ"}
+          </Button>
+        </div>
       </div>
 
       {refresh.isError ? (
