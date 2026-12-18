@@ -255,18 +255,18 @@ Chỉ ghi điều đã thật sự chạy.
 | Hạng mục | Kết quả | Ghi chú |
 | --- | --- | --- |
 | Chạy thật trên stack sống (2026-12-18, M5 task 6) | đạt | Qua gateway 8080 + identity 8081 (dev), profile 8082 (dev + `PROFILE_DEMO_DATA_ENABLED`), company 8085 (dev), learning 8084 + mock 9000, Postgres docker, DB sạch `rikkei_dt03` (DB local cũ lệch migration, xem mục 9). C2 × Java Backend Fresher: ví dụ 1 (3 bước, `uncovered` SPRING_BOOT/JAVA `SHARED_COURSE`, TESTING `NO_COURSE`, `readiness` 25), 2 (33%, `readiness` 25 → 38), 3 (404, lịch sử `ARCHIVED`, lộ trình ReactJS `atStart` 71, chọn lại giữ nguyên), 4 (100%, 71 → 86, 409 `NO_LEARNING_STEPS`), 5 (mock tắt → 200 `synced:false`, bật lại `synced:true`); lỗi 409/403/401. Số liệu và kết quả điền vào [DT-03.http](DT-03.http) |
-| `mvn clean test` | điền ở task 8 | |
-| `npm run type-check` | điền ở task 8 | |
-| `npm run lint` | điền ở task 8 | |
-| `npm run build` | điền ở task 8 | |
-| Playwright `dt03-learning-path.spec.ts` | điền ở task 8 | |
+| `mvn -f server/pom.xml clean test` | PASS | 2026-12-18, JDK 21.0.13 (Corretto), Maven 3.9.16; BUILD SUCCESS cả 11 module, 0 lỗi, tổng 2388 test (cộng các dòng `Tests run` của từng module) |
+| `npm run type-check` | PASS | 2026-12-18, Node v24.19.0; `tsc --noEmit` không lỗi |
+| `npm run lint` | PASS | 0 lỗi, 1 cảnh báo có sẵn ở `web/commitlint.config.mjs` (`import/no-anonymous-default-export`), không thuộc DT-03 |
+| `npm run build` | PASS | 2026-12-18, Node v24.19.0; build thành công, đã xoá `web/.next` sau khi build |
+| Playwright `dt01-gap-analysis`, `dt02-course-suggestions`, `dt03-learning-path`, `dt03-learning-path.visual` | PASS | 2026-12-18; 41 passed, 0 failed (chạy một lần, không phải chạy lại); API giả |
 | Ảnh màn hình | đạt, **ảnh API giả** | `docs/screenshots/DT-03/` có 24 ảnh do Playwright chụp bằng API giả, không phải dữ liệu thật từ backend |
 
 ## 12. Checklist nộp PR
 
 - [ ] Nhánh `feature/DT-03-learning-path`, PR **vào `test`** (không vào `main`), tiêu đề bắt đầu `[DT-03]`; mô tả PR nêu rõ có sửa thêm gateway (route `/api/v1/me/learning-path`) và migration `V5__learning_paths.sql`
-- [ ] Có: cách chạy, dữ liệu mẫu, OpenAPI (`dt03-openapi.yaml`), request mẫu `DT-03.http`, ảnh màn hình `docs/screenshots/DT-03/`
-- [ ] Năm ví dụ nghiệm thu khớp kết quả API; `DONE` không bị hạ; một lộ trình `ACTIVE` mỗi người; đổi mục tiêu lưu trữ lộ trình cũ
-- [ ] Không chạm `docs/mock-contract.md`, `docs/conventions.md`; không đưa service key ra frontend
-- [ ] Tự chạy `mvn clean test`, `npm run type-check`, `npm run lint` và `npm run build` rồi điền lại mục 11 (CI frontend chỉ chạy `type-check`)
+- [x] Có: cách chạy, dữ liệu mẫu, OpenAPI (`dt03-openapi.yaml`), request mẫu `DT-03.http`, ảnh màn hình `docs/screenshots/DT-03/`
+- [x] Năm ví dụ nghiệm thu khớp kết quả API; `DONE` không bị hạ; một lộ trình `ACTIVE` mỗi người; đổi mục tiêu lưu trữ lộ trình cũ
+- [x] Không chạm `docs/mock-contract.md`, `docs/conventions.md`; không đưa service key ra frontend
+- [x] Tự chạy `mvn clean test`, `npm run type-check`, `npm run lint` và `npm run build` rồi điền lại mục 11 (CI frontend chỉ chạy `type-check`)
 - [ ] Một bạn trong nhóm review trước, mentor duyệt PR
