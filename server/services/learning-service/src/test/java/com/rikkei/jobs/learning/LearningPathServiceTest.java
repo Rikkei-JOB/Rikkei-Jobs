@@ -1,0 +1,183 @@
+package com.rikkei.jobs.learning;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.rikkei.jobs.learning.dto.response.CourseOptionResponse;
+import com.rikkei.jobs.learning.dto.response.CourseSuggestionItemResponse;
+import com.rikkei.jobs.learning.dto.response.CourseSuggestionResponse;
+import com.rikkei.jobs.learning.dto.response.GapAnalysisResponse;
+import com.rikkei.jobs.learning.dto.response.GapItemResponse;
+import com.rikkei.jobs.learning.dto.response.LearningPathResponse;
+import com.rikkei.jobs.learning.dto.response.SkillRefResponse;
+import com.rikkei.jobs.learning.dto.response.TargetResponse;
+import com.rikkei.jobs.learning.entity.LearningPath;
+import com.rikkei.jobs.learning.entity.LearningPathStatus;
+import com.rikkei.jobs.learning.entity.SkillLevel;
+import com.rikkei.jobs.learning.entity.TargetType;
+import com.rikkei.jobs.learning.exception.LearningErrorCode;
+import com.rikkei.jobs.learning.exception.LearningException;
+import com.rikkei.jobs.learning.mapper.LearningPathMapper;
+import com.rikkei.jobs.learning.repository.EnrollmentRepository;
+import com.rikkei.jobs.learning.repository.LearningPathRepository;
+import com.rikkei.jobs.learning.repository.SkillCourseMappingRepository;
+import com.rikkei.jobs.learning.service.CourseSuggestionService;
+import com.rikkei.jobs.learning.service.GapAnalysisService;
+import com.rikkei.jobs.learning.service.LearningPathWriter;
+import com.rikkei.jobs.learning.service.impl.LearningPathServiceImpl;
+import com.rikkei.jobs.learning.util.GapPriority;
+import com.rikkei.jobs.learning.util.PathPlanner;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+
+@ExtendWith(MockitoExtension.class)
+class LearningPathServiceTest {
+
+    private static final String AUTH = "Bearer x";
+
+    @Mock LearningPathRepository learningPathRepository;
+    @Mock GapAnalysisService gapAnalysisService;
+    @Mock CourseSuggestionService courseSuggestionService;
+    @Mock EnrollmentRepository enrollmentRepository;
+    @Mock SkillCourseMappingRepository skillCourseMappingRepository;
+    @Mock LearningPathWriter writer;
+    @Mock LearningPathMapper mapper;
+
+    LearningPathServiceImpl service;
+
+    final UUID userId = UUID.randomUUID();
+    final TargetResponse target = new TargetResponse(TargetType.POSITION, UUID.randomUUID(), "Java Dev");
+
+    @BeforeEach
+    void setUp() {
+        service = new LearningPathServiceImpl(learningPathRepository, gapAnalysisService, courseSuggestionService,
+                enrollmentRepository, skillCourseMappingRepository, writer, mapper);
+        lenient().when(learningPathRepository.existsByUserIdAndStatus(userId, LearningPathStatus.ACTIVE))
+                .thenReturn(false);
+        lenient().when(enrollmentRepository.findByUserIdOrderByEnrolledAtDesc(userId)).thenReturn(List.of());
+        lenient().when(skillCourseMappingRepository.findBySkillIdIn(any())).thenReturn(List.of());
+    }
+
+    private static GapItemResponse gapItem(UUID id, String code, boolean mandatory, String gap) {
+        return new GapItemResponse(new SkillRefResponse(id, code, code), mandatory, 3, BigDecimal.ONE,
+                new BigDecimal(gap), GapPriority.HIGH);
+    }
+
+    private static CourseSuggestionItemResponse suggestion(GapItemResponse g, String... courseIds) {
+        List<CourseOptionResponse> opts = java.util.Arrays.stream(courseIds)
+                .map(c -> new CourseOptionResponse(c, c, null, SkillLevel.BASIC, SkillLevel.GOOD, null))
+                .toList();
+        return new CourseSuggestionItemResponse(g.skill(), g.current(), g.required(), g.gap(), SkillLevel.BASIC, opts);
+    }
+
+    @Test
+    void activePathShortCircuitsBeforeAnalyze() {
+        when(learningPathRepository.existsByUserIdAndStatus(userId, LearningPathStatus.ACTIVE)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(userId, AUTH))
+                .isInstanceOfSatisfying(LearningException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(LearningErrorCode.LEARNING_PATH_ACTIVE));
+        verifyNoInteractions(gapAnalysisService);
+        verifyNoInteractions(writer);
+    }
+
+    @Test
+    void emptyGapItemsThrowsNoLearningStepsAndNeverWrites() {
+        when(gapAnalysisService.analyze(userId, AUTH, null))
+                .thenReturn(new GapAnalysisResponse(target, 100, List.of()));
+
+        assertThatThrownBy(() -> service.create(userId, AUTH))
+                .isInstanceOfSatisfying(LearningException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(LearningErrorCode.NO_LEARNING_STEPS));
+        verifyNoInteractions(writer);
+    }
+
+    @Test
+    void noCourseMatchedThrowsNoLearningStepsAndNeverWrites() {
+        GapItemResponse g = gapItem(UUID.randomUUID(), "JAVA", true, "30");
+        GapAnalysisResponse gap = new GapAnalysisResponse(target, 40, List.of(g));
+        when(gapAnalysisService.analyze(userId, AUTH, null)).thenReturn(gap);
+        when(courseSuggestionService.suggestionsFor(userId, gap))
+                .thenReturn(new CourseSuggestionResponse(target, List.of(suggestion(g))));
+
+        assertThatThrownBy(() -> service.create(userId, AUTH))
+                .isInstanceOfSatisfying(LearningException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(LearningErrorCode.NO_LEARNING_STEPS));
+        verifyNoInteractions(writer);
+    }
+
+    @Test
+    void analyzeErrorPropagatesAndNeverWrites() {
+        LearningException boom = new LearningException(LearningErrorCode.LEARNING_PATH_ACTIVE, "boom");
+        when(gapAnalysisService.analyze(userId, AUTH, null)).thenThrow(boom);
+
+        assertThatThrownBy(() -> service.create(userId, AUTH)).isSameAs(boom);
+        verifyNoInteractions(writer);
+        verifyNoInteractions(courseSuggestionService);
+    }
+
+    @Test
+    void writerConstraintViolationBecomesLearningPathActive() {
+        GapItemResponse g = gapItem(UUID.randomUUID(), "JAVA", true, "30");
+        GapAnalysisResponse gap = new GapAnalysisResponse(target, 40, List.of(g));
+        when(gapAnalysisService.analyze(userId, AUTH, null)).thenReturn(gap);
+        when(courseSuggestionService.suggestionsFor(userId, gap))
+                .thenReturn(new CourseSuggestionResponse(target, List.of(suggestion(g, "C1"))));
+        when(writer.create(eq(userId), any(), any(), anyInt(), anyList(), anyMap()))
+                .thenThrow(new DataIntegrityViolationException("dup"));
+
+        assertThatThrownBy(() -> service.create(userId, AUTH))
+                .isInstanceOfSatisfying(LearningException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(LearningErrorCode.LEARNING_PATH_ACTIVE));
+        verify(mapper, never()).toResponse(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void passesPlannedStepsInRuleOrder() {
+        UUID optional = UUID.randomUUID();
+        UUID mandatorySmall = UUID.randomUUID();
+        UUID mandatoryBig = UUID.randomUUID();
+        GapItemResponse gOpt = gapItem(optional, "AAA", false, "90");
+        GapItemResponse gSmall = gapItem(mandatorySmall, "BBB", true, "10");
+        GapItemResponse gBig = gapItem(mandatoryBig, "CCC", true, "50");
+        GapAnalysisResponse gap = new GapAnalysisResponse(target, 40, List.of(gOpt, gSmall, gBig));
+        when(gapAnalysisService.analyze(userId, AUTH, null)).thenReturn(gap);
+        when(courseSuggestionService.suggestionsFor(userId, gap)).thenReturn(new CourseSuggestionResponse(target,
+                List.of(suggestion(gOpt, "C-OPT"), suggestion(gSmall, "C-SMALL"), suggestion(gBig, "C-BIG"))));
+        LearningPath path = new LearningPath();
+        LearningPathResponse response = mock(LearningPathResponse.class);
+        when(writer.create(eq(userId), any(), any(), anyInt(), anyList(), anyMap()))
+                .thenReturn(new LearningPathWriter.CreatedPath(path, List.of()));
+        when(mapper.toResponse(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(response);
+
+        LearningPathResponse result = service.create(userId, AUTH);
+
+        assertThat(result).isSameAs(response);
+        ArgumentCaptor<List<PathPlanner.PlannedStep>> steps = ArgumentCaptor.forClass(List.class);
+        verify(writer).create(eq(userId), eq(TargetType.POSITION), eq(target.id()), eq(40), steps.capture(), anyMap());
+        assertThat(steps.getValue()).extracting(PathPlanner.PlannedStep::lmsCourseId)
+                .containsExactly("C-BIG", "C-SMALL", "C-OPT");
+        assertThat(steps.getValue()).extracting(PathPlanner.PlannedStep::order).containsExactly(1, 2, 3);
+    }
+}
