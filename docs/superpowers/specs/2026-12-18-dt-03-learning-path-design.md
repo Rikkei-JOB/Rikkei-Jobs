@@ -49,7 +49,7 @@ Bạn làm cả mã DT, DG, DN nên việc sửa `EnrollmentRefreshServiceImpl`,
 | Bảng | Cột | Ghi chú |
 | --- | --- | --- |
 | `learning_paths` | `id UUID PK`, `user_id UUID`, `target_type` (`POSITION`\|`JOB`), `target_id UUID`, `readiness_at_start INTEGER` (CHECK 0..100), `status` (`ACTIVE`\|`ARCHIVED`), `created_at`, **`archived_at NULL`** | `archived_at` là thêm so với đề (quyết định của tôi) để hiện lịch sử đúng thứ tự. Index `(user_id, created_at DESC)` |
-| `learning_path_steps` | `path_id UUID FK`, `step_order INTEGER`, `skill_id UUID`, `lms_course_id VARCHAR(100)`, `status` (`TODO`\|`DOING`\|`DONE`), `done_at NULL`, PK `(path_id, step_order)` | FK về `learning_paths` (cùng service, `ON DELETE CASCADE`). `step_order` bắt đầu từ 1. CHECK `done_at` chỉ có khi `DONE`. UNIQUE `(path_id, lms_course_id)` |
+| `learning_path_steps` | `path_id UUID FK`, `step_order INTEGER`, `skill_id UUID`, `lms_course_id VARCHAR(100)`, **`mandatory BOOLEAN`**, `status` (`TODO`\|`DOING`\|`DONE`), `done_at NULL`, PK `(path_id, step_order)` | `mandatory` là thêm so với đề (quyết định của tôi) để `GET` không phụ thuộc profile-service. FK về `learning_paths` (cùng service, `ON DELETE CASCADE`). `step_order` bắt đầu từ 1. CHECK `done_at` có đúng khi `DONE`. UNIQUE `(path_id, lms_course_id)` |
 
 Một người chỉ có **một** lộ trình `ACTIVE`. H2 không có unique index một phần, nên builder chọn cách chạy được trên cả hai CSDL (gợi ý: cột `active_user_id UUID NULL` bằng `user_id` khi `ACTIVE` và NULL khi `ARCHIVED`, kèm UNIQUE). Vi phạm khoá bắt thành 409.
 
@@ -58,13 +58,13 @@ Một người chỉ có **một** lộ trình `ACTIVE`. H2 không có unique in
 ### 4.2 Sinh lộ trình (`POST /me/learning-path`)
 
 1. Lấy mục tiêu đã lưu (404 `TARGET_NOT_SET` nếu chưa chọn). Chạy `reconcile` trước (đóng lộ trình lệch mục tiêu).
-2. Gọi `CourseSuggestionService.suggestions` (đã gọi DT-01, ánh xạ, LMS). Lấy `readiness` làm `readiness_at_start`.
-3. Sắp kỹ năng thiếu: **bắt buộc trước**, rồi `gap` giảm dần, hoà thì theo mã kỹ năng tăng dần (ổn định). `mandatory` có sẵn ở `GapItemResponse`; builder thêm trường `mandatory` cho `CourseSuggestionItemResponse` (cộng thêm) hoặc ghép lại từ danh sách khoảng thiếu.
+2. Gọi `GapAnalysisService.analyze` **một lần** (`GapAnalysisResponse` có `readiness` và `mandatory`), rồi `CourseSuggestionService.suggestionsFor(userId, gap)` (tách mới từ `suggestions`, nhận sẵn kết quả phân tích, không gọi lại profile-service) để dựng khoá khớp bậc. Lấy `gap.readiness()` làm `readiness_at_start`. `CourseSuggestionResponse` không có `readiness` nên không lấy từ đó.
+3. Sắp kỹ năng thiếu: **bắt buộc trước**, rồi `gap` giảm dần, hoà thì theo mã kỹ năng tăng dần (ổn định). `mandatory` lấy từ `GapItemResponse`, ghép với gợi ý khoá theo `skillId`; không thêm trường vào DTO của DT-02.
 4. Mỗi kỹ năng lấy tối đa **2** khoá khớp bậc, **khoá nhẹ bậc hơn đứng trước** (`level_from` tăng dần, rồi mã khoá). Khoá đã được kỹ năng ưu tiên cao hơn lấy rồi thì **không lặp lại** (một khoá, một ghi danh, một bước).
 5. Gán `step_order` tuần tự từ 1. Trạng thái ban đầu theo ghi danh sẵn có: chưa ghi danh `TODO`, đang học `DOING`, đã `COMPLETED` thì `DONE` (`done_at` lấy từ `completed_at`).
 6. Ghi lộ trình và các bước trong một transaction (HTTP xong hết trước khi ghi, như `GapResultWriter`).
 
-Kỹ năng thiếu mà không vào được bước nào nằm trong danh sách `uncovered` của response, kèm lý do `NO_COURSE` (không khoá khớp bậc hoặc LMS không có khoá) hoặc `SHARED_COURSE` (khoá duy nhất đã dùng cho kỹ năng khác). Lỗi: 409 `LEARNING_PATH_ACTIVE` nếu đã có lộ trình `ACTIVE` cùng mục tiêu và chưa hoàn thành (lộ trình đã 100% bước thì `POST` lưu trữ nó rồi tạo lộ trình mới từ khoảng thiếu còn lại); 409 `NO_LEARNING_STEPS` nếu không có bước nào (đã đạt hết, hoặc không có khoá bù); 503 `EXTERNAL_UNAVAILABLE` khi DT-01/LMS lỗi, không ghi gì.
+Kỹ năng thiếu mà không vào được bước nào nằm trong danh sách `uncovered` của response, kèm lý do `NO_COURSE` (không khoá khớp bậc hoặc LMS không có khoá) hoặc `SHARED_COURSE` (khoá duy nhất đã dùng cho kỹ năng khác). Lỗi: 409 `LEARNING_PATH_ACTIVE` nếu đã có lộ trình `ACTIVE` cùng mục tiêu và chưa hoàn thành (lộ trình đã 100% bước thì `POST` lưu trữ nó rồi tạo lộ trình mới từ khoảng thiếu còn lại; phần lưu trữ này làm ở M3, ở M1 mọi lộ trình `ACTIVE` đều trả 409); 409 `NO_LEARNING_STEPS` nếu không có bước nào (đã đạt hết, hoặc không có khoá bù); 503 `EXTERNAL_UNAVAILABLE` khi DT-01/LMS lỗi, không ghi gì.
 
 ### 4.3 Đọc lộ trình (`GET /me/learning-path`)
 
@@ -101,7 +101,7 @@ Mọi endpoint `@PreAuthorize(Roles.CANDIDATE)`, người gọi lấy từ JWT, 
 
 ### 4.6 Giao diện
 
-Trang `/candidate/learning-path`, mục menu "Lộ trình của tôi", và nút dẫn từ `/candidate/course-suggestions`. Theo cấu trúc DT-01/DT-02: `interface/`, `services/`, `hooks/` (TanStack Query), `components/learning-path/`.
+Trang `/candidate/learning-path`. Menu đã có mục "Lộ trình" trỏ `/candidate/roadmap` (trang tạm), nên **đổi `href` sang `/candidate/learning-path`** (đã chốt) ở ba chỗ: `ROLE_MENU.CANDIDATE` trong `web/src/config/menu.ts`, `ITEM_HINT` trong `web/src/app/(pages)/(app)/[role]/page.tsx`, và `web/src/app/components/layout/public-header.tsx`; đổi nhãn thành "Lộ trình của tôi". Không thêm mục menu thứ hai. Thêm nút dẫn từ `/candidate/course-suggestions`. Theo cấu trúc DT-01/DT-02: `interface/`, `services/`, `hooks/` (TanStack Query), `components/learning-path/`.
 
 ```
 ┌ Lộ trình của tôi — Java Backend Fresher ─────────────┐
@@ -139,8 +139,8 @@ Mỗi milestone chạy và test được riêng, theo thứ tự M1 → M5. **Kh
 1. `V5__learning_paths.sql`, test schema (CHECK, FK, ràng buộc một `ACTIVE`).
 2. Entity `LearningPath`, `LearningPathStep`, enum trạng thái, repository.
 3. Quy tắc sắp thứ tự và chọn khoá thuần Java (`PathPlanner`), test đơn vị đủ biên: bắt buộc trước, `gap` giảm dần, hoà theo mã, tối đa 2 khoá, bỏ khoá trùng.
-4. Thêm `mandatory` vào `CourseSuggestionItemResponse` (cộng thêm) hoặc cách tương đương.
-5. `LearningPathService.create` + mapper + DTO + `LearningErrorCode` mới.
+4. Tách `CourseSuggestionService.suggestionsFor(userId, gap)` khỏi `suggestions` (không đổi hành vi DT-02), để chỉ gọi phân tích một lần.
+5. `LearningPathService.create` + mapper + DTO + `LearningErrorCode` mới. M1 trả 409 với mọi lộ trình `ACTIVE` đang có.
 6. `POST /me/learning-path` (controller, quyền CANDIDATE) và gateway route.
 7. Test tích hợp: thứ tự đúng, 409 trùng, 409 không có bước, 404 chưa chọn mục tiêu, 503 LMS lỗi không ghi gì.
 
@@ -166,7 +166,7 @@ Mỗi milestone chạy và test được riêng, theo thứ tự M1 → M5. **Kh
 4. Radar hai lớp, chú giải, bảng số, trạng thái `null`.
 5. Dòng thời gian bước, nút Ghi danh / Tiếp tục học, refetch sau thao tác.
 6. Trạng thái rỗng (chưa có lộ trình, nút tạo), banner 100% (kể cả khi readiness chưa đủ), lịch sử.
-7. Trang, mục menu, nút dẫn từ `/candidate/course-suggestions`.
+7. Trang `/candidate/learning-path`, đổi `href` và nhãn mục menu cũ `/candidate/roadmap` ở ba chỗ (xem 4.6), nút dẫn từ `/candidate/course-suggestions`.
 8. Playwright cho các kịch bản chính (tạo, hoàn thành khoá, đổi mục tiêu).
 
 **M5. Hoàn thiện nộp PR**
@@ -191,4 +191,4 @@ Mỗi milestone chạy và test được riêng, theo thứ tự M1 → M5. **Kh
 
 ## 8. Việc để builder quyết
 
-Cách đảm bảo một lộ trình `ACTIVE` chạy được trên H2; cách thêm `mandatory` vào đầu ra DT-02; chi tiết giao diện (màu, khoảng cách) theo mẫu DT-01/DT-02; thứ tự chạy `reconcile` và `sync` miễn không gọi HTTP trong transaction.
+Cách đảm bảo một lộ trình `ACTIVE` chạy được trên H2; chi tiết giao diện (màu, khoảng cách) theo mẫu DT-01/DT-02; thứ tự chạy `reconcile` và `sync` miễn không gọi HTTP trong transaction.
