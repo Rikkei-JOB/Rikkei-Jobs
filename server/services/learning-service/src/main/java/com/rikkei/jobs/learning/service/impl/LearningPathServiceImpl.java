@@ -46,6 +46,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -79,8 +80,14 @@ public class LearningPathServiceImpl implements LearningPathService {
 
     @Override
     public LearningPathResponse create(UUID userId, String authorization) {
-        // Đã có lộ trình ACTIVE thì dừng sớm, chưa tốn lượt gọi phân tích.
-        if (learningPathRepository.existsByUserIdAndStatus(userId, LearningPathStatus.ACTIVE)) {
+        // Đối chiếu trước để lộ trình vừa hoàn thành (hoặc lệch mục tiêu) được nhận ra.
+        reconciler.reconcile(userId);
+
+        // Lộ trình ACTIVE còn bước chưa DONE thì dừng sớm, chưa tốn lượt gọi phân tích.
+        // Lộ trình đã DONE hết sẽ được writer lưu trữ trong cùng transaction với việc tạo lộ trình mới.
+        Optional<LearningPath> active = learningPathRepository.findByUserIdAndStatus(userId, LearningPathStatus.ACTIVE);
+        if (active.isPresent() && stepRepository.findByPathIdOrderByStepOrder(active.get().getId()).stream()
+                .anyMatch(s -> s.getStatus() != StepStatus.DONE)) {
             throw new LearningException(LearningErrorCode.LEARNING_PATH_ACTIVE);
         }
 

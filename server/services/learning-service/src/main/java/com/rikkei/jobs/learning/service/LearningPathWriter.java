@@ -38,6 +38,8 @@ public class LearningPathWriter {
             List<PathPlanner.PlannedStep> steps, Map<String, Enrollment> enrollmentsByCourse) {
         Instant now = Instant.now();
 
+        archiveCompletedActivePath(userId, now);
+
         LearningPath path = new LearningPath();
         path.setUserId(userId);
         path.setTargetType(type);
@@ -69,6 +71,31 @@ public class LearningPathWriter {
         }
         entityManager.flush();
         return new CreatedPath(path, created);
+    }
+
+    /**
+     * Lưu trữ lộ trình ACTIVE của chính {@code userId} nếu mọi bước đã DONE (cùng transaction với việc tạo mới).
+     * Lộ trình còn bước chưa xong được để nguyên để khoá duy nhất {@code active_user_id} chặn lộ trình mới.
+     */
+    private void archiveCompletedActivePath(UUID userId, Instant now) {
+        List<LearningPath> active = entityManager
+                .createQuery("select p from LearningPath p where p.userId = :userId and p.status = :status",
+                        LearningPath.class)
+                .setParameter("userId", userId)
+                .setParameter("status", LearningPathStatus.ACTIVE)
+                .getResultList();
+        for (LearningPath old : active) {
+            List<LearningPathStep> oldSteps = entityManager
+                    .createQuery("select s from LearningPathStep s where s.pathId = :pathId", LearningPathStep.class)
+                    .setParameter("pathId", old.getId())
+                    .getResultList();
+            if (oldSteps.stream().allMatch(s -> s.getStatus() == StepStatus.DONE)) {
+                old.setStatus(LearningPathStatus.ARCHIVED);
+                old.setArchivedAt(now);
+                old.setActiveUserId(null);
+                entityManager.flush();
+            }
+        }
     }
 
     /** Lộ trình vừa tạo cùng các bước của nó. */

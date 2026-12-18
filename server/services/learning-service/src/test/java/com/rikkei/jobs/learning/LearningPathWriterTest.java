@@ -121,6 +121,59 @@ class LearningPathWriterTest {
         assertThat(paths.existsByUserIdAndStatus(u2, LearningPathStatus.ACTIVE)).isTrue();
     }
 
+    @Test
+    void createArchivesCompletedActivePathInSameTransaction() {
+        UUID userId = newUserId();
+        var old = writer.create(userId, TargetType.POSITION, UUID.randomUUID(), 10,
+                List.of(step(1, "C1")), Map.of("C1", enrollment(EnrollmentStatus.COMPLETED, null)));
+
+        var fresh = writer.create(userId, TargetType.JOB, UUID.randomUUID(), 20,
+                List.of(step(1, "C2")), Map.of());
+
+        LearningPath archived = paths.findById(old.path().getId()).orElseThrow();
+        assertThat(archived.getStatus()).isEqualTo(LearningPathStatus.ARCHIVED);
+        assertThat(archived.getArchivedAt()).isNotNull();
+        assertThat(archived.getActiveUserId()).isNull();
+        LearningPath active = paths.findByUserIdAndStatus(userId, LearningPathStatus.ACTIVE).orElseThrow();
+        assertThat(active.getId()).isEqualTo(fresh.path().getId());
+        assertThat(steps.findByPathIdOrderByStepOrder(old.path().getId())).hasSize(1);
+    }
+
+    @Test
+    void createLeavesIncompleteActivePathAndFailsOnUniqueKey() {
+        UUID userId = newUserId();
+        var old = writer.create(userId, TargetType.POSITION, UUID.randomUUID(), 10,
+                List.of(step(1, "C1"), step(2, "C2")),
+                Map.of("C1", enrollment(EnrollmentStatus.COMPLETED, null)));
+
+        assertThatThrownBy(() -> writer.create(userId, TargetType.JOB, UUID.randomUUID(), 20,
+                List.of(step(1, "C3")), Map.of()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        LearningPath still = paths.findById(old.path().getId()).orElseThrow();
+        assertThat(still.getStatus()).isEqualTo(LearningPathStatus.ACTIVE);
+        assertThat(still.getActiveUserId()).isEqualTo(userId);
+        assertThat(still.getArchivedAt()).isNull();
+    }
+
+    @Test
+    void failedInsertRollsBackArchiving() {
+        UUID userId = newUserId();
+        var old = writer.create(userId, TargetType.POSITION, UUID.randomUUID(), 10,
+                List.of(step(1, "C1")), Map.of("C1", enrollment(EnrollmentStatus.COMPLETED, null)));
+
+        // Hai bước trùng step_order làm lỗi khi ghi bước, sau khi lộ trình cũ đã được lưu trữ và flush.
+        assertThatThrownBy(() -> writer.create(userId, TargetType.JOB, UUID.randomUUID(), 20,
+                List.of(step(1, "C2"), step(1, "C3")), Map.of()))
+                .isInstanceOf(RuntimeException.class);
+
+        LearningPath still = paths.findById(old.path().getId()).orElseThrow();
+        assertThat(still.getStatus()).isEqualTo(LearningPathStatus.ACTIVE);
+        assertThat(still.getActiveUserId()).isEqualTo(userId);
+        assertThat(still.getArchivedAt()).isNull();
+        assertThat(paths.findAll().stream().filter(p -> userId.equals(p.getUserId()))).hasSize(1);
+    }
+
     private UUID newUserId() {
         UUID id = UUID.randomUUID();
         createdUserIds.add(id);

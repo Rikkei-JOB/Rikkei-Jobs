@@ -24,6 +24,7 @@ import com.rikkei.jobs.learning.client.SkillCatalogClient;
 import com.rikkei.jobs.learning.dto.response.GapDetail;
 import com.rikkei.jobs.learning.dto.response.RadarSkillResponse;
 import com.rikkei.jobs.learning.entity.LearningPathStep;
+import com.rikkei.jobs.learning.entity.StepStatus;
 import com.rikkei.jobs.learning.mapper.GapAnalysisMapper;
 import com.rikkei.jobs.learning.mapper.TargetMapper;
 import com.rikkei.jobs.learning.repository.LearningPathStepRepository;
@@ -114,15 +115,72 @@ class LearningPathServiceTest {
         return new CourseSuggestionItemResponse(g.skill(), g.current(), g.required(), g.gap(), SkillLevel.BASIC, opts);
     }
 
+    private LearningPath activeWithSteps(StepStatus... statuses) {
+        LearningPath path = new LearningPath();
+        path.setId(UUID.randomUUID());
+        when(learningPathRepository.findByUserIdAndStatus(userId, LearningPathStatus.ACTIVE))
+                .thenReturn(Optional.of(path));
+        List<LearningPathStep> list = new java.util.ArrayList<>();
+        for (StepStatus st : statuses) {
+            LearningPathStep s = new LearningPathStep();
+            s.setPathId(path.getId());
+            s.setStatus(st);
+            list.add(s);
+        }
+        when(stepRepository.findByPathIdOrderByStepOrder(path.getId())).thenReturn(list);
+        return path;
+    }
+
     @Test
     void activePathShortCircuitsBeforeAnalyze() {
-        when(learningPathRepository.existsByUserIdAndStatus(userId, LearningPathStatus.ACTIVE)).thenReturn(true);
+        activeWithSteps(StepStatus.DONE, StepStatus.DOING);
 
         assertThatThrownBy(() -> service.create(userId, AUTH))
                 .isInstanceOfSatisfying(LearningException.class,
                         e -> assertThat(e.getCode()).isEqualTo(LearningErrorCode.LEARNING_PATH_ACTIVE));
         verifyNoInteractions(gapAnalysisService);
         verifyNoInteractions(writer);
+    }
+
+    @Test
+    void createWithIncompleteActivePathIs409WithoutAnalyzing() {
+        activeWithSteps(StepStatus.TODO);
+
+        assertThatThrownBy(() -> service.create(userId, AUTH))
+                .isInstanceOfSatisfying(LearningException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(LearningErrorCode.LEARNING_PATH_ACTIVE));
+        verify(reconciler).reconcile(userId);
+        verifyNoInteractions(gapAnalysisService, courseSuggestionService, writer);
+    }
+
+    @Test
+    void createCallsReconcileFirst() {
+        GapAnalysisResponse gap = new GapAnalysisResponse(target, 100, List.of());
+        when(gapAnalysisService.analyze(userId, AUTH, null)).thenReturn(gap);
+
+        assertThatThrownBy(() -> service.create(userId, AUTH)).isInstanceOf(LearningException.class);
+
+        InOrder order = inOrder(reconciler, learningPathRepository, gapAnalysisService);
+        order.verify(reconciler).reconcile(userId);
+        order.verify(learningPathRepository).findByUserIdAndStatus(userId, LearningPathStatus.ACTIVE);
+        order.verify(gapAnalysisService).analyze(userId, AUTH, null);
+    }
+
+    @Test
+    void createWithCompletedActivePathProceeds() {
+        activeWithSteps(StepStatus.DONE, StepStatus.DONE);
+        GapItemResponse g = gapItem(UUID.randomUUID(), "JAVA", true, "30");
+        GapAnalysisResponse gap = new GapAnalysisResponse(target, 40, List.of(g));
+        when(gapAnalysisService.analyze(userId, AUTH, null)).thenReturn(gap);
+        when(courseSuggestionService.suggestionsFor(userId, gap))
+                .thenReturn(new CourseSuggestionResponse(target, List.of(suggestion(g, "C1"))));
+        LearningPathResponse response = mock(LearningPathResponse.class);
+        when(writer.create(eq(userId), any(), any(), anyInt(), anyList(), anyMap()))
+                .thenReturn(new LearningPathWriter.CreatedPath(new LearningPath(), List.of()));
+        when(mapper.toResponse(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(response);
+
+        assertThat(service.create(userId, AUTH)).isSameAs(response);
+        verify(writer).create(eq(userId), any(), any(), anyInt(), anyList(), anyMap());
     }
 
     @Test

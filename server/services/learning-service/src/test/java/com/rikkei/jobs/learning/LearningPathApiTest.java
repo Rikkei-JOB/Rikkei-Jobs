@@ -61,6 +61,7 @@ class LearningPathApiTest {
     @Autowired JwtUtils jwt;
     @Autowired EnrollmentRepository enrollmentRepository;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.rikkei.jobs.learning.service.LearningPathReconciler reconciler;
 
     @MockBean GapAnalysisService gapService;
     @MockBean LmsCourseClient lmsClient;
@@ -145,6 +146,54 @@ class LearningPathApiTest {
         call(userId)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("LEARNING_PATH_ACTIVE"));
+    }
+
+    @Test
+    void incompletePathSecondPostIs409() throws Exception {
+        UUID userId = newCandidateId();
+        stubFullGap(userId);
+
+        call(userId).andExpect(status().isCreated());
+        call(userId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("LEARNING_PATH_ACTIVE"));
+        org.junit.jupiter.api.Assertions.assertEquals(1, pathCount(userId));
+    }
+
+    @Test
+    void completedPathIsArchivedAndNewPathCreated() throws Exception {
+        UUID userId = newCandidateId();
+        stubFullGap(userId);
+        call(userId).andExpect(status().isCreated());
+        completeAllSteps(userId);
+
+        call(userId)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.steps.length()").value(3));
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, pathCountByStatus(userId, "ACTIVE"));
+        org.junit.jupiter.api.Assertions.assertEquals(1, pathCountByStatus(userId, "ARCHIVED"));
+        Integer archivedWithoutKey = jdbc.queryForObject("SELECT COUNT(*) FROM learning.learning_paths "
+                + "WHERE user_id = ? AND status = 'ARCHIVED' AND active_user_id IS NULL AND archived_at IS NOT NULL",
+                Integer.class, userId);
+        org.junit.jupiter.api.Assertions.assertEquals(1, archivedWithoutKey);
+    }
+
+    @Test
+    void completedPathButNoRemainingGapKeepsOldActive() throws Exception {
+        UUID userId = newCandidateId();
+        stubFullGap(userId);
+        call(userId).andExpect(status().isCreated());
+        completeAllSteps(userId);
+        stubGap(userId);
+
+        call(userId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NO_LEARNING_STEPS"));
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, pathCountByStatus(userId, "ACTIVE"));
+        org.junit.jupiter.api.Assertions.assertEquals(0, pathCountByStatus(userId, "ARCHIVED"));
     }
 
     @Test
@@ -246,6 +295,21 @@ class LearningPathApiTest {
     private int pathCount(UUID userId) {
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM learning.learning_paths WHERE user_id = ?", Integer.class, userId);
         return n == null ? 0 : n;
+    }
+
+    private int pathCountByStatus(UUID userId, String status) {
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM learning.learning_paths WHERE user_id = ? AND status = ?", Integer.class,
+                userId, status);
+        return n == null ? 0 : n;
+    }
+
+    /** Hoàn thành mọi bước: chèn ghi danh COMPLETED cho cả ba khoá của lộ trình rồi đối chiếu. */
+    private void completeAllSteps(UUID userId) {
+        saveEnrollment(userId, "LMS-C-JAVA-02", JAVA, EnrollmentStatus.COMPLETED, 100);
+        saveEnrollment(userId, "LMS-C-SPRING-01", REST_API, EnrollmentStatus.COMPLETED, 100);
+        saveEnrollment(userId, "LMS-C-DOCKER-01", DOCKER, EnrollmentStatus.COMPLETED, 100);
+        reconciler.reconcile(userId);
     }
 
     private void saveEnrollment(UUID userId, String courseId, UUID skillId, EnrollmentStatus status, int progress) {
