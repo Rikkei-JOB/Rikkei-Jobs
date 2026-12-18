@@ -12,7 +12,7 @@
 #   delete from learning.enrollments;
 #   delete from learning.candidate_targets;
 #   POST http://localhost:9000/mock/reset  (header X-Service-Key: dev-key)  -- xem request 0 ben duoi
-# Con so chua biet ghi "dien sau khi chay that (task 6)".
+# So lieu o duoi la ket qua chay that ngay 2026-12-18 tren DB sach (C2 x Java Backend Fresher).
 # Luu y: ve SSO chi dung 1 lan trong 60 giay; chay 1a roi 1b ngay. Token het han thi chay lai 1a, 1b.
 
 @gw = http://localhost:8080/api/v1
@@ -69,12 +69,14 @@ Content-Type: application/json
 ### 3.1 Lap lo trinh (C2) -> 201 {status:ACTIVE, progress, readiness:{atStart,current}, steps, uncovered, radar:null, synced:null}
 # Thu tu buoc: ky nang bat buoc truoc, khoang thieu lon truoc; toi da 2 khoa moi ky nang.
 # uncovered: ky nang con thieu nhung chua co khoa hoc (vd TESTING, theo seed LMS).
-# readiness.atStart: dien sau khi chay that (task 6). So buoc cu the: dien sau khi chay that (task 6).
+# Ket qua chay that (2026-12-18, C2 x Java Backend Fresher): readiness.atStart = 25, current = 25; progress {done:0,total:3,percent:0}.
+# 3 buoc: 1 OOP (bat buoc, LMS-C-JAVA-02), 2 REST_API (bat buoc, LMS-C-SPRING-01), 3 DOCKER (khong bat buoc, LMS-C-DOCKER-01).
+# uncovered (3): SPRING_BOOT va JAVA (reason SHARED_COURSE, da co khoa o buoc khac), TESTING (reason NO_COURSE).
 # @name lp
 POST {{gw}}/me/learning-path
 Authorization: Bearer {{c2Sso.response.body.accessToken}}
 
-### 3.2 Doc lo trinh (C2) -> 200, cac buoc TODO, progress.percent 0, synced true
+### 3.2 Doc lo trinh (C2) -> 200, cac buoc TODO, progress.percent 0, synced true, radar 8 ky nang (gom OOP 0/60, JAVA 65/70)
 GET {{gw}}/me/learning-path
 Authorization: Bearer {{c2Sso.response.body.accessToken}}
 
@@ -93,6 +95,15 @@ GET {{gw}}/me/learning-path
 
 ############################## 5. Vi du 2 - hoan thanh mot khoa ##############################
 
+### 5.0 Ghi danh khoa o buoc dau (C2) -> 201 {status:ENROLLED}
+# Mock chi co ban ghi ghi danh sau buoc nay; thieu buoc nay thi 5.1 tra 404 "Luot ghi danh khong ton tai".
+# Sau 5.0, doc lo trinh se thay buoc 1 la DOING. skillId = steps[0].skill.id cua 3.1 (OOP 00000000-0000-0000-0001-000000000013).
+POST {{gw}}/me/enrollments
+Authorization: Bearer {{c2Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "lmsCourseId": "{{lp.response.body.$.steps[0].course.lmsCourseId}}", "skillId": "{{lp.response.body.$.steps[0].skill.id}}" }
+
 ### 5.1 Mock danh dau khoa o buoc dau hoan thanh -> 200
 # Lay lmsCourseId tu response cua request 3.1 (buoc dau tien). Neu client khong ho tro JSONPath, thay bang ma khoa thuc te.
 PATCH {{mock}}/mock/enrollments
@@ -103,7 +114,7 @@ Content-Type: application/json
 
 ### 5.2 Doc lo trinh (C2) -> 200
 # Mong doi: buoc dau DONE, progress.percent tang so voi 3.2, radar co ca ky nang da dat, synced true.
-# Con so percent/current: dien sau khi chay that (task 6).
+# Ket qua chay that: buoc 1 DONE (enrollment COMPLETED, score 80), progress {done:1,total:3,percent:33}, readiness.current 25 -> 38, radar OOP 0 -> 80, synced true.
 GET {{gw}}/me/learning-path
 Authorization: Bearer {{c2Sso.response.body.accessToken}}
 
@@ -125,7 +136,8 @@ GET {{gw}}/me/learning-path/history
 Authorization: Bearer {{c2Sso.response.body.accessToken}}
 
 ### 6.4 Lap lo trinh moi cho ReactJS (C2) -> 201 {status:ACTIVE}
-# Cac buoc: dien sau khi chay that (task 6).
+# Ket qua chay that: 1 buoc duy nhat (1 REST_API, khong bat buoc, LMS-C-SPRING-01), readiness.atStart = 71, uncovered: CLEAN_CODE (NO_COURSE).
+# 6.2 -> 404; 6.3 -> 1 muc ARCHIVED cua Java Backend (readinessAtStart 25, progress 1/3 = 33%); 6.5/6.6 -> van ACTIVE, cung id lo trinh.
 # @name lpReact
 POST {{gw}}/me/learning-path
 Authorization: Bearer {{c2Sso.response.body.accessToken}}
@@ -144,39 +156,44 @@ Authorization: Bearer {{c2Sso.response.body.accessToken}}
 ############################## 7. Vi du 4 - hoan thanh moi buoc ##############################
 
 ### 7.1 Mock hoan thanh buoc 1 cua lo trinh ReactJS -> 200
-# Lap lai request nay voi steps[1], steps[2], ... cho den het cac buoc (so buoc: dien sau khi chay that (task 6)).
+# Lo trinh ReactJS chi co 1 buoc (xem 6.4) nen 7.1 la du; lo trinh nhieu buoc thi lap lai voi steps[1], steps[2], ...
+# Phai ghi danh truoc (POST /me/enrollments {lmsCourseId, skillId} voi khoa va ky nang cua buoc 1: LMS-C-SPRING-01, REST_API 00000000-0000-0000-0001-000000000005).
 PATCH {{mock}}/mock/enrollments
 X-Service-Key: {{mockKey}}
 Content-Type: application/json
 
 { "lmsUserId": "{{lmsUser}}", "courseId": "{{lpReact.response.body.$.steps[0].course.lmsCourseId}}", "status": "COMPLETED", "progress": 100, "score": 8 }
 
-### 7.2 Mock hoan thanh buoc 2 (neu lo trinh co tu 2 buoc tro len) -> 200
+### 7.2 Mock hoan thanh buoc 2 (CHI khi lo trinh co tu 2 buoc; lo trinh ReactJS mau chi co 1 buoc nen bo qua) -> 200
 PATCH {{mock}}/mock/enrollments
 X-Service-Key: {{mockKey}}
 Content-Type: application/json
 
 { "lmsUserId": "{{lmsUser}}", "courseId": "{{lpReact.response.body.$.steps[1].course.lmsCourseId}}", "status": "COMPLETED", "progress": 100, "score": 8 }
 
-### 7.3 Lam moi tien do (C2) -> 200, cac khoa vua hoan thanh COMPLETED
+### 7.3 Lam moi tien do (C2) -> 200, cac khoa vua hoan thanh COMPLETED (chay that: score 80.00, evidenceSynced true)
 POST {{gw}}/me/enrollments/refresh
 Authorization: Bearer {{c2Sso.response.body.accessToken}}
 
-### 7.4 Doc lo trinh (C2) -> 200, progress.percent 100 khi da hoan thanh moi buoc
+### 7.4 Doc lo trinh (C2) -> 200, progress.percent 100 khi da hoan thanh moi buoc (chay that: {done:1,total:1,percent:100}, readiness 71 -> 86, van ACTIVE)
 GET {{gw}}/me/learning-path
 Authorization: Bearer {{c2Sso.response.body.accessToken}}
 
 ### 7.5 Lap lo trinh lan nua (C2)
 # Con khoang thieu -> 201, lo trinh cu duoc luu tru va tao lo trinh moi.
 # Khong con khoang thieu -> 409 NO_LEARNING_STEPS.
+# Ket qua chay that: 409 NO_LEARNING_STEPS (ReactJS da het khoa co the hoc; CLEAN_CODE khong co khoa nen khong tao buoc moi).
 POST {{gw}}/me/learning-path
 Authorization: Bearer {{c2Sso.response.body.accessToken}}
 
 ############################## 8. Vi du 5 - mock tat ##############################
 
 ### 8.1 Doc lo trinh khi mock tat (C2) -> 200 voi synced:false
+# Dieu kien: phai con it nhat mot ghi danh chua COMPLETED (vd POST /me/enrollments khoa LMS-C-DOCKER-01, skillId DOCKER
+# 00000000-0000-0000-0001-000000000011). Neu moi ghi danh da COMPLETED thi learning-service khong goi LMS va tra synced:true.
 # TAT mock (dung tien trinh node o cong 9000) roi chay request nay. Du lieu buoc lay tu DB nen van tra 200;
 # trang thai buoc la gia tri da luu lan dong bo truoc, khong loi 503.
 # Bat lai mock (cd mock; npm start) roi chay lai 8.1 -> synced:true.
+# Ket qua chay that: mock tat -> 200 synced:false (~0.09s, khong 503); bat lai mock -> synced:true.
 GET {{gw}}/me/learning-path
 Authorization: Bearer {{c2Sso.response.body.accessToken}}
