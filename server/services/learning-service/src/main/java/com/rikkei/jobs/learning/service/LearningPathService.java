@@ -11,4 +11,11 @@ public interface LearningPathService {
      * {@code authorization} là header Bearer chuyển tiếp tới profile-service.
      */
     LearningPathResponse create(UUID userId, String authorization);
+
+    /**
+     * Đọc lộ trình ACTIVE của {@code userId}: đồng bộ ghi danh với LMS (tốt nhất có thể), cập nhật trạng thái bước,
+     * rồi tính độ sẵn sàng hiện tại, radar và kỹ năng chưa có bước. Lỗi LMS/profile không làm GET thất bại.
+     * Ném {@code LEARNING_PATH_NOT_FOUND} nếu chưa có lộ trình ACTIVE.
+     */
+    LearningPathResponse get(UUID userId, String authorization);
 }

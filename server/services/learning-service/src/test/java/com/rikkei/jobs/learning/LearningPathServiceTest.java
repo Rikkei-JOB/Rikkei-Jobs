@@ -14,6 +14,23 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+
+import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
+import com.rikkei.jobs.learning.client.CatalogSkill;
+import com.rikkei.jobs.learning.client.SkillCatalogClient;
+import com.rikkei.jobs.learning.dto.response.GapDetail;
+import com.rikkei.jobs.learning.dto.response.RadarSkillResponse;
+import com.rikkei.jobs.learning.entity.LearningPathStep;
+import com.rikkei.jobs.learning.mapper.GapAnalysisMapper;
+import com.rikkei.jobs.learning.repository.LearningPathStepRepository;
+import com.rikkei.jobs.learning.service.EnrollmentRefreshService;
+import com.rikkei.jobs.learning.service.LearningPathReconciler;
+import com.rikkei.jobs.learning.dto.response.UncoveredReason;
+import java.util.Optional;
+import org.mockito.InOrder;
 import com.rikkei.jobs.learning.dto.response.CourseOptionResponse;
 import com.rikkei.jobs.learning.dto.response.CourseSuggestionItemResponse;
 import com.rikkei.jobs.learning.dto.response.CourseSuggestionResponse;
@@ -62,6 +79,10 @@ class LearningPathServiceTest {
     @Mock SkillCourseMappingRepository skillCourseMappingRepository;
     @Mock LearningPathWriter writer;
     @Mock LearningPathMapper mapper;
+    @Mock LearningPathStepRepository stepRepository;
+    @Mock EnrollmentRefreshService refreshService;
+    @Mock LearningPathReconciler reconciler;
+    @Mock SkillCatalogClient catalogClient;
 
     LearningPathServiceImpl service;
 
@@ -71,7 +92,8 @@ class LearningPathServiceTest {
     @BeforeEach
     void setUp() {
         service = new LearningPathServiceImpl(learningPathRepository, gapAnalysisService, courseSuggestionService,
-                enrollmentRepository, skillCourseMappingRepository, writer, mapper);
+                enrollmentRepository, skillCourseMappingRepository, writer, mapper, stepRepository, refreshService,
+                reconciler, catalogClient, new GapAnalysisMapper());
         lenient().when(learningPathRepository.existsByUserIdAndStatus(userId, LearningPathStatus.ACTIVE))
                 .thenReturn(false);
         lenient().when(enrollmentRepository.findByUserIdOrderByEnrolledAtDesc(userId)).thenReturn(List.of());
@@ -179,5 +201,147 @@ class LearningPathServiceTest {
         assertThat(steps.getValue()).extracting(PathPlanner.PlannedStep::lmsCourseId)
                 .containsExactly("C-BIG", "C-SMALL", "C-OPT");
         assertThat(steps.getValue()).extracting(PathPlanner.PlannedStep::order).containsExactly(1, 2, 3);
+    }
+
+    // ---- get ----
+
+    private LearningPath activePath() {
+        LearningPath path = new LearningPath();
+        path.setId(UUID.randomUUID());
+        path.setTargetType(TargetType.POSITION);
+        path.setTargetId(target.id());
+        when(learningPathRepository.findByUserIdAndStatus(userId, LearningPathStatus.ACTIVE))
+                .thenReturn(Optional.of(path));
+        return path;
+    }
+
+    private LearningPathStep step(LearningPath path, UUID skillId, String courseId) {
+        LearningPathStep step = new LearningPathStep();
+        step.setPathId(path.getId());
+        step.setStepOrder(1);
+        step.setSkillId(skillId);
+        step.setLmsCourseId(courseId);
+        return step;
+    }
+
+    @Test
+    void getThrowsNotFoundWithoutCallingLmsWhenNoActivePath() {
+        when(learningPathRepository.findByUserIdAndStatus(userId, LearningPathStatus.ACTIVE))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.get(userId, AUTH))
+                .isInstanceOfSatisfying(LearningException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(LearningErrorCode.LEARNING_PATH_NOT_FOUND));
+        verifyNoInteractions(refreshService, reconciler, gapAnalysisService, catalogClient);
+    }
+
+    @Test
+    void getSyncsThenReconcilesInOrder() {
+        LearningPath path = activePath();
+        when(stepRepository.findByPathIdOrderByStepOrder(path.getId())).thenReturn(List.of());
+        GapAnalysisResponse analysis = new GapAnalysisResponse(target, 70, List.of());
+        when(gapAnalysisService.analyzeDetailed(userId, AUTH))
+                .thenReturn(new GapDetail(analysis, List.of(), Map.of()));
+
+        service.get(userId, AUTH);
+
+        InOrder order = inOrder(refreshService, reconciler, stepRepository, gapAnalysisService);
+        order.verify(refreshService).sync(userId);
+        order.verify(reconciler).reconcile(userId);
+        order.verify(stepRepository).findByPathIdOrderByStepOrder(path.getId());
+        order.verify(gapAnalysisService).analyzeDetailed(userId, AUTH);
+        verify(mapper).toDetailResponse(eq(path), anyList(), eq(target), eq(70), anyMap(), anyList(), anyMap(),
+                anyList(), any(), eq(true));
+    }
+
+    @Test
+    void syncFailureSetsSyncedFalseButStillReturns() {
+        for (RuntimeException ex : List.of(new LearningException(LearningErrorCode.EXTERNAL_UNAVAILABLE),
+                new ResourceNotFoundException("x"), new IllegalStateException("boom"))) {
+            org.mockito.Mockito.reset(refreshService, reconciler, mapper);
+            LearningPath path = activePath();
+            when(stepRepository.findByPathIdOrderByStepOrder(path.getId())).thenReturn(List.of());
+            when(gapAnalysisService.analyzeDetailed(userId, AUTH)).thenReturn(
+                    new GapDetail(new GapAnalysisResponse(target, 70, List.of()), List.of(), Map.of()));
+            doThrow(ex).when(refreshService).sync(userId);
+
+            service.get(userId, AUTH);
+
+            verify(reconciler).reconcile(userId);
+            verify(mapper).toDetailResponse(any(), anyList(), any(), any(), anyMap(), anyList(), anyMap(),
+                    anyList(), any(), eq(false));
+        }
+    }
+
+    @Test
+    void profileFailureNullsCurrentAndRadarKeepsSteps() {
+        LearningPath path = activePath();
+        LearningPathStep s = step(path, UUID.randomUUID(), "C1");
+        when(stepRepository.findByPathIdOrderByStepOrder(path.getId())).thenReturn(List.of(s));
+        when(gapAnalysisService.analyzeDetailed(userId, AUTH))
+                .thenThrow(new LearningException(LearningErrorCode.EXTERNAL_UNAVAILABLE));
+        when(catalogClient.catalog()).thenReturn(Map.of());
+
+        service.get(userId, AUTH);
+
+        verify(mapper).toDetailResponse(eq(path), eq(List.of(s)), any(), isNull(), anyMap(), anyList(), anyMap(),
+                eq(List.of()), isNull(), eq(true));
+    }
+
+    @Test
+    void targetFallsBackToPathTargetWhenProfileDown() {
+        LearningPath path = activePath();
+        when(stepRepository.findByPathIdOrderByStepOrder(path.getId())).thenReturn(List.of());
+        when(gapAnalysisService.analyzeDetailed(userId, AUTH)).thenThrow(new ResourceNotFoundException("x"));
+        when(catalogClient.catalog()).thenThrow(new LearningException(LearningErrorCode.EXTERNAL_UNAVAILABLE));
+
+        service.get(userId, AUTH);
+
+        ArgumentCaptor<TargetResponse> captor = ArgumentCaptor.forClass(TargetResponse.class);
+        verify(mapper).toDetailResponse(any(), anyList(), captor.capture(), any(), anyMap(), anyList(), anyMap(),
+                anyList(), any(), any());
+        assertThat(captor.getValue()).isEqualTo(new TargetResponse(TargetType.POSITION, target.id(), null));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void catalogFallbackUsedWhenProfileDown() {
+        LearningPath path = activePath();
+        UUID skillId = UUID.randomUUID();
+        when(stepRepository.findByPathIdOrderByStepOrder(path.getId()))
+                .thenReturn(List.of(step(path, skillId, "C1")));
+        when(gapAnalysisService.analyzeDetailed(userId, AUTH))
+                .thenThrow(new LearningException(LearningErrorCode.EXTERNAL_UNAVAILABLE));
+        when(catalogClient.catalog()).thenReturn(Map.of(skillId, new CatalogSkill(skillId, "JAVA", "Java")));
+
+        service.get(userId, AUTH);
+
+        ArgumentCaptor<Map<UUID, SkillRefResponse>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(mapper).toDetailResponse(any(), anyList(), any(), any(), captor.capture(), anyList(), anyMap(),
+                anyList(), any(), any());
+        assertThat(captor.getValue().get(skillId).code()).isEqualTo("JAVA");
+        assertThat(captor.getValue().get(skillId).name()).isEqualTo("Java");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void uncoveredComesFromMissingItemsWithoutStep() {
+        LearningPath path = activePath();
+        UUID covered = UUID.randomUUID();
+        UUID missingId = UUID.randomUUID();
+        when(stepRepository.findByPathIdOrderByStepOrder(path.getId()))
+                .thenReturn(List.of(step(path, covered, "C1")));
+        GapAnalysisResponse analysis = new GapAnalysisResponse(target, 55,
+                List.of(gapItem(covered, "JAVA", true, "30"), gapItem(missingId, "SQL", true, "20")));
+        when(gapAnalysisService.analyzeDetailed(userId, AUTH))
+                .thenReturn(new GapDetail(analysis, List.of(), Map.of()));
+
+        service.get(userId, AUTH);
+
+        ArgumentCaptor<List<PathPlanner.UncoveredSkill>> captor = ArgumentCaptor.forClass(List.class);
+        verify(mapper).toDetailResponse(any(), anyList(), any(), eq(55), anyMap(), anyList(), anyMap(),
+                captor.capture(), any(), any());
+        assertThat(captor.getValue()).containsExactly(
+                new PathPlanner.UncoveredSkill(missingId, UncoveredReason.NO_COURSE));
     }
 }
