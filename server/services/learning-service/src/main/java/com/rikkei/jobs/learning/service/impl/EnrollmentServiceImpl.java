@@ -16,6 +16,7 @@ import com.rikkei.jobs.learning.mapper.EnrollmentMapper;
 import com.rikkei.jobs.learning.repository.EnrollmentRepository;
 import com.rikkei.jobs.learning.repository.SkillCourseMappingRepository;
 import com.rikkei.jobs.learning.service.EnrollmentService;
+import com.rikkei.jobs.learning.service.LearningPathReconciler;
 import com.rikkei.jobs.learning.util.CourseScore;
 import java.time.Instant;
 import java.util.HashMap;
@@ -42,9 +43,26 @@ public class EnrollmentServiceImpl implements EnrollmentService {
     private final LmsIdentityClient lmsIdentityClient;
     private final LmsCourseClient lmsCourseClient;
     private final EnrollmentMapper mapper;
+    private final LearningPathReconciler learningPathReconciler;
 
     @Override
     public EnrollmentResponse enroll(UUID userId, EnrollRequest request) {
+        EnrollmentResponse response = doEnroll(userId, request);
+        // Chỉ chạy khi ghi danh thành công (kể cả hồi phục từ LMS 409); ngoại lệ đã thoát ra ở trên.
+        notifyLearningPath(userId);
+        return response;
+    }
+
+    /** Cập nhật lộ trình học; lỗi chỉ log WARN, không bao giờ làm hỏng luồng ghi danh. */
+    private void notifyLearningPath(UUID userId) {
+        try {
+            learningPathReconciler.reconcile(userId);
+        } catch (RuntimeException ex) {
+            log.warn("Không cập nhật được lộ trình học của người dùng {} sau khi ghi danh: {}", userId, ex.toString());
+        }
+    }
+
+    private EnrollmentResponse doEnroll(UUID userId, EnrollRequest request) {
         SkillCourseMapping mapping = mappingRepository
                 .findByLmsCourseIdAndSkillId(request.lmsCourseId(), request.skillId())
                 .orElseThrow(() -> new ResourceNotFoundException("Khoá học không phù hợp với kỹ năng đã chọn"));
