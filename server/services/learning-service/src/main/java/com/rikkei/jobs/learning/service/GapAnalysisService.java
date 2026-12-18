@@ -1,6 +1,7 @@
 package com.rikkei.jobs.learning.service;
 
 import com.rikkei.jobs.learning.dto.response.GapAnalysisResponse;
+import com.rikkei.jobs.learning.dto.response.GapDetail;
 import java.util.UUID;
 
 /** Dịch vụ phân tích khoảng thiếu năng lực của ứng viên so với mục tiêu nghề nghiệp. */
@@ -12,4 +13,10 @@ public interface GapAnalysisService {
      * tới profile-service.
      */
     GapAnalysisResponse analyze(UUID userId, String authorization, UUID previewJobId);
+
+    /**
+     * Như {@link #analyze} với mục tiêu đã lưu, nhưng trả thêm radar gồm cả kỹ năng đã đạt ({@code gap = 0})
+     * và danh mục kỹ năng đã dùng để các bước sau tái sử dụng.
+     */
+    GapDetail analyzeDetailed(UUID userId, String authorization);
 }

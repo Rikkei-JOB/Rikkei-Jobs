@@ -3,6 +3,7 @@ package com.rikkei.jobs.learning.mapper;
 import com.rikkei.jobs.learning.client.CatalogSkill;
 import com.rikkei.jobs.learning.dto.response.GapAnalysisResponse;
 import com.rikkei.jobs.learning.dto.response.GapItemResponse;
+import com.rikkei.jobs.learning.dto.response.RadarSkillResponse;
 import com.rikkei.jobs.learning.dto.response.SkillRefResponse;
 import com.rikkei.jobs.learning.dto.response.TargetResponse;
 import com.rikkei.jobs.learning.entity.GapResult;
@@ -45,6 +46,13 @@ public class GapAnalysisMapper {
                 .map(item -> toItemResponse(item, catalog))
                 .toList();
         return new GapAnalysisResponse(target, outcome.readiness(), items);
+    }
+
+    /** Tạo danh sách radar cho mọi kỹ năng trong kết quả (kể cả đã đạt, {@code gap = 0}), giữ nguyên thứ tự. */
+    public List<RadarSkillResponse> toRadar(GapOutcome outcome, Map<UUID, CatalogSkill> catalog) {
+        return outcome.items().stream()
+                .map(item -> new RadarSkillResponse(skillRef(item.skillId(), catalog), item.current(), item.required()))
+                .toList();
     }
 
     /**
