@@ -2,6 +2,7 @@ package com.rikkei.jobs.learning;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rikkei.jobs.learning.dto.response.LearningPathHistoryItemResponse;
 import com.rikkei.jobs.learning.dto.response.LearningPathResponse;
 import com.rikkei.jobs.learning.dto.response.RadarSkillResponse;
 import com.rikkei.jobs.learning.dto.response.SkillRefResponse;
@@ -154,5 +155,35 @@ class LearningPathMapperTest {
         assertThat(r.synced()).isNull();
         assertThat(r.readiness().current()).isNull();
         assertThat(r.steps()).hasSize(2);
+    }
+
+    @Test
+    void historyItemMapsFieldsAndPercent() {
+        LearningPath p = path();
+        p.setStatus(LearningPathStatus.ARCHIVED);
+        p.setArchivedAt(Instant.parse("2026-12-19T00:00:00Z"));
+        LearningPathHistoryItemResponse r = mapper.toHistoryItem(p, target, 2, 3);
+        assertThat(r.id()).isEqualTo(p.getId());
+        assertThat(r.target()).isEqualTo(target);
+        assertThat(r.createdAt()).isEqualTo(p.getCreatedAt());
+        assertThat(r.archivedAt()).isEqualTo(Instant.parse("2026-12-19T00:00:00Z"));
+        assertThat(r.readinessAtStart()).isEqualTo(40);
+        assertThat(r.progress().done()).isEqualTo(2);
+        assertThat(r.progress().total()).isEqualTo(3);
+        assertThat(r.progress().percent()).isEqualTo(67);
+    }
+
+    @Test
+    void historyItemWithZeroTotalHasZeroPercent() {
+        LearningPathHistoryItemResponse r = mapper.toHistoryItem(path(), target, 0, 0);
+        assertThat(r.progress().percent()).isZero();
+    }
+
+    @Test
+    void historyItemKeepsNullTargetName() {
+        TargetResponse noName = new TargetResponse(TargetType.JOB, UUID.randomUUID(), null);
+        LearningPathHistoryItemResponse r = mapper.toHistoryItem(path(), noName, 1, 2);
+        assertThat(r.target().name()).isNull();
+        assertThat(r.target().type()).isEqualTo(TargetType.JOB);
     }
 }

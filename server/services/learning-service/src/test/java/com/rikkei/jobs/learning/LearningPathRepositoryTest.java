@@ -88,6 +88,83 @@ class LearningPathRepositoryTest {
                 .isTrue();
     }
 
+    @Test
+    void historyQueryIsNewestArchivedFirstAndCapped() {
+        UUID userId = UUID.randomUUID();
+        Instant base = Instant.parse("2026-01-01T00:00:00Z");
+        for (int i = 0; i < 55; i++) {
+            newArchivedPath(userId, base.plusSeconds(i));
+        }
+
+        List<LearningPath> history = pathRepository.findTop50ByUserIdAndStatusOrderByArchivedAtDescCreatedAtDesc(
+                userId, LearningPathStatus.ARCHIVED);
+
+        assertThat(history).hasSize(50);
+        assertThat(history.get(0).getArchivedAt()).isEqualTo(base.plusSeconds(54));
+        assertThat(history.get(49).getArchivedAt()).isEqualTo(base.plusSeconds(5));
+        assertThat(history).extracting(LearningPath::getArchivedAt).isSortedAccordingTo(
+                java.util.Comparator.reverseOrder());
+    }
+
+    @Test
+    void historyQueryIgnoresOtherUsersAndActive() {
+        UUID userId = UUID.randomUUID();
+        LearningPath mine = newArchivedPath(userId, Instant.parse("2026-02-01T00:00:00Z"));
+        newArchivedPath(UUID.randomUUID(), Instant.parse("2026-02-02T00:00:00Z"));
+        newPath(userId, LearningPathStatus.ACTIVE);
+
+        List<LearningPath> history = pathRepository.findTop50ByUserIdAndStatusOrderByArchivedAtDescCreatedAtDesc(
+                userId, LearningPathStatus.ARCHIVED);
+
+        assertThat(history).extracting(LearningPath::getId).containsExactly(mine.getId());
+    }
+
+    @Test
+    void findByPathIdInReturnsStepsOfAllGivenPaths() {
+        UUID userId = UUID.randomUUID();
+        LearningPath p1 = newArchivedPath(userId, Instant.parse("2026-03-01T00:00:00Z"));
+        LearningPath p2 = newArchivedPath(userId, Instant.parse("2026-03-02T00:00:00Z"));
+        LearningPath p3 = newArchivedPath(userId, Instant.parse("2026-03-03T00:00:00Z"));
+        addStep(p1.getId(), 1);
+        addStep(p1.getId(), 2);
+        addStep(p2.getId(), 1);
+        addStep(p3.getId(), 1);
+
+        List<LearningPathStep> steps = stepRepository.findByPathIdIn(List.of(p1.getId(), p2.getId()));
+
+        assertThat(steps).hasSize(3);
+        assertThat(steps).extracting(LearningPathStep::getPathId).containsOnly(p1.getId(), p2.getId());
+    }
+
+    private void addStep(UUID pathId, int order) {
+        tx.executeWithoutResult(
+                s -> {
+                    LearningPathStep step = new LearningPathStep();
+                    step.setPathId(pathId);
+                    step.setStepOrder(order);
+                    step.setSkillId(UUID.randomUUID());
+                    step.setLmsCourseId("TEST-" + UUID.randomUUID());
+                    step.setMandatory(true);
+                    step.setStatus(StepStatus.TODO);
+                    em.persist(step);
+                });
+    }
+
+    private LearningPath newArchivedPath(UUID userId, Instant archivedAt) {
+        LearningPath p = new LearningPath();
+        p.setUserId(userId);
+        p.setTargetType(TargetType.POSITION);
+        p.setTargetId(UUID.randomUUID());
+        p.setReadinessAtStart(50);
+        p.setStatus(LearningPathStatus.ARCHIVED);
+        p.setCreatedAt(archivedAt.minusSeconds(10));
+        p.setArchivedAt(archivedAt);
+        p.setActiveUserId(null);
+        LearningPath saved = pathRepository.save(p);
+        pathIds.add(saved.getId());
+        return saved;
+    }
+
     private LearningPath newPath(UUID userId, LearningPathStatus status) {
         LearningPath p = new LearningPath();
         p.setUserId(userId);

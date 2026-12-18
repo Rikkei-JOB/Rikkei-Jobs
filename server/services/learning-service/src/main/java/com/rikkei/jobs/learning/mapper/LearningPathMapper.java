@@ -1,5 +1,6 @@
 package com.rikkei.jobs.learning.mapper;
 
+import com.rikkei.jobs.learning.dto.response.LearningPathHistoryItemResponse;
 import com.rikkei.jobs.learning.dto.response.LearningPathResponse;
 import com.rikkei.jobs.learning.dto.response.PathCourseResponse;
 import com.rikkei.jobs.learning.dto.response.PathProgressResponse;
@@ -78,6 +79,18 @@ public class LearningPathMapper {
                 uncoveredResponses,
                 radar,
                 synced);
+    }
+
+    /** Dựng một mục lịch sử lộ trình đã lưu trữ; tiến độ tính từ số bước đã xong và tổng số bước. */
+    public LearningPathHistoryItemResponse toHistoryItem(
+            LearningPath path, TargetResponse target, int done, int total) {
+        return new LearningPathHistoryItemResponse(
+                path.getId(),
+                target,
+                path.getCreatedAt(),
+                path.getArchivedAt(),
+                path.getReadinessAtStart(),
+                new PathProgressResponse(done, total, PathProgress.percent(done, total)));
     }
 
     private PathStepResponse step(
