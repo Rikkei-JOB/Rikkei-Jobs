@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,6 +26,7 @@ import com.rikkei.jobs.learning.exception.LearningException;
 import com.rikkei.jobs.learning.mapper.EnrollmentMapper;
 import com.rikkei.jobs.learning.repository.EnrollmentRepository;
 import com.rikkei.jobs.learning.repository.SkillCourseMappingRepository;
+import com.rikkei.jobs.learning.service.LearningPathReconciler;
 import com.rikkei.jobs.learning.service.impl.EnrollmentServiceImpl;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -59,13 +61,16 @@ class EnrollmentServiceTest {
     private LmsIdentityClient lmsIdentityClient;
     @Mock
     private LmsCourseClient lmsCourseClient;
+    @Mock
+    private LearningPathReconciler learningPathReconciler;
 
     private EnrollmentServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new EnrollmentServiceImpl(
-                mappingRepository, enrollmentRepository, lmsIdentityClient, lmsCourseClient, new EnrollmentMapper());
+                mappingRepository, enrollmentRepository, lmsIdentityClient, lmsCourseClient, new EnrollmentMapper(),
+                learningPathReconciler);
     }
 
     private static SkillCourseMapping mapping(String courseId, UUID skillId, String name) {
@@ -334,6 +339,64 @@ class EnrollmentServiceTest {
 
         assertThat(response.lmsCourseId()).isEqualTo(COURSE);
         assertThat(response.courseName()).isEqualTo(COURSE_NAME);
+    }
+
+    // ---- móc lộ trình học (DT-03) ----
+
+    @Test
+    void reconcileCalledAfterEnroll() {
+        stubMappingFound();
+        when(enrollmentRepository.existsByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(false);
+        when(lmsIdentityClient.lmsUserId(USER_ID)).thenReturn(LMS_USER);
+        when(lmsCourseClient.enroll(LMS_USER, COURSE)).thenReturn(lmsEnrollment(Instant.now()));
+        stubSaveEcho();
+
+        service.enroll(USER_ID, request());
+
+        InOrder order = inOrder(enrollmentRepository, learningPathReconciler);
+        order.verify(enrollmentRepository).save(any(Enrollment.class));
+        order.verify(learningPathReconciler).reconcile(USER_ID);
+    }
+
+    @Test
+    void reconcileCalledAfterRecoveryFromLms409() {
+        stub409OnEnroll();
+        when(enrollmentRepository.findByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(Optional.empty());
+        when(lmsCourseClient.enrollments(LMS_USER)).thenReturn(List.of(
+                new LmsEnrollment(LMS_USER, COURSE, 100, new BigDecimal("8"), "COMPLETED", Instant.now())));
+        stubSaveEcho();
+
+        service.enroll(USER_ID, request());
+
+        verify(learningPathReconciler).reconcile(USER_ID);
+    }
+
+    @Test
+    void reconcileNotCalledWhenEnrollFails() {
+        stubMappingFound();
+        when(enrollmentRepository.existsByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(false);
+        when(lmsIdentityClient.lmsUserId(USER_ID)).thenReturn(LMS_USER);
+        when(lmsCourseClient.enroll(LMS_USER, COURSE))
+                .thenThrow(new LearningException(LearningErrorCode.EXTERNAL_UNAVAILABLE));
+
+        assertThatThrownBy(() -> service.enroll(USER_ID, request())).isInstanceOf(LearningException.class);
+
+        verifyNoInteractions(learningPathReconciler);
+    }
+
+    @Test
+    void reconcileFailureDoesNotBreakEnroll() {
+        stubMappingFound();
+        when(enrollmentRepository.existsByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(false);
+        when(lmsIdentityClient.lmsUserId(USER_ID)).thenReturn(LMS_USER);
+        when(lmsCourseClient.enroll(LMS_USER, COURSE)).thenReturn(lmsEnrollment(Instant.now()));
+        stubSaveEcho();
+        doThrow(new IllegalStateException("reconcile lỗi")).when(learningPathReconciler).reconcile(USER_ID);
+
+        EnrollmentResponse response = service.enroll(USER_ID, request());
+
+        assertThat(response.lmsCourseId()).isEqualTo(COURSE);
+        verify(learningPathReconciler).reconcile(USER_ID);
     }
 
     // ------------------------------------------------------------------ list

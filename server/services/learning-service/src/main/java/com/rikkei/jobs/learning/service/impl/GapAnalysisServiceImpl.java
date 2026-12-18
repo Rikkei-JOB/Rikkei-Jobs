@@ -4,6 +4,7 @@ import com.rikkei.jobs.learning.client.CatalogSkill;
 import com.rikkei.jobs.learning.client.ProfileSkillClient;
 import com.rikkei.jobs.learning.client.SkillCatalogClient;
 import com.rikkei.jobs.learning.dto.response.GapAnalysisResponse;
+import com.rikkei.jobs.learning.dto.response.GapDetail;
 import com.rikkei.jobs.learning.dto.response.TargetResponse;
 import com.rikkei.jobs.learning.mapper.GapAnalysisMapper;
 import com.rikkei.jobs.learning.service.GapAnalysisService;
@@ -41,6 +42,24 @@ public class GapAnalysisServiceImpl implements GapAnalysisService {
 
     @Override
     public GapAnalysisResponse analyze(UUID userId, String authorization, UUID previewJobId) {
+        Computed c = compute(userId, authorization, previewJobId);
+        return mapper.toResponse(c.targetResponse(), c.outcome(), c.catalog());
+    }
+
+    @Override
+    public GapDetail analyzeDetailed(UUID userId, String authorization) {
+        Computed c = compute(userId, authorization, null);
+        return new GapDetail(
+                mapper.toResponse(c.targetResponse(), c.outcome(), c.catalog()),
+                mapper.toRadar(c.outcome(), c.catalog()),
+                c.catalog());
+    }
+
+    /** Kết quả tính dùng chung: mục tiêu, outcome và danh mục kỹ năng. */
+    private record Computed(TargetResponse targetResponse, GapOutcome outcome, Map<UUID, CatalogSkill> catalog) {}
+
+    /** Phân giải mục tiêu, tính khoảng thiếu và ghi snapshot đúng một lần cho mỗi lời gọi. */
+    private Computed compute(UUID userId, String authorization, UUID previewJobId) {
         ResolvedTarget target = resolver.resolve(userId, previewJobId);
         Map<UUID, BigDecimal> verifiedScores = profileSkillClient.verifiedScores(userId, authorization);
         Map<UUID, CatalogSkill> catalog = skillCatalogClient.catalog();
@@ -60,6 +79,6 @@ public class GapAnalysisServiceImpl implements GapAnalysisService {
             log.warn("Bỏ qua lỗi ghi đồng thời snapshot khoảng thiếu của user {}", userId, ex);
         }
 
-        return mapper.toResponse(new TargetResponse(target.type(), target.id(), target.name()), outcome, catalog);
+        return new Computed(new TargetResponse(target.type(), target.id(), target.name()), outcome, catalog);
     }
 }

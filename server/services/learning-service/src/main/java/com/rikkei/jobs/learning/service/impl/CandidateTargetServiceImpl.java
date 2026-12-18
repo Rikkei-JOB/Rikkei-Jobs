@@ -14,13 +14,16 @@ import com.rikkei.jobs.learning.mapper.TargetMapper;
 import com.rikkei.jobs.learning.repository.CandidateTargetRepository;
 import com.rikkei.jobs.learning.repository.TargetPositionRepository;
 import com.rikkei.jobs.learning.service.CandidateTargetService;
+import com.rikkei.jobs.learning.service.LearningPathReconciler;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /** Triển khai dịch vụ chọn và xem lại mục tiêu nghề nghiệp của ứng viên. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CandidateTargetServiceImpl implements CandidateTargetService {
@@ -31,6 +34,7 @@ public class CandidateTargetServiceImpl implements CandidateTargetService {
     private final TargetPositionRepository targetPositions;
     private final JobSkillClient jobSkillClient;
     private final TargetMapper targetMapper;
+    private final LearningPathReconciler reconciler;
 
     @Override
     public TargetResponse setTarget(UUID userId, SetTargetRequest request) {
@@ -42,12 +46,14 @@ public class CandidateTargetServiceImpl implements CandidateTargetService {
                     .findById(request.positionId())
                     .orElseThrow(() -> new ResourceNotFoundException(POSITION_NOT_FOUND));
             saveTarget(userId, position.getId(), null);
+            archiveDriftedPath(userId);
             return targetMapper.toTarget(position);
         }
 
         UUID jobId = request.jobId();
         JobRequirements requirements = jobSkillClient.jobRequirements(jobId);
         saveTarget(userId, null, jobId);
+        archiveDriftedPath(userId);
         return targetMapper.toJobTarget(jobId, requirements.title());
     }
 
@@ -72,6 +78,15 @@ public class CandidateTargetServiceImpl implements CandidateTargetService {
             return targetMapper.toJobTarget(jobId, requirements.title());
         } catch (ResourceNotFoundException ex) {
             return targetMapper.toJobTarget(jobId, null);
+        }
+    }
+
+    /** Đóng lộ trình ACTIVE lệch mục tiêu mới; lỗi ở đây không được làm hỏng việc đổi mục tiêu (GET sẽ tự đối chiếu lại). */
+    private void archiveDriftedPath(UUID userId) {
+        try {
+            reconciler.reconcile(userId);
+        } catch (RuntimeException ex) {
+            log.warn("Không lưu trữ được lộ trình lệch mục tiêu của user {}", userId, ex);
         }
     }
 

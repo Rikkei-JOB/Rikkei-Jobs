@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rikkei.jobs.learning.client.CatalogSkill;
 import com.rikkei.jobs.learning.dto.response.GapAnalysisResponse;
 import com.rikkei.jobs.learning.dto.response.GapItemResponse;
+import com.rikkei.jobs.learning.dto.response.RadarSkillResponse;
 import com.rikkei.jobs.learning.dto.response.SkillRefResponse;
 import com.rikkei.jobs.learning.dto.response.TargetResponse;
 import com.rikkei.jobs.learning.entity.GapResult;
@@ -137,6 +138,24 @@ class GapAnalysisMapperTest {
         assertRow(rows.get(1), SKILL_GIT, true, 50, "90.00", "0.00");
         assertRow(rows.get(2), SKILL_JAVA, false, 70, "49.12", "20.88");
         assertRow(rows.get(3), SKILL_SQL, false, 60, "81.15", "0.00");
+    }
+
+    @Test
+    void toRadarIncludesAchievedSkillsInOrder() {
+        GapOutcome outcome = new GapOutcome(50, List.of(
+                new GapItem(SKILL_OOP, "OOP", true, 60, new BigDecimal("0.00"), new BigDecimal("60.00"), GapPriority.HIGH),
+                new GapItem(SKILL_GIT, "GIT", true, 50, new BigDecimal("90.00"), new BigDecimal("0.00"), GapPriority.LOW)));
+        Map<UUID, CatalogSkill> catalog = Map.of(
+                SKILL_OOP, new CatalogSkill(SKILL_OOP, "OOP", "Lập trình hướng đối tượng"));
+
+        List<RadarSkillResponse> radar = mapper.toRadar(outcome, catalog);
+
+        assertThat(radar).containsExactly(
+                new RadarSkillResponse(
+                        new SkillRefResponse(SKILL_OOP, "OOP", "Lập trình hướng đối tượng"), new BigDecimal("0.00"), 60),
+                new RadarSkillResponse(
+                        new SkillRefResponse(SKILL_GIT, SKILL_GIT.toString(), SKILL_GIT.toString()),
+                        new BigDecimal("90.00"), 50));
     }
 
     private static void assertRow(
