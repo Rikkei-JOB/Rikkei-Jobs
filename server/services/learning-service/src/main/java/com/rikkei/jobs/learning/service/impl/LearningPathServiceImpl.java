@@ -120,7 +120,7 @@ public class LearningPathServiceImpl implements LearningPathService {
         LearningPathWriter.CreatedPath created;
         try {
             created = writer.create(userId, gap.target().type(), gap.target().id(), gap.readiness(),
-                    plan.steps(), enrollmentsByCourse);
+                    plan.steps(), enrollmentsByCourse, active.map(LearningPath::getId).orElse(null));
         } catch (DataIntegrityViolationException e) {
             // Hai yêu cầu đồng thời: khoá duy nhất active_user_id chặn yêu cầu đến sau.
             throw new LearningException(LearningErrorCode.LEARNING_PATH_ACTIVE);

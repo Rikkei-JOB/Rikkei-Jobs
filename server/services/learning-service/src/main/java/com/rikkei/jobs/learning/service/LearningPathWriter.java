@@ -6,6 +6,8 @@ import com.rikkei.jobs.learning.entity.LearningPathStatus;
 import com.rikkei.jobs.learning.entity.LearningPathStep;
 import com.rikkei.jobs.learning.entity.StepStatus;
 import com.rikkei.jobs.learning.entity.TargetType;
+import com.rikkei.jobs.learning.exception.LearningErrorCode;
+import com.rikkei.jobs.learning.exception.LearningException;
 import com.rikkei.jobs.learning.util.PathPlanner;
 import com.rikkei.jobs.learning.util.StepStatusRule;
 import jakarta.persistence.EntityManager;
@@ -36,9 +38,29 @@ public class LearningPathWriter {
     @Transactional
     public CreatedPath create(UUID userId, TargetType type, UUID targetId, int readinessAtStart,
             List<PathPlanner.PlannedStep> steps, Map<String, Enrollment> enrollmentsByCourse) {
+        return doCreate(userId, type, targetId, readinessAtStart, steps, enrollmentsByCourse, false, null);
+    }
+
+    /**
+     * Như {@link #create(UUID, TargetType, UUID, int, List, Map)} nhưng chỉ lưu trữ đúng lộ trình ACTIVE mà
+     * nơi gọi đã thấy ({@code expectedActivePathId}, null nếu lúc đó chưa có). Nếu lúc ghi lộ trình ACTIVE
+     * đã khác (yêu cầu đồng thời vừa thay nó) thì ném 409 {@code LEARNING_PATH_ACTIVE} thay vì lưu trữ nhầm
+     * lộ trình mới tạo.
+     */
+    @Transactional
+    public CreatedPath create(UUID userId, TargetType type, UUID targetId, int readinessAtStart,
+            List<PathPlanner.PlannedStep> steps, Map<String, Enrollment> enrollmentsByCourse,
+            UUID expectedActivePathId) {
+        return doCreate(userId, type, targetId, readinessAtStart, steps, enrollmentsByCourse, true,
+                expectedActivePathId);
+    }
+
+    private CreatedPath doCreate(UUID userId, TargetType type, UUID targetId, int readinessAtStart,
+            List<PathPlanner.PlannedStep> steps, Map<String, Enrollment> enrollmentsByCourse,
+            boolean checkExpected, UUID expectedActivePathId) {
         Instant now = Instant.now();
 
-        archiveCompletedActivePath(userId, now);
+        archiveCompletedActivePath(userId, now, checkExpected, expectedActivePathId);
 
         LearningPath path = new LearningPath();
         path.setUserId(userId);
@@ -77,13 +99,21 @@ public class LearningPathWriter {
      * Lưu trữ lộ trình ACTIVE của chính {@code userId} nếu mọi bước đã DONE (cùng transaction với việc tạo mới).
      * Lộ trình còn bước chưa xong được để nguyên để khoá duy nhất {@code active_user_id} chặn lộ trình mới.
      */
-    private void archiveCompletedActivePath(UUID userId, Instant now) {
+    private void archiveCompletedActivePath(UUID userId, Instant now, boolean checkExpected,
+            UUID expectedActivePathId) {
         List<LearningPath> active = entityManager
                 .createQuery("select p from LearningPath p where p.userId = :userId and p.status = :status",
                         LearningPath.class)
                 .setParameter("userId", userId)
                 .setParameter("status", LearningPathStatus.ACTIVE)
                 .getResultList();
+        if (checkExpected) {
+            for (LearningPath current : active) {
+                if (!current.getId().equals(expectedActivePathId)) {
+                    throw new LearningException(LearningErrorCode.LEARNING_PATH_ACTIVE);
+                }
+            }
+        }
         for (LearningPath old : active) {
             List<LearningPathStep> oldSteps = entityManager
                     .createQuery("select s from LearningPathStep s where s.pathId = :pathId", LearningPathStep.class)

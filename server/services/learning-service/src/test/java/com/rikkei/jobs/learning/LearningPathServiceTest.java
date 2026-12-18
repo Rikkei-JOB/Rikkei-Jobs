@@ -175,12 +175,12 @@ class LearningPathServiceTest {
         when(courseSuggestionService.suggestionsFor(userId, gap))
                 .thenReturn(new CourseSuggestionResponse(target, List.of(suggestion(g, "C1"))));
         LearningPathResponse response = mock(LearningPathResponse.class);
-        when(writer.create(eq(userId), any(), any(), anyInt(), anyList(), anyMap()))
+        when(writer.create(eq(userId), any(), any(), anyInt(), anyList(), anyMap(), any()))
                 .thenReturn(new LearningPathWriter.CreatedPath(new LearningPath(), List.of()));
         when(mapper.toResponse(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(response);
 
         assertThat(service.create(userId, AUTH)).isSameAs(response);
-        verify(writer).create(eq(userId), any(), any(), anyInt(), anyList(), anyMap());
+        verify(writer).create(eq(userId), any(), any(), anyInt(), anyList(), anyMap(), any());
     }
 
     @Test
@@ -225,7 +225,7 @@ class LearningPathServiceTest {
         when(gapAnalysisService.analyze(userId, AUTH, null)).thenReturn(gap);
         when(courseSuggestionService.suggestionsFor(userId, gap))
                 .thenReturn(new CourseSuggestionResponse(target, List.of(suggestion(g, "C1"))));
-        when(writer.create(eq(userId), any(), any(), anyInt(), anyList(), anyMap()))
+        when(writer.create(eq(userId), any(), any(), anyInt(), anyList(), anyMap(), any()))
                 .thenThrow(new DataIntegrityViolationException("dup"));
 
         assertThatThrownBy(() -> service.create(userId, AUTH))
@@ -249,7 +249,7 @@ class LearningPathServiceTest {
                 List.of(suggestion(gOpt, "C-OPT"), suggestion(gSmall, "C-SMALL"), suggestion(gBig, "C-BIG"))));
         LearningPath path = new LearningPath();
         LearningPathResponse response = mock(LearningPathResponse.class);
-        when(writer.create(eq(userId), any(), any(), anyInt(), anyList(), anyMap()))
+        when(writer.create(eq(userId), any(), any(), anyInt(), anyList(), anyMap(), any()))
                 .thenReturn(new LearningPathWriter.CreatedPath(path, List.of()));
         when(mapper.toResponse(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(response);
 
@@ -257,7 +257,7 @@ class LearningPathServiceTest {
 
         assertThat(result).isSameAs(response);
         ArgumentCaptor<List<PathPlanner.PlannedStep>> steps = ArgumentCaptor.forClass(List.class);
-        verify(writer).create(eq(userId), eq(TargetType.POSITION), eq(target.id()), eq(40), steps.capture(), anyMap());
+        verify(writer).create(eq(userId), eq(TargetType.POSITION), eq(target.id()), eq(40), steps.capture(), anyMap(), any());
         assertThat(steps.getValue()).extracting(PathPlanner.PlannedStep::lmsCourseId)
                 .containsExactly("C-BIG", "C-SMALL", "C-OPT");
         assertThat(steps.getValue()).extracting(PathPlanner.PlannedStep::order).containsExactly(1, 2, 3);

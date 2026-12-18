@@ -10,6 +10,7 @@ import com.rikkei.jobs.learning.entity.LearningPathStatus;
 import com.rikkei.jobs.learning.entity.LearningPathStep;
 import com.rikkei.jobs.learning.entity.StepStatus;
 import com.rikkei.jobs.learning.entity.TargetType;
+import com.rikkei.jobs.learning.exception.LearningException;
 import com.rikkei.jobs.learning.repository.LearningPathRepository;
 import com.rikkei.jobs.learning.repository.LearningPathStepRepository;
 import com.rikkei.jobs.learning.service.LearningPathWriter;
@@ -137,6 +138,38 @@ class LearningPathWriterTest {
         LearningPath active = paths.findByUserIdAndStatus(userId, LearningPathStatus.ACTIVE).orElseThrow();
         assertThat(active.getId()).isEqualTo(fresh.path().getId());
         assertThat(steps.findByPathIdOrderByStepOrder(old.path().getId())).hasSize(1);
+    }
+
+    @Test
+    void createWithStaleExpectedActivePathIsRejectedAndKeepsNewerPath() {
+        UUID userId = newUserId();
+        var current = writer.create(userId, TargetType.POSITION, UUID.randomUUID(), 10,
+                List.of(step(1, "C1")), Map.of("C1", enrollment(EnrollmentStatus.COMPLETED, null)));
+
+        // Yêu cầu đến sau chỉ thấy lộ trình đã bị thay (id cũ) nên không được lưu trữ lộ trình hiện tại.
+        assertThatThrownBy(() -> writer.create(userId, TargetType.JOB, UUID.randomUUID(), 20,
+                List.of(step(1, "C2")), Map.of(), UUID.randomUUID()))
+                .isInstanceOf(LearningException.class);
+
+        LearningPath still = paths.findById(current.path().getId()).orElseThrow();
+        assertThat(still.getStatus()).isEqualTo(LearningPathStatus.ACTIVE);
+        assertThat(still.getArchivedAt()).isNull();
+        assertThat(paths.findAll().stream().filter(p -> userId.equals(p.getUserId()))).hasSize(1);
+    }
+
+    @Test
+    void createWithMatchingExpectedActivePathArchivesIt() {
+        UUID userId = newUserId();
+        var old = writer.create(userId, TargetType.POSITION, UUID.randomUUID(), 10,
+                List.of(step(1, "C1")), Map.of("C1", enrollment(EnrollmentStatus.COMPLETED, null)));
+
+        var fresh = writer.create(userId, TargetType.JOB, UUID.randomUUID(), 20,
+                List.of(step(1, "C2")), Map.of(), old.path().getId());
+
+        assertThat(paths.findById(old.path().getId()).orElseThrow().getStatus())
+                .isEqualTo(LearningPathStatus.ARCHIVED);
+        assertThat(paths.findByUserIdAndStatus(userId, LearningPathStatus.ACTIVE).orElseThrow().getId())
+                .isEqualTo(fresh.path().getId());
     }
 
     @Test
