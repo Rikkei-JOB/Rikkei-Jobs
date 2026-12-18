@@ -12,6 +12,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -43,5 +44,22 @@ public class LearningPathController {
             @AuthenticationPrincipal AuthPrincipal principal,
             @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         return learningPathService.create(principal.getUserId(), authorization);
+    }
+
+    @Operation(
+            summary = "Xem lộ trình học hiện tại",
+            description = "Vai trò: CANDIDATE. Đồng bộ ghi danh với LMS (nếu lỗi vẫn trả 200 với synced=false), cập nhật "
+                    + "trạng thái từng bước rồi trả lộ trình ACTIVE kèm tiến độ, mức sẵn sàng hiện tại, radar và kỹ năng "
+                    + "chưa có khoá học. Khi không lấy được số liệu từ profile-service thì readiness.current và radar là null.")
+    @ApiResponse(responseCode = "200", description = "Lộ trình ACTIVE của ứng viên")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải ứng viên")
+    @ApiResponse(responseCode = "404", description = "LEARNING_PATH_NOT_FOUND: ứng viên chưa có lộ trình đang chạy")
+    @GetMapping("/me/learning-path")
+    @PreAuthorize(Roles.CANDIDATE)
+    public LearningPathResponse get(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        return learningPathService.get(principal.getUserId(), authorization);
     }
 }
