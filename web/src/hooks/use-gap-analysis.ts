@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/hooks/use-auth-store";
+import { pathKeys } from "@/hooks/use-learning-path";
 import type { SetTargetPayload } from "@/interface/gap-analysis";
 import { ApiError } from "@/services/api";
 import { gapAnalysisService } from "@/services/gap-analysis.service";
@@ -57,6 +58,7 @@ export function useSetTarget() {
     onSuccess: (target) => {
       queryClient.setQueryData(gapKeys.target(viewerId), target);
       void queryClient.invalidateQueries({ queryKey: gapKeys.analysisAll(viewerId) });
+      void queryClient.invalidateQueries({ queryKey: pathKeys.all(viewerId) });
     },
   });
 }
