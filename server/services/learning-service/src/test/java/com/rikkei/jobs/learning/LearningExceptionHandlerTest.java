@@ -63,6 +63,13 @@ class LearningExceptionHandlerTest {
                 .andExpect(jsonPath("$.code").value("NO_LEARNING_STEPS"));
     }
 
+    @Test
+    void returns404WhenLearningPathNotFoundThrown() throws Exception {
+        mvc.perform(get("/path-not-found"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("LEARNING_PATH_NOT_FOUND"));
+    }
+
     @RestController
     static class ThrowingController {
 
@@ -90,6 +97,11 @@ class LearningExceptionHandlerTest {
         @GetMapping("/no-steps")
         String noSteps() {
             throw new LearningException(LearningErrorCode.NO_LEARNING_STEPS);
+        }
+
+        @GetMapping("/path-not-found")
+        String pathNotFound() {
+            throw new LearningException(LearningErrorCode.LEARNING_PATH_NOT_FOUND);
         }
     }
 }

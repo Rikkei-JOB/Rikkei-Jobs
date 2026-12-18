@@ -3,6 +3,7 @@ package com.rikkei.jobs.learning;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rikkei.jobs.learning.dto.response.LearningPathResponse;
+import com.rikkei.jobs.learning.dto.response.RadarSkillResponse;
 import com.rikkei.jobs.learning.dto.response.SkillRefResponse;
 import com.rikkei.jobs.learning.dto.response.TargetResponse;
 import com.rikkei.jobs.learning.dto.response.UncoveredReason;
@@ -17,6 +18,7 @@ import com.rikkei.jobs.learning.entity.TargetType;
 import com.rikkei.jobs.learning.mapper.CourseSuggestionMapper;
 import com.rikkei.jobs.learning.mapper.LearningPathMapper;
 import com.rikkei.jobs.learning.util.PathPlanner;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -129,5 +131,28 @@ class LearningPathMapperTest {
         assertThat(r.readiness().current()).isEqualTo(55);
         assertThat(r.target()).isEqualTo(target);
         assertThat(r.status()).isEqualTo(LearningPathStatus.ACTIVE);
+    }
+
+    @Test
+    void detailResponsePassesRadarAndSynced() {
+        List<RadarSkillResponse> radar =
+                List.of(new RadarSkillResponse(skills.get(skillA), new BigDecimal("70.5"), 80));
+        LearningPathResponse r = mapper.toDetailResponse(
+                path(), List.of(step(1, skillA, "C1", StepStatus.TODO)), target, 55, skills,
+                List.of(), Map.of(), List.of(), radar, true);
+        assertThat(r.radar()).isEqualTo(radar);
+        assertThat(r.synced()).isTrue();
+        assertThat(r.readiness().current()).isEqualTo(55);
+    }
+
+    @Test
+    void detailResponseKeepsNullRadarAndCurrent() {
+        LearningPathResponse r = mapper.toDetailResponse(
+                path(), List.of(step(1, skillA, "C1", StepStatus.TODO), step(2, skillB, "C2", StepStatus.TODO)),
+                target, null, skills, List.of(), Map.of(), List.of(), null, null);
+        assertThat(r.radar()).isNull();
+        assertThat(r.synced()).isNull();
+        assertThat(r.readiness().current()).isNull();
+        assertThat(r.steps()).hasSize(2);
     }
 }

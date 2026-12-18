@@ -4,6 +4,7 @@ import com.rikkei.jobs.learning.dto.response.LearningPathResponse;
 import com.rikkei.jobs.learning.dto.response.PathCourseResponse;
 import com.rikkei.jobs.learning.dto.response.PathProgressResponse;
 import com.rikkei.jobs.learning.dto.response.PathStepResponse;
+import com.rikkei.jobs.learning.dto.response.RadarSkillResponse;
 import com.rikkei.jobs.learning.dto.response.ReadinessResponse;
 import com.rikkei.jobs.learning.dto.response.SkillRefResponse;
 import com.rikkei.jobs.learning.dto.response.TargetResponse;
@@ -43,6 +44,22 @@ public class LearningPathMapper {
             List<SkillCourseMapping> mappings,
             Map<String, Enrollment> enrollmentsByCourse,
             List<PathPlanner.UncoveredSkill> uncovered) {
+        return toDetailResponse(
+                path, steps, target, currentReadiness, skills, mappings, enrollmentsByCourse, uncovered, null, null);
+    }
+
+    /** Như {@link #toResponse} nhưng kèm radar kỹ năng và cờ đồng bộ ghi danh (đều có thể null). */
+    public LearningPathResponse toDetailResponse(
+            LearningPath path,
+            List<LearningPathStep> steps,
+            TargetResponse target,
+            Integer currentReadiness,
+            Map<UUID, SkillRefResponse> skills,
+            List<SkillCourseMapping> mappings,
+            Map<String, Enrollment> enrollmentsByCourse,
+            List<PathPlanner.UncoveredSkill> uncovered,
+            List<RadarSkillResponse> radar,
+            Boolean synced) {
         List<PathStepResponse> stepResponses =
                 steps.stream().map(s -> step(s, skills, mappings, enrollmentsByCourse)).toList();
         int done = (int) steps.stream().filter(s -> s.getStatus() == StepStatus.DONE).count();
@@ -58,7 +75,9 @@ public class LearningPathMapper {
                 new PathProgressResponse(done, total, PathProgress.percent(done, total)),
                 new ReadinessResponse(path.getReadinessAtStart(), currentReadiness),
                 stepResponses,
-                uncoveredResponses);
+                uncoveredResponses,
+                radar,
+                synced);
     }
 
     private PathStepResponse step(
