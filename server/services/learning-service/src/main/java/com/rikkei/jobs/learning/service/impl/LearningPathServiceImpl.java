@@ -178,6 +178,9 @@ public class LearningPathServiceImpl implements LearningPathService {
             detail = gapAnalysisService.analyzeDetailed(userId, authorization);
         } catch (LearningException | ResourceNotFoundException e) {
             log.warn("Không phân tích được khoảng thiếu cho user {}: {}", userId, e.getMessage());
+        } catch (RuntimeException e) {
+            // Lỗi không lường trước từ profile/catalog không được làm hỏng GET: vẫn trả các bước.
+            log.warn("Phân tích khoảng thiếu gặp lỗi không lường trước cho user {}", userId, e);
         }
 
         // (6) Danh mục kỹ năng: lấy từ phân tích, không có thì thử gọi riêng, lỗi thì map rỗng.

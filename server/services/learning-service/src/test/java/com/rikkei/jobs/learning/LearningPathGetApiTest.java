@@ -238,6 +238,19 @@ class LearningPathGetApiTest {
     }
 
     @Test
+    void unexpectedProfileErrorStillReturnsSteps() throws Exception {
+        UUID userId = createPath();
+        when(gapService.analyzeDetailed(any(), any()))
+                .thenThrow(new IllegalStateException("lỗi không lường trước"));
+
+        callGet(userId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.readiness.current").doesNotExist())
+                .andExpect(jsonPath("$.radar").doesNotExist())
+                .andExpect(jsonPath("$.steps.length()").value(3));
+    }
+
+    @Test
     void doneStepDoesNotRegress() throws Exception {
         UUID userId = createPath();
         Enrollment e = saveEnrollment(userId, JAVA_COURSE, JAVA, EnrollmentStatus.COMPLETED, 100);

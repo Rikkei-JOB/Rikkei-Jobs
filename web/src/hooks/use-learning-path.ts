@@ -47,6 +47,12 @@ export function useCreateLearningPath() {
       // Khoá trùng với courseKeys.all; viết thẳng để tránh import vòng với use-course-suggestions.
       void queryClient.invalidateQueries({ queryKey: ["course-suggestions", viewerId ?? null] });
     },
+    onError: (error) => {
+      // 409 LEARNING_PATH_ACTIVE: lộ trình đã được tạo ở nơi khác (tab khác), tải lại để hiện nó.
+      if (error instanceof ApiError && error.status === 409 && error.code === "LEARNING_PATH_ACTIVE") {
+        void queryClient.invalidateQueries({ queryKey: pathKeys.all(viewerId) });
+      }
+    },
   });
 }
 
