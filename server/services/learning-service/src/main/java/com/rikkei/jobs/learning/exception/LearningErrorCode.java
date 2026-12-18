@@ -6,7 +6,9 @@ import org.springframework.http.HttpStatus;
 public enum LearningErrorCode {
     EXTERNAL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Không kết nối được dịch vụ liên quan, vui lòng thử lại"),
     TARGET_NOT_SET(HttpStatus.NOT_FOUND, "Bạn chưa chọn mục tiêu nghề nghiệp"),
-    ALREADY_ENROLLED(HttpStatus.CONFLICT, "Bạn đã ghi danh khoá học này");
+    ALREADY_ENROLLED(HttpStatus.CONFLICT, "Bạn đã ghi danh khoá học này"),
+    LEARNING_PATH_ACTIVE(HttpStatus.CONFLICT, "Bạn đang có một lộ trình học đang chạy"),
+    NO_LEARNING_STEPS(HttpStatus.CONFLICT, "Không có khoá học nào để lập lộ trình cho mục tiêu này");
 
     private final HttpStatus status;
     private final String defaultMessage;
