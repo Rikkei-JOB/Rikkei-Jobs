@@ -4,45 +4,45 @@ import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.learning.client.CatalogSkill;
 import com.rikkei.jobs.learning.client.SkillCatalogClient;
 import com.rikkei.jobs.learning.dto.response.CourseSuggestionItemResponse;
-import com.rikkei.jobs.learning.dto.response.GapDetail;
-import com.rikkei.jobs.learning.dto.response.RadarSkillResponse;
-import com.rikkei.jobs.learning.dto.response.TargetResponse;
-import com.rikkei.jobs.learning.entity.LearningPath;
-import com.rikkei.jobs.learning.entity.LearningPathStep;
-import com.rikkei.jobs.learning.mapper.GapAnalysisMapper;
-import com.rikkei.jobs.learning.repository.LearningPathStepRepository;
-import com.rikkei.jobs.learning.service.EnrollmentRefreshService;
-import com.rikkei.jobs.learning.service.LearningPathReconciler;
-import com.rikkei.jobs.learning.util.UncoveredResolver;
-import java.util.HashSet;
-import java.util.Set;
-import lombok.extern.slf4j.Slf4j;
-import com.rikkei.jobs.learning.dto.response.CourseSuggestionItemResponse;
 import com.rikkei.jobs.learning.dto.response.CourseSuggestionResponse;
 import com.rikkei.jobs.learning.dto.response.GapAnalysisResponse;
+import com.rikkei.jobs.learning.dto.response.GapDetail;
 import com.rikkei.jobs.learning.dto.response.GapItemResponse;
 import com.rikkei.jobs.learning.dto.response.LearningPathResponse;
+import com.rikkei.jobs.learning.dto.response.RadarSkillResponse;
 import com.rikkei.jobs.learning.dto.response.SkillRefResponse;
+import com.rikkei.jobs.learning.dto.response.TargetResponse;
 import com.rikkei.jobs.learning.entity.Enrollment;
+import com.rikkei.jobs.learning.entity.LearningPath;
 import com.rikkei.jobs.learning.entity.LearningPathStatus;
+import com.rikkei.jobs.learning.entity.LearningPathStep;
 import com.rikkei.jobs.learning.entity.SkillCourseMapping;
 import com.rikkei.jobs.learning.exception.LearningErrorCode;
 import com.rikkei.jobs.learning.exception.LearningException;
+import com.rikkei.jobs.learning.mapper.GapAnalysisMapper;
 import com.rikkei.jobs.learning.mapper.LearningPathMapper;
 import com.rikkei.jobs.learning.repository.EnrollmentRepository;
 import com.rikkei.jobs.learning.repository.LearningPathRepository;
+import com.rikkei.jobs.learning.repository.LearningPathStepRepository;
 import com.rikkei.jobs.learning.repository.SkillCourseMappingRepository;
 import com.rikkei.jobs.learning.service.CourseSuggestionService;
+import com.rikkei.jobs.learning.service.EnrollmentRefreshService;
 import com.rikkei.jobs.learning.service.GapAnalysisService;
+import com.rikkei.jobs.learning.service.LearningPathReconciler;
 import com.rikkei.jobs.learning.service.LearningPathService;
 import com.rikkei.jobs.learning.service.LearningPathWriter;
 import com.rikkei.jobs.learning.util.PathPlanner;
+import com.rikkei.jobs.learning.util.UncoveredResolver;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
@@ -188,7 +188,7 @@ public class LearningPathServiceImpl implements LearningPathService {
             missing = analysis.items();
         }
 
-        List<UUID> allSkillIds = new java.util.ArrayList<>(stepSkillIds);
+        List<UUID> allSkillIds = new ArrayList<>(stepSkillIds);
         missing.stream().map(i -> i.skill().id()).filter(id -> !pathSkillIds.contains(id)).forEach(allSkillIds::add);
         List<SkillCourseMapping> mappings = allSkillIds.isEmpty()
                 ? List.of()
@@ -196,7 +196,7 @@ public class LearningPathServiceImpl implements LearningPathService {
         if (detail != null) {
             Map<UUID, List<SkillCourseMapping>> mappingsBySkill = new HashMap<>();
             for (SkillCourseMapping m : mappings) {
-                mappingsBySkill.computeIfAbsent(m.getSkillId(), k -> new java.util.ArrayList<>()).add(m);
+                mappingsBySkill.computeIfAbsent(m.getSkillId(), k -> new ArrayList<>()).add(m);
             }
             uncovered = UncoveredResolver.resolve(missing, pathSkillIds, pathCourseIds, mappingsBySkill);
         }

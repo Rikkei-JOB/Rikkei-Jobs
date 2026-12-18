@@ -185,7 +185,8 @@ class LearningPathGetApiTest {
         callGet(userId)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.steps[0].status").value("DONE"))
-                .andExpect(jsonPath("$.progress.done").value(1));
+                .andExpect(jsonPath("$.progress.done").value(1))
+                .andExpect(jsonPath("$.synced").value(true));
     }
 
     @Test
@@ -199,6 +200,7 @@ class LearningPathGetApiTest {
                 .andExpect(jsonPath("$.synced").value(false))
                 .andExpect(jsonPath("$.steps.length()").value(3))
                 .andExpect(jsonPath("$.steps[0].status").value("DOING"))
+                .andExpect(jsonPath("$.progress.done").value(0))
                 .andExpect(jsonPath("$.radar.length()").value(6));
     }
 
