@@ -8,6 +8,8 @@ import com.rikkei.jobs.learning.dto.response.CourseSuggestionResponse;
 import com.rikkei.jobs.learning.dto.response.GapAnalysisResponse;
 import com.rikkei.jobs.learning.dto.response.GapDetail;
 import com.rikkei.jobs.learning.dto.response.GapItemResponse;
+import com.rikkei.jobs.learning.dto.response.LearningPathHistoryItemResponse;
+import com.rikkei.jobs.learning.dto.response.LearningPathHistoryResponse;
 import com.rikkei.jobs.learning.dto.response.LearningPathResponse;
 import com.rikkei.jobs.learning.dto.response.RadarSkillResponse;
 import com.rikkei.jobs.learning.dto.response.SkillRefResponse;
@@ -16,15 +18,20 @@ import com.rikkei.jobs.learning.entity.Enrollment;
 import com.rikkei.jobs.learning.entity.LearningPath;
 import com.rikkei.jobs.learning.entity.LearningPathStatus;
 import com.rikkei.jobs.learning.entity.LearningPathStep;
+import com.rikkei.jobs.learning.entity.StepStatus;
+import com.rikkei.jobs.learning.entity.TargetPosition;
+import com.rikkei.jobs.learning.entity.TargetType;
 import com.rikkei.jobs.learning.entity.SkillCourseMapping;
 import com.rikkei.jobs.learning.exception.LearningErrorCode;
 import com.rikkei.jobs.learning.exception.LearningException;
 import com.rikkei.jobs.learning.mapper.GapAnalysisMapper;
 import com.rikkei.jobs.learning.mapper.LearningPathMapper;
+import com.rikkei.jobs.learning.mapper.TargetMapper;
 import com.rikkei.jobs.learning.repository.EnrollmentRepository;
 import com.rikkei.jobs.learning.repository.LearningPathRepository;
 import com.rikkei.jobs.learning.repository.LearningPathStepRepository;
 import com.rikkei.jobs.learning.repository.SkillCourseMappingRepository;
+import com.rikkei.jobs.learning.repository.TargetPositionRepository;
 import com.rikkei.jobs.learning.service.CourseSuggestionService;
 import com.rikkei.jobs.learning.service.EnrollmentRefreshService;
 import com.rikkei.jobs.learning.service.GapAnalysisService;
@@ -67,6 +74,8 @@ public class LearningPathServiceImpl implements LearningPathService {
     private final LearningPathReconciler reconciler;
     private final SkillCatalogClient catalogClient;
     private final GapAnalysisMapper gapAnalysisMapper;
+    private final TargetPositionRepository targetPositionRepository;
+    private final TargetMapper targetMapper;
 
     @Override
     public LearningPathResponse create(UUID userId, String authorization) {
@@ -209,6 +218,53 @@ public class LearningPathServiceImpl implements LearningPathService {
         // (8) Dựng phản hồi.
         return mapper.toDetailResponse(path, steps, target, currentReadiness, skills, mappings,
                 enrollmentsByCourse, uncovered, radar, synced);
+    }
+
+    @Override
+    public LearningPathHistoryResponse history(UUID userId) {
+        // (1) Lộ trình đã lưu trữ, mới nhất trước; không có thì dừng sớm.
+        List<LearningPath> paths = learningPathRepository
+                .findTop50ByUserIdAndStatusOrderByArchivedAtDescCreatedAtDesc(userId, LearningPathStatus.ARCHIVED);
+        if (paths.isEmpty()) {
+            return new LearningPathHistoryResponse(List.of());
+        }
+
+        // (2) Nạp bước một lượt rồi đếm tổng và số bước đã xong theo từng lộ trình.
+        List<UUID> pathIds = paths.stream().map(LearningPath::getId).toList();
+        Map<UUID, int[]> counts = new HashMap<>();
+        for (LearningPathStep step : stepRepository.findByPathIdIn(pathIds)) {
+            int[] c = counts.computeIfAbsent(step.getPathId(), k -> new int[2]);
+            c[1]++;
+            if (step.getStatus() == StepStatus.DONE) {
+                c[0]++;
+            }
+        }
+
+        // (3) Tên vị trí nạp một lượt từ target_positions; JD không gọi HTTP nên tên để null.
+        List<UUID> positionIds = paths.stream()
+                .filter(p -> p.getTargetType() == TargetType.POSITION)
+                .map(LearningPath::getTargetId)
+                .distinct()
+                .toList();
+        Map<UUID, TargetPosition> positions = new HashMap<>();
+        if (!positionIds.isEmpty()) {
+            for (TargetPosition position : targetPositionRepository.findAllById(positionIds)) {
+                positions.put(position.getId(), position);
+            }
+        }
+
+        // (4) Dựng từng mục, giữ thứ tự của repository.
+        List<LearningPathHistoryItemResponse> items = paths.stream().map(p -> {
+            TargetPosition position = p.getTargetType() == TargetType.POSITION
+                    ? positions.get(p.getTargetId())
+                    : null;
+            TargetResponse target = position != null
+                    ? targetMapper.toTarget(position)
+                    : new TargetResponse(p.getTargetType(), p.getTargetId(), null);
+            int[] c = counts.getOrDefault(p.getId(), new int[2]);
+            return mapper.toHistoryItem(p, target, c[0], c[1]);
+        }).toList();
+        return new LearningPathHistoryResponse(items);
     }
 
     private static PathPlanner.PlanSkill toPlanSkill(GapItemResponse item, CourseSuggestionItemResponse suggestion) {

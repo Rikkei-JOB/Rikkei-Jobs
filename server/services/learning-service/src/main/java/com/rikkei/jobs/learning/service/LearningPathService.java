@@ -1,5 +1,6 @@
 package com.rikkei.jobs.learning.service;
 
+import com.rikkei.jobs.learning.dto.response.LearningPathHistoryResponse;
 import com.rikkei.jobs.learning.dto.response.LearningPathResponse;
 import java.util.UUID;
 
@@ -18,4 +19,10 @@ public interface LearningPathService {
      * Ném {@code LEARNING_PATH_NOT_FOUND} nếu chưa có lộ trình ACTIVE.
      */
     LearningPathResponse get(UUID userId, String authorization);
+
+    /**
+     * Lịch sử lộ trình đã lưu trữ của {@code userId}, mới lưu trữ nhất trước (tối đa 50). Chỉ đọc DB, không gọi
+     * dịch vụ ngoài; với mục tiêu là JD thì tên mục tiêu để {@code null}.
+     */
+    LearningPathHistoryResponse history(UUID userId);
 }

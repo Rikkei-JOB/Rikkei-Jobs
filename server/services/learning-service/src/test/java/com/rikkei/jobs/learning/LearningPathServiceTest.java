@@ -25,6 +25,7 @@ import com.rikkei.jobs.learning.dto.response.GapDetail;
 import com.rikkei.jobs.learning.dto.response.RadarSkillResponse;
 import com.rikkei.jobs.learning.entity.LearningPathStep;
 import com.rikkei.jobs.learning.mapper.GapAnalysisMapper;
+import com.rikkei.jobs.learning.mapper.TargetMapper;
 import com.rikkei.jobs.learning.repository.LearningPathStepRepository;
 import com.rikkei.jobs.learning.service.EnrollmentRefreshService;
 import com.rikkei.jobs.learning.service.LearningPathReconciler;
@@ -83,6 +84,7 @@ class LearningPathServiceTest {
     @Mock EnrollmentRefreshService refreshService;
     @Mock LearningPathReconciler reconciler;
     @Mock SkillCatalogClient catalogClient;
+    @Mock com.rikkei.jobs.learning.repository.TargetPositionRepository targetPositionRepository;
 
     LearningPathServiceImpl service;
 
@@ -93,7 +95,7 @@ class LearningPathServiceTest {
     void setUp() {
         service = new LearningPathServiceImpl(learningPathRepository, gapAnalysisService, courseSuggestionService,
                 enrollmentRepository, skillCourseMappingRepository, writer, mapper, stepRepository, refreshService,
-                reconciler, catalogClient, new GapAnalysisMapper());
+                reconciler, catalogClient, new GapAnalysisMapper(), targetPositionRepository, new TargetMapper());
         lenient().when(learningPathRepository.existsByUserIdAndStatus(userId, LearningPathStatus.ACTIVE))
                 .thenReturn(false);
         lenient().when(enrollmentRepository.findByUserIdOrderByEnrolledAtDesc(userId)).thenReturn(List.of());
