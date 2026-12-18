@@ -131,7 +131,9 @@ export function LearningPathView() {
         {completed ? (
           <div role="status" className="space-y-3 rounded-xl border bg-card p-4 text-sm">
             <p className="font-semibold">Bạn đã hoàn thành lộ trình</p>
-            {data.readiness.current !== 100 ? (
+            {data.readiness.current === null ? (
+              <p>Chưa tính được mức sẵn sàng hiện tại, vui lòng thử lại sau</p>
+            ) : data.readiness.current < 100 ? (
               <>
                 <p>Bạn vẫn còn kỹ năng chưa đạt mức yêu cầu</p>
                 {missing.length > 0 ? (

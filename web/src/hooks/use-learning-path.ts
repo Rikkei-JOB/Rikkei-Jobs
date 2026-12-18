@@ -19,7 +19,9 @@ export function useLearningPath() {
     queryKey: pathKeys.current(viewerId),
     queryFn: () => learningPathService.get(),
     retry: false,
-    staleTime: 0,
+    // GET đồng bộ LMS nên không gọi lại mỗi lần quay về tab; nút "Cập nhật tiến độ" vẫn làm mới tức thì.
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
   });
 }
 

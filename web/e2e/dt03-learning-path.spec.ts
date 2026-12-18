@@ -123,6 +123,16 @@ test("readiness 100 thì không có nút Tạo lộ trình mới", async ({ page
   await expect(page.getByRole("button", { name: "Tạo lộ trình mới" })).toHaveCount(0);
 });
 
+test("100% bước nhưng readiness chưa tính được: không khẳng định còn thiếu, không có nút Tạo lộ trình mới", async ({ page }) => {
+  await learningPathFixtures(page, { initial: "complete", readinessCurrent: null });
+  await page.goto(PAGE);
+
+  await expect(page.getByText("Bạn đã hoàn thành lộ trình")).toBeVisible();
+  await expect(page.getByText("Chưa tính được mức sẵn sàng hiện tại")).toBeVisible();
+  await expect(page.getByText("Bạn vẫn còn kỹ năng chưa đạt")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tạo lộ trình mới" })).toHaveCount(0);
+});
+
 test("createResult noSteps hiện lỗi và nút còn bấm được", async ({ page }) => {
   const fixture = await learningPathFixtures(page, { initial: "complete", readinessCurrent: 60, createResult: "noSteps" });
   await page.goto(PAGE);
