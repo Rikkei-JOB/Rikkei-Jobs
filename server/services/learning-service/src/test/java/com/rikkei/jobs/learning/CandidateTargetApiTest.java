@@ -1,7 +1,9 @@
 package com.rikkei.jobs.learning;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -17,7 +19,12 @@ import com.rikkei.jobs.learning.client.JobSkillClient;
 import com.rikkei.jobs.learning.entity.CandidateTarget;
 import com.rikkei.jobs.learning.exception.LearningErrorCode;
 import com.rikkei.jobs.learning.exception.LearningException;
+import com.rikkei.jobs.learning.entity.TargetType;
 import com.rikkei.jobs.learning.repository.CandidateTargetRepository;
+import com.rikkei.jobs.learning.service.LearningPathReconciler;
+import com.rikkei.jobs.learning.service.LearningPathWriter;
+import com.rikkei.jobs.learning.util.PathPlanner.PlannedStep;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -27,6 +34,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -44,13 +53,21 @@ class CandidateTargetApiTest {
     @Autowired JwtUtils jwt;
     @Autowired CandidateTargetRepository candidateTargetRepository;
 
+    @Autowired LearningPathWriter writer;
+    @Autowired JdbcTemplate jdbc;
+
     @MockBean JobSkillClient jobSkillClient;
+    // Bản theo dõi: chạy thật ở các ca lưu trữ, chỉ bị ép ném lỗi ở ca reconcileFailureDoesNotBreakSetTarget.
+    @SpyBean LearningPathReconciler reconciler;
 
     private final List<UUID> testUserIds = new ArrayList<>();
 
     @AfterEach
     void cleanUpCandidateTargets() {
         for (UUID id : testUserIds) {
+            jdbc.update("DELETE FROM learning.learning_path_steps WHERE path_id IN "
+                    + "(SELECT id FROM learning.learning_paths WHERE user_id = ?)", id);
+            jdbc.update("DELETE FROM learning.learning_paths WHERE user_id = ?", id);
             candidateTargetRepository.findById(id).ifPresent(candidateTargetRepository::delete);
         }
     }
@@ -403,6 +420,115 @@ class CandidateTargetApiTest {
                         .content("{\"positionId\":\"" + POS_JAVA_BACKEND + "\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void setTargetArchivesActivePathOfOldTarget() throws Exception {
+        UUID userId = newCandidateId();
+        String token = candidateToken(userId);
+        putPosition(token, POS_JAVA_BACKEND);
+        newActivePath(userId, POS_JAVA_BACKEND);
+
+        putPosition(token, POS_FRONTEND_REACT);
+
+        assertThat(pathStatus(userId)).isEqualTo("ARCHIVED");
+    }
+
+    @Test
+    void setSameTargetKeepsActivePath() throws Exception {
+        UUID userId = newCandidateId();
+        String token = candidateToken(userId);
+        putPosition(token, POS_JAVA_BACKEND);
+        newActivePath(userId, POS_JAVA_BACKEND);
+
+        putPosition(token, POS_JAVA_BACKEND);
+
+        assertThat(pathStatus(userId)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void setJobTargetArchivesActivePathOfPosition() throws Exception {
+        UUID userId = newCandidateId();
+        String token = candidateToken(userId);
+        UUID jobId = UUID.randomUUID();
+        when(jobSkillClient.jobRequirements(jobId))
+                .thenReturn(new JobRequirements(jobId, "Backend Java Intern", List.of()));
+        putPosition(token, POS_JAVA_BACKEND);
+        newActivePath(userId, POS_JAVA_BACKEND);
+
+        mvc.perform(put("/me/target")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"jobId\":\"" + jobId + "\"}"))
+                .andExpect(status().isOk());
+
+        assertThat(pathStatus(userId)).isEqualTo("ARCHIVED");
+    }
+
+    @Test
+    void reconcileFailureDoesNotBreakSetTarget() throws Exception {
+        UUID userId = newCandidateId();
+        String token = candidateToken(userId);
+        doThrow(new RuntimeException("lỗi giả lập")).when(reconciler).reconcile(any());
+
+        mvc.perform(put("/me/target")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"positionId\":\"" + POS_JAVA_BACKEND + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(POS_JAVA_BACKEND.toString()));
+
+        assertThat(requireSingleTargetRow(userId).getPositionId()).isEqualTo(POS_JAVA_BACKEND);
+    }
+
+    @Test
+    void setTargetWithoutPathDoesNothingBad() throws Exception {
+        UUID userId = newCandidateId();
+
+        putPosition(candidateToken(userId), POS_JAVA_BACKEND);
+
+        assertThat(requireSingleTargetRow(userId).getPositionId()).isEqualTo(POS_JAVA_BACKEND);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM learning.learning_paths WHERE user_id = ?",
+                Integer.class, userId)).isZero();
+    }
+
+    @Test
+    void jobSkillClientFailureArchivesNothing() throws Exception {
+        UUID userId = newCandidateId();
+        String token = candidateToken(userId);
+        UUID jobId = UUID.randomUUID();
+        putPosition(token, POS_JAVA_BACKEND);
+        newActivePath(userId, POS_JAVA_BACKEND);
+        when(jobSkillClient.jobRequirements(jobId))
+                .thenThrow(new LearningException(
+                        LearningErrorCode.EXTERNAL_UNAVAILABLE,
+                        LearningErrorCode.EXTERNAL_UNAVAILABLE.defaultMessage()));
+
+        mvc.perform(put("/me/target")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"jobId\":\"" + jobId + "\"}"))
+                .andExpect(status().isServiceUnavailable());
+
+        assertThat(pathStatus(userId)).isEqualTo("ACTIVE");
+    }
+
+    private void putPosition(String token, UUID positionId) throws Exception {
+        mvc.perform(put("/me/target")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"positionId\":\"" + positionId + "\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private void newActivePath(UUID userId, UUID positionId) {
+        writer.create(userId, TargetType.POSITION, positionId, 10,
+                List.of(new PlannedStep(1, UUID.randomUUID(), "C1", true)), Map.of());
+    }
+
+    private String pathStatus(UUID userId) {
+        return jdbc.queryForObject("SELECT status FROM learning.learning_paths WHERE user_id = ?",
+                String.class, userId);
     }
 
     private UUID newCandidateId() {

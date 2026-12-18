@@ -103,6 +103,7 @@ class LearningPathGetApiTest {
             jdbc.update("DELETE FROM learning.learning_path_steps WHERE path_id IN "
                     + "(SELECT id FROM learning.learning_paths WHERE user_id = ?)", id);
             jdbc.update("DELETE FROM learning.learning_paths WHERE user_id = ?", id);
+            jdbc.update("DELETE FROM learning.candidate_targets WHERE user_id = ?", id);
             enrollmentRepository.deleteAll(enrollmentRepository.findByUserIdOrderByEnrolledAtDesc(id));
         }
     }
@@ -115,6 +116,22 @@ class LearningPathGetApiTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("LEARNING_PATH_NOT_FOUND"));
         verifyNoInteractions(lmsClient, identityClient);
+    }
+
+    @Test
+    void getAfterTargetChangeIs404() throws Exception {
+        UUID userId = createPath();
+        // Đổi mục tiêu thẳng DB, không qua móc của PUT /me/target.
+        UUID otherPosition = UUID.fromString("00000000-0000-0000-0004-000000000002");
+        jdbc.update("INSERT INTO learning.candidate_targets (user_id, position_id, job_id, chosen_at) "
+                + "VALUES (?, ?, NULL, CURRENT_TIMESTAMP)", userId, otherPosition);
+
+        callGet(userId)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("LEARNING_PATH_NOT_FOUND"));
+
+        assertThat(jdbc.queryForObject("SELECT status FROM learning.learning_paths WHERE user_id = ?",
+                String.class, userId)).isEqualTo("ARCHIVED");
     }
 
     @Test

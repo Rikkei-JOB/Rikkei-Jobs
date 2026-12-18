@@ -139,6 +139,9 @@ public class LearningPathServiceImpl implements LearningPathService {
 
     @Override
     public LearningPathResponse get(UUID userId, String authorization) {
+        // (0) Đối chiếu trước để lộ trình lệch mục tiêu được lưu trữ và trả 404 ngay.
+        reconciler.reconcile(userId);
+
         // (1) Chưa có lộ trình ACTIVE thì dừng ngay, chưa gọi LMS.
         LearningPath path = learningPathRepository.findByUserIdAndStatus(userId, LearningPathStatus.ACTIVE)
                 .orElseThrow(() -> new LearningException(LearningErrorCode.LEARNING_PATH_NOT_FOUND));

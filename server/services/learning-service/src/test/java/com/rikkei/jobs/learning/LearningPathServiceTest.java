@@ -292,7 +292,22 @@ class LearningPathServiceTest {
         assertThatThrownBy(() -> service.get(userId, AUTH))
                 .isInstanceOfSatisfying(LearningException.class,
                         e -> assertThat(e.getCode()).isEqualTo(LearningErrorCode.LEARNING_PATH_NOT_FOUND));
-        verifyNoInteractions(refreshService, reconciler, gapAnalysisService, catalogClient);
+        // reconcile chạy trước khi tra cứu (để lộ trình lệch mục tiêu trả 404); chưa đồng bộ, chưa gọi phân tích.
+        verifyNoInteractions(refreshService, gapAnalysisService, catalogClient);
+    }
+
+    @Test
+    void getReconcilesBeforeLookingUpActivePath() {
+        LearningPath path = activePath();
+        when(stepRepository.findByPathIdOrderByStepOrder(path.getId())).thenReturn(List.of());
+        when(gapAnalysisService.analyzeDetailed(userId, AUTH)).thenReturn(
+                new GapDetail(new GapAnalysisResponse(target, 70, List.of()), List.of(), Map.of()));
+
+        service.get(userId, AUTH);
+
+        InOrder order = inOrder(reconciler, learningPathRepository);
+        order.verify(reconciler).reconcile(userId);
+        order.verify(learningPathRepository).findByUserIdAndStatus(userId, LearningPathStatus.ACTIVE);
     }
 
     @Test
@@ -306,6 +321,7 @@ class LearningPathServiceTest {
         service.get(userId, AUTH);
 
         InOrder order = inOrder(refreshService, reconciler, stepRepository, gapAnalysisService);
+        order.verify(reconciler).reconcile(userId);
         order.verify(refreshService).sync(userId);
         order.verify(reconciler).reconcile(userId);
         order.verify(stepRepository).findByPathIdOrderByStepOrder(path.getId());
@@ -327,7 +343,7 @@ class LearningPathServiceTest {
 
             service.get(userId, AUTH);
 
-            verify(reconciler).reconcile(userId);
+            verify(reconciler, org.mockito.Mockito.times(2)).reconcile(userId);
             verify(mapper).toDetailResponse(any(), anyList(), any(), any(), anyMap(), anyList(), anyMap(),
                     anyList(), any(), eq(false));
         }
