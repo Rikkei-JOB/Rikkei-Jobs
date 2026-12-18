@@ -2,12 +2,15 @@ package com.rikkei.jobs.learning;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rikkei.jobs.learning.entity.CandidateTarget;
 import com.rikkei.jobs.learning.entity.Enrollment;
 import com.rikkei.jobs.learning.entity.EnrollmentStatus;
 import com.rikkei.jobs.learning.entity.LearningPath;
 import com.rikkei.jobs.learning.entity.LearningPathStep;
 import com.rikkei.jobs.learning.entity.StepStatus;
 import com.rikkei.jobs.learning.entity.TargetType;
+import com.rikkei.jobs.learning.entity.LearningPathStatus;
+import com.rikkei.jobs.learning.repository.CandidateTargetRepository;
 import com.rikkei.jobs.learning.repository.EnrollmentRepository;
 import com.rikkei.jobs.learning.repository.LearningPathRepository;
 import com.rikkei.jobs.learning.repository.LearningPathStepRepository;
@@ -36,9 +39,11 @@ class LearningPathReconcilerTest {
     @Autowired LearningPathRepository paths;
     @Autowired LearningPathStepRepository steps;
     @Autowired EnrollmentRepository enrollments;
+    @Autowired CandidateTargetRepository targets;
     @Autowired JdbcTemplate jdbc;
 
     private final List<UUID> createdUserIds = new ArrayList<>();
+    private final List<UUID> positionIds = new ArrayList<>();
 
     @AfterEach
     void cleanup() {
@@ -52,6 +57,12 @@ class LearningPathReconcilerTest {
         enrollments.deleteAll(enrollments.findAll().stream()
                 .filter(e -> createdUserIds.contains(e.getUserId()))
                 .toList());
+        targets.deleteAll(targets.findAllById(createdUserIds));
+        targets.flush();
+        for (UUID id : positionIds) {
+            jdbc.update("DELETE FROM learning.target_positions WHERE id = ?", id);
+        }
+        positionIds.clear();
         createdUserIds.clear();
     }
 
@@ -197,6 +208,143 @@ class LearningPathReconcilerTest {
         reconciler.reconcile(userId);
 
         assertThat(onlyStep(path).getStatus()).isEqualTo(StepStatus.TODO);
+    }
+
+    @Test
+    void positionTargetChangeArchivesPath() {
+        UUID userId = newUserId();
+        LearningPath path = newPath(userId, "C1");
+        saveTarget(userId, UUID.randomUUID(), null);
+
+        reconciler.reconcile(userId);
+
+        assertThat(reload(path).getStatus()).isEqualTo(LearningPathStatus.ARCHIVED);
+    }
+
+    @Test
+    void jobTargetChangeArchivesPath() {
+        UUID userId = newUserId();
+        UUID jobId = UUID.randomUUID();
+        LearningPath path = writer.create(userId, TargetType.JOB, jobId, 10,
+                List.of(step(1, "C1")), Map.of()).path();
+        saveTarget(userId, null, UUID.randomUUID());
+
+        reconciler.reconcile(userId);
+
+        assertThat(reload(path).getStatus()).isEqualTo(LearningPathStatus.ARCHIVED);
+    }
+
+    @Test
+    void switchFromPositionToJobArchivesPath() {
+        UUID userId = newUserId();
+        LearningPath path = newPath(userId, "C1");
+        saveTarget(userId, null, path.getTargetId());
+
+        reconciler.reconcile(userId);
+
+        assertThat(reload(path).getStatus()).isEqualTo(LearningPathStatus.ARCHIVED);
+    }
+
+    @Test
+    void sameTargetKeepsPathActive() {
+        UUID userId = newUserId();
+        LearningPath path = newPath(userId, "C1");
+        saveTarget(userId, path.getTargetId(), null);
+
+        reconciler.reconcile(userId);
+
+        LearningPath p = reload(path);
+        assertThat(p.getStatus()).isEqualTo(LearningPathStatus.ACTIVE);
+        assertThat(p.getActiveUserId()).isEqualTo(userId);
+        assertThat(p.getArchivedAt()).isNull();
+    }
+
+    @Test
+    void sameUuidDifferentTypeArchives() {
+        UUID userId = newUserId();
+        UUID id = UUID.randomUUID();
+        LearningPath path = writer.create(userId, TargetType.POSITION, id, 10,
+                List.of(step(1, "C1")), Map.of()).path();
+        saveTarget(userId, null, id);
+
+        reconciler.reconcile(userId);
+
+        assertThat(reload(path).getStatus()).isEqualTo(LearningPathStatus.ARCHIVED);
+    }
+
+    @Test
+    void noTargetRowKeepsPathActive() {
+        UUID userId = newUserId();
+        LearningPath path = newPath(userId, "C1");
+
+        reconciler.reconcile(userId);
+
+        assertThat(reload(path).getStatus()).isEqualTo(LearningPathStatus.ACTIVE);
+    }
+
+    @Test
+    void archivedPathHasArchivedAtAndNullActiveUserId() {
+        UUID userId = newUserId();
+        LearningPath path = newPath(userId, "C1");
+        saveTarget(userId, UUID.randomUUID(), null);
+        Instant before = Instant.now();
+
+        reconciler.reconcile(userId);
+
+        LearningPath p = reload(path);
+        assertThat(p.getArchivedAt()).isNotNull().isAfterOrEqualTo(before.minusSeconds(1));
+        assertThat(p.getActiveUserId()).isNull();
+    }
+
+    @Test
+    void archivedPathStepsAreNotUpdated() {
+        UUID userId = newUserId();
+        LearningPath path = newPath(userId, "C1");
+        saveEnrollment(userId, "C1", EnrollmentStatus.COMPLETED, null);
+        saveTarget(userId, UUID.randomUUID(), null);
+
+        reconciler.reconcile(userId);
+
+        assertThat(onlyStep(path).getStatus()).isEqualTo(StepStatus.TODO);
+    }
+
+    @Test
+    void secondCallAfterArchiveIsNoop() {
+        UUID userId = newUserId();
+        LearningPath path = newPath(userId, "C1");
+        saveTarget(userId, UUID.randomUUID(), null);
+
+        reconciler.reconcile(userId);
+        Instant first = reload(path).getArchivedAt();
+        reconciler.reconcile(userId);
+
+        assertThat(reload(path).getArchivedAt()).isEqualTo(first);
+    }
+
+    @Test
+    void canCreateNewPathAfterArchive() {
+        UUID userId = newUserId();
+        newPath(userId, "C1");
+        saveTarget(userId, UUID.randomUUID(), null);
+
+        reconciler.reconcile(userId);
+        LearningPath created = newPath(userId, "C2");
+
+        assertThat(reload(created).getStatus()).isEqualTo(LearningPathStatus.ACTIVE);
+    }
+
+    private LearningPath reload(LearningPath path) {
+        return paths.findById(path.getId()).orElseThrow();
+    }
+
+    private void saveTarget(UUID userId, UUID positionId, UUID jobId) {
+        if (positionId != null) {
+            // candidate_targets.position_id có FK tới target_positions nên phải có dòng vị trí thật.
+            jdbc.update("INSERT INTO learning.target_positions (id, code, name) VALUES (?, ?, ?)",
+                    positionId, "POS-" + positionId, "Vị trí thử");
+            positionIds.add(positionId);
+        }
+        targets.save(new CandidateTarget(userId, positionId, jobId, Instant.now()));
     }
 
     private LearningPath newPath(UUID userId, String courseId) {
