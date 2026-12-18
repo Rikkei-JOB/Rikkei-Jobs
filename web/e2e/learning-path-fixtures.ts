@@ -36,6 +36,8 @@ export interface LearningPathFixtureOptions {
   enrollResult?: "ok" | "conflict" | "unavailable";
   createResult?: "ok" | "noSteps";
   history?: LearningPathHistoryItem[];
+  /** Ghi đè trạng thái ba bước ban đầu (mặc định theo `initial`). */
+  stepStatuses?: StepStatus[];
 }
 
 export const historyItem: LearningPathHistoryItem = {
@@ -58,12 +60,17 @@ export async function learningPathFixtures(page: Page, options?: LearningPathFix
     enrollResult = "ok",
     createResult = "ok",
     history = [],
+    stepStatuses,
   } = options ?? {};
   await signIn(page);
   await apiFixtures(page);
 
   let exists = initial !== "none";
-  const statuses: StepStatus[] = initial === "complete" ? ["DONE", "DONE", "DONE"] : ["TODO", "TODO", "TODO"];
+  const statuses: StepStatus[] = stepStatuses
+    ? [...stepStatuses]
+    : initial === "complete"
+      ? ["DONE", "DONE", "DONE"]
+      : ["TODO", "TODO", "TODO"];
   const enrollBodies: unknown[] = [];
   let createCount = 0;
 
