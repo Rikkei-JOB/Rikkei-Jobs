@@ -1,0 +1,76 @@
+package com.rikkei.jobs.learning.service;
+
+import com.rikkei.jobs.learning.entity.Enrollment;
+import com.rikkei.jobs.learning.entity.LearningPath;
+import com.rikkei.jobs.learning.entity.LearningPathStatus;
+import com.rikkei.jobs.learning.entity.LearningPathStep;
+import com.rikkei.jobs.learning.entity.StepStatus;
+import com.rikkei.jobs.learning.entity.TargetType;
+import com.rikkei.jobs.learning.util.PathPlanner;
+import com.rikkei.jobs.learning.util.StepStatusRule;
+import jakarta.persistence.EntityManager;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Ghi nguyên tử một lộ trình học cùng các bước của nó trong một transaction.
+ *
+ * <p>Không gọi HTTP trong bean này; nơi gọi phải có sẵn kế hoạch và ghi danh. Cần gọi từ bean khác
+ * để proxy {@code @Transactional} có tác dụng. {@code DataIntegrityViolationException} do khoá
+ * duy nhất {@code active_user_id} được để lan ra và transaction rollback toàn bộ.
+ */
+// @Repository (một dạng @Component) để Spring dịch lỗi JPA thô từ EntityManager sang DataIntegrityViolationException.
+@Repository
+@RequiredArgsConstructor
+public class LearningPathWriter {
+
+    private final EntityManager entityManager;
+
+    /** Tạo lộ trình ACTIVE và các bước; trạng thái bước suy ra từ ghi danh theo mã khoá học. */
+    @Transactional
+    public CreatedPath create(UUID userId, TargetType type, UUID targetId, int readinessAtStart,
+            List<PathPlanner.PlannedStep> steps, Map<String, Enrollment> enrollmentsByCourse) {
+        Instant now = Instant.now();
+
+        LearningPath path = new LearningPath();
+        path.setUserId(userId);
+        path.setTargetType(type);
+        path.setTargetId(targetId);
+        path.setReadinessAtStart(readinessAtStart);
+        path.setStatus(LearningPathStatus.ACTIVE);
+        path.setActiveUserId(userId);
+        path.setArchivedAt(null);
+        path.setCreatedAt(now);
+        entityManager.persist(path);
+        entityManager.flush();
+
+        // LearningPathStep dùng @IdClass không cài Persistable nên phải persist để ép INSERT.
+        List<LearningPathStep> created = new ArrayList<>();
+        for (PathPlanner.PlannedStep planned : steps) {
+            Enrollment enrollment = enrollmentsByCourse.get(planned.lmsCourseId());
+            StepStatus status = StepStatusRule.initialStatus(enrollment);
+
+            LearningPathStep step = new LearningPathStep();
+            step.setPathId(path.getId());
+            step.setStepOrder(planned.order());
+            step.setSkillId(planned.skillId());
+            step.setLmsCourseId(planned.lmsCourseId());
+            step.setMandatory(planned.mandatory());
+            step.setStatus(status);
+            step.setDoneAt(status == StepStatus.DONE ? StepStatusRule.doneAt(enrollment, now) : null);
+            entityManager.persist(step);
+            created.add(step);
+        }
+        entityManager.flush();
+        return new CreatedPath(path, created);
+    }
+
+    /** Lộ trình vừa tạo cùng các bước của nó. */
+    public record CreatedPath(LearningPath path, List<LearningPathStep> steps) {}
+}
