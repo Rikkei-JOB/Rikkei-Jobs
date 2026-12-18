@@ -2,6 +2,7 @@ package com.rikkei.jobs.learning.controller;
 
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Roles;
+import com.rikkei.jobs.learning.dto.response.LearningPathHistoryResponse;
 import com.rikkei.jobs.learning.dto.response.LearningPathResponse;
 import com.rikkei.jobs.learning.service.LearningPathService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -61,5 +62,19 @@ public class LearningPathController {
             @AuthenticationPrincipal AuthPrincipal principal,
             @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         return learningPathService.get(principal.getUserId(), authorization);
+    }
+
+    @Operation(
+            summary = "Xem lịch sử lộ trình học",
+            description = "Vai trò: CANDIDATE. Trả các lộ trình đã lưu trữ của chính ứng viên (tối đa 50), mới lưu trữ "
+                    + "nhất trước; mỗi mục có mục tiêu, thời điểm tạo và lưu trữ, mức sẵn sàng lúc bắt đầu và tiến độ, "
+                    + "không kèm radar và danh sách bước. Lộ trình ACTIVE không nằm trong lịch sử.")
+    @ApiResponse(responseCode = "200", description = "Danh sách lộ trình đã lưu trữ (có thể rỗng)")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải ứng viên")
+    @GetMapping("/me/learning-path/history")
+    @PreAuthorize(Roles.CANDIDATE)
+    public LearningPathHistoryResponse history(@AuthenticationPrincipal AuthPrincipal principal) {
+        return learningPathService.history(principal.getUserId());
     }
 }
