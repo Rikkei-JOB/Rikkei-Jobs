@@ -33,7 +33,7 @@ test("mobile menu and bell fit the viewport and close with Escape", async ({ pag
   await page.goto("/candidate/jobs");
   const menu = page.getByRole("button", { name: "Mở menu", exact: true });
   await menu.click();
-  await expect(page.getByRole("link", { name: "Lộ trình", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Lộ trình của tôi", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
   await page.getByRole("button", { name: "Thông báo, 0 chưa đọc", exact: true }).click();
