@@ -1,0 +1,333 @@
+openapi: 3.0.3
+info:
+  title: Rikkei Jobs - learning-service (DT-03)
+  version: 1.0.0
+  description: >-
+    DT-03 lộ trình học: tạo lộ trình từ khoảng thiếu năng lực (DT-01) bằng các khoá học LMS khớp bậc, đọc lộ trình
+    kèm tiến độ, mức sẵn sàng và radar kỹ năng, và xem lịch sử các lộ trình đã lưu trữ.
+    Theo docs/conventions.md - thành công trả thẳng DTO, lỗi là { code, message, errors? }. Đường dẫn qua gateway
+    (gateway bỏ /api/v1; learning-service phục vụ /me/learning-path).
+    Mọi endpoint chỉ cho vai trò CANDIDATE; người gọi lấy từ JWT, không nhận userId từ client.
+    Các ví dụ (ca C2 x Java Backend Fresher) chỉ minh hoạ cấu trúc; con số thật xem docs/api/DT-03.http sau khi chạy thật.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Qua gateway
+tags:
+  - name: learning-path
+    description: Lộ trình học (DT-03), vai trò CANDIDATE
+security:
+  - bearerAuth: []
+paths:
+  /me/learning-path:
+    post:
+      tags: [learning-path]
+      operationId: createLearningPath
+      summary: Tạo lộ trình học từ khoảng thiếu năng lực
+      description: |
+        Vai trò CANDIDATE. Phân tích khoảng thiếu theo mục tiêu hiện tại, chọn và sắp các khoá học LMS khớp bậc rồi
+        lưu thành lộ trình ACTIVE. Mỗi ứng viên chỉ có một lộ trình ACTIVE; nếu lộ trình hiện tại đã hoàn thành 100%
+        bước thì được lưu trữ (ARCHIVED) rồi tạo lộ trình mới, còn chưa xong thì 409 LEARNING_PATH_ACTIVE.
+        Không có khoá học nào để lập lộ trình thì 409 NO_LEARNING_STEPS.
+      responses:
+        '201':
+          description: Tạo lộ trình thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningPath' }
+              example:
+                id: 00000000-0000-0000-0006-000000000001
+                status: ACTIVE
+                target: { type: POSITION, id: 00000000-0000-0000-0004-000000000001, name: Java Backend Fresher }
+                createdAt: '2026-12-18T09:00:00Z'
+                progress: { done: 0, total: 1, percent: 0 }
+                readiness: { atStart: 35, current: 35 }
+                steps:
+                  - order: 1
+                    skill: { id: 00000000-0000-0000-0001-000000000013, code: OOP, name: Lập trình hướng đối tượng }
+                    mandatory: true
+                    course:
+                      lmsCourseId: LMS-C-JAVA-02
+                      name: Java nâng cao
+                      lessonHint: Ôn kế thừa, đa hình và interface trước khi học phần Stream.
+                    status: TODO
+                    doneAt: null
+                    enrollment: null
+                uncovered:
+                  - skill: { id: 00000000-0000-0000-0001-000000000005, code: SPRING, name: Spring Boot }
+                    reason: NO_COURSE
+                radar: null
+                synced: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: TARGET_NOT_SET - ứng viên chưa chọn mục tiêu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: TARGET_NOT_SET, message: Bạn chưa chọn mục tiêu nghề nghiệp }
+        '409':
+          description: LEARNING_PATH_ACTIVE (đã có lộ trình đang chạy chưa xong) hoặc NO_LEARNING_STEPS (không có khoá học nào để lập lộ trình)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                active:
+                  value: { code: LEARNING_PATH_ACTIVE, message: Bạn đang có một lộ trình học đang chạy }
+                noSteps:
+                  value: { code: NO_LEARNING_STEPS, message: Không có khoá học nào để lập lộ trình cho mục tiêu này }
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+    get:
+      tags: [learning-path]
+      operationId: getLearningPath
+      summary: Xem lộ trình học hiện tại
+      description: |
+        Vai trò CANDIDATE. Đồng bộ ghi danh với LMS (nếu lỗi vẫn trả 200 với `synced: false`), cập nhật trạng thái
+        từng bước rồi trả lộ trình ACTIVE kèm tiến độ, mức sẵn sàng hiện tại, radar và kỹ năng chưa có khoá học.
+        Khi không lấy được số liệu từ profile-service thì `readiness.current` và `radar` là null.
+      responses:
+        '200':
+          description: Lộ trình ACTIVE của ứng viên
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningPath' }
+              example:
+                id: 00000000-0000-0000-0006-000000000001
+                status: ACTIVE
+                target: { type: POSITION, id: 00000000-0000-0000-0004-000000000001, name: Java Backend Fresher }
+                createdAt: '2026-12-18T09:00:00Z'
+                progress: { done: 1, total: 2, percent: 50 }
+                readiness: { atStart: 35, current: 52 }
+                steps:
+                  - order: 1
+                    skill: { id: 00000000-0000-0000-0001-000000000013, code: OOP, name: Lập trình hướng đối tượng }
+                    mandatory: true
+                    course:
+                      lmsCourseId: LMS-C-JAVA-02
+                      name: Java nâng cao
+                      lessonHint: Ôn kế thừa, đa hình và interface trước khi học phần Stream.
+                    status: DONE
+                    doneAt: '2026-12-20T10:00:00Z'
+                    enrollment:
+                      skillId: 00000000-0000-0000-0001-000000000013
+                      status: COMPLETED
+                      progress: 100
+                      score: 82.50
+                      enrolledAt: '2026-12-18T09:05:00Z'
+                      completedAt: '2026-12-20T10:00:00Z'
+                  - order: 2
+                    skill: { id: 00000000-0000-0000-0001-000000000005, code: SPRING, name: Spring Boot }
+                    mandatory: false
+                    course: { lmsCourseId: LMS-C-SPRING-01, name: Spring Boot cơ bản, lessonHint: null }
+                    status: DOING
+                    doneAt: null
+                    enrollment:
+                      skillId: 00000000-0000-0000-0001-000000000005
+                      status: IN_PROGRESS
+                      progress: 40
+                      score: null
+                      enrolledAt: '2026-12-19T08:00:00Z'
+                      completedAt: null
+                uncovered: []
+                radar:
+                  - skill: { id: 00000000-0000-0000-0001-000000000013, code: OOP, name: Lập trình hướng đối tượng }
+                    current: 82.50
+                    required: 60
+                synced: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: LEARNING_PATH_NOT_FOUND - ứng viên chưa có lộ trình đang chạy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: LEARNING_PATH_NOT_FOUND, message: Bạn chưa có lộ trình học }
+  /me/learning-path/history:
+    get:
+      tags: [learning-path]
+      operationId: getLearningPathHistory
+      summary: Xem lịch sử lộ trình học
+      description: |
+        Vai trò CANDIDATE. Trả các lộ trình đã lưu trữ của chính ứng viên (tối đa 50), mới lưu trữ nhất trước; mỗi mục
+        có mục tiêu, thời điểm tạo và lưu trữ, mức sẵn sàng lúc bắt đầu và tiến độ, không kèm radar và danh sách bước.
+        Lộ trình ACTIVE không nằm trong lịch sử.
+      responses:
+        '200':
+          description: Danh sách lộ trình đã lưu trữ (có thể rỗng)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningPathHistory' }
+              example:
+                items:
+                  - id: 00000000-0000-0000-0006-000000000001
+                    target: { type: POSITION, id: 00000000-0000-0000-0004-000000000001, name: Java Backend Fresher }
+                    createdAt: '2026-12-18T09:00:00Z'
+                    archivedAt: '2027-01-10T08:00:00Z'
+                    readinessAtStart: 35
+                    progress: { done: 2, total: 2, percent: 100 }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthorized:
+      description: UNAUTHORIZED - thiếu hoặc sai token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: FORBIDDEN (không phải CANDIDATE) hoặc MUST_CHANGE_PASSWORD
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ExternalUnavailable:
+      description: EXTERNAL_UNAVAILABLE - không kết nối được LMS, profile-service hoặc identity-service
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: EXTERNAL_UNAVAILABLE, message: 'Không kết nối được dịch vụ liên quan, vui lòng thử lại' }
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties: { type: string }
+    Target:
+      type: object
+      description: Mục tiêu của lộ trình
+      required: [type, id]
+      properties:
+        type: { type: string, enum: [POSITION, JOB] }
+        id: { type: string, format: uuid }
+        name:
+          type: string
+          nullable: true
+          description: Tên vị trí hoặc tiêu đề JD; null khi JD không còn khả dụng
+    SkillRef:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+    EnrollmentStatus:
+      type: string
+      description: Trạng thái ghi danh (ENROLLED đã ghi danh, IN_PROGRESS đang học, COMPLETED đã hoàn thành)
+      enum: [ENROLLED, IN_PROGRESS, COMPLETED]
+    EnrollmentSummary:
+      type: object
+      required: [skillId, status, progress, enrolledAt]
+      properties:
+        skillId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/EnrollmentStatus' }
+        progress: { type: integer, description: Phần trăm tiến độ khoá học }
+        score: { type: number, nullable: true, description: Điểm thang 100; null khi chưa có }
+        enrolledAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time, nullable: true }
+    PathCourse:
+      type: object
+      required: [lmsCourseId, name]
+      properties:
+        lmsCourseId: { type: string }
+        name: { type: string }
+        lessonHint: { type: string, nullable: true, description: Gợi ý bài học; null khi không có ánh xạ }
+    PathProgress:
+      type: object
+      required: [done, total, percent]
+      properties:
+        done: { type: integer, description: Số bước đã xong }
+        total: { type: integer, description: Tổng số bước }
+        percent: { type: integer, description: Phần trăm, làm tròn nửa lên }
+    Readiness:
+      type: object
+      required: [atStart]
+      properties:
+        atStart: { type: integer, description: Mức sẵn sàng lúc bắt đầu lộ trình }
+        current: { type: integer, nullable: true, description: Mức sẵn sàng hiện tại; null khi không lấy được từ profile-service }
+    PathStep:
+      type: object
+      required: [order, skill, mandatory, course, status]
+      properties:
+        order: { type: integer }
+        skill: { $ref: '#/components/schemas/SkillRef' }
+        mandatory: { type: boolean }
+        course: { $ref: '#/components/schemas/PathCourse' }
+        status: { type: string, enum: [TODO, DOING, DONE] }
+        doneAt: { type: string, format: date-time, nullable: true }
+        enrollment:
+          allOf:
+            - $ref: '#/components/schemas/EnrollmentSummary'
+          nullable: true
+    UncoveredSkill:
+      type: object
+      required: [skill, reason]
+      properties:
+        skill: { $ref: '#/components/schemas/SkillRef' }
+        reason:
+          type: string
+          description: NO_COURSE không có khoá khớp bậc; SHARED_COURSE khoá khớp duy nhất đã dùng cho kỹ năng ưu tiên cao hơn
+          enum: [NO_COURSE, SHARED_COURSE]
+    RadarSkill:
+      type: object
+      required: [skill, current, required]
+      properties:
+        skill: { $ref: '#/components/schemas/SkillRef' }
+        current: { type: number, description: Điểm hiện tại }
+        required: { type: integer, description: Mức yêu cầu của mục tiêu }
+    LearningPath:
+      type: object
+      required: [id, status, target, createdAt, progress, readiness, steps, uncovered]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        target: { $ref: '#/components/schemas/Target' }
+        createdAt: { type: string, format: date-time }
+        progress: { $ref: '#/components/schemas/PathProgress' }
+        readiness: { $ref: '#/components/schemas/Readiness' }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/PathStep' }
+        uncovered:
+          type: array
+          items: { $ref: '#/components/schemas/UncoveredSkill' }
+        radar:
+          type: array
+          nullable: true
+          description: null khi không lấy được số liệu từ profile-service và ở phản hồi của POST
+          items: { $ref: '#/components/schemas/RadarSkill' }
+        synced:
+          type: boolean
+          nullable: true
+          description: Lần đồng bộ ghi danh với LMS có thành công không; null ở phản hồi của POST
+    LearningPathHistoryItem:
+      type: object
+      required: [id, target, createdAt, archivedAt, readinessAtStart, progress]
+      properties:
+        id: { type: string, format: uuid }
+        target: { $ref: '#/components/schemas/Target' }
+        createdAt: { type: string, format: date-time }
+        archivedAt: { type: string, format: date-time }
+        readinessAtStart: { type: integer }
+        progress: { $ref: '#/components/schemas/PathProgress' }
+    LearningPathHistory:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: Tối đa 50, mới lưu trữ nhất trước
+          items: { $ref: '#/components/schemas/LearningPathHistoryItem' }
