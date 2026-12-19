@@ -65,7 +65,7 @@ class ApplicationTransitionConcurrencyTest extends ApplicationIntegrationSupport
         transitions.transition(id, ApplicationStatus.SCREENING, UUID.randomUUID(), null);
         transitions.transition(id, ApplicationStatus.INTERVIEW, UUID.randomUUID(), null);
         var hr = new AuthPrincipal(UUID.randomUUID(), Role.HR, company);
-        var round = rounds.create(hr, id, new CreateRoundRequest("Kỹ thuật", "a@example.test", null));
+        var round = rounds.create(hr, id, new CreateRoundRequest("Kỹ thuật", interviewerId("a@example.test"), null));
         confirmEndedInterview(round.id());
         rounds.update(hr, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         var results = race(() -> {
@@ -85,7 +85,7 @@ class ApplicationTransitionConcurrencyTest extends ApplicationIntegrationSupport
         transitions.transition(id, ApplicationStatus.SCREENING, UUID.randomUUID(), null);
         transitions.transition(id, ApplicationStatus.INTERVIEW, UUID.randomUUID(), null);
         var hr = new AuthPrincipal(UUID.randomUUID(), Role.HR, company);
-        var round = rounds.create(hr, id, new CreateRoundRequest("Kỹ thuật", "a@example.test", null));
+        var round = rounds.create(hr, id, new CreateRoundRequest("Kỹ thuật", interviewerId("a@example.test"), null));
         confirmEndedInterview(round.id());
         rounds.update(hr, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         var results = race(() -> {

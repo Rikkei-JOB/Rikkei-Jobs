@@ -10,6 +10,8 @@ import com.rikkei.jobs.recruitment.entity.*;
 import com.rikkei.jobs.recruitment.repository.*;
 import com.rikkei.jobs.recruitment.service.InterviewRoundService;
 import com.rikkei.jobs.recruitment.client.MentorIdentityClient;
+import com.rikkei.jobs.recruitment.client.CompanyInterviewerClient;
+import com.rikkei.jobs.recruitment.dto.integration.CompanyInterviewer;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -29,10 +31,12 @@ class InterviewRoundServiceTest {
     private final InterviewRoundRevisionRepository revisions = mock(InterviewRoundRevisionRepository.class);
     private final Clock clock = Clock.fixed(Instant.parse("2030-01-01T00:00:00Z"), ZoneOffset.UTC);
     private final com.rikkei.jobs.recruitment.service.InterviewQueryService interviewQueries = mock(com.rikkei.jobs.recruitment.service.InterviewQueryService.class);
+    private final CompanyInterviewerClient interviewers = mock(CompanyInterviewerClient.class);
     private final InterviewRoundService service = new InterviewRoundService(applications, rounds, revisions, clock,
-        mock(MentorIdentityClient.class), mock(com.rikkei.jobs.recruitment.service.InterviewLifecycleService.class), interviewQueries);
+        mock(MentorIdentityClient.class), interviewers, mock(com.rikkei.jobs.recruitment.service.InterviewLifecycleService.class), interviewQueries);
     private final UUID companyId = UUID.randomUUID(), applicationId = UUID.randomUUID(), actorId = UUID.randomUUID();
     private final AuthPrincipal hr = new AuthPrincipal(actorId, Role.HR, companyId);
+    private final UUID interviewer = UUID.randomUUID();
     private Application application;
 
     @BeforeEach void setUp() {
@@ -47,18 +51,20 @@ class InterviewRoundServiceTest {
     @Test void roundsCanOnlyBeCreatedDuringInterview() {
         application.setStatus(ApplicationStatus.SCREENING);
         assertThatThrownBy(() -> service.create(hr, applicationId,
-            new CreateRoundRequest("Kỹ thuật", "interviewer@example.test", null)))
+            new CreateRoundRequest("Kỹ thuật", interviewer, null)))
             .isInstanceOf(ConflictException.class);
         verify(rounds, never()).saveAndFlush(any());
     }
 
     @Test void creatingRoundsAssignsSequentialNumbersAndPreservesOptionalSchedule() {
+        when(interviewers.resolve(companyId, interviewer))
+            .thenReturn(new CompanyInterviewer(interviewer, "interviewer@example.test"));
         when(rounds.maxRoundNo(applicationId)).thenReturn(0, 1);
         var first = service.create(hr, applicationId,
-            new CreateRoundRequest("Kỹ thuật", "interviewer@example.test", null));
+            new CreateRoundRequest("Kỹ thuật", interviewer, null));
         var schedule = Instant.parse("2030-01-03T08:00:00Z");
         var second = service.create(hr, applicationId,
-            new CreateRoundRequest("Văn hóa", "interviewer@example.test", schedule));
+            new CreateRoundRequest("Văn hóa", interviewer, schedule));
         assertThat(first.roundNo()).isEqualTo(1);
         assertThat(first.result()).isEqualTo(InterviewRoundResult.PENDING);
         assertThat(first.scheduledAt()).isNull();

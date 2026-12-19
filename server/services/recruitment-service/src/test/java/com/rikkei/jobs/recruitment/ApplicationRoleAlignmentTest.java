@@ -64,12 +64,12 @@ class ApplicationRoleAlignmentTest extends ApplicationIntegrationSupport {
             .contentType("application/json").content("{\"toStatus\":\"INTERVIEW\"}"))
             .andExpect(status().isOk());
         String own = mvc.perform(post("/recruitment/applications/{id}/rounds", id).header("Authorization", hr)
-            .contentType("application/json").content("{\"name\":\"Technical\",\"interviewerEmail\":\"mentor@example.test\"}"))
+            .contentType("application/json").content("{\"name\":\"Technical\",\"interviewerId\":\"" + interviewerId("mentor@example.test") + "\"}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         UUID ownRound = UUID.fromString(json.readTree(own).get("id").asText());
         confirmEndedInterview(ownRound);
         String other = mvc.perform(post("/recruitment/applications/{id}/rounds", id).header("Authorization", hr)
-            .contentType("application/json").content("{\"name\":\"Other\",\"interviewerEmail\":\"other@example.test\"}"))
+            .contentType("application/json").content("{\"name\":\"Other\",\"interviewerId\":\"" + interviewerId("other@example.test") + "\"}"))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         UUID otherRound = UUID.fromString(json.readTree(other).get("id").asText());
         UUID mentorId = UUID.randomUUID();

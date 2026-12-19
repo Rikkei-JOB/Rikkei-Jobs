@@ -6,7 +6,9 @@ import com.rikkei.jobs.recruitment.dto.request.*;
 import com.rikkei.jobs.recruitment.dto.response.InterviewRoundResponse;
 import com.rikkei.jobs.recruitment.dto.response.MentorEvaluationRoundResponse;
 import com.rikkei.jobs.recruitment.dto.response.MentorRoundResponse;
+import com.rikkei.jobs.recruitment.client.CompanyInterviewerClient;
 import com.rikkei.jobs.recruitment.client.MentorIdentityClient;
+import com.rikkei.jobs.recruitment.config.RecruitmentDependencyException;
 import com.rikkei.jobs.common.dto.response.PageResponse;
 import com.rikkei.jobs.common.util.HtmlSanitizer;
 import com.rikkei.jobs.common.util.RichTextRules;
@@ -30,21 +32,26 @@ public class InterviewRoundService {
     private final InterviewRoundRevisionRepository revisions;
     private final Clock clock;
     private final MentorIdentityClient mentors;
+    private final CompanyInterviewerClient interviewers;
     private final InterviewLifecycleService interviewLifecycle;
     private final InterviewQueryService interviewQueries;
 
     @Transactional
     public InterviewRoundResponse create(AuthPrincipal actor, UUID applicationId, CreateRoundRequest request) {
         requireEditable(actor, applicationId);
-        if (request == null || request.name() == null || request.name().isBlank()
-            || request.interviewerEmail() == null || request.interviewerEmail().isBlank()) {
+        if (request == null || request.name() == null || request.name().isBlank() || request.interviewerId() == null) {
             throw new BadRequestException("Thông tin vòng phỏng vấn không hợp lệ.");
+        }
+        var interviewer = interviewers.resolve(actor.getCompanyId(), request.interviewerId());
+        if (interviewer == null || !request.interviewerId().equals(interviewer.id())
+                || interviewer.email() == null || interviewer.email().isBlank() || interviewer.email().strip().length() > 320) {
+            throw new RecruitmentDependencyException(502, "INVALID_DEPENDENCY_RESPONSE", "Thông tin HR từ dịch vụ công ty không hợp lệ.");
         }
         var round = new InterviewRound();
         round.setId(UUID.randomUUID()); round.setApplicationId(applicationId);
         round.setRoundNo(rounds.maxRoundNo(applicationId) + 1);
         round.setName(request.name().strip());
-        round.setInterviewerEmail(request.interviewerEmail().strip());
+        round.setInterviewerEmail(interviewer.email().strip());
         round.setScheduledAt(request.scheduledAt());
         round.setResult(InterviewRoundResult.PENDING);
         round.setCreatedAt(clock.instant());

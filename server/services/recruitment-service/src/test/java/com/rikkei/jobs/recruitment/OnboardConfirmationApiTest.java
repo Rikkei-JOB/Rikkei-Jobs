@@ -49,7 +49,7 @@ class OnboardConfirmationApiTest extends ApplicationIntegrationSupport {
         var actor = new AuthPrincipal(hrId, Role.HR, company);
         transitions.transition(id, ApplicationStatus.SCREENING, hrId, null);
         transitions.transition(id, ApplicationStatus.INTERVIEW, hrId, null);
-        var round = rounds.create(actor, id, new CreateRoundRequest("Cuối", "hr@example.test", null));
+        var round = rounds.create(actor, id, new CreateRoundRequest("Cuối", interviewerId("hr@example.test"), null));
         confirmEndedInterview(round.id());
         rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         return offers.send(actor, id, new CreateOfferRequest("Java Developer", new BigDecimal("12000000"),

@@ -33,7 +33,7 @@ class InterviewRoundConcurrencyTest extends ApplicationIntegrationSupport {
             Callable<Integer> create = () -> {
                 start.await();
                 return rounds.create(hr, applicationId,
-                    new CreateRoundRequest("Kỹ thuật", "interviewer@example.test", null)).roundNo();
+                    new CreateRoundRequest("Kỹ thuật", interviewerId("interviewer@example.test"), null)).roundNo();
             };
             Future<Integer> first = executor.submit(create);
             Future<Integer> second = executor.submit(create);
@@ -52,7 +52,7 @@ class InterviewRoundConcurrencyTest extends ApplicationIntegrationSupport {
         transitions.transition(applicationId, ApplicationStatus.SCREENING, hrId, null);
         transitions.transition(applicationId, ApplicationStatus.INTERVIEW, hrId, null);
         UUID roundId = rounds.create(new AuthPrincipal(hrId, Role.HR, company), applicationId,
-            new CreateRoundRequest("Kỹ thuật", "mentor@example.test", null)).id();
+            new CreateRoundRequest("Kỹ thuật", interviewerId("mentor@example.test"), null)).id();
         UUID mentorId = UUID.randomUUID();
         when(mentors.email(mentorId)).thenReturn("mentor@example.test");
         var mentor = new AuthPrincipal(mentorId, Role.MENTOR, null);

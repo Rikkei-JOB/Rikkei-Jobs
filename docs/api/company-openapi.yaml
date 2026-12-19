@@ -655,6 +655,41 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /companies/me/interviewers:
+    get:
+      tags: [company]
+      summary: Danh sách HR có thể được chọn làm người phỏng vấn
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: HR đang hoạt động cùng công ty và có email hợp lệ
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CompanyInterviewer' }
+        '403':
+          description: FORBIDDEN
+        '503':
+          description: EXTERNAL_UNAVAILABLE
+  /internal/companies/{companyId}/interviewers/{interviewerId}:
+    get:
+      tags: [company]
+      summary: Xác minh HR được chọn làm người phỏng vấn
+      parameters:
+        - { in: path, name: companyId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: interviewerId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-Internal-Key, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: HR hợp lệ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyInterviewer' }
+        '401':
+          description: INVALID_SERVICE_KEY
+        '404':
+          description: HR không đủ điều kiện
   /companies/me:
     get:
       tags: [company]
@@ -2015,6 +2050,13 @@ components:
       name: X-Internal-Key
       description: Khoá dịch vụ nội bộ INTERNAL_SERVICE_KEY (mặc định dev-internal-key), chỉ cho /internal/**. Không bao giờ đưa ra frontend.
   schemas:
+    CompanyInterviewer:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: string, format: uuid }
+        fullName: { type: string, nullable: true }
+        email: { type: string, format: email }
     Province:
       type: object
       required: [code, name]

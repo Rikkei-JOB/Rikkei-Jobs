@@ -25,7 +25,7 @@ class OfferJobBranchApiTest extends ApplicationIntegrationSupport {
         var actor = new AuthPrincipal(UUID.randomUUID(), Role.HR, company);
         transitions.transition(id, ApplicationStatus.SCREENING, actor.getUserId(), null);
         transitions.transition(id, ApplicationStatus.INTERVIEW, actor.getUserId(), null);
-        var round = rounds.create(actor, id, new CreateRoundRequest("Final", "hr@example.test", null));
+        var round = rounds.create(actor, id, new CreateRoundRequest("Final", interviewerId("hr@example.test"), null));
         confirmEndedInterview(round.id());
         rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         return id;

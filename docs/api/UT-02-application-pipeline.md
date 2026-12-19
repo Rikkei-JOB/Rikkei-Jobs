@@ -121,3 +121,7 @@ Trường `note` của vòng (và `oldNote`/`newNote` trong revision) nhận HTM
 
 
 Kiểm chứng tìm kiếm: clean test company-service/recruitment-service và module phụ thuộc: 722 test đạt. Nhóm JD/ứng viên 10 E2E đạt, kiểm tra lại cùng UT-01 tracking với cấu hình local /jobs: 14 đạt. Lượt E2E toàn dự án có 282 đạt, 20 bỏ qua và 2 lỗi kỳ vọng đường dẫn /candidate/jobs do process test chưa nhận cấu hình local /jobs; cả hai đã qua khi chạy lại với đúng cấu hình. Production build và TypeScript đạt; lint 0 lỗi, 1 cảnh báo có sẵn ở commitlint.config.mjs. Rà soát độc lập không có phát hiện cần sửa.
+
+## Chọn người phỏng vấn
+
+HR lấy danh sách HR đang hoạt động trong công ty qua \`GET /api/v1/companies/me/interviewers\`. Khi tạo vòng, \`POST /api/v1/recruitment/applications/{id}/rounds\` nhận \`{ "name": "Kỹ thuật", "interviewerId": "<UUID>" }\`, cùng \`scheduledAt\` tùy chọn. Recruitment kiểm tra quyền trên đơn trước khi xác minh ID với company-service. HR không còn đủ điều kiện trả 409. Phản hồi vòng vẫn có \`interviewerEmail\` lấy từ tài khoản đã xác minh để phục vụ lịch và thông báo.
