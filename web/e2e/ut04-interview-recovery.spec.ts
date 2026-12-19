@@ -57,8 +57,8 @@ for (const action of ["round", "result", "slots"] as const) for (const commit of
       await page.getByLabel("Tên vòng", { exact: true }).fill("Vòng mới");
       const picker = page.getByLabel("Người phỏng vấn", { exact: true });
       await expect(picker.locator("option").nth(1)).toHaveText(/Tôi/);
-      await page.getByLabel("Tìm HR").fill("new@example.test");
-      await expect(picker.getByRole("option", { name: /hr@example.test/ })).toHaveCount(0);
+      await expect(page.getByRole("searchbox", { name: "Tìm HR" })).toHaveCount(0);
+      await expect(picker.locator('option[value="other-hr"]')).toHaveText(/new@example.test/);
       await picker.selectOption("other-hr");
       if (commit) {
         const rounds = page.getByRole("heading", { name: "Vòng phỏng vấn", exact: true }).locator("..");
