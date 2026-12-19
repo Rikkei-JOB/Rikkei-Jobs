@@ -4,7 +4,8 @@ import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.company.client.IdentityUserStatus;
 import com.rikkei.jobs.company.entity.CompanyStatus;
 import com.rikkei.jobs.company.support.CompanyApiTestSupport;
-import java.time.Instant;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Map;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -23,12 +24,19 @@ class CompanyInterviewerApiTest extends CompanyApiTestSupport {
         linkHr(HR1, company.getId());
         linkHr(HR2, company.getId());
         UUID locked = UUID.randomUUID(), foreign = UUID.randomUUID(), missing = UUID.randomUUID();
+        UUID changedRole = UUID.randomUUID(), moved = UUID.randomUUID();
+        linkHr(changedRole, company.getId());
+        linkHr(moved, company.getId());
         linkHr(locked, company.getId());
         linkHr(foreign, other.getId());
         linkHr(missing, company.getId());
         when(identity.lookupUsers(anyList())).thenReturn(List.of(
-            account(HR1, "hr@example.test", "ACTIVE"), account(HR2, "", "ACTIVE"),
-            account(locked, "locked@example.test", "LOCKED"), account(foreign, "other@example.test", "ACTIVE")));
+            account(HR1, "hr@example.test", "ACTIVE", Role.HR, company.getId()),
+            account(HR2, "", "ACTIVE", Role.HR, company.getId()),
+            account(locked, "locked@example.test", "LOCKED", Role.HR, company.getId()),
+            account(foreign, "other@example.test", "ACTIVE", Role.HR, other.getId()),
+            account(changedRole, "mentor@example.test", "ACTIVE", Role.MENTOR, company.getId()),
+            account(moved, "moved@example.test", "ACTIVE", Role.HR, other.getId())));
 
         mvc.perform(get("/companies/me/interviewers").header("Authorization", "Bearer " + token(HR1, Role.HR)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
@@ -45,7 +53,7 @@ class CompanyInterviewerApiTest extends CompanyApiTestSupport {
         when(identity.lookupUsers(anyList())).thenAnswer(invocation -> {
             List<UUID> batch = invocation.getArgument(0);
             org.assertj.core.api.Assertions.assertThat(batch).hasSizeLessThanOrEqualTo(100);
-            return batch.stream().map(id -> account(id, id + "@example.test", "ACTIVE")).toList();
+            return batch.stream().map(id -> account(id, id + "@example.test", "ACTIVE", Role.HR, company.getId())).toList();
         });
         mvc.perform(get("/companies/me/interviewers").header("Authorization", "Bearer " + token(ids.getFirst(), Role.HR)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(101));
@@ -56,8 +64,8 @@ class CompanyInterviewerApiTest extends CompanyApiTestSupport {
         var other = saveCompany("0100000305", CompanyStatus.ACTIVE);
         linkHr(HR1, company.getId());
         linkHr(HR2, company.getId());
-        when(identity.lookupUsers(List.of(HR1))).thenReturn(List.of(account(HR1, "hr@example.test", "ACTIVE")));
-        when(identity.lookupUsers(List.of(HR2))).thenReturn(List.of(account(HR2, "hr2@example.test", "LOCKED")));
+        when(identity.lookupUsers(List.of(HR1))).thenReturn(List.of(account(HR1, "hr@example.test", "ACTIVE", Role.HR, company.getId())));
+        when(identity.lookupUsers(List.of(HR2))).thenReturn(List.of(account(HR2, "hr2@example.test", "LOCKED", Role.HR, company.getId())));
         String path = "/internal/companies/{companyId}/interviewers/{interviewerId}";
         mvc.perform(get(path, company.getId(), HR1)).andExpect(status().isUnauthorized());
         mvc.perform(get(path, company.getId(), HR1).header("X-Internal-Key", "test-internal-key"))
@@ -68,8 +76,8 @@ class CompanyInterviewerApiTest extends CompanyApiTestSupport {
             .andExpect(status().isNotFound());
     }
 
-    private static IdentityUserStatus account(UUID id, String email, String status) {
-        return new IdentityUserStatus(id, email, "Người phỏng vấn", status, null,
-            "LOCKED".equals(status) ? Instant.now() : null, null, false);
+    private static IdentityUserStatus account(UUID id, String email, String status, Role role, UUID companyId) {
+        return new ObjectMapper().convertValue(Map.of("userId", id, "email", email, "fullName", "Người phỏng vấn",
+            "status", status, "role", role, "companyId", companyId, "companyLocked", false), IdentityUserStatus.class);
     }
 }

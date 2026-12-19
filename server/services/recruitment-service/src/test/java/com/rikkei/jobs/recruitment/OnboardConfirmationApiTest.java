@@ -53,7 +53,7 @@ class OnboardConfirmationApiTest extends ApplicationIntegrationSupport {
         confirmEndedInterview(round.id());
         rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         return offers.send(actor, id, new CreateOfferRequest("Java Developer", new BigDecimal("12000000"),
-            LocalDate.parse("2030-02-01"), "Hà Nội", OffsetDateTime.parse("2030-01-03T00:00:00Z"), null));
+            LocalDate.parse("2030-02-01"), branch, OffsetDateTime.parse("2030-01-03T00:00:00Z"), null));
     }
     String hr(UUID companyId) { return token(UUID.randomUUID(), Role.HR, companyId); }
 }

@@ -47,6 +47,7 @@ test("HR đề xuất 1–5 khung, validation và gửi giờ +07", async ({ pag
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/rounds/round/slots")) { sent = route.request().postDataJSON().slots; return route.fulfill({ status: 200, headers: cors, json: { proposalId: "proposal", roundId: "round", slots: [slot] } }); }
+    if (path.endsWith("/companies/me/interviewers")) return route.fulfill({ headers: cors, json: [] });
     if (path.endsWith("/applications/app")) return route.fulfill({ headers: cors, json: { id: "app", jobId: "job", companyId: "company", companyName: "Rikkei", jobTitle: "Java", status: "INTERVIEW", candidate: { userId: "candidate", fullName: "Ứng viên", email: "a@test.local" }, cvId: "cv", cvSnapshotUrl: "cv", createdAt: "2026-11-19T00:00:00Z", updatedAt: "2026-11-19T00:00:00Z", rounds: [{ id: "round", roundNo: 1, name: "Kỹ thuật", interviewerEmail: "hr@test.local", result: "PENDING", slots: [], schedule: null }], roundRevisions: [], history: [], allowedTransitions: [], offer: null } });
     return path.endsWith("/auth/me") ? route.fallback() : route.fulfill({ headers: cors, json: {} });
   });

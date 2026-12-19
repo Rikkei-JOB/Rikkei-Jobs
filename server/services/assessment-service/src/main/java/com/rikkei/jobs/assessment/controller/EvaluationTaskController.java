@@ -34,7 +34,7 @@ public class EvaluationTaskController {
 
     @Operation(summary = "Danh sách người cần đánh giá",
             description = "Vai trò: MENTOR. INTERNSHIP trả thực tập sinh của các đợt mentor phụ trách (lọc tuỳ chọn theo "
-                    + "batchId là mã đợt lms-pm); INTERVIEW trả các vòng phỏng vấn mentor được mời. "
+                    + "batchId là mã đợt lms-pm). Yêu cầu INTERVIEW trả 403. "
                     + "Trạng thái TODO, DRAFT hoặc SUBMITTED.")
     @GetMapping("/mentor/evaluation-tasks")
     public EvaluationTaskListResponse list(
@@ -47,7 +47,7 @@ public class EvaluationTaskController {
 
     @Operation(summary = "Mở phiếu của một người cần đánh giá",
             description = "Vai trò: MENTOR. Trả phiếu đã có hoặc tạo phiếu nháp. 404 khi việc không thuộc mentor; "
-                    + "400 khi đợt hoặc vòng chưa có mẫu mặc định mà request không có templateId.")
+                    + "400 khi đợt chưa có mẫu mặc định mà request không có templateId.")
     @PostMapping("/mentor/evaluation-tasks")
     public EvaluationResponse open(
             @Valid @RequestBody OpenEvaluationTaskRequest request,

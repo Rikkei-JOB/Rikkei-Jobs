@@ -46,23 +46,21 @@ class InterviewRoundConcurrencyTest extends ApplicationIntegrationSupport {
         }
     }
 
-    @Test void concurrentMentorUpdatesAuditTheCommittedPreviousResult() throws Exception {
+    @Test void concurrentHrUpdatesAuditTheCommittedPreviousResult() throws Exception {
         UUID applicationId = apply();
         UUID hrId = UUID.randomUUID();
         transitions.transition(applicationId, ApplicationStatus.SCREENING, hrId, null);
         transitions.transition(applicationId, ApplicationStatus.INTERVIEW, hrId, null);
-        UUID roundId = rounds.create(new AuthPrincipal(hrId, Role.HR, company), applicationId,
-            new CreateRoundRequest("Kỹ thuật", interviewerId("mentor@example.test"), null)).id();
-        UUID mentorId = UUID.randomUUID();
-        when(mentors.email(mentorId)).thenReturn("mentor@example.test");
-        var mentor = new AuthPrincipal(mentorId, Role.MENTOR, null);
+        var hr = new AuthPrincipal(hrId, Role.HR, company);
+        UUID roundId = rounds.create(hr, applicationId,
+            new CreateRoundRequest("Kỹ thuật", interviewerId("hr@example.test"), null)).id();
         confirmEndedInterview(roundId);
         var executor = Executors.newFixedThreadPool(2);
         var start = new CountDownLatch(1);
         try {
-            Callable<Void> pass = () -> { start.await(); rounds.updateInvited(mentor, roundId,
+            Callable<Void> pass = () -> { start.await(); rounds.update(hr, applicationId, roundId,
                 new UpdateRoundRequest(InterviewRoundResult.PASS, null, "Đánh giá cập nhật")); return null; };
-            Callable<Void> fail = () -> { start.await(); rounds.updateInvited(mentor, roundId,
+            Callable<Void> fail = () -> { start.await(); rounds.update(hr, applicationId, roundId,
                 new UpdateRoundRequest(InterviewRoundResult.FAIL, null, "Đánh giá cập nhật")); return null; };
             Future<Void> first = executor.submit(pass);
             Future<Void> second = executor.submit(fail);

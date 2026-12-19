@@ -1,13 +1,12 @@
 # UT-07 — Offer và ghi nhận việc làm
 
-## Địa điểm theo chi nhánh JD (09/12/2026)
+## Chọn chi nhánh làm việc
 
-- Form gửi mới và gửi lại offer hiển thị địa điểm chỉ đọc: `Tên chi nhánh — Địa chỉ, Thành phố`.
-- `GET /applications/{id}/offer-location` dành cho HR cùng công ty, trả `workLocation` và `blockedReason`. Thiếu chi nhánh hoặc chi nhánh INACTIVE chặn gửi; HR cần cập nhật chi nhánh của JD trước.
-- Backend lấy lại chi nhánh khi gửi, kiểm tra đúng công ty và ACTIVE. `workLocation` trong request không còn bắt buộc; nếu client cũ vẫn gửi thì giá trị bị bỏ qua.
-- Offer lưu bản chụp địa điểm vào `work_location` (tối đa 700 ký tự, migration V16); cập nhật JD/chi nhánh sau đó không đổi offer cũ. Gửi lại sau thu hồi dùng chi nhánh hiện tại.
-- Lỗi tải địa điểm chặn gửi và có nút thử lại. Đọc offer cũ không phụ thuộc dịch vụ chi nhánh.
-- Request đọc mẫu: [offer-job-branch-location.http](offer-job-branch-location.http). Test backend chạy với PostgreSQL/Testcontainers; test giao diện dùng HTTP fixtures, không gửi offer vào dữ liệu đang dùng.
+- URL `GET /applications/{id}/offer-location` trả `branches`, `defaultBranchId` và `blockedReason` cho HR cùng công ty. Danh sách chỉ có chi nhánh ACTIVE của công ty trong các tỉnh đã khai báo trên JD.
+- Nếu chi nhánh gắn trực tiếp với JD còn hợp lệ, form chọn sẵn chi nhánh đó. Trường hợp khác cần HR chọn, kể cả khi danh sách chỉ có một mục. Nếu danh sách rỗng hoặc tải lỗi, form chặn gửi và báo lý do.
+- Khi gửi mới hoặc gửi lại, HR gửi `branchId`. Backend lấy lại danh sách hợp lệ trước khi lưu. Chi nhánh đã mất điều kiện trả 409 để form tải lại và cho HR chọn lại.
+- Offer lưu tên và địa chỉ tại thời điểm gửi trong `work_location`. Đọc bản đã gửi không cần truy cập danh mục chi nhánh.
+- [Request mẫu](offer-job-branch-location.http) và [OpenAPI](ut07-openapi.yaml).
 
 ## Validation và phiên bản offer (04/12/2026)
 

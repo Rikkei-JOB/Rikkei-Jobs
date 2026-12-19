@@ -1,6 +1,7 @@
 package com.rikkei.jobs.company.service;
 
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
+import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.company.client.IdentityClient;
 import com.rikkei.jobs.company.dto.response.CompanyInterviewerResponse;
 import com.rikkei.jobs.company.entity.CompanyHr;
@@ -15,7 +16,6 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -26,7 +26,6 @@ public class CompanyInterviewerService {
     private final IdentityClient identity;
     private final Validator validator;
 
-    @Transactional(readOnly = true)
     public List<CompanyInterviewerResponse> listForHr(UUID userId) {
         var membership = memberships.findById(userId)
             .filter(hr -> hr.getLockedAt() == null).orElseThrow(CompanyInterviewerService::notFound);
@@ -36,7 +35,7 @@ public class CompanyInterviewerService {
             .filter(hr -> hr.getLockedAt() == null).map(CompanyHr::getUserId).toList();
         return IntStream.iterate(0, start -> start < ids.size(), start -> start + LOOKUP_LIMIT)
             .mapToObj(start -> ids.subList(start, Math.min(start + LOOKUP_LIMIT, ids.size())))
-            .flatMap(batch -> lookup(batch).stream())
+            .flatMap(batch -> lookup(companyId, batch).stream())
             .sorted(Comparator.comparing(CompanyInterviewerResponse::fullName,
                     Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
                 .thenComparing(CompanyInterviewerResponse::email, String.CASE_INSENSITIVE_ORDER)
@@ -44,20 +43,20 @@ public class CompanyInterviewerService {
             .toList();
     }
 
-    @Transactional(readOnly = true)
     public CompanyInterviewerResponse resolve(UUID companyId, UUID interviewerId) {
         requireActiveCompany(companyId);
         memberships.findById(interviewerId)
             .filter(hr -> companyId.equals(hr.getCompanyId()) && hr.getLockedAt() == null)
             .orElseThrow(CompanyInterviewerService::notFound);
-        return lookup(List.of(interviewerId)).stream().findFirst()
+        return lookup(companyId, List.of(interviewerId)).stream().findFirst()
             .orElseThrow(CompanyInterviewerService::notFound);
     }
 
-    private List<CompanyInterviewerResponse> lookup(List<UUID> ids) {
+    private List<CompanyInterviewerResponse> lookup(UUID companyId, List<UUID> ids) {
         var expectedIds = new HashSet<>(ids);
         return identity.lookupUsers(ids).stream()
-            .filter(user -> "ACTIVE".equals(user.status()) && expectedIds.contains(user.userId()))
+            .filter(user -> "ACTIVE".equals(user.status()) && user.role() == Role.HR
+                && companyId.equals(user.companyId()) && expectedIds.contains(user.userId()))
             .map(user -> new CompanyInterviewerResponse(user.userId(), user.fullName(),
                 user.email() == null ? null : user.email().strip()))
             .filter(user -> validator.validate(user).isEmpty())

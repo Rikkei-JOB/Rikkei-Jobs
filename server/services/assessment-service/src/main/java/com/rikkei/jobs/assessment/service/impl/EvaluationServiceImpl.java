@@ -27,6 +27,7 @@ import com.rikkei.jobs.assessment.service.InternshipEvaluationAccess;
 import com.rikkei.jobs.assessment.config.EvaluationLinkException;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ConflictException;
+import com.rikkei.jobs.common.config.exception.ForbiddenException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.config.security.access.OwnershipGuard;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
@@ -55,7 +56,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class EvaluationServiceImpl implements EvaluationService {
 
-    private static final String TEMPLATE_NOT_FOUND = "Không tìm thấy mẫu phiếu";
     private static final String EVALUATION_NOT_FOUND = "Không tìm thấy phiếu đánh giá";
     private static final String EVALUATION_ALREADY_SUBMITTED = "Phiếu đã gửi, không thể sửa";
 
@@ -100,6 +100,7 @@ public class EvaluationServiceImpl implements EvaluationService {
             throw new ResourceNotFoundException(EVALUATION_NOT_FOUND);
         }
 
+        requireMentorEvaluationAccess(evaluation, principal);
         if (evaluation.getStatus() != EvaluationStatus.DRAFT) {
             throw new ConflictException(EVALUATION_ALREADY_SUBMITTED);
         }
@@ -197,49 +198,30 @@ public class EvaluationServiceImpl implements EvaluationService {
     }
 
     private EvaluationResponse create(CreateEvaluationRequest request, AuthPrincipal principal, boolean allowUnconfiguredBatch) {
+        if (request.getContext() == EvaluationContext.INTERVIEW || request.getInterviewRoundId() != null) {
+            throw new ForbiddenException("Mentor không có quyền truy cập đánh giá phỏng vấn.");
+        }
         if (Objects.equals(principal.getUserId(), request.getUserId())) {
             throw new BadRequestException("Không thể tự đánh giá chính mình");
         }
 
-        boolean internship = request.getContext() == EvaluationContext.INTERNSHIP;
-        if (internship) {
-            internshipAccess.authorizeCreation(request.getUserId(), request.getBatchId(), principal.getUserId(),
-                    request.getTemplateId(), allowUnconfiguredBatch);
-            var existing = evaluationRepository.findByUserIdAndInternshipBatchKeyAndMentorId(
-                    request.getUserId(), request.getBatchId(), principal.getUserId());
-            if (existing.isPresent()) {
-                Evaluation saved = existing.get();
-                if (saved.getStatus() == EvaluationStatus.SUBMITTED) {
-                    return get(saved.getId(), principal);
-                }
-                if (!Objects.equals(saved.getTemplateId(), request.getTemplateId())) {
-                    throw new EvaluationLinkException(HttpStatus.CONFLICT, "EVALUATION_TEMPLATE_MISMATCH",
-                            "Phiếu nháp hiện có dùng mẫu khác với cấu hình của đợt thực tập");
-                }
+        internshipAccess.authorizeCreation(request.getUserId(), request.getBatchId(), principal.getUserId(),
+                request.getTemplateId(), allowUnconfiguredBatch);
+        var existing = evaluationRepository.findByUserIdAndInternshipBatchKeyAndMentorId(
+                request.getUserId(), request.getBatchId(), principal.getUserId());
+        if (existing.isPresent()) {
+            Evaluation saved = existing.get();
+            if (saved.getStatus() == EvaluationStatus.SUBMITTED) {
+                return get(saved.getId(), principal);
             }
-            if (existing.isPresent()) {
-                requireInternshipTemplate(request.getTemplateId());
-                return get(existing.get().getId(), principal);
+            if (!Objects.equals(saved.getTemplateId(), request.getTemplateId())) {
+                throw new EvaluationLinkException(HttpStatus.CONFLICT, "EVALUATION_TEMPLATE_MISMATCH",
+                        "Phiếu nháp hiện có dùng mẫu khác với cấu hình của đợt thực tập");
             }
+            requireInternshipTemplate(request.getTemplateId());
+            return get(saved.getId(), principal);
         }
-        if (request.getContext() == EvaluationContext.INTERVIEW && request.getInterviewRoundId() != null) {
-            var existing = evaluationRepository.findByInterviewRoundIdAndMentorId(
-                    request.getInterviewRoundId(), principal.getUserId());
-            if (existing.isPresent()) {
-                return get(existing.get().getId(), principal);
-            }
-        }
-        EvaluationTemplate template = internship ? requireInternshipTemplate(request.getTemplateId()) : templateRepository
-                .findById(request.getTemplateId())
-                .orElseThrow(() -> new ResourceNotFoundException(TEMPLATE_NOT_FOUND));
-
-        if (!template.isActive()) {
-            throw new BadRequestException("Mẫu phiếu đã ngừng sử dụng, không thể tạo phiếu mới");
-        }
-
-        if (request.getContext() != template.getContext()) {
-            throw new BadRequestException("Bối cảnh đánh giá không khớp với mẫu phiếu");
-        }
+        EvaluationTemplate template = requireInternshipTemplate(request.getTemplateId());
 
         Map<UUID, EvaluationCriterion> criterionById = criterionRepository
                 .findByTemplateId(template.getId())
@@ -256,7 +238,6 @@ public class EvaluationServiceImpl implements EvaluationService {
         evaluation.setMentorId(principal.getUserId());
         evaluation.setContext(request.getContext());
         evaluation.setBatchId(request.getBatchId());
-        evaluation.setInterviewRoundId(request.getInterviewRoundId());
         evaluation.setStatus(EvaluationStatus.DRAFT);
         evaluation.setOverallComment(request.getOverallComment());
         evaluation.setCreatedAt(now);
@@ -300,6 +281,7 @@ public class EvaluationServiceImpl implements EvaluationService {
             throw new ResourceNotFoundException(EVALUATION_NOT_FOUND);
         }
 
+        requireMentorEvaluationAccess(evaluation, principal);
         if (evaluation.getStatus() != EvaluationStatus.DRAFT) {
             throw new ConflictException(EVALUATION_ALREADY_SUBMITTED);
         }
@@ -331,6 +313,13 @@ public class EvaluationServiceImpl implements EvaluationService {
         return evaluationMapper.toResponse(saved, savedScores, criterionById);
     }
 
+    private static void requireMentorEvaluationAccess(Evaluation evaluation, AuthPrincipal principal) {
+        if (principal.getRole() == Role.MENTOR
+                && (evaluation.getContext() == EvaluationContext.INTERVIEW || evaluation.getInterviewRoundId() != null)) {
+            throw new ResourceNotFoundException(EVALUATION_NOT_FOUND);
+        }
+    }
+
     @Override
     @Transactional(readOnly = true)
     public EvaluationResponse get(UUID id, AuthPrincipal principal) {
@@ -339,6 +328,7 @@ public class EvaluationServiceImpl implements EvaluationService {
                 .orElseThrow(() -> OwnershipGuard.notFound(EVALUATION_NOT_FOUND));
 
         OwnershipGuard.requireOwner(principal, evaluation.getMentorId(), EVALUATION_NOT_FOUND);
+        requireMentorEvaluationAccess(evaluation, principal);
 
         List<EvaluationScore> scores = scoreRepository.findByIdEvaluationId(evaluation.getId());
         Map<UUID, EvaluationCriterion> criterionById = criterionRepository

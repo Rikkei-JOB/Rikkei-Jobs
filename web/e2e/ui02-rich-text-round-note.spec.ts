@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { chooseOption } from "./select-menu";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -12,7 +13,6 @@ const roundId = "round";
 // Lịch đã kết thúc từ lâu so với giờ thật nên vòng luôn ở trạng thái chờ đánh giá.
 const endedSchedule = { id: "schedule", roundId, slotId: "slot", startAt: "2026-11-16T23:00:00Z", endAt: ts, status: "DONE", meetUrl: null };
 
-type Role = "HR" | "MENTOR";
 type MockRound = Record<string, unknown> & { result: string; note: string | null };
 
 function makeRound(overrides: Partial<MockRound> = {}): MockRound {
@@ -32,8 +32,8 @@ async function waitForEditor(page: Page, name: string | RegExp): Promise<Locator
 }
 
 /** Giả lập phiên đăng nhập và API; trả về các body PUT đã bắt được. */
-async function fixture(page: Page, role: Role, round: MockRound, revisions: Record<string, unknown>[] = []) {
-  const user = { id: "reviewer", role, fullName: "Người đánh giá", email: "reviewer@example.test", companyId: role === "HR" ? "company" : null, mustChangePassword: false };
+async function fixture(page: Page, round: MockRound, revisions: Record<string, unknown>[] = []) {
+  const user = { id: "reviewer", role: "HR", fullName: "Người đánh giá", email: "reviewer@example.test", companyId: "company", mustChangePassword: false };
   await page.addInitScript(u => localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { token: "test-token", user: u }, version: 0 })), user);
   const puts: Record<string, unknown>[] = [];
   await page.route("**/api/v1/**", route => {
@@ -45,9 +45,7 @@ async function fixture(page: Page, role: Role, round: MockRound, revisions: Reco
     if (path.endsWith(`/applications/${applicationId}`)) {
       json = { id: applicationId, jobId: "job", jobTitle: "Java Developer", companyId: "company", companyName: "Rikkei", candidate: { userId: "candidate", fullName: "Ứng viên" }, status: "INTERVIEW", rounds: [round], roundRevisions: revisions, history: [], allowedTransitions: [], matchStatus: "UNAVAILABLE", createdAt: ts };
     }
-    if (path.endsWith("/mentor/rounds") && request.method() === "GET") {
-      json = { items: [{ jobTitle: "Java Developer", companyName: "Rikkei", applicationStatus: "INTERVIEW", round }], total: 1, page: 1, size: 100 };
-    }
+    if (path.endsWith("/companies/me/interviewers")) json = [];
     if (request.method() === "PUT") {
       const body = request.postDataJSON() as Record<string, unknown>;
       puts.push(body);
@@ -59,19 +57,19 @@ async function fixture(page: Page, role: Role, round: MockRound, revisions: Reco
   return puts;
 }
 
-const card = (page: Page) => page.getByRole("article", { name: "Vòng 1 · Kỹ thuật" });
 // Thẻ vòng của HR không có aria-label nên tìm theo tiêu đề bên trong.
 const hrCard = (page: Page) => page.locator("article").filter({ has: page.getByRole("heading", { name: "Vòng 1 · Kỹ thuật" }) });
 
 test.describe("UI-02 ghi chú vòng phỏng vấn có định dạng", () => {
   test.describe.configure({ timeout: 120_000 });
 
-  test("mentor soạn chữ đậm và danh sách rồi lưu: payload note có <strong> và <li>", async ({ page }) => {
-    const puts = await fixture(page, "MENTOR", makeRound());
-    await page.goto("/mentor/reviews?tab=all");
+  test("HR soạn chữ đậm và danh sách rồi lưu: payload note có <strong> và <li>", async ({ page }) => {
+    const puts = await fixture(page, makeRound());
+    await page.goto("/hr/recruitment/application?tab=interviews");
+    await hrCard(page).getByRole("button", { name: "Cập nhật kết quả" }).click();
 
-    const editor = await waitForEditor(page, /Nhận xét chuyên môn/);
-    await card(page).getByText("Đạt", { exact: true }).click();
+    const editor = await waitForEditor(page, "Ghi chú vòng 1");
+    await chooseOption(page.getByLabel("Kết quả vòng 1"), "PASS");
 
     await editor.click();
     await page.keyboard.type("Nền tảng ");
@@ -79,10 +77,10 @@ test.describe("UI-02 ghi chú vòng phỏng vấn có định dạng", () => {
     await page.keyboard.type("rất tốt");
     await page.keyboard.press("Control+B");
     await page.keyboard.press("Enter");
-    await card(page).getByRole("button", { name: /Bulleted List|Danh sách/ }).first().click();
+    await page.getByRole("dialog").getByRole("button", { name: /Bulleted List|Danh sách/ }).first().click();
     await page.keyboard.type("Thiết kế REST API");
 
-    await card(page).getByRole("button", { name: "Lưu đánh giá" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Lưu kết quả" }).click();
 
     await expect.poll(() => puts.length).toBe(1);
     expect(puts[0].result).toBe("PASS");
@@ -90,43 +88,32 @@ test.describe("UI-02 ghi chú vòng phỏng vấn có định dạng", () => {
     expect(String(puts[0].note)).toMatch(/<li[ >]/);
   });
 
-  test("mentor mở ghi chú cũ dạng văn bản thuần: form không dirty và không có ô lý do", async ({ page }) => {
-    const puts = await fixture(page, "MENTOR", makeRound({ note: "Ứng viên nắm vững Java\nCần cải thiện SQL" }));
-    await page.goto("/mentor/reviews?tab=all");
+  test("HR mở ghi chú cũ dạng văn bản thuần: form không dirty và không có ô lý do", async ({ page }) => {
+    const puts = await fixture(page, makeRound({ note: "Ứng viên nắm vững Java\nCần cải thiện SQL" }));
+    await page.goto("/hr/recruitment/application?tab=interviews");
+    await hrCard(page).getByRole("button", { name: "Cập nhật kết quả" }).click();
 
-    const editor = await waitForEditor(page, /Nhận xét chuyên môn/);
+    const editor = await waitForEditor(page, "Ghi chú vòng 1");
     await expect(editor).toContainText("Ứng viên nắm vững Java");
     await expect(editor).toContainText("Cần cải thiện SQL");
 
     await expect(page.getByText("Có thay đổi chưa lưu")).toHaveCount(0);
     await expect(page.getByLabel(/Lý do chỉnh sửa/)).toHaveCount(0);
-    await expect(card(page).getByRole("button", { name: "Lưu đánh giá" })).toBeDisabled();
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Lưu kết quả" })).toBeDisabled();
     expect(puts).toHaveLength(0);
   });
 
-  test("mentor chọn Không tham dự khi ghi chú rỗng bị chặn và không gửi", async ({ page }) => {
-    const puts = await fixture(page, "MENTOR", makeRound());
-    await page.goto("/mentor/reviews?tab=all");
+  test("HR chọn Không tham dự khi ghi chú rỗng bị chặn và không gửi", async ({ page }) => {
+    const puts = await fixture(page, makeRound());
+    await page.goto("/hr/recruitment/application?tab=interviews");
+    await hrCard(page).getByRole("button", { name: "Cập nhật kết quả" }).click();
 
-    await waitForEditor(page, /Nhận xét chuyên môn/);
-    await card(page).getByText("Không tham dự", { exact: true }).click();
-    await card(page).getByRole("button", { name: "Lưu đánh giá" }).click();
+    await waitForEditor(page, "Ghi chú vòng 1");
+    await chooseOption(page.getByLabel("Kết quả vòng 1"), "NO_SHOW");
+    await page.getByRole("dialog").getByRole("button", { name: "Lưu kết quả" }).click();
 
     await expect(page.getByRole("alert").filter({ hasText: "Nhập nhận xét khi ghi nhận Không tham dự." })).toBeVisible();
     expect(puts).toHaveLength(0);
-  });
-
-  test("thẻ tóm tắt hiển thị định dạng và không chạy script trong dữ liệu", async ({ page }) => {
-    const note = "<p>Tổng quan <strong>tốt</strong></p><ul><li>Java</li><li>SQL</li></ul><script>window.__xss=1</script>";
-    await fixture(page, "MENTOR", makeRound({ result: "PASS", note }));
-    await page.goto("/mentor/reviews?tab=done");
-
-    const summary = card(page).locator(".mtr-summary");
-    await expect(summary).toBeVisible();
-    await expect(summary.locator("strong")).toHaveText("tốt");
-    await expect(summary.locator("li")).toHaveCount(2);
-    await expect(summary.locator("script")).toHaveCount(0);
-    expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
   });
 
   test("HR xem ghi chú đã định dạng và lịch sử sửa không chứa thẻ thô", async ({ page }) => {
@@ -136,7 +123,7 @@ test.describe("UI-02 ghi chú vòng phỏng vấn có định dạng", () => {
       oldNote: "<p>Bản cũ <em>tạm</em></p>", newNote: "<p>Mới <strong>xuất sắc</strong></p>",
       reason: "Bổ sung nhận xét", actorId: "actor-1", createdAt: ts,
     };
-    await fixture(page, "HR", makeRound({ result: "PASS", note }), [revision]);
+    await fixture(page, makeRound({ result: "PASS", note }), [revision]);
     await page.goto(`/hr/recruitment/${applicationId}?tab=interviews`);
 
     const article = hrCard(page);
@@ -157,7 +144,7 @@ test.describe("UI-02 ghi chú vòng phỏng vấn có định dạng", () => {
   });
 
   test("HR sửa ghi chú khi vòng đã có kết quả bị đòi lý do chỉnh sửa", async ({ page }) => {
-    const puts = await fixture(page, "HR", makeRound({ result: "PASS", note: "<p>Ghi chú ban đầu</p>" }));
+    const puts = await fixture(page, makeRound({ result: "PASS", note: "<p>Ghi chú ban đầu</p>" }));
     await page.goto(`/hr/recruitment/${applicationId}?tab=interviews`);
 
     await hrCard(page).getByRole("button", { name: "Sửa kết quả", exact: true }).click({ timeout: 60_000 });

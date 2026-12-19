@@ -9,7 +9,6 @@ import com.rikkei.jobs.recruitment.dto.request.UpdateRoundRequest;
 import com.rikkei.jobs.recruitment.entity.*;
 import com.rikkei.jobs.recruitment.repository.*;
 import com.rikkei.jobs.recruitment.service.InterviewRoundService;
-import com.rikkei.jobs.recruitment.client.MentorIdentityClient;
 import com.rikkei.jobs.recruitment.client.CompanyInterviewerClient;
 import com.rikkei.jobs.recruitment.dto.integration.CompanyInterviewer;
 import java.math.BigDecimal;
@@ -33,7 +32,7 @@ class InterviewRoundServiceTest {
     private final com.rikkei.jobs.recruitment.service.InterviewQueryService interviewQueries = mock(com.rikkei.jobs.recruitment.service.InterviewQueryService.class);
     private final CompanyInterviewerClient interviewers = mock(CompanyInterviewerClient.class);
     private final InterviewRoundService service = new InterviewRoundService(applications, rounds, revisions, clock,
-        mock(MentorIdentityClient.class), interviewers, mock(com.rikkei.jobs.recruitment.service.InterviewLifecycleService.class), interviewQueries);
+        interviewers, mock(com.rikkei.jobs.recruitment.service.InterviewLifecycleService.class), interviewQueries);
     private final UUID companyId = UUID.randomUUID(), applicationId = UUID.randomUUID(), actorId = UUID.randomUUID();
     private final AuthPrincipal hr = new AuthPrincipal(actorId, Role.HR, companyId);
     private final UUID interviewer = UUID.randomUUID();

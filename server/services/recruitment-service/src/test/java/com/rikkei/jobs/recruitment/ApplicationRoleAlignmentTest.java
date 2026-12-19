@@ -14,6 +14,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+@org.springframework.test.context.TestPropertySource(properties = "app.recruitment.internal-service-key=rounds-test-key")
 class ApplicationRoleAlignmentTest extends ApplicationIntegrationSupport {
     @MockBean IdentityCandidateClient identities;
     @MockBean JobMatchClient matches;
@@ -54,36 +55,34 @@ class ApplicationRoleAlignmentTest extends ApplicationIntegrationSupport {
         verifyNoInteractions(contacts);
     }
 
-    @Test void mentorSeesAndScoresOnlyInvitedRound() throws Exception {
+    @Test void mentorCannotReadOrChangePreviouslyAssignedRound() throws Exception {
         UUID id = apply();
         String hr = token(UUID.randomUUID(), Role.HR, company);
-        mvc.perform(post("/recruitment/applications/{id}/transition", id).header("Authorization", hr)
-            .contentType("application/json").content("{\"toStatus\":\"SCREENING\"}"))
-            .andExpect(status().isOk());
-        mvc.perform(post("/recruitment/applications/{id}/transition", id).header("Authorization", hr)
-            .contentType("application/json").content("{\"toStatus\":\"INTERVIEW\"}"))
-            .andExpect(status().isOk());
-        String own = mvc.perform(post("/recruitment/applications/{id}/rounds", id).header("Authorization", hr)
-            .contentType("application/json").content("{\"name\":\"Technical\",\"interviewerId\":\"" + interviewerId("mentor@example.test") + "\"}"))
-            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        UUID ownRound = UUID.fromString(json.readTree(own).get("id").asText());
-        confirmEndedInterview(ownRound);
-        String other = mvc.perform(post("/recruitment/applications/{id}/rounds", id).header("Authorization", hr)
-            .contentType("application/json").content("{\"name\":\"Other\",\"interviewerId\":\"" + interviewerId("other@example.test") + "\"}"))
-            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        UUID otherRound = UUID.fromString(json.readTree(other).get("id").asText());
+        for (String target : new String[]{"SCREENING", "INTERVIEW"}) {
+            mvc.perform(post("/recruitment/applications/{id}/transition", id).header("Authorization", hr)
+                .contentType("application/json").content("{\"toStatus\":\"" + target + "\"}"))
+                .andExpect(status().isOk());
+        }
+        UUID round = UUID.randomUUID();
+        jdbc.update("""
+            insert into recruitment.interview_rounds(id, application_id, round_no, name, interviewer_email, result, created_at)
+            values (?, ?, 1, 'Technical', 'mentor@example.test', 'PENDING', ?)
+            """, round, id, java.sql.Timestamp.from(NOW));
+        confirmEndedInterview(round);
         UUID mentorId = UUID.randomUUID();
-        when(mentors.email(mentorId)).thenReturn("Mentor@Example.Test");
         String bearer = token(mentorId, Role.MENTOR, null);
-        mvc.perform(get("/recruitment/mentor/rounds").header("Authorization", bearer))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
-            .andExpect(jsonPath("$.items[0].round.id").value(ownRound.toString()))
-            .andExpect(jsonPath("$.items[0].candidate").doesNotExist());
-        mvc.perform(put("/recruitment/mentor/rounds/{id}", otherRound).header("Authorization", bearer)
-            .contentType("application/json").content("{\"result\":\"PASS\",\"score\":90}"))
-            .andExpect(status().isNotFound());
-        mvc.perform(put("/recruitment/mentor/rounds/{id}", ownRound).header("Authorization", bearer)
-            .contentType("application/json").content("{\"result\":\"PASS\",\"score\":85}"))
+
+        mvc.perform(get("/recruitment/mentor/rounds").header("Authorization", bearer)).andExpect(status().isForbidden());
+        mvc.perform(put("/recruitment/mentor/rounds/{id}", round).header("Authorization", bearer)
+            .contentType("application/json").content("{\"result\":\"PASS\"}")).andExpect(status().isForbidden());
+        mvc.perform(get("/internal/mentor-rounds").header("Authorization", bearer)
+            .header("X-Internal-Key", "rounds-test-key")).andExpect(status().isForbidden());
+        org.assertj.core.api.Assertions.assertThat(count("interview_round_revisions")).isZero();
+
+        mvc.perform(get("/recruitment/applications/{id}", id).header("Authorization", hr))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rounds[0].result").value("PENDING"));
+        mvc.perform(put("/recruitment/applications/{id}/rounds/{roundId}", id, round).header("Authorization", hr)
+            .contentType("application/json").content("{\"result\":\"PASS\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.result").value("PASS"));
     }
 }

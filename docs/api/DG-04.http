@@ -12,7 +12,7 @@ Authorization: Bearer {{mentorToken}}
 GET {{api}}/mentor/evaluation-tasks?context=INTERNSHIP&batchId=IOC-JB-2026-12
 Authorization: Bearer {{mentorToken}}
 
-### Vòng phỏng vấn mentor được mời
+### Đọc việc phỏng vấn bằng tài khoản Mentor trả 403
 GET {{api}}/mentor/evaluation-tasks?context=INTERVIEW
 Authorization: Bearer {{mentorToken}}
 
@@ -23,7 +23,7 @@ Content-Type: application/json
 
 {"context": "INTERNSHIP", "userId": "{{candidate2Id}}", "batchId": "IOC-JB-2026-12", "templateId": "a1000000-0000-0000-0000-000000000001"}
 
-### Vòng của mentor2: 404
+### Mở việc phỏng vấn bằng tài khoản Mentor trả 403
 POST {{api}}/mentor/evaluation-tasks
 Authorization: Bearer {{mentorToken}}
 Content-Type: application/json

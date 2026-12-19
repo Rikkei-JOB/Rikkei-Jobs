@@ -70,8 +70,6 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
   ],
   MENTOR: [
     { label: "Tổng quan", href: "/mentor", icon: LayoutDashboard },
-    { label: "Lịch phỏng vấn", href: "/mentor/schedule", icon: CalendarDays },
-    { label: "Đánh giá", href: "/mentor/reviews", icon: ClipboardCheck },
     { label: "Phiếu đánh giá", href: "/mentor/evaluations", icon: ClipboardList },
   ],
   STAFF: [

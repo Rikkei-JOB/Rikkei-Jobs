@@ -75,6 +75,6 @@ class HrOfferApiTest extends ApplicationIntegrationSupport {
     String hr(UUID companyId) { return token(UUID.randomUUID(), Role.HR, companyId); }
     String offerBody() {
         return "{\"position\":\"Java Developer\",\"salary\":12000000,\"startDate\":\"2030-02-01\","
-            + "\"workLocation\":\"Hà Nội\",\"responseDeadline\":\"2030-01-03T00:00:00Z\"}";
+            + "\"branchId\":\"" + branch + "\",\"responseDeadline\":\"2030-01-03T00:00:00Z\"}";
     }
 }

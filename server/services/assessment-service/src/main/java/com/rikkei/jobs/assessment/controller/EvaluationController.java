@@ -40,7 +40,7 @@ public class EvaluationController {
 
     @Operation(
             summary = "Tạo phiếu đánh giá nháp",
-            description = "Vai trò: MENTOR. Tạo phiếu đánh giá ở trạng thái DRAFT; mentorId lấy từ JWT của người gọi, "
+            description = "Vai trò: MENTOR. Tạo phiếu đánh giá thực tập ở trạng thái DRAFT; mentorId lấy từ JWT của người gọi, "
                     + "không nhận từ request. Danh sách điểm từng tiêu chí là tuỳ chọn khi lưu nháp.")
     @ApiResponse(responseCode = "201", description = "Phiếu đánh giá nháp vừa tạo")
     @ApiResponse(
@@ -113,7 +113,7 @@ public class EvaluationController {
 
     @Operation(
             summary = "Xem chi tiết phiếu đánh giá",
-            description = "Vai trò: MENTOR, STAFF, ADMIN. MENTOR chỉ xem được phiếu do chính mình tạo "
+            description = "Vai trò: MENTOR, STAFF, ADMIN. MENTOR chỉ xem được phiếu thực tập do chính mình tạo "
                     + "(phiếu của mentor khác trả 404 như khi không tồn tại); STAFF và ADMIN xem được mọi phiếu.")
     @ApiResponse(responseCode = "200", description = "Chi tiết phiếu đánh giá kèm điểm theo tiêu chí")
     @ApiResponse(responseCode = "400", description = "BAD_REQUEST: id không đúng định dạng UUID")

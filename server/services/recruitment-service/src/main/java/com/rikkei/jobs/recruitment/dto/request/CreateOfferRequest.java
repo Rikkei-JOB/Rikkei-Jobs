@@ -8,12 +8,13 @@ import jakarta.validation.constraints.Digits;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 public record CreateOfferRequest(
     @NotBlank @Size(max = 255) String position,
     @NotNull @Positive @Digits(integer = 18, fraction = 0) BigDecimal salary,
     @NotNull LocalDate startDate,
-    String workLocation,
+    @NotNull UUID branchId,
     @NotNull OffsetDateTime responseDeadline,
     @Size(max = 2000) String note
 ) {}

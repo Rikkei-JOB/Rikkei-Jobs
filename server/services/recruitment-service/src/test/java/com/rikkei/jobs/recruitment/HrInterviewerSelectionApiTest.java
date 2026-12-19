@@ -55,6 +55,25 @@ class HrInterviewerSelectionApiTest extends ApplicationIntegrationSupport {
         assertThat(count("interview_rounds")).isZero();
     }
 
+    @Test void replaysRoundCreationWithoutWritingAnotherRound() throws Exception {
+        String hr = token(UUID.randomUUID(), Role.HR, company);
+        UUID applicationId = interviewApplication(hr);
+        UUID roundId = UUID.randomUUID();
+        String payload = "{\"name\":\"Kỹ thuật\",\"interviewerId\":\"" + interviewerId("hr@example.test")
+            + "\",\"roundId\":\"" + roundId + "\"}";
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post("/recruitment/applications/{id}/rounds", applicationId)
+                    .header("Authorization", hr).contentType("application/json").content(payload))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(roundId.toString()));
+        }
+        user = UUID.randomUUID();
+        UUID anotherApplication = interviewApplication(hr);
+        mvc.perform(post("/recruitment/applications/{id}/rounds", anotherApplication)
+                .header("Authorization", hr).contentType("application/json").content(payload))
+            .andExpect(status().isConflict());
+        assertThat(count("interview_rounds")).isEqualTo(1);
+    }
+
     private UUID interviewApplication(String hr) throws Exception {
         UUID id = apply();
         for (String target : new String[]{"SCREENING", "INTERVIEW"}) {

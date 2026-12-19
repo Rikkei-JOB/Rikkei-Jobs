@@ -2,6 +2,7 @@ package com.rikkei.jobs.company.service.impl;
 
 import com.rikkei.jobs.company.dto.response.InterviewBranchItem;
 import com.rikkei.jobs.company.dto.response.InterviewBranchesResponse;
+import com.rikkei.jobs.company.dto.response.JobOfferBranchesResponse;
 import com.rikkei.jobs.company.dto.response.JobOfferLocationResponse;
 import com.rikkei.jobs.company.entity.CompanyBranch;
 import com.rikkei.jobs.company.entity.JobProvince;
@@ -57,8 +58,7 @@ public class JobContextServiceImpl implements JobContextService {
     @Override
     @Transactional(readOnly = true)
     public JobOfferLocationResponse offerLocation(UUID jobId, UUID companyId) {
-        var job = jobs.findById(jobId).filter(j -> j.getCompanyId().equals(companyId))
-            .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+        var job = requireCompanyJob(jobId, companyId);
         if (job.getBranchId() == null) {
             // Không gắn chi nhánh trực tiếp: chỉ suy ra khi JD có đúng một tỉnh và công ty có đúng một
             // chi nhánh ACTIVE ở tỉnh đó. Suy ra chỉ để đọc, không ghi gì vào DB.
@@ -82,9 +82,27 @@ public class JobContextServiceImpl implements JobContextService {
 
     @Override
     @Transactional(readOnly = true)
+    public JobOfferBranchesResponse offerBranches(UUID jobId, UUID companyId) {
+        Job job = requireCompanyJob(jobId, companyId);
+        var options = branchesInJobProvinces(jobId, companyId).branches();
+        UUID attached = job.getBranchId();
+        UUID defaultBranchId = options.stream().anyMatch(branch -> branch.id().equals(attached)) ? attached : null;
+        return new JobOfferBranchesResponse(jobId, companyId, defaultBranchId, options);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public InterviewBranchesResponse interviewBranches(UUID jobId, UUID companyId) {
-        jobs.findById(jobId).filter(j -> j.getCompanyId().equals(companyId))
+        requireCompanyJob(jobId, companyId);
+        return branchesInJobProvinces(jobId, companyId);
+    }
+
+    private Job requireCompanyJob(UUID jobId, UUID companyId) {
+        return jobs.findByIdAndCompanyId(jobId, companyId)
             .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+    }
+
+    private InterviewBranchesResponse branchesInJobProvinces(UUID jobId, UUID companyId) {
         // Chỉ dựa trên tỉnh của JD (không dùng Job.branchId); tỉnh theo thứ tự danh mục.
         var provinces = provinceService.resolve(
             jobProvinces.findByJobId(jobId).stream().map(JobProvince::getProvinceCode).toList());

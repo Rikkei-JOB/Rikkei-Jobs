@@ -66,7 +66,10 @@ if ($ExerciseWorkflow) {
     $null = Api POST "$applicationPath/transition" $hr.accessToken @{ toStatus='SCREENING' }
     Check ((Api GET $applicationPath $hr.accessToken).status -eq 'SCREENING') 'Valid transition persists after reload'
     $null = Api POST "$applicationPath/transition" $hr.accessToken @{ toStatus='INTERVIEW' }
-    $round = Api POST "$applicationPath/rounds" $hr.accessToken @{ name='UT-04 verification'; interviewerEmail='mentor1@rikkeijobs.test' }
+    $interviewers = @(Api GET '/companies/me/interviewers' $hr.accessToken)
+    $interviewer = $interviewers | Where-Object id -eq $hr.user.id | Select-Object -First 1
+    Check ([bool]$interviewer.id) 'Current HR is an eligible interviewer'
+    $round = Api POST "$applicationPath/rounds" $hr.accessToken @{ name='UT-04 verification'; interviewerId=$interviewer.id }
     $start = [DateTimeOffset]::UtcNow.AddDays(2)
     $proposal = Api POST "/recruitment/rounds/$($round.id)/slots" $hr.accessToken @(@{ startAt=$start.ToString('o'); endAt=$start.AddHours(1).ToString('o') })
     Check (@($proposal.slots).Count -eq 1) 'UT-06 schedule proposal succeeds'
@@ -76,7 +79,11 @@ if ($ExerciseWorkflow) {
     Check ([bool]$scheduledCard.nextInterviewAt) 'Next confirmed interview appears on board'
     $null = Api PUT "$applicationPath/rounds/$($round.id)" $hr.accessToken @{ result='PASS'; score=85; note='UT-04 disposable database verification' }
     Check ((Api GET $applicationPath $hr.accessToken).rounds[0].result -eq 'PASS') 'UT-02 interview result persists'
-    $offer = Api POST "$applicationPath/offer" $hr.accessToken @{ position='Java Developer'; salary=20000000; startDate=$start.AddDays(14).ToString('yyyy-MM-dd'); workLocation='Ha Noi'; responseDeadline=$start.AddDays(1).ToString('o'); note='UT-04 verification' }
+    $location = Api GET "$applicationPath/offer-location" $hr.accessToken
+    $selectedBranch = $location.defaultBranchId
+    if (-not $selectedBranch) { $selectedBranch = ($location.branches | Select-Object -First 1).id }
+    Check ([bool]$selectedBranch) 'JD has an eligible offer branch'
+    $offer = Api POST "$applicationPath/offer" $hr.accessToken @{ position='Java Developer'; salary=20000000; startDate=$start.AddDays(14).ToString('yyyy-MM-dd'); branchId=$selectedBranch; responseDeadline=$start.AddDays(1).ToString('o'); note='UT-04 verification' }
     Check ((Api GET $applicationPath $hr.accessToken).status -eq 'OFFER') 'UT-07 sends offer and moves application'
     ExpectStatus 409 { Api POST "$applicationPath/transition" $hr.accessToken @{ toStatus='HIRED' } } 'HR cannot bypass candidate offer response'
     $null = Api POST "/recruitment/me/offers/$($offer.id)/accept" $candidate.accessToken

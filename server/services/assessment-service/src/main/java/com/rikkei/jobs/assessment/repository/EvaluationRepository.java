@@ -21,7 +21,6 @@ public interface EvaluationRepository extends JpaRepository<Evaluation, UUID> {
 
     Optional<Evaluation> findByUserIdAndInternshipBatchKeyAndMentorId(UUID userId, UUID batchId, UUID mentorId);
 
-    Optional<Evaluation> findByInterviewRoundIdAndMentorId(UUID interviewRoundId, UUID mentorId);
 
     List<Evaluation> findByMentorIdAndContext(UUID mentorId, EvaluationContext context);
 

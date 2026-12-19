@@ -21,7 +21,6 @@ const ITEM_HINT: Record<string, string> = {
   "/hr/recruitment": "Sàng lọc ứng viên, đối chiếu điểm khớp kỹ năng, xếp lịch phỏng vấn & gửi offer.",
   "/hr/interviews": "Theo dõi lịch phỏng vấn toàn công ty theo tuần hoặc danh sách.",
   "/hr/interns": "Quản lý danh sách thực tập sinh IOC và kết quả nghiệm thu kỳ thực tập.",
-  "/mentor/reviews": "Chấm điểm chuyên môn và ghi nhận xét cho các vòng phỏng vấn được phân công.",
   "/staff/profile-reviews": "Rà soát, chỉnh sửa có lý do và phê duyệt công khai hồ sơ năng lực ứng viên.",
   "/staff/jobs": "Kiểm duyệt nội dung tin tuyển dụng từ doanh nghiệp đối tác.",
   "/staff/applications": "Giám sát toàn bộ quy trình ứng tuyển giữa ứng viên và doanh nghiệp.",

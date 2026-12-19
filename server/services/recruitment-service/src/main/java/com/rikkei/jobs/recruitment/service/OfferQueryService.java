@@ -30,7 +30,7 @@ public class OfferQueryService {
         var application = applications.findById(applicationId)
             .filter(a -> a.getCompanyId().equals(actor.getCompanyId()))
             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển."));
-        return locations.resolve(application.getJobId(), application.getCompanyId());
+        return locations.options(application.getJobId(), application.getCompanyId());
     }
 
     @Transactional(readOnly = true)

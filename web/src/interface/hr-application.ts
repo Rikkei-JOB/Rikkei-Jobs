@@ -38,7 +38,3 @@ export interface HrApplicationDetail {
   offer: Offer | null;
   onboardConfirmedAt: string | null;
 }
-export interface MentorRoundItem {
-  jobTitle: string; companyName: string; applicationStatus: ApplicationStatus; round: InterviewRound;
-}
-export interface MentorRoundPage { items: MentorRoundItem[]; total: number; page: number; size: number }

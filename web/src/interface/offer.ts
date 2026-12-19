@@ -25,12 +25,23 @@ export interface CreateOfferPayload {
   position: string;
   salary: number;
   startDate: string;
-  workLocation?: string;
+  branchId: string;
   responseDeadline: string;
   note: string | null;
 }
 
-export interface OfferLocation { workLocation: string | null; blockedReason: string | null }
+export interface OfferBranch {
+  id: string;
+  name: string;
+  address: string;
+  city: string;
+}
+
+export interface OfferLocation {
+  defaultBranchId: string | null;
+  branches: OfferBranch[];
+  blockedReason: string | null;
+}
 
 export interface EmploymentRecord {
   id: string;

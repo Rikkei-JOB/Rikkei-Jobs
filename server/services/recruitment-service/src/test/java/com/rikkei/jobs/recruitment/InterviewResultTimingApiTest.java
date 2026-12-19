@@ -1,6 +1,5 @@
 package com.rikkei.jobs.recruitment;
 
-import com.rikkei.jobs.common.config.security.principle.Role;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import static org.mockito.Mockito.when;
@@ -74,21 +73,5 @@ class InterviewResultTimingApiTest extends InterviewIntegrationSupport {
         pick(propose(3600)).andExpect(status().isOk());
         result("PENDING").andExpect(status().isOk());
         assertThat(jdbc.queryForObject("select status from recruitment.interview_schedules where round_id=?", String.class, roundId)).isEqualTo("SCHEDULED");
-    }
-
-    @Test void mentorGetsEndTimeAndUsesTheSameBoundary() throws Exception {
-        pick(propose(3600)).andExpect(status().isOk());
-        UUID mentor = UUID.randomUUID();
-        when(mentors.email(mentor)).thenReturn("hr@test.local");
-        String bearer = token(mentor, Role.MENTOR, null);
-        mvc.perform(get("/recruitment/mentor/rounds").header("Authorization", bearer))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].round.schedule.endAt").value(NOW.plusSeconds(5400).toString()));
-        mvc.perform(put("/recruitment/mentor/rounds/{r}", roundId).header("Authorization", bearer)
-            .contentType("application/json").content("{\"result\":\"PASS\"}"))
-            .andExpect(status().isConflict());
-        when(clock.instant()).thenReturn(NOW.plusSeconds(5400));
-        mvc.perform(put("/recruitment/mentor/rounds/{r}", roundId).header("Authorization", bearer)
-            .contentType("application/json").content("{\"result\":\"PASS\"}"))
-            .andExpect(status().isOk());
     }
 }

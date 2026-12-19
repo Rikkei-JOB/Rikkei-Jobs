@@ -27,7 +27,7 @@ test("HR gửi offer lương gross theo tháng từ đơn có vòng cuối PASS"
   await page.route("**/api/v1/**", route => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/offer-location")) return route.fulfill({ headers: cors, json: {workLocation: "Trụ sở — 123 Đường mới, Hà Nội", blockedReason: null} });
+    if (path.endsWith("/offer-location")) return route.fulfill({ headers: cors, json: {defaultBranchId: "main", branches: [{ id: "main", name: "Trụ sở", address: "123 Đường mới", city: "Hà Nội" }], blockedReason: null} });
     if (path.endsWith("/auth/me")) return route.fulfill({ headers: cors, json: { id: "hr-user", role: "HR", companyId } });
     if (path.endsWith(`/applications/${applicationId}/offer`) && route.request().method() === "POST") {
       sent = route.request().postDataJSON(); current = "OFFER";
@@ -49,13 +49,12 @@ test("HR gửi offer lương gross theo tháng từ đơn có vòng cuối PASS"
   await page.getByLabel("Vị trí offer").fill("Java Developer");
   await page.getByLabel("Lương gross/tháng (VND)").fill("12.000.000");
   await page.getByLabel("Ngày bắt đầu").fill("2030-02-01");
-  await expect(page.getByLabel("Địa điểm làm việc")).toHaveAttribute("readonly", "");
-  await expect(page.getByLabel("Địa điểm làm việc")).toHaveValue("Trụ sở — 123 Đường mới, Hà Nội");
+  await expect(page.getByLabel("Chi nhánh làm việc")).toHaveValue("main");
   await page.getByLabel("Hạn trả lời").fill("2030-01-03T07:00");
   await page.getByRole("button", { name: "Gửi offer" }).click();
   await expect(page.getByText(/Trạng thái: Đã gửi/)).toBeVisible();
   await page.screenshot({ path: "../docs/screenshots/UT-07/ut07-hr-offer.png", fullPage: true });
-  expect(sent).toMatchObject({ position: "Java Developer", salary: 12000000, startDate: "2030-02-01" });
+  expect(sent).toMatchObject({ position: "Java Developer", salary: 12000000, startDate: "2030-02-01", branchId: "main" });
   expect(sent).not.toHaveProperty("workLocation");
 });
 
