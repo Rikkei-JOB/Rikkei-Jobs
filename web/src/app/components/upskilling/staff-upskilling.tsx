@@ -1,8 +1,10 @@
 "use client";
 
 import { UpskillingExportButton } from "@/app/components/upskilling/upskilling-export-button";
+import { UpskillingFilterBar } from "@/app/components/upskilling/upskilling-filter-bar";
 import { UpskillingSummaryCards } from "@/app/components/upskilling/upskilling-summary-cards";
 import { UpskillingTopSkillsChart } from "@/app/components/upskilling/upskilling-top-skills-chart";
+import { UpskillingTable } from "@/app/components/upskilling/upskilling-table";
 import { useUpskillingFilters } from "@/app/components/upskilling/use-upskilling-filters";
 
 /** Khung màn "Đào tạo bổ sung" của cán bộ; các khối con được gắn vào ở các task sau. */
@@ -26,7 +28,8 @@ export function StaffUpskilling() {
       </header>
       <UpskillingSummaryCards />
       <UpskillingTopSkillsChart />
-      {/* bộ lọc và bảng */}
+      <UpskillingFilterBar />
+      <UpskillingTable />
       {/* ngăn kéo */}
     </div>
   );
