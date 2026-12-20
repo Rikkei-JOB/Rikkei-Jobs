@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  BookOpenCheck,
   Bot,
   Briefcase,
   Building2,
@@ -83,6 +84,7 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Bảng tuyển dụng", href: "/staff/recruitment-board", icon: Briefcase },
     { label: "Doanh nghiệp", href: "/staff/companies", icon: Building2 },
     { label: "Ghép thực tập", href: "/staff/internship-placements", icon: Handshake },
+    { label: "Đào tạo bổ sung", href: "/staff/upskilling", icon: BookOpenCheck },
     { label: "Đồng bộ dữ liệu", href: "/staff/sync", icon: RefreshCw },
     { label: "Báo cáo", href: "/staff/reports", icon: BarChart3 },
     { label: "Báo cáo tuyển dụng", href: "/staff/recruitment-report", icon: BarChart3 },
@@ -121,7 +123,7 @@ export const ROLE_NAV_GROUPS: Partial<Record<Role, NavGroup[]>> = {
   STAFF: [
     { label: "Tổng quan", items: pick("STAFF", "/staff") },
     { label: "Duyệt", items: pick("STAFF", "/staff/profile-reviews", "/staff/jobs", "/staff/contact-requests") },
-    ...pick("STAFF", "/staff/recruitment-board", "/staff/applications", "/staff/companies", "/staff/internship-placements", "/staff/recruitment-report").map((item) => ({
+    ...pick("STAFF", "/staff/recruitment-board", "/staff/applications", "/staff/companies", "/staff/internship-placements", "/staff/upskilling", "/staff/recruitment-report").map((item) => ({
       label: item.label,
       items: [item],
     })),

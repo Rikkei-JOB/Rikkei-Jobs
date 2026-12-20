@@ -155,6 +155,7 @@ test("staff mobile menu lists every item with group headings", async ({ page }) 
     "Đơn ứng tuyển",
     "Doanh nghiệp",
     "Ghép thực tập",
+    "Đào tạo bổ sung",
     "Báo cáo tuyển dụng",
     "Đồng bộ dữ liệu",
     "Báo cáo",
