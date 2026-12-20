@@ -3,18 +3,27 @@
 # recruitmentBaseUrl: gateway URL including /api/v1/recruitment
 # internalServiceKey, hrToken, jobId, companyId, applicationId: your local fixture values
 
-### Current branch from company-service (200, or 404 for mismatched company)
-GET {{companyBaseUrl}}/internal/jobs/{{jobId}}/offer-location?companyId={{companyId}}
+### Eligible branches from company-service (200, or 404 for mismatched company)
+GET {{companyBaseUrl}}/internal/jobs/{{jobId}}/offer-branches?companyId={{companyId}}
 X-Internal-Key: {{internalServiceKey}}
 
-### HR preview (200 with blockedReason for missing/inactive branch)
+### HR choices (200 with blockedReason when no branches qualify)
 GET {{recruitmentBaseUrl}}/applications/{{applicationId}}/offer-location
 Authorization: Bearer {{hrToken}}
 
 ### Wrong company must never disclose another company's branch (404)
-GET {{companyBaseUrl}}/internal/jobs/{{jobId}}/offer-location?companyId=00000000-0000-0000-0000-000000000000
+GET {{companyBaseUrl}}/internal/jobs/{{jobId}}/offer-branches?companyId=00000000-0000-0000-0000-000000000000
 X-Internal-Key: {{internalServiceKey}}
 
-# Sending is covered by OfferJobBranchApiTest against PostgreSQL, including:
-# ignored forged workLocation, omitted workLocation, inactive/missing branch,
-# dependency failures, long addresses, reissue and immutable historical location.
+### Send offer using a branch ID returned by the preview
+POST {{recruitmentBaseUrl}}/applications/{{applicationId}}/offer
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{
+  "position": "Java Developer",
+  "salary": 12000000,
+  "startDate": "2030-02-01",
+  "responseDeadline": "2030-01-03T00:00:00Z",
+  "branchId": "{{branchId}}"
+}

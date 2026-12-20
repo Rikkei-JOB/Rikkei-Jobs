@@ -1,7 +1,7 @@
 package com.rikkei.jobs.recruitment.client;
 
 import java.util.UUID;
-import com.rikkei.jobs.recruitment.dto.integration.JobOfferLocation;
+import com.rikkei.jobs.recruitment.dto.integration.JobOfferBranches;
 import com.rikkei.jobs.recruitment.config.RecruitmentDependencyException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -20,13 +20,13 @@ public class HttpJobOfferLocationClient implements JobOfferLocationClient {
         this.serviceKey = serviceKey;
     }
 
-    @Override public JobOfferLocation getLocation(UUID jobId, UUID companyId) {
+    @Override public JobOfferBranches getBranches(UUID jobId, UUID companyId) {
         if (serviceKey == null || serviceKey.isBlank()) {
             throw new RecruitmentDependencyException(503, "DEPENDENCY_NOT_CONFIGURED", "Kết nối dịch vụ JD chưa được cấu hình.");
         }
         try {
-            return client.get().uri("/internal/jobs/{jobId}/offer-location?companyId={companyId}", jobId, companyId)
-                .header("X-Internal-Key", serviceKey).retrieve().body(JobOfferLocation.class);
+            return client.get().uri("/internal/jobs/{jobId}/offer-branches?companyId={companyId}", jobId, companyId)
+                .header("X-Internal-Key", serviceKey).retrieve().body(JobOfferBranches.class);
         } catch (RestClientException ex) {
             throw RecruitmentHttpSupport.failure(ex, false);
         }

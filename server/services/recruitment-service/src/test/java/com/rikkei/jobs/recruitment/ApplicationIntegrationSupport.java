@@ -3,12 +3,14 @@ package com.rikkei.jobs.recruitment;
 import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
 import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.recruitment.client.JobApplicationClient;
+import com.rikkei.jobs.recruitment.client.CompanyInterviewerClient;
+import com.rikkei.jobs.recruitment.dto.integration.CompanyInterviewer;
 import com.rikkei.jobs.recruitment.client.HrAccountStatusClient;
 import com.rikkei.jobs.recruitment.client.ProfileCvClient;
 import com.rikkei.jobs.recruitment.client.CandidateContactClient;
-import com.rikkei.jobs.recruitment.client.MentorIdentityClient;
 import com.rikkei.jobs.recruitment.dto.integration.CvPdf;
 import com.rikkei.jobs.recruitment.dto.integration.JobApplicationContext;
+import com.rikkei.jobs.recruitment.dto.integration.JobOfferBranches;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Instant;
@@ -40,13 +42,15 @@ abstract class ApplicationIntegrationSupport {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @MockBean JobApplicationClient jobs;
+    @MockBean CompanyInterviewerClient interviewers;
     @MockBean com.rikkei.jobs.recruitment.client.JobOfferLocationClient locations;
     @MockBean HrAccountStatusClient hrAccounts;
     @MockBean ProfileCvClient cvs;
     @MockBean CandidateContactClient contacts;
-    @MockBean MentorIdentityClient mentors;
     @MockBean Clock clock;
     UUID user = UUID.randomUUID(), job = UUID.randomUUID(), company = UUID.randomUUID(), cv = UUID.randomUUID();
+
+    final UUID branch = UUID.randomUUID();
 
     @DynamicPropertySource static synchronized void database(DynamicPropertyRegistry properties) {
         // Many cached Spring contexts share one test PostgreSQL instance.
@@ -92,11 +96,15 @@ abstract class ApplicationIntegrationSupport {
         jdbc.update("delete from recruitment.applications");
         when(clock.instant()).thenReturn(NOW);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+        for (String email : List.of("a@example.test", "hr@example.test", "interviewer@example.test")) {
+            UUID id = interviewerId(email);
+            when(interviewers.resolve(company, id)).thenReturn(new CompanyInterviewer(id, email));
+        }
         when(hrAccounts.state(any(UUID.class), any(UUID.class))).thenReturn(HrAccountStatusClient.State.ACTIVE);
         when(contacts.phone(any(UUID.class), anyString())).thenReturn(null);
         when(jobs.getContext(job)).thenReturn(context("APPROVED", NOW.plusSeconds(3600), false));
-        when(locations.getLocation(job, company)).thenReturn(new com.rikkei.jobs.recruitment.dto.integration.JobOfferLocation(
-            job, company, UUID.randomUUID(), "Trụ sở", "123 Đường mới", "Hà Nội", "ACTIVE"));
+        when(locations.getBranches(job, company)).thenReturn(new JobOfferBranches(job, company, branch,
+            List.of(new JobOfferBranches.Branch(branch, "Trụ sở", "123 Đường mới", "HA_NOI", "Hà Nội"))));
         when(cvs.exportOwnedPdf(eq(cv), anyString())).thenReturn(new CvPdf("%PDF-1.7\noriginal-cv".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
@@ -104,6 +112,10 @@ abstract class ApplicationIntegrationSupport {
         return new JobApplicationContext(job, company, "Java Developer", "Company A", status, deadline, locked, List.of("hr@company.test", "hr@company.test"));
     }
     String token(UUID id, Role role, UUID companyId) { return "Bearer " + jwt.generateJwtToken(id, role, companyId); }
+    static UUID interviewerId(String email) {
+        return UUID.nameUUIDFromBytes(email.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     String candidate() { return token(user, Role.CANDIDATE, null); }
     String body() { return "{\"cvId\":\"" + cv + "\",\"coverLetter\":\"Xin chào\"}"; }
     UUID apply() throws Exception {

@@ -1,6 +1,6 @@
 import { api } from "@/services/api";
 import type { ApplicationStatus } from "@/interface/application";
-import type { HrApplicationDetail, HrApplicationPage, InterviewRound, MentorRoundPage, RoundResult, MatchLookupResponse } from "@/interface/hr-application";
+import type { HrApplicationDetail, HrApplicationPage, InterviewRound, RoundResult, MatchLookupResponse } from "@/interface/hr-application";
 import type { CreateOfferPayload, EmploymentRecord, Offer, OfferLocation } from "@/interface/offer";
 
 const root = "/recruitment";
@@ -29,7 +29,7 @@ export const hrApplicationService = {
   async transition(id: string, toStatus: ApplicationStatus, note?: string) {
     return (await api.post(`${idPath(id)}/transition`, { toStatus, note: note || null })).data;
   },
-  async createRound(id: string, payload: { name: string; interviewerEmail: string; scheduledAt?: string | null }) {
+  async createRound(id: string, payload: { name: string; interviewerId: string; roundId?: string; scheduledAt?: string | null }) {
     return (await api.post<InterviewRound>(`${idPath(id)}/rounds`, payload)).data;
   },
   async updateRound(id: string, roundId: string, payload: { result: RoundResult; note: string | null; reason?: string }) {
@@ -37,11 +37,5 @@ export const hrApplicationService = {
   },
   async downloadCv(id: string) {
     return (await api.get<Blob>(`${idPath(id)}/cv`, { responseType: "blob" })).data;
-  },
-  async listMentorRounds(params: { page?: number; size?: number } = {}) {
-    return (await api.get<MentorRoundPage>(`${root}/mentor/rounds`, { params })).data;
-  },
-  async updateMentorRound(roundId: string, payload: { result: RoundResult; note: string | null; reason?: string }) {
-    return (await api.put<InterviewRound>(`${root}/mentor/rounds/${encodeURIComponent(roundId)}`, payload)).data;
   },
 };

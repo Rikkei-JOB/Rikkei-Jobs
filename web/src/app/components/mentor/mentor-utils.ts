@@ -1,31 +1,5 @@
-import type { MentorRoundItem, RoundResult } from "@/interface/hr-application";
-import { interviewResultBlockedReason } from "@/app/components/interviews/interview-result-eligibility";
-
 const ZONE = "Asia/Ho_Chi_Minh";
 const DAY = 86_400_000;
-
-export const RESULT_INFO: Record<RoundResult, { label: string; tone: "pending" | "pass" | "fail" }> = {
-  PENDING: { label: "Chờ kết quả", tone: "pending" },
-  PASS: { label: "Đạt", tone: "pass" },
-  FAIL: { label: "Không đạt", tone: "fail" },
-  NO_SHOW: { label: "Không tham dự", tone: "fail" },
-};
-
-/**
- * Trạng thái hiển thị của một vòng với mentor:
- * review = đã kết thúc lịch, chưa chấm; upcoming = lịch chưa kết thúc; unscheduled = chưa có lịch xác nhận;
- * done = đã có kết quả; locked = đơn đã rời bước phỏng vấn nên không sửa được nữa.
- */
-export type RoundStage = "review" | "upcoming" | "unscheduled" | "done" | "locked";
-
-export function stageOf(item: MentorRoundItem, now = Date.now()): RoundStage {
-  if (item.round.result !== "PENDING") return item.applicationStatus === "INTERVIEW" ? "done" : "locked";
-  if (item.applicationStatus !== "INTERVIEW") return "locked";
-  if (!item.round.schedule || item.round.schedule.status === "CANCELLED") return "unscheduled";
-  return interviewResultBlockedReason(item.round, now) ? "upcoming" : "review";
-}
-
-export const canEdit = (item: MentorRoundItem) => item.applicationStatus === "INTERVIEW";
 
 /** yyyy-MM-dd theo giờ Việt Nam, dùng để nhóm lịch theo ngày. */
 export function dayKey(value: string | Date) {
@@ -34,20 +8,6 @@ export function dayKey(value: string | Date) {
 
 export function formatTime(value: string) {
   return new Intl.DateTimeFormat("vi-VN", { timeZone: ZONE, hour: "2-digit", minute: "2-digit" }).format(new Date(value));
-}
-
-/** "Thứ Năm, 27/11" */
-export function formatDayLabel(value: string | Date) {
-  const text = new Intl.DateTimeFormat("vi-VN", { timeZone: ZONE, weekday: "long", day: "2-digit", month: "2-digit" }).format(new Date(value));
-  return text.charAt(0).toLocaleUpperCase("vi-VN") + text.slice(1);
-}
-
-export function dateParts(value: string | Date) {
-  const date = new Date(value);
-  const day = new Intl.DateTimeFormat("vi-VN", { timeZone: ZONE, day: "2-digit" }).format(date);
-  const month = new Intl.DateTimeFormat("vi-VN", { timeZone: ZONE, month: "2-digit" }).format(date);
-  const weekday = new Intl.DateTimeFormat("vi-VN", { timeZone: ZONE, weekday: "short" }).format(date);
-  return { day, month, weekday };
 }
 
 /** "Hôm nay", "Ngày mai", "Còn 3 ngày", "2 ngày trước" theo ngày lịch Việt Nam. */
@@ -61,7 +21,3 @@ export function relativeDay(value: string, now = Date.now()) {
 
 /** Đã qua ngày đó theo lịch Việt Nam (trong ngày thì chưa tính là quá). */
 export const isPastDay = (value: string, now = Date.now()) => dayKey(value) < dayKey(new Date(now));
-
-export function byScheduleAsc(a: MentorRoundItem, b: MentorRoundItem) {
-  return (a.round.scheduledAt ?? "9999").localeCompare(b.round.scheduledAt ?? "9999");
-}

@@ -10,6 +10,7 @@ import com.rikkei.jobs.common.config.exception.ConflictException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.company.client.HttpIdentityClient;
 import com.rikkei.jobs.company.client.IdentityUserStatus;
+import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.company.config.AppProperties;
 import com.rikkei.jobs.company.config.exception.CompanyErrorCode;
 import com.rikkei.jobs.company.config.exception.CompanyException;
@@ -62,9 +63,11 @@ class HttpIdentityClientLockTest {
         return new HttpIdentityClient(props);
     }
 
+    private static final UUID COMPANY_ID = UUID.fromString("00000000-0000-0000-0000-000000000002");
+
     private static String statusJson(UUID id, String status) {
         return "{\"userId\":\"" + id + "\",\"email\":\"hr@b.test\",\"fullName\":\"HR\",\"role\":\"HR\","
-                + "\"companyId\":\"" + UUID.randomUUID() + "\",\"status\":\"" + status + "\","
+                + "\"companyId\":\"" + COMPANY_ID + "\",\"status\":\"" + status + "\","
                 + "\"lockedReason\":\"Vi phạm\",\"lockedAt\":\"2026-11-17T03:00:00Z\","
                 + "\"tempLockedUntil\":\"2026-11-18T03:00:00Z\"}";
     }
@@ -91,7 +94,7 @@ class HttpIdentityClientLockTest {
         IdentityUserStatus status = client.lockUser(id, "Vi phạm");
 
         assertThat(status).isEqualTo(new IdentityUserStatus(id, "hr@b.test", "HR", "LOCKED", "Vi phạm",
-                Instant.parse("2026-11-17T03:00:00Z"), Instant.parse("2026-11-18T03:00:00Z"), null));
+                Instant.parse("2026-11-17T03:00:00Z"), Instant.parse("2026-11-18T03:00:00Z"), null, Role.HR, COMPANY_ID));
     }
 
     @Test

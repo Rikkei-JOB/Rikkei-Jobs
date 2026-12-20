@@ -57,20 +57,19 @@ public class OfferCommandService {
         }
         if (request == null || request.position() == null || request.position().isBlank()
             || request.salary() == null || request.salary().signum() <= 0 || request.salary().stripTrailingZeros().scale() > 0
-            || request.salary().precision() > 18 || request.startDate() == null
+            || request.salary().precision() > 18 || request.startDate() == null || request.branchId() == null
             || request.responseDeadline() == null || !request.responseDeadline().toInstant().isAfter(clock.instant()))
             throw new BadRequestException("Thông tin offer không hợp lệ.");
         if (request.startDate().isBefore(clock.instant().atZone(VIETNAM).toLocalDate()))
             throw new BadRequestException("Ngày bắt đầu không được ở quá khứ theo giờ Việt Nam.");
         if (!request.responseDeadline().toInstant().isBefore(request.startDate().atStartOfDay(VIETNAM).toInstant()))
             throw new BadRequestException("Hạn trả lời phải trước ngày bắt đầu làm việc theo giờ Việt Nam.");
-        var location = locations.resolve(application.getJobId(), application.getCompanyId());
-        if (location.blockedReason() != null) throw new ConflictException(location.blockedReason());
+        String location = locations.resolve(application.getJobId(), application.getCompanyId(), request.branchId());
         var offer = new Offer();
         offer.setId(UUID.randomUUID()); offer.setApplicationId(applicationId);
         offer.setVersion(previous == null ? 1 : previous.getVersion() + 1);
         offer.setPosition(request.position().strip()); offer.setSalary(request.salary().longValueExact());
-        offer.setStartDate(request.startDate()); offer.setWorkLocation(location.workLocation());
+        offer.setStartDate(request.startDate()); offer.setWorkLocation(location);
         offer.setNote(request.note() == null ? null : request.note().strip());
         offer.setResponseDeadline(request.responseDeadline().toInstant());
         offer.setStatus(OfferStatus.SENT); offer.setCreatedAt(clock.instant());

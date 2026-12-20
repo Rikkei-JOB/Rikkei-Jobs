@@ -20,9 +20,8 @@ export function MentorEvaluationForm({ evaluationId }: { evaluationId: string })
   const client = useQueryClient();
   const candidate = useEvaluationCandidate(evaluationId);
   const internships = useEvaluationTasks("INTERNSHIP");
-  const interviews = useEvaluationTasks("INTERVIEW");
-  const task = [...(internships.data?.items ?? []), ...(interviews.data?.items ?? [])]
-    .find((item) => item.evaluationId === evaluationId);
+  const task = internships.data?.items
+    ?.find((item) => item.evaluationId === evaluationId);
   const name = candidate.data?.candidateName ?? task?.candidateName;
   const source = useMemo<EvaluationFormSource>(() => ({
     load: (signal) => evaluationService.get(evaluationId, signal),

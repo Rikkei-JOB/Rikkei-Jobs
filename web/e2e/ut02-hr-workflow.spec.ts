@@ -23,6 +23,7 @@ test("UT-02 HR chuyển bước và chỉ thêm vòng khi đã phỏng vấn", a
   await page.route("**/api/v1/**", async route => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/companies/me/interviewers")) return route.fulfill({ headers: cors, json: [{ id: "hr-user", fullName: "HR A", email: "hr@example.test" }] });
     if (path.endsWith("/auth/me")) return route.fulfill({ headers: cors, json: { id: "hr-user", role: "HR", companyId } });
     if (path.endsWith(`/applications/${id}/transition`)) {
       const body = route.request().postDataJSON(); status = body.toStatus;
@@ -31,7 +32,7 @@ test("UT-02 HR chuyển bước và chỉ thêm vòng khi đã phỏng vấn", a
     }
     if (path.endsWith(`/applications/${id}/rounds`) && route.request().method() === "POST") {
       const body = route.request().postDataJSON(); round = { id: "round-1", applicationId: id, roundNo: 1, name: body.name,
-        interviewerEmail: body.interviewerEmail, scheduledAt: timestamp,
+        interviewerEmail: "hr@example.test", scheduledAt: timestamp,
         schedule: { id: "ended", roundId: "round-1", slotId: "slot", startAt: "2026-11-16T00:00:00Z", endAt: timestamp, status: "SCHEDULED", meetUrl: null },
         result: "PENDING", score: null, note: null, createdAt: timestamp };
       return route.fulfill({ status: 201, headers: cors, json: round });
@@ -56,7 +57,7 @@ test("UT-02 HR chuyển bước và chỉ thêm vòng khi đã phỏng vấn", a
   await page.getByRole("button", { name: "Chuyển sang Phỏng vấn" }).click();
   await page.getByRole("tab", { name: /^Phỏng vấn/ }).click();
   await page.getByLabel("Tên vòng").fill("Kỹ thuật");
-  await page.getByLabel("Email người phỏng vấn").fill("interviewer@example.test");
+  await page.getByLabel("Người phỏng vấn", { exact: true }).selectOption("hr-user");
   await page.getByRole("button", { name: "Thêm vòng" }).click();
   await expect(page.getByRole("heading", { name: "Vòng 1 · Kỹ thuật" })).toBeVisible();
   await page.getByRole("button", { name: "Cập nhật kết quả", exact: true }).click();

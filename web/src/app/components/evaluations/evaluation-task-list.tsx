@@ -11,15 +11,10 @@ import { FormDialog } from "@/app/components/profile/form-dialog";
 import { Button } from "@/app/components/ui/button";
 import { SelectMenu } from "@/app/components/ui/select-menu";
 import { TaskBanner } from "@/app/components/ui/task-banner";
-import type { EvaluationContext, EvaluationTask, EvaluationTaskStatus } from "@/interface/evaluation";
+import type { EvaluationTask, EvaluationTaskStatus } from "@/interface/evaluation";
 import { getErrorMessage } from "@/services/api";
 import { evaluationService, useEvaluationTasks, useOpenEvaluationTask } from "@/services/evaluation.service";
 import "@/app/components/mentor/mentor.css";
-
-const TABS: { key: EvaluationContext; param: string; label: string; column: string; empty: string }[] = [
-  { key: "INTERNSHIP", param: "internship", label: "Thực tập", column: "Đợt thực tập", empty: "Bạn chưa phụ trách thực tập sinh nào." },
-  { key: "INTERVIEW", param: "interview", label: "Phỏng vấn", column: "Vòng phỏng vấn", empty: "Bạn chưa được mời vào vòng phỏng vấn nào." },
-];
 
 const STATUS: Record<EvaluationTaskStatus, { label: string; tone: string; action: string }> = {
   TODO: { label: "Chưa làm", tone: "review", action: "Bắt đầu" },
@@ -29,7 +24,7 @@ const STATUS: Record<EvaluationTaskStatus, { label: string; tone: string; action
 
 const PAGE_SIZE = 20;
 
-const taskKey = (task: EvaluationTask) => task.interviewRoundId ?? `${task.userId}:${task.batchId}`;
+const taskKey = (task: EvaluationTask) => `${task.userId}:${task.batchId}`;
 
 export function EvaluationTaskList() {
   return <Suspense fallback={null}><EvaluationTaskListContent /></Suspense>;
@@ -39,15 +34,11 @@ function EvaluationTaskListContent() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const internship = useEvaluationTasks("INTERNSHIP");
-  const interview = useEvaluationTasks("INTERVIEW");
   const open = useOpenEvaluationTask();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [choosing, setChoosing] = useState<EvaluationTask | null>(null);
 
-  const tab = TABS.find((item) => item.param === params.get("tab")) ?? TABS[0];
-  const queries = { INTERNSHIP: internship, INTERVIEW: interview };
-  const { data, error, isPending, refetch } = queries[tab.key];
+  const { data, error, isPending, refetch } = useEvaluationTasks("INTERNSHIP");
   const all = data?.items ?? [];
   const batches = new Map(all.flatMap((task) => task.batchId ? [[task.batchId, task.title] as const] : []));
   const requestedBatch = params.get("batch") ?? "";
@@ -62,9 +53,8 @@ function EvaluationTaskListContent() {
   const showSent = params.get("view") === "sent";
   const items = showSent ? sent.slice(0, limit) : todo;
 
-  function navigate(tabParam: string, batchId: string, sentView: boolean) {
+  function navigate(batchId: string, sentView: boolean) {
     const next = new URLSearchParams();
-    if (tabParam !== TABS[0].param) next.set("tab", tabParam);
     if (batchId) next.set("batch", batchId);
     if (sentView) next.set("view", "sent");
     open.reset();
@@ -97,15 +87,7 @@ function EvaluationTaskListContent() {
   return (
     <div className="hr-page">
       <TaskBanner title="Cần đánh giá" eyebrow="Phiếu đánh giá năng lực" illustration="applications" compact
-        description="Chấm phiếu năng lực cho thực tập sinh bạn phụ trách và ứng viên các vòng phỏng vấn bạn được mời." />
-
-      <div className="mtr-tabs" role="tablist" aria-label="Loại đánh giá">
-        {TABS.map((item) => (
-          <button key={item.key} type="button" role="tab" className="mtr-tab" aria-selected={tab.key === item.key} onClick={() => navigate(item.param, "", false)}>
-            {item.label}<span>{queries[item.key].data?.remaining ?? "–"}</span>
-          </button>
-        ))}
-      </div>
+        description="Chấm phiếu năng lực cho thực tập sinh bạn phụ trách." />
 
       {open.error && !choosing && <p role="alert" className="text-sm text-destructive">{getErrorMessage(open.error)}</p>}
 
@@ -121,7 +103,7 @@ function EvaluationTaskListContent() {
       ) : all.length === 0 ? (
         <div className="hr-surface py-12 text-center">
           <ClipboardCheck className="mx-auto mb-4 size-9 text-[var(--brand)]" aria-hidden="true" />
-          <h2 className="text-lg font-semibold">{tab.empty}</h2>
+          <h2 className="text-lg font-semibold">Bạn chưa phụ trách thực tập sinh nào.</h2>
           <p className="hr-description">Khi bạn được phân công, người cần đánh giá sẽ xuất hiện tại đây.</p>
         </div>
       ) : (
@@ -129,16 +111,14 @@ function EvaluationTaskListContent() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div role="group" aria-label="Lọc theo trạng thái" className="flex gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
               <Button type="button" size="lg" variant={showSent ? "outline" : "default"} aria-pressed={!showSent}
-                onClick={() => navigate(tab.param, batch, false)}>Cần làm ({todo.length})</Button>
+                onClick={() => navigate(batch, false)}>Cần làm ({todo.length})</Button>
               <Button type="button" size="lg" variant={showSent ? "default" : "outline"} aria-pressed={showSent}
-                onClick={() => navigate(tab.param, batch, true)}>Đã gửi ({sent.length})</Button>
+                onClick={() => navigate(batch, true)}>Đã gửi ({sent.length})</Button>
             </div>
-            {tab.key === "INTERNSHIP" && (
-              <div className="w-full sm:w-72">
-                <SelectMenu aria-label="Lọc theo đợt" value={batch} onValueChange={(value) => navigate(tab.param, value, showSent)}
-                  options={[{ value: "", label: "Tất cả các đợt" }, ...Array.from(batches, ([value, label]) => ({ value, label }))]} />
-              </div>
-            )}
+            <div className="w-full sm:w-72">
+              <SelectMenu aria-label="Lọc theo đợt" value={batch} onValueChange={(value) => navigate(value, showSent)}
+                options={[{ value: "", label: "Tất cả các đợt" }, ...Array.from(batches, ([value, label]) => ({ value, label }))]} />
+            </div>
           </div>
           {batch && (
             <div className="w-full space-y-2 sm:w-80">
@@ -166,7 +146,7 @@ function EvaluationTaskListContent() {
             <div className="relative overflow-x-auto" role="region" aria-label="Danh sách cần đánh giá" tabIndex={0}>
               <table className="hr-table min-w-[680px]">
                 <thead><tr>
-                  <th scope="col">Họ tên</th><th scope="col">{tab.column}</th><th scope="col">Hạn</th>
+                  <th scope="col">Họ tên</th><th scope="col">Đợt thực tập</th><th scope="col">Hạn</th>
                   <th scope="col">Trạng thái</th><th scope="col"><span className="sr-only">Thao tác</span></th>
                 </tr></thead>
                 <tbody>
@@ -224,7 +204,7 @@ function TaskBadge({ task }: { task: EvaluationTask }) {
   return <span className="mtr-badge" data-tone={tone}>{label}</span>;
 }
 
-/** Đợt hoặc vòng chưa có mẫu mặc định: mentor chọn một mẫu đang hoạt động. */
+/** Đợt chưa có mẫu mặc định: mentor chọn một mẫu đang hoạt động. */
 function TemplateDialog({ task, pending, error, onClose, onStart }: {
   task: EvaluationTask;
   pending: boolean;

@@ -10,7 +10,7 @@ paths:
   /mentor/evaluation-tasks:
     get:
       summary: Danh sách người mentor cần đánh giá
-      description: Vai trò MENTOR. Phiếu chưa gửi đứng trước, sau đó theo hạn gần nhất.
+      description: Vai trò MENTOR. Phiếu thực tập chưa gửi đứng trước, sau đó theo hạn gần nhất. Bối cảnh INTERVIEW trả 403.
       parameters:
         - name: context
           in: query
@@ -39,7 +39,7 @@ paths:
         '503': { $ref: '#/components/responses/Error' }
     post:
       summary: Mở phiếu của một người cần đánh giá
-      description: Vai trò MENTOR. Trả phiếu đã có hoặc tạo phiếu nháp. 404 khi người này không thuộc mentor. 400 khi đợt hoặc vòng chưa có mẫu mặc định mà thiếu templateId.
+      description: Vai trò MENTOR. Trả phiếu đã có hoặc tạo phiếu nháp. 404 khi người này không thuộc mentor. 400 khi đợt chưa có mẫu mặc định mà thiếu templateId. Bối cảnh INTERVIEW trả 403.
       requestBody:
         required: true
         content:
@@ -51,7 +51,7 @@ paths:
                 context: { $ref: '#/components/schemas/Context' }
                 userId: { type: string, format: uuid, nullable: true, description: Bắt buộc với INTERNSHIP }
                 batchId: { type: string, nullable: true, description: Mã đợt lms-pm, bắt buộc với INTERNSHIP }
-                interviewRoundId: { type: string, format: uuid, nullable: true, description: Bắt buộc với INTERVIEW }
+                interviewRoundId: { type: string, format: uuid, nullable: true, description: Trường lịch sử. Yêu cầu INTERVIEW trả 403. }
                 templateId: { type: string, format: uuid, nullable: true, description: Mẫu mentor chọn khi Task.templateId là null }
       responses:
         '200':
@@ -67,7 +67,7 @@ paths:
   /evaluations/{id}/candidate:
     get:
       summary: Tóm tắt người được đánh giá
-      description: Vai trò MENTOR, chỉ với phiếu của chính mình. Phiên từ link TT-04 không đọc được endpoint này.
+      description: Vai trò MENTOR, chỉ với phiếu thực tập của chính mình. Phiên từ link TT-04 không đọc được endpoint này.
       parameters:
         - name: id
           in: path
@@ -97,9 +97,9 @@ components:
         candidateName: { type: string }
         batchId: { type: string, nullable: true }
         interviewRoundId: { type: string, format: uuid, nullable: true }
-        title: { type: string, description: Tên đợt hoặc tên vòng }
-        detail: { type: string, nullable: true, description: Đề tài hoặc vị trí và công ty }
-        dueAt: { type: string, format: date-time, nullable: true, description: Hạn gửi phiếu. Hết 7 ngày sau khi đợt kết thúc hoặc hết 3 ngày sau ngày phỏng vấn }
+        title: { type: string, description: Tên đợt thực tập }
+        detail: { type: string, nullable: true, description: Đề tài thực tập }
+        dueAt: { type: string, format: date-time, nullable: true, description: Hạn gửi phiếu. Hết 7 ngày sau khi đợt thực tập kết thúc }
         status: { type: string, enum: [TODO, DRAFT, SUBMITTED] }
         evaluationId: { type: string, format: uuid, nullable: true }
         templateId: { type: string, format: uuid, nullable: true, description: null khi mentor phải tự chọn mẫu }

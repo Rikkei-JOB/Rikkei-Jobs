@@ -41,7 +41,7 @@ class HrApplicationApiTest extends ApplicationIntegrationSupport {
             .andExpect(status().isNotFound());
         mvc.perform(post("/recruitment/applications/{id}/rounds", id)
             .header("Authorization", outsider).contentType("application/json")
-            .content("{\"name\":\"Kỹ thuật\",\"interviewerEmail\":\"a@example.test\"}"))
+            .content("{\"name\":\"Kỹ thuật\",\"interviewerId\":\"" + interviewerId("a@example.test") + "\"}"))
             .andExpect(status().isNotFound());
     }
 
@@ -61,7 +61,7 @@ class HrApplicationApiTest extends ApplicationIntegrationSupport {
         var id = apply();
         mvc.perform(post("/recruitment/applications/{id}/rounds", id)
             .header("Authorization", hr(company)).contentType("application/json")
-            .content("{\"name\":\"Kỹ thuật\",\"interviewerEmail\":\"a@example.test\"}"))
+            .content("{\"name\":\"Kỹ thuật\",\"interviewerId\":\"" + interviewerId("a@example.test") + "\"}"))
             .andExpect(status().isConflict());
         for (var target : new String[]{"SCREENING", "INTERVIEW"}) {
             mvc.perform(post("/recruitment/applications/{id}/transition", id)
@@ -71,7 +71,7 @@ class HrApplicationApiTest extends ApplicationIntegrationSupport {
         }
         var response = mvc.perform(post("/recruitment/applications/{id}/rounds", id)
             .header("Authorization", hr(company)).contentType("application/json")
-            .content("{\"name\":\"Kỹ thuật\",\"interviewerEmail\":\"a@example.test\"}"))
+            .content("{\"name\":\"Kỹ thuật\",\"interviewerId\":\"" + interviewerId("a@example.test") + "\"}"))
             .andExpect(status().isCreated()).andExpect(jsonPath("$.roundNo").value(1))
             .andReturn().getResponse().getContentAsString();
         var roundId = UUID.fromString(json.readTree(response).get("id").asText());
@@ -91,7 +91,7 @@ class HrApplicationApiTest extends ApplicationIntegrationSupport {
         transitions.transition(id, ApplicationStatus.INTERVIEW, hrId, null);
         assertThatThrownBy(() -> transitions.transition(id, ApplicationStatus.OFFER, hrId, null))
             .isInstanceOf(ConflictException.class);
-        var round = rounds.create(actor, id, new CreateRoundRequest("Kỹ thuật", "a@example.test", null));
+        var round = rounds.create(actor, id, new CreateRoundRequest("Kỹ thuật", interviewerId("a@example.test"), null));
         assertThatThrownBy(() -> transitions.transition(id, ApplicationStatus.OFFER, hrId, null))
             .isInstanceOf(ConflictException.class);
         confirmEndedInterview(round.id());

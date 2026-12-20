@@ -1,6 +1,7 @@
 package com.rikkei.jobs.company.service;
 
 import com.rikkei.jobs.company.dto.response.InterviewBranchesResponse;
+import com.rikkei.jobs.company.dto.response.JobOfferBranchesResponse;
 import com.rikkei.jobs.company.dto.response.JobOfferLocationResponse;
 import com.rikkei.jobs.company.dto.response.JobApplicationContextResponse;
 import com.rikkei.jobs.company.dto.response.JobSkillsResponse;
@@ -9,6 +10,8 @@ import java.util.UUID;
 /** Dữ liệu JD cho các service khác gọi nội bộ (UT-01, DT-01). */
 public interface JobContextService {
     JobOfferLocationResponse offerLocation(UUID jobId, UUID companyId);
+
+    JobOfferBranchesResponse offerBranches(UUID jobId, UUID companyId);
 
     /**
      * Các tỉnh của JD và chi nhánh ACTIVE của công ty nằm trong các tỉnh đó (UT-01 dựng danh sách chọn nơi phỏng vấn).

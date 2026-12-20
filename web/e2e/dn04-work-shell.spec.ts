@@ -113,18 +113,20 @@ test("staff account menu has profile link and no change-password", async ({ page
   await expect(page.getByText("Đổi mật khẩu")).toHaveCount(0);
 });
 
-test("mentor desktop menu shows three links", async ({ page }) => {
+test("mentor desktop menu links to internship evaluations", async ({ page }) => {
   await signIn(page, "MENTOR");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/mentor");
 
   const nav = page.getByRole("navigation", { name: "Menu Mentor", exact: true });
   await expect(nav.getByRole("link", { name: "Tổng quan", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(nav.getByRole("link", { name: "Lịch phỏng vấn", exact: true })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Đánh giá", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Lịch phỏng vấn", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Đánh giá", exact: true })).toHaveCount(0);
 
-  await nav.getByRole("link", { name: "Đánh giá", exact: true }).click();
-  await expect(page).toHaveURL(/\/mentor\/reviews$/);
+  const evaluations = nav.getByRole("link", { name: "Phiếu đánh giá", exact: true });
+  await evaluations.click();
+  await expect(page).toHaveURL(/\/mentor\/evaluations$/);
+  await expect(evaluations).toHaveAttribute("aria-current", "page");
 
   await page.getByRole("button", { name: "Tài khoản Mentor" }).click();
   const profileItem = page.getByRole("menuitem", { name: "Hồ sơ cá nhân" });

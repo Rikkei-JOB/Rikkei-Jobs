@@ -4,7 +4,6 @@ import com.rikkei.jobs.assessment.config.ExternalUnavailableException;
 import com.rikkei.jobs.assessment.dto.response.EvaluationCandidateResponse;
 import java.net.http.HttpClient;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
@@ -22,7 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-/** Nguồn dữ liệu của màn "Cần đánh giá": identity, profile và recruitment. Mọi lỗi gọi ngoài trả 503. */
+/** Nguồn dữ liệu của màn "Cần đánh giá": identity và profile. Mọi lỗi gọi ngoài trả 503. */
 @Slf4j
 @Component
 public class EvaluationTaskClient {
@@ -30,12 +29,10 @@ public class EvaluationTaskClient {
 
     private final RestClient identity;
     private final RestClient profile;
-    private final RestClient recruitment;
 
     public EvaluationTaskClient(
             @Value("${app.identity.base-url}") String identityUrl,
             @Value("${app.profile.base-url}") String profileUrl,
-            @Value("${app.recruitment.base-url}") String recruitmentUrl,
             @Value("${app.internal.service-key:}") String serviceKey) {
         var requests = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
@@ -43,13 +40,10 @@ public class EvaluationTaskClient {
         var builder = RestClient.builder().requestFactory(requests).defaultHeader("X-Internal-Key", serviceKey);
         identity = builder.clone().baseUrl(identityUrl).build();
         profile = builder.clone().baseUrl(profileUrl).build();
-        recruitment = builder.clone().baseUrl(recruitmentUrl).build();
     }
 
     public record User(UUID userId, String email, String fullName) {}
     public record Internship(UUID userId, String batchId, String batchName, String topicName, LocalDate endDate) {}
-    public record InterviewRound(UUID roundId, UUID userId, int roundNo, String roundName, String jobTitle,
-                                 String companyName, Instant scheduledAt) {}
     public record CandidateSummary(List<EvaluationCandidateResponse.Skill> skills,
                                    EvaluationCandidateResponse.Internship internship) {}
 
@@ -70,12 +64,6 @@ public class EvaluationTaskClient {
         return call("profile-service", () -> profile.post().uri("/internal/mentor-internships")
                 .header(HttpHeaders.AUTHORIZATION, authorization).contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("mentorEmail", mentorEmail))
-                .retrieve().body(new ParameterizedTypeReference<>() {}));
-    }
-
-    public List<InterviewRound> interviewRounds(String authorization) {
-        return call("recruitment-service", () -> recruitment.get().uri("/internal/mentor-rounds")
-                .header(HttpHeaders.AUTHORIZATION, authorization)
                 .retrieve().body(new ParameterizedTypeReference<>() {}));
     }
 

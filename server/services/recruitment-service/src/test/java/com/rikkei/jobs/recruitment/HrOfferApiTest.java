@@ -26,7 +26,7 @@ class HrOfferApiTest extends ApplicationIntegrationSupport {
             .andExpect(status().isConflict());
         assertEquals(0, count("offers"));
         var actor = new AuthPrincipal(UUID.randomUUID(), Role.HR, company);
-        var round = rounds.create(actor, id, new CreateRoundRequest("Cuối", "hr@example.test", null));
+        var round = rounds.create(actor, id, new CreateRoundRequest("Cuối", interviewerId("hr@example.test"), null));
         mvc.perform(post("/recruitment/applications/{id}/offer", id)
             .header("Authorization", hr(company)).contentType("application/json").content(offerBody()))
             .andExpect(status().isConflict());
@@ -50,7 +50,7 @@ class HrOfferApiTest extends ApplicationIntegrationSupport {
             .header("Authorization", hr(UUID.randomUUID())).contentType("application/json").content(offerBody()))
             .andExpect(status().isNotFound());
         var actor = new AuthPrincipal(UUID.randomUUID(), Role.HR, company);
-        var round = rounds.create(actor, id, new CreateRoundRequest("Cuối", "hr@example.test", null));
+        var round = rounds.create(actor, id, new CreateRoundRequest("Cuối", interviewerId("hr@example.test"), null));
         confirmEndedInterview(round.id());
         rounds.update(actor, id, round.id(), new UpdateRoundRequest(InterviewRoundResult.PASS, null));
         mvc.perform(post("/recruitment/applications/{id}/offer", id)
@@ -75,6 +75,6 @@ class HrOfferApiTest extends ApplicationIntegrationSupport {
     String hr(UUID companyId) { return token(UUID.randomUUID(), Role.HR, companyId); }
     String offerBody() {
         return "{\"position\":\"Java Developer\",\"salary\":12000000,\"startDate\":\"2030-02-01\","
-            + "\"workLocation\":\"Hà Nội\",\"responseDeadline\":\"2030-01-03T00:00:00Z\"}";
+            + "\"branchId\":\"" + branch + "\",\"responseDeadline\":\"2030-01-03T00:00:00Z\"}";
     }
 }

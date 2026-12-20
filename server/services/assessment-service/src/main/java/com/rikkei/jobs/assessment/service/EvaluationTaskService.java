@@ -18,6 +18,7 @@ import com.rikkei.jobs.assessment.repository.EvaluationBatchRepository.Batch;
 import com.rikkei.jobs.assessment.repository.EvaluationRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationTemplateRepository;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
+import com.rikkei.jobs.common.config.exception.ForbiddenException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import java.time.Instant;
@@ -35,16 +36,11 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
-/**
- * Việc cần đánh giá của mentor (DG-04). Danh sách luôn dựng từ phân công thật (đợt thực tập và vòng phỏng vấn
- * gắn email mentor), nên việc của mentor khác không bao giờ xuất hiện hoặc mở được từ đây.
- */
+/** Việc cần đánh giá của mentor dựa trên phân công thực tập. */
 @Service
 public class EvaluationTaskService {
     private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    /** Số ngày mentor được chấm sau khi đợt thực tập kết thúc / sau ngày phỏng vấn. */
     private static final int INTERNSHIP_DUE_DAYS = 7;
-    private static final int INTERVIEW_DUE_DAYS = 3;
 
     private final EvaluationTaskClient client;
     private final EvaluationService evaluationService;
@@ -65,10 +61,10 @@ public class EvaluationTaskService {
 
     public EvaluationTaskListResponse list(
             EvaluationContext context, String batchId, AuthPrincipal mentor, String authorization) {
-        List<Item> items = (context == EvaluationContext.INTERNSHIP
-                ? internshipTasks(batchId, mentor.getUserId(), authorization)
-                : interviewTasks(mentor.getUserId(), authorization))
-                .stream()
+        if (context != EvaluationContext.INTERNSHIP) {
+            throw new ForbiddenException("Mentor không có quyền truy cập đánh giá phỏng vấn.");
+        }
+        List<Item> items = internshipTasks(batchId, mentor.getUserId(), authorization).stream()
                 .sorted(Comparator.comparing((Item item) -> item.status() == Status.SUBMITTED)
                         .thenComparing(Item::dueAt, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(Item::candidateName))
@@ -80,9 +76,7 @@ public class EvaluationTaskService {
     /** Mở phiếu của một việc: trả phiếu đã có, hoặc tạo phiếu nháp theo mẫu của đợt / mẫu mentor chọn. */
     public EvaluationResponse open(OpenEvaluationTaskRequest request, AuthPrincipal mentor, String authorization) {
         Item task = list(request.context(), null, mentor, authorization).items().stream()
-                .filter(item -> request.context() == EvaluationContext.INTERNSHIP
-                        ? item.userId().equals(request.userId()) && item.batchId().equals(request.batchId())
-                        : item.interviewRoundId().equals(request.interviewRoundId()))
+                .filter(item -> item.userId().equals(request.userId()) && item.batchId().equals(request.batchId()))
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người cần đánh giá"));
         if (task.evaluationId() != null) {
@@ -92,13 +86,13 @@ public class EvaluationTaskService {
         if (templateId == null) {
             throw new BadRequestException("Chọn mẫu phiếu trước khi bắt đầu đánh giá");
         }
-        UUID evaluationBatchId = task.batchId() == null ? null : batches.ensure(task.batchId()).id();
-        var draft = new CreateEvaluationRequest(templateId, task.userId(), task.context(),
-                evaluationBatchId, task.interviewRoundId(), null, null);
+        UUID evaluationBatchId = batches.ensure(task.batchId()).id();
+        var draft = new CreateEvaluationRequest(templateId, task.userId(), EvaluationContext.INTERNSHIP,
+                evaluationBatchId, null, null, null);
         try {
             return evaluationService.createForTask(draft, mentor);
         } catch (DataIntegrityViolationException ex) {
-            // Hai tab cùng mở một vòng: tab kia vừa tạo xong, lần gọi này trả lại phiếu đó.
+            // Hai tab cùng mở một phiếu: tab kia vừa tạo xong, lần gọi này trả lại phiếu đó.
             return evaluationService.createForTask(draft, mentor);
         }
     }
@@ -134,23 +128,6 @@ public class EvaluationTaskService {
                     status(form), form == null ? null : form.getId(),
                     form != null ? form.getTemplateId()
                             : defaultTemplate(batch == null ? null : batch.templateId(), activeTemplates));
-        }).toList();
-    }
-
-    private List<Item> interviewTasks(UUID mentorId, String authorization) {
-        var rows = client.interviewRounds(authorization);
-        var names = client.users(rows.stream().map(EvaluationTaskClient.InterviewRound::userId).toList());
-        Map<UUID, Evaluation> formByRound = evaluations.findByMentorIdAndContext(mentorId, EvaluationContext.INTERVIEW)
-                .stream().filter(e -> e.getInterviewRoundId() != null)
-                .collect(Collectors.toMap(Evaluation::getInterviewRoundId, Function.identity()));
-        Set<UUID> activeTemplates = activeTemplates(EvaluationContext.INTERVIEW);
-        return rows.stream().map(row -> {
-            Evaluation form = formByRound.get(row.roundId());
-            return new Item(EvaluationContext.INTERVIEW, row.userId(), name(names.get(row.userId())), null, row.roundId(),
-                    "Vòng " + row.roundNo() + " · " + row.roundName(), row.jobTitle() + " · " + row.companyName(),
-                    dueAt(row.scheduledAt() == null ? null : row.scheduledAt().atZone(ZONE).toLocalDate(), INTERVIEW_DUE_DAYS),
-                    status(form), form == null ? null : form.getId(),
-                    form != null ? form.getTemplateId() : defaultTemplate(null, activeTemplates));
         }).toList();
     }
 

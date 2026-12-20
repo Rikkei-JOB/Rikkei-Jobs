@@ -4,10 +4,8 @@ import com.rikkei.jobs.common.config.exception.*;
 import com.rikkei.jobs.common.config.security.principle.*;
 import com.rikkei.jobs.recruitment.dto.request.*;
 import com.rikkei.jobs.recruitment.dto.response.InterviewRoundResponse;
-import com.rikkei.jobs.recruitment.dto.response.MentorEvaluationRoundResponse;
-import com.rikkei.jobs.recruitment.dto.response.MentorRoundResponse;
-import com.rikkei.jobs.recruitment.client.MentorIdentityClient;
-import com.rikkei.jobs.common.dto.response.PageResponse;
+import com.rikkei.jobs.recruitment.client.CompanyInterviewerClient;
+import com.rikkei.jobs.recruitment.config.RecruitmentDependencyException;
 import com.rikkei.jobs.common.util.HtmlSanitizer;
 import com.rikkei.jobs.common.util.RichTextRules;
 import com.rikkei.jobs.recruitment.entity.*;
@@ -19,8 +17,6 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service @RequiredArgsConstructor
@@ -29,22 +25,38 @@ public class InterviewRoundService {
     private final InterviewRoundRepository rounds;
     private final InterviewRoundRevisionRepository revisions;
     private final Clock clock;
-    private final MentorIdentityClient mentors;
+    private final CompanyInterviewerClient interviewers;
     private final InterviewLifecycleService interviewLifecycle;
     private final InterviewQueryService interviewQueries;
 
     @Transactional
     public InterviewRoundResponse create(AuthPrincipal actor, UUID applicationId, CreateRoundRequest request) {
         requireEditable(actor, applicationId);
-        if (request == null || request.name() == null || request.name().isBlank()
-            || request.interviewerEmail() == null || request.interviewerEmail().isBlank()) {
+        if (request == null || request.name() == null || request.name().isBlank() || request.interviewerId() == null) {
             throw new BadRequestException("Thông tin vòng phỏng vấn không hợp lệ.");
         }
+        UUID roundId = request.roundId() == null ? UUID.randomUUID() : request.roundId();
+        if (request.roundId() != null) {
+            var existing = rounds.findById(roundId);
+            if (existing.isPresent()) {
+                var round = existing.get();
+                if (!applicationId.equals(round.getApplicationId())) {
+                    throw new ConflictException("Không thể dùng lại mã vòng phỏng vấn này.");
+                }
+                return toResponse(round);
+            }
+        }
+        var interviewer = interviewers.resolve(actor.getCompanyId(), request.interviewerId());
+        if (interviewer == null || !request.interviewerId().equals(interviewer.id())
+                || interviewer.email() == null || interviewer.email().isBlank() || interviewer.email().strip().length() > 320) {
+            throw new RecruitmentDependencyException(502, "INVALID_DEPENDENCY_RESPONSE", "Thông tin HR từ dịch vụ công ty không hợp lệ.");
+        }
         var round = new InterviewRound();
-        round.setId(UUID.randomUUID()); round.setApplicationId(applicationId);
+        round.setId(roundId);
+        round.setApplicationId(applicationId);
         round.setRoundNo(rounds.maxRoundNo(applicationId) + 1);
         round.setName(request.name().strip());
-        round.setInterviewerEmail(request.interviewerEmail().strip());
+        round.setInterviewerEmail(interviewer.email().strip());
         round.setScheduledAt(request.scheduledAt());
         round.setResult(InterviewRoundResult.PENDING);
         round.setCreatedAt(clock.instant());
@@ -57,55 +69,6 @@ public class InterviewRoundService {
         var round = rounds.findByIdAndApplicationId(roundId, applicationId)
             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vòng phỏng vấn."));
         return saveResult(actor, round, request);
-    }
-
-    @Transactional(readOnly = true)
-    public PageResponse<MentorRoundResponse> listInvited(AuthPrincipal actor, int page, int size) {
-        requireMentor(actor);
-        if (page < 1 || size < 1 || size > 100) throw new BadRequestException("page/size không hợp lệ.");
-        String email = mentors.email(actor.getUserId());
-        var result = rounds.findByInterviewerEmailIgnoreCase(email,
-            PageRequest.of(page - 1, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
-        var schedules = interviewQueries.scheduleMap(result.getContent().stream().map(InterviewRound::getId).toList());
-        var items = result.getContent().stream().map(round -> {
-            var application = applications.findById(round.getApplicationId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển."));
-            return new MentorRoundResponse(application.getJobTitle(), application.getCompanyName(),
-                application.getStatus(), new InterviewRoundResponse(round.getId(), round.getApplicationId(), round.getRoundNo(),
-                    round.getName(), round.getInterviewerEmail(), round.getScheduledAt(), round.getResult(), round.getScore(),
-                    round.getNote(), round.getCreatedAt(), List.of(), schedules.get(round.getId()),round.getSlotMutationId()));
-        }).toList();
-        return PageResponse.of(result, items);
-    }
-
-    /** DG-04: mọi vòng mentor được mời, dùng để lập danh sách phiếu cần đánh giá. */
-    @Transactional(readOnly = true)
-    public List<MentorEvaluationRoundResponse> listForEvaluation(AuthPrincipal actor) {
-        requireMentor(actor);
-        return rounds.findForEvaluation(mentors.email(actor.getUserId()));
-    }
-
-    @Transactional
-    public InterviewRoundResponse updateInvited(AuthPrincipal actor, UUID roundId, UpdateRoundRequest request) {
-        requireMentor(actor);
-        String email = mentors.email(actor.getUserId());
-        UUID applicationId = rounds.findApplicationIdByRoundId(roundId)
-            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vòng phỏng vấn."));
-        var application = applications.findForUpdate(applicationId)
-            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vòng phỏng vấn."));
-        // Load the round after the application lock so revisions see the last committed result.
-        var round = rounds.findById(roundId)
-            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vòng phỏng vấn."));
-        if (!round.getInterviewerEmail().equalsIgnoreCase(email))
-            throw new ResourceNotFoundException("Không tìm thấy vòng phỏng vấn.");
-        if (application.getStatus() != ApplicationStatus.INTERVIEW)
-            throw new ConflictException("Chỉ có thể sửa vòng khi đơn đang phỏng vấn.");
-        return saveResult(actor, round, request);
-    }
-
-    private void requireMentor(AuthPrincipal actor) {
-        if (actor == null || actor.getRole() != Role.MENTOR)
-            throw new ForbiddenException("Chỉ mentor được ghi vòng được mời.");
     }
 
     private InterviewRoundResponse saveResult(AuthPrincipal actor, InterviewRound round, UpdateRoundRequest request) {

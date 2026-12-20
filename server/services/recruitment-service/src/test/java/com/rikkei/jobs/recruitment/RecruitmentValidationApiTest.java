@@ -23,7 +23,7 @@ class RecruitmentValidationApiTest extends InterviewIntegrationSupport {
     }
     private String terms(String start, String deadline) throws Exception {
         return json.writeValueAsString(Map.of("position", "Java Developer", "salary", 12000000,
-            "startDate", start, "workLocation", "Hà Nội", "responseDeadline", deadline));
+            "startDate", start, "branchId", branch, "responseDeadline", deadline));
     }
     private org.springframework.test.web.servlet.ResultActions send(String start, String deadline) throws Exception {
         return mvc.perform(post("/recruitment/applications/{a}/offer", applicationId).header("Authorization", hr())
@@ -111,17 +111,7 @@ class RecruitmentValidationApiTest extends InterviewIntegrationSupport {
         revoke(current, "Không cho thu hồi offer đã nhận", hr()).andExpect(status().isConflict());
     }
 
-    @Test void mentorCorrectionsRequireReasonToo() throws Exception {
-        ready(); UUID mentor = UUID.randomUUID();
-        when(mentors.email(mentor)).thenReturn("hr@test.local");
-        String bearer = token(mentor, com.rikkei.jobs.common.config.security.principle.Role.MENTOR, null);
-        mvc.perform(put("/recruitment/mentor/rounds/{r}", roundId).header("Authorization", bearer)
-            .contentType("application/json").content("{\"result\":\"FAIL\",\"note\":\"Nhận xét\"}"))
-            .andExpect(status().isBadRequest());
-        mvc.perform(put("/recruitment/mentor/rounds/{r}", roundId).header("Authorization", bearer)
-            .contentType("application/json").content("{\"result\":\"FAIL\",\"note\":\"Nhận xét\",\"reason\":\"Chấm lại sau đối chiếu\"}"))
-            .andExpect(status().isOk());
-    }
+
 
     @Test void revokeAndAcceptSerializeWithExactlyOneWinner() throws Exception {
         ready(); UUID offer = send();

@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
-import { MentorReviews } from "@/app/components/mentor/mentor-reviews";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Đánh giá phỏng vấn | Rikkei Jobs" };
-
-export default function MentorReviewsPage() {
-  return <MentorReviews />;
+export default function MentorInterviewRedirect() {
+  redirect("/mentor/evaluations");
 }

@@ -87,21 +87,17 @@ class EvaluationTaskApiTest {
     }
 
     @Test
-    void eachMentorSeesOnlyOwnInternsAndRounds() throws Exception {
+    void eachMentorSeesOnlyOwnInterns() throws Exception {
         list(MENTOR1, "INTERNSHIP", null).andExpect(jsonPath("$.items", hasSize(2))).andExpect(jsonPath("$.remaining").value(2))
                 .andExpect(jsonPath("$.items[0].candidateName").value("an"))
                 .andExpect(jsonPath("$.items[0].dueAt").value("2026-11-06T16:59:59Z"))
                 .andExpect(jsonPath("$.items[0].templateId").value(TEMPLATE));
         list(MENTOR2, "INTERNSHIP", null).andExpect(jsonPath("$.items", hasSize(1)))
                 .andExpect(jsonPath("$.items[0].userId").value(CANDIDATE2.toString()));
-        list(MENTOR1, "INTERVIEW", null).andExpect(jsonPath("$.items", hasSize(1)))
-                .andExpect(jsonPath("$.items[0].interviewRoundId").value(ROUND1.toString()))
-                .andExpect(jsonPath("$.items[0].dueAt").value("2026-11-28T16:59:59Z"));
         list(MENTOR1, "INTERNSHIP", "B-12").andExpect(jsonPath("$.items", hasSize(1)))
                 .andExpect(jsonPath("$.items[0].batchId").value("B-12"));
 
         openInternship(MENTOR1, CANDIDATE2, "B-09", null).andExpect(status().isNotFound());
-        open(MENTOR1, Map.of("context", "INTERVIEW", "interviewRoundId", ROUND2)).andExpect(status().isNotFound());
         mvc.perform(get("/mentor/evaluation-tasks").param("context", "INTERNSHIP")
                 .header("Authorization", bearer(CANDIDATE1, Role.CANDIDATE))).andExpect(status().isForbidden());
     }
@@ -167,11 +163,34 @@ class EvaluationTaskApiTest {
     }
 
     @Test
-    void concurrentOpensOfOneRoundShareOneForm() throws Exception {
-        Map<String, Object> body = Map.of("context", "INTERVIEW", "interviewRoundId", ROUND1);
+    void mentorsCannotListOrOpenInterviewTasks() throws Exception {
+        mvc.perform(get("/mentor/evaluation-tasks").param("context", "INTERVIEW")
+                .header("Authorization", bearer(MENTOR1, Role.MENTOR))).andExpect(status().isForbidden());
+        open(MENTOR1, Map.of("context", "INTERVIEW", "interviewRoundId", ROUND1)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cannotAccessLegacyInterviewEvaluationDirectly() throws Exception {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+            insert into assessment.evaluations(id, template_id, user_id, mentor_id, context,
+                interview_round_id, status, created_at, updated_at)
+            values (?, ?, ?, ?, 'INTERVIEW', ?, 'DRAFT', current_timestamp, current_timestamp)
+            """, id, UUID.fromString("a1000000-0000-0000-0000-000000000002"), CANDIDATE1, MENTOR1, ROUND1);
+        String mentor = bearer(MENTOR1, Role.MENTOR);
+        mvc.perform(get("/evaluations/{id}", id).header("Authorization", mentor)).andExpect(status().isNotFound());
+        mvc.perform(get("/evaluations/{id}/candidate", id).header("Authorization", mentor)).andExpect(status().isNotFound());
+        save(id.toString(), List.of()).andExpect(status().isNotFound());
+        submit(id.toString()).andExpect(status().isNotFound());
+        mvc.perform(get("/evaluations/{id}", id).header("Authorization", bearer(MENTOR2, Role.STAFF)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DRAFT"));
+    }
+
+    @Test
+    void concurrentOpensOfOneInternshipShareOneForm() throws Exception {
         try (var workers = Executors.newFixedThreadPool(2)) {
-            var first = workers.submit(() -> id(open(MENTOR1, body).andExpect(status().isOk())));
-            var second = workers.submit(() -> id(open(MENTOR1, body).andExpect(status().isOk())));
+            var first = workers.submit(() -> id(openInternship(MENTOR1, CANDIDATE1, "B-09", null).andExpect(status().isOk())));
+            var second = workers.submit(() -> id(openInternship(MENTOR1, CANDIDATE1, "B-09", null).andExpect(status().isOk())));
             assertThat(first.get()).isEqualTo(second.get());
         }
         assertThat(jdbc.queryForObject("select count(*) from assessment.evaluations", Integer.class)).isEqualTo(1);
