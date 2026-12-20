@@ -223,9 +223,10 @@ Chỉ ghi điều đã thật sự thấy. Mục chưa có bằng chứng ghi r�
 | Seed chạy hai lần | đạt | Lần nào cũng ra `candidate_cohorts` 10, `enrollments` 15, `candidate_targets` 9, `gap_results` 72, `learning_paths` 1, `learning_path_steps` 3 |
 | Playwright `dt04-upskilling.visual` (chụp ảnh) | PASS | 3 passed (ba viewport); API giả |
 | Playwright `dt04-upskilling`, `dt03-learning-path`, `dt03-learning-path.visual`, `dn04-work-shell` | PASS | 43 passed, 0 failed (kết quả khi hoàn thành M4, ngày 2026-12-20); API giả |
-| `npm run type-check`, `npm run lint` | PASS | `type-check` sạch; `lint` 0 lỗi, 1 cảnh báo có sẵn ở `web/commitlint.config.mjs`, không thuộc DT-04 (kết quả khi chụp ảnh) |
-| `mvn -f server/pom.xml clean test` toàn bộ | chưa có bằng chứng | Chưa chạy trong phiên viết tài liệu này; điền kết quả khi chạy kiểm tra cuối |
-| `npm run build` | chưa có bằng chứng | Chưa chạy trong phiên viết tài liệu này; điền kết quả khi chạy kiểm tra cuối |
+| Playwright `dt04-upskilling` + `dt03-learning-path` + `dn04-work-shell` (chạy lại ở rà soát cuối) | PASS | 2026-12-20: 40 passed, 0 failed; API giả |
+| `npm run type-check`, `npm run lint` | PASS | 2026-12-20 (chạy lại ở rà soát cuối): `type-check` sạch; `lint` 0 lỗi, 1 cảnh báo có sẵn ở `web/commitlint.config.mjs`, không thuộc DT-04 |
+| `mvn -f server/pom.xml clean test` toàn bộ | PASS | 2026-12-20: BUILD SUCCESS, 3057 test, 0 lỗi, 0 fail, 1 skipped (`SkillProfileReadConsistencyTest`, thiếu biến `HS01_TEST_DB_URL`, không thuộc DT-04). Theo module: api-gateway 65, common-core 58, ai-service 126, assessment 230, company 565, identity 349, internship 5, learning 724, profile 493, recruitment 442. Cụm lỗi nền cũ (GapAnalysisApiTest, Nt08LearningSecurityTest, 500 thiếu `-parameters`) không xuất hiện |
+| `npm run build` | PASS | 2026-12-20: exit 0, có route `/staff/upskilling` |
 | OpenAPI [dt04-openapi.yaml](dt04-openapi.yaml) | đạt | `npx @redocly/cli lint` báo hợp lệ, 0 lỗi, 2 cảnh báo cấu hình (thiếu `license`, server `localhost`) |
 | Ảnh màn hình | đạt, **ảnh API giả** | `docs/api/screenshots/DT-04/` có 24 ảnh (mục 7), không phải dữ liệu thật từ backend |
 | Xuất vượt 5000, 503 danh mục lỗi trên stack | chưa có bằng chứng chạy thật | Chỉ có test tích hợp (mục 6) |
@@ -235,6 +236,6 @@ Chỉ ghi điều đã thật sự thấy. Mục chưa có bằng chứng ghi r�
 - [ ] Nhánh `feature/DT-04-upskilling-tracking`, PR **vào `test`** (không vào `main`), tiêu đề bắt đầu `[DT-04]`; mô tả PR nêu rõ có sửa gateway (route `/api/v1/staff/upskilling`), thêm endpoint nội bộ ở profile-service (`GET /internal/profiles/{userId}/cohort`) và migration `V6__candidate_cohorts.sql`
 - [x] Có: cách chạy (mục 8), dữ liệu mẫu (`scripts/dt04/seed.sql`), OpenAPI (`dt04-openapi.yaml`), request mẫu có kết quả chạy thật (`DT-04.http`), ảnh màn hình `docs/api/screenshots/DT-04/` (ảnh API giả, ghi rõ trong mô tả PR)
 - [x] Không chạm `docs/mock-contract.md`, `docs/conventions.md`; không đưa service key ra frontend
-- [ ] Tự chạy `mvn -f server/pom.xml clean test`, `npm run type-check`, `npm run lint`, `npm run build` rồi điền lại mục 11 (CI frontend chỉ chạy `type-check`)
+- [x] Tự chạy `mvn -f server/pom.xml clean test`, `npm run type-check`, `npm run lint`, `npm run build` rồi điền lại mục 11 (CI frontend chỉ chạy `type-check`)
 - [ ] Người dùng quyết định: khớp một phần hay khớp đúng cho `courseName`/`classCode`; chấp nhận hay xử lý các rủi ro ở mục 10 (đặc biệt cohort rỗng sau triển khai)
 - [ ] Một bạn trong nhóm review trước, mentor duyệt PR
