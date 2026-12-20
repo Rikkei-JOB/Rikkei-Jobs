@@ -1,0 +1,60 @@
+package com.rikkei.jobs.learning.controller;
+
+import com.rikkei.jobs.common.config.security.principle.Roles;
+import com.rikkei.jobs.common.dto.response.PageResponse;
+import com.rikkei.jobs.learning.dto.response.UpskillingRowResponse;
+import com.rikkei.jobs.learning.dto.response.UpskillingSummaryResponse;
+import com.rikkei.jobs.learning.service.UpskillingService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Qua gateway: /api/v1/staff/upskilling (DT-04). */
+@Tag(name = "Theo dõi đào tạo bổ sung")
+@RestController
+@RequiredArgsConstructor
+public class UpskillingController {
+
+    private final UpskillingService upskillingService;
+
+    @Operation(
+            summary = "Danh sách ứng viên theo dõi đào tạo bổ sung",
+            description = "Vai trò: STAFF. Bộ lọc: courseName = tên khoá học chứa chuỗi này; "
+                    + "classCode = mã lớp; status = ứng viên có ít nhất một ghi danh ở trạng thái đó; "
+                    + "skillId = ứng viên đang thiếu kỹ năng đó. Phân trang page từ 1, size tối đa 100.")
+    @ApiResponse(responseCode = "200", description = "Một trang ứng viên (có thể rỗng)")
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR / BAD_REQUEST: bộ lọc hoặc phân trang không hợp lệ")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải nhân viên")
+    @ApiResponse(responseCode = "503", description = "EXTERNAL_UNAVAILABLE: không kết nối được hệ thống ngoài")
+    @GetMapping("/staff/upskilling")
+    @PreAuthorize(Roles.STAFF)
+    public PageResponse<UpskillingRowResponse> list(
+            @RequestParam(name = "courseName", required = false) String courseName,
+            @RequestParam(name = "classCode", required = false) String classCode,
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "skillId", required = false) String skillId,
+            @RequestParam(name = "page", defaultValue = "1") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+        return upskillingService.list(courseName, classCode, status, skillId, page, size);
+    }
+
+    @Operation(
+            summary = "Tổng hợp đào tạo bổ sung",
+            description = "Vai trò: STAFF. Số đang học, số đã hoàn thành và tối đa 5 kỹ năng bị thiếu nhiều nhất.")
+    @ApiResponse(responseCode = "200", description = "Phần tổng hợp")
+    @ApiResponse(responseCode = "400", description = "BAD_REQUEST: yêu cầu không hợp lệ")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải nhân viên")
+    @ApiResponse(responseCode = "503", description = "EXTERNAL_UNAVAILABLE: không kết nối được hệ thống ngoài")
+    @GetMapping("/staff/upskilling/summary")
+    @PreAuthorize(Roles.STAFF)
+    public UpskillingSummaryResponse summary() {
+        return upskillingService.summary();
+    }
+}
