@@ -1,5 +1,7 @@
 "use client";
 
+import { UpskillingExportButton } from "@/app/components/upskilling/upskilling-export-button";
+import { UpskillingSummaryCards } from "@/app/components/upskilling/upskilling-summary-cards";
 import { useUpskillingFilters } from "@/app/components/upskilling/use-upskilling-filters";
 
 /** Khung màn "Đào tạo bổ sung" của cán bộ; các khối con được gắn vào ở các task sau. */
@@ -12,13 +14,16 @@ export function StaffUpskilling() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold">Đào tạo bổ sung</h1>
-        <p className="text-sm text-muted-foreground">
-          Theo dõi ứng viên đang học khoá bổ sung, kỹ năng còn thiếu và mức sẵn sàng.
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold">Đào tạo bổ sung</h1>
+          <p className="text-sm text-muted-foreground">
+            Theo dõi ứng viên đang học khoá bổ sung, kỹ năng còn thiếu và mức sẵn sàng.
+          </p>
+        </div>
+        <UpskillingExportButton filters={filters} />
       </header>
-      {/* thẻ số */}
+      <UpskillingSummaryCards />
       {/* biểu đồ */}
       {/* bộ lọc và bảng */}
       {/* ngăn kéo */}
