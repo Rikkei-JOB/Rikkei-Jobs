@@ -58,6 +58,12 @@
             <groupId>com.rikkei.jobs</groupId>
             <artifactId>common-observability</artifactId>
         </dependency>
+        <!-- DT-04: cán bộ xuất danh sách đào tạo bổ sung ra Excel (.xlsx). -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>5.4.1</version>
+        </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
