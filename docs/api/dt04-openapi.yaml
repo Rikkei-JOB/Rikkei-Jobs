@@ -1,0 +1,473 @@
+openapi: 3.0.3
+info:
+  title: Rikkei Jobs - learning-service (DT-04)
+  version: 1.0.0
+  description: >-
+    DT-04 theo dõi đào tạo bổ sung theo lớp và khoá cho cán bộ: danh sách ứng viên kèm kỹ năng còn thiếu và ghi danh,
+    phần tổng hợp, xuất Excel và xem lộ trình đã lưu của một ứng viên.
+    Theo docs/conventions.md - thành công trả thẳng DTO, lỗi là { code, message, errors? }. Đường dẫn qua gateway
+    (gateway bỏ /api/v1; learning-service phục vụ /staff/upskilling).
+    Mọi endpoint chỉ cho vai trò STAFF (HR, CANDIDATE, ADMIN nhận 403). Các ví dụ chỉ minh hoạ cấu trúc;
+    con số thật xem docs/api/DT-04.http (kết quả chạy thật ngày 2026-12-20).
+    Bộ lọc courseName và classCode so khớp ĐÚNG toàn bộ chuỗi (không phân biệt hoa thường), không phải "chứa".
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Qua gateway
+tags:
+  - name: upskilling
+    description: Theo dõi đào tạo bổ sung (DT-04), vai trò STAFF
+security:
+  - bearerAuth: []
+paths:
+  /staff/upskilling:
+    get:
+      tags: [upskilling]
+      operationId: listUpskilling
+      summary: Danh sách ứng viên theo dõi đào tạo bổ sung
+      description: |
+        Vai trò STAFF. Một dòng mỗi ứng viên có bản sao cohort (`candidate_cohorts`), sắp theo họ tên rồi `userId`
+        (thứ tự theo collation của cơ sở dữ liệu). Ứng viên chưa có mục tiêu hoặc chưa có ảnh chụp phân tích vẫn được liệt kê
+        với `target` và `readiness` là null, `missingSkills` rỗng.
+
+        Bộ lọc kết hợp bằng AND:
+        - `courseName`, `classCode`: so khớp **đúng toàn bộ chuỗi, không phân biệt hoa thường** (không phải "chứa").
+          Ví dụ thật (DT-04.http 2.3): `courseName=Frontend React` ra 3 ứng viên, còn `Frontend` hoặc `React` đứng một mình ra 0.
+        - `status`: ứng viên có ít nhất một ghi danh ở trạng thái đó; dòng vẫn hiện đủ mọi ghi danh của ứng viên.
+        - `skillId`: ứng viên đang thiếu kỹ năng đó (`gap > 0`) ở mục tiêu hiện hành; ảnh chụp của mục tiêu cũ bị bỏ qua.
+
+        `readiness` = (số kỹ năng đạt x 200 + tổng) / (2 x tổng), chia nguyên.
+      parameters:
+        - { $ref: '#/components/parameters/CourseName' }
+        - { $ref: '#/components/parameters/ClassCode' }
+        - { $ref: '#/components/parameters/Status' }
+        - { $ref: '#/components/parameters/SkillId' }
+        - name: page
+          in: query
+          description: Trang, bắt đầu từ 1
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: size
+          in: query
+          description: Số dòng mỗi trang, tối đa 100
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Một trang ứng viên (có thể rỗng)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpskillingPage' }
+              example:
+                items:
+                  - candidate: { userId: d4000000-0000-0000-0000-000000000001, fullName: Lê Hoàng Minh Khôi }
+                    classCode: JAVA-2026-01
+                    courseName: Java Backend Fresher
+                    target: { type: POSITION, id: 00000000-0000-0000-0004-000000000001, name: Java Backend Fresher }
+                    missingSkills:
+                      - { skillId: 00000000-0000-0000-0001-000000000002, name: Spring Boot, gap: 25.00 }
+                    enrollments:
+                      - course: { lmsCourseId: LMS-C-SPRING-01, name: Spring Boot cơ bản }
+                        progress: 40
+                        score: null
+                        status: IN_PROGRESS
+                    readiness: 50
+                total: 10
+                page: 1
+                size: 20
+        '400':
+          description: BAD_REQUEST - status không hợp lệ, skillId không phải UUID, page dưới 1 hoặc size ngoài 1..100
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { code: BAD_REQUEST, message: 'Trạng thái không hợp lệ, chỉ nhận ENROLLED, IN_PROGRESS hoặc COMPLETED' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+  /staff/upskilling/summary:
+    get:
+      tags: [upskilling]
+      operationId: getUpskillingSummary
+      summary: Tổng hợp đào tạo bổ sung
+      description: |
+        Vai trò STAFF. Không nhận bộ lọc.
+        - `learningCount`: số ứng viên có ít nhất một ghi danh ENROLLED hoặc IN_PROGRESS.
+        - `completedCount`: số ứng viên có ghi danh và mọi ghi danh đều COMPLETED.
+        - `topMissingSkills`: tối đa 5 kỹ năng, đếm ứng viên khác nhau có `gap > 0` ở mục tiêu hiện hành,
+          giảm dần theo `candidateCount`, hoà thì theo tên (không phân biệt hoa thường).
+        Tên kỹ năng lấy từ danh mục profile-service; danh mục lỗi thì trả 503, không trả tên rỗng.
+      responses:
+        '200':
+          description: Phần tổng hợp
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpskillingSummary' }
+              example:
+                learningCount: 6
+                completedCount: 4
+                topMissingSkills:
+                  - { skillId: 00000000-0000-0000-0001-000000000002, name: Spring Boot, candidateCount: 5 }
+        '400':
+          description: BAD_REQUEST - yêu cầu không hợp lệ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+  /staff/upskilling/export:
+    get:
+      tags: [upskilling]
+      operationId: exportUpskilling
+      summary: Xuất danh sách đào tạo bổ sung ra Excel
+      description: |
+        Vai trò STAFF. Cùng bốn bộ lọc (`courseName`, `classCode`, `status`, `skillId`) và cùng thứ tự với
+        `GET /staff/upskilling`, **không phân trang**. Tối đa 5000 ứng viên; vượt thì 400 (không cắt âm thầm).
+        Cột: Họ tên, Lớp, Khoá, Mục tiêu, Readiness, Kỹ năng thiếu, Khoá học. Ô bắt đầu bằng `=`, `+`, `-`, `@` luôn là ô chuỗi.
+
+        Header phản hồi:
+        - `Content-Disposition: attachment; filename="upskilling-YYYYMMDD.xlsx"`
+        - `X-Export-Rows`: số ứng viên (số hàng dữ liệu, không tính hàng tiêu đề)
+        - `Access-Control-Expose-Headers: Content-Disposition, X-Export-Rows`
+        - `Cache-Control: private, no-store`
+        Ba header đầu đã chạy thật qua gateway và tới client (DT-04.http 4.1). Nút xuất ở frontend vẫn có tên file dự phòng
+        `upskilling-YYYYMMDD.xlsx` khi thiếu `Content-Disposition`.
+      parameters:
+        - { $ref: '#/components/parameters/CourseName' }
+        - { $ref: '#/components/parameters/ClassCode' }
+        - { $ref: '#/components/parameters/Status' }
+        - { $ref: '#/components/parameters/SkillId' }
+      responses:
+        '200':
+          description: File .xlsx
+          headers:
+            Content-Disposition:
+              description: 'attachment; filename="upskilling-YYYYMMDD.xlsx"'
+              schema: { type: string }
+            X-Export-Rows:
+              description: Số ứng viên trong file
+              schema: { type: integer }
+            Access-Control-Expose-Headers:
+              description: Content-Disposition, X-Export-Rows
+              schema: { type: string }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400':
+          description: BAD_REQUEST - bộ lọc không hợp lệ, hoặc vượt 5000 ứng viên
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+  /staff/upskilling/{userId}/learning-path:
+    get:
+      tags: [upskilling]
+      operationId: getCandidateLearningPath
+      summary: Xem lộ trình học của một ứng viên
+      description: |
+        Vai trò STAFF. Chỉ đọc lộ trình ACTIVE đã lưu: không đồng bộ ghi danh, không gọi LMS hay profile-service, không ghi DB.
+        Cùng kiểu `LearningPath` với DT-03 nhưng `uncovered` luôn rỗng, `radar` và `synced` luôn null.
+        `readiness.current` lấy từ ảnh chụp phân tích gần nhất; null khi chưa có ảnh chụp hoặc mục tiêu hiện hành đã khác lộ trình.
+        Ứng viên chưa có lộ trình ACTIVE thì 404.
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: Mã người dùng (UUID) của ứng viên
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Lộ trình hiện hành của ứng viên
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningPath' }
+              example:
+                id: d4100000-0000-0000-0000-000000000001
+                status: ACTIVE
+                target: { type: POSITION, id: 00000000-0000-0000-0004-000000000001, name: Java Backend Fresher }
+                createdAt: '2026-12-10T09:00:00Z'
+                progress: { done: 0, total: 3, percent: 0 }
+                readiness: { atStart: 38, current: 50 }
+                steps:
+                  - order: 1
+                    skill: { id: 00000000-0000-0000-0001-000000000002, code: SPRING_BOOT, name: Spring Boot }
+                    mandatory: true
+                    course: { lmsCourseId: LMS-C-SPRING-01, name: Spring Boot cơ bản, lessonHint: null }
+                    status: DOING
+                    doneAt: null
+                    enrollment:
+                      skillId: 00000000-0000-0000-0001-000000000002
+                      status: IN_PROGRESS
+                      progress: 40
+                      score: null
+                      enrolledAt: '2026-12-08T09:00:00Z'
+                      completedAt: null
+                uncovered: []
+                radar: null
+                synced: null
+        '400':
+          description: BAD_REQUEST - userId không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { code: BAD_REQUEST, message: "Tham số 'userId' có giá trị 'abc' không đúng định dạng." }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND - ứng viên chưa có lộ trình hiện hành
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { code: NOT_FOUND, message: Ứng viên chưa có lộ trình học }
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CourseName:
+      name: courseName
+      in: query
+      description: Tên khoá học của ứng viên (cohort). So khớp đúng toàn bộ chuỗi, không phân biệt hoa thường; không khớp một phần
+      schema: { type: string }
+    ClassCode:
+      name: classCode
+      in: query
+      description: Mã lớp. So khớp đúng toàn bộ chuỗi, không phân biệt hoa thường; không khớp một phần
+      schema: { type: string }
+    Status:
+      name: status
+      in: query
+      description: Lấy ứng viên có ít nhất một ghi danh ở trạng thái này
+      schema: { $ref: '#/components/schemas/EnrollmentStatus' }
+    SkillId:
+      name: skillId
+      in: query
+      description: Lấy ứng viên đang thiếu kỹ năng này ở mục tiêu hiện hành
+      schema: { type: string, format: uuid }
+  responses:
+    Unauthorized:
+      description: UNAUTHORIZED - thiếu hoặc sai token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: FORBIDDEN (không phải STAFF) hoặc MUST_CHANGE_PASSWORD
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { code: FORBIDDEN, message: Bạn không có quyền thực hiện thao tác này. }
+    ExternalUnavailable:
+      description: EXTERNAL_UNAVAILABLE - không kết nối được hệ thống ngoài (ví dụ danh mục kỹ năng của profile-service)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { code: EXTERNAL_UNAVAILABLE, message: 'Không kết nối được dịch vụ liên quan, vui lòng thử lại' }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties: { type: string }
+    EnrollmentStatus:
+      type: string
+      enum: [ENROLLED, IN_PROGRESS, COMPLETED]
+    Target:
+      type: object
+      description: Mục tiêu hiện hành
+      required: [type, id]
+      properties:
+        type: { type: string, enum: [POSITION, JOB] }
+        id: { type: string, format: uuid }
+        name:
+          type: string
+          nullable: true
+          description: Tên vị trí hoặc tiêu đề JD; null khi JD không còn khả dụng
+    CandidateRef:
+      type: object
+      required: [userId, fullName]
+      properties:
+        userId: { type: string, format: uuid }
+        fullName: { type: string }
+    MissingSkill:
+      type: object
+      required: [skillId, name, gap]
+      properties:
+        skillId: { type: string, format: uuid }
+        name: { type: string }
+        gap: { type: number, description: 'Khoảng thiếu (lớn hơn 0), xếp giảm dần' }
+    CourseRef:
+      type: object
+      required: [lmsCourseId, name]
+      properties:
+        lmsCourseId: { type: string }
+        name: { type: string }
+    UpskillingEnrollment:
+      type: object
+      required: [course, progress, status]
+      properties:
+        course: { $ref: '#/components/schemas/CourseRef' }
+        progress: { type: integer, description: Phần trăm tiến độ khoá học }
+        score: { type: number, nullable: true, description: Điểm thang 100; null khi chưa có }
+        status: { $ref: '#/components/schemas/EnrollmentStatus' }
+    UpskillingRow:
+      type: object
+      required: [candidate, classCode, courseName, missingSkills, enrollments]
+      properties:
+        candidate: { $ref: '#/components/schemas/CandidateRef' }
+        classCode: { type: string }
+        courseName: { type: string }
+        target:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/Target'
+          nullable: true
+          description: null khi ứng viên chưa đặt mục tiêu
+        missingSkills:
+          type: array
+          description: Chỉ kỹ năng có gap lớn hơn 0 của mục tiêu hiện hành; rỗng khi chưa có mục tiêu hoặc chưa có phân tích
+          items: { $ref: '#/components/schemas/MissingSkill' }
+        enrollments:
+          type: array
+          description: Mọi ghi danh của ứng viên, không phụ thuộc bộ lọc status
+          items: { $ref: '#/components/schemas/UpskillingEnrollment' }
+        readiness:
+          type: integer
+          nullable: true
+          description: 0..100; null khi chưa có mục tiêu hoặc chưa có ảnh chụp phân tích (gap_results)
+    UpskillingPage:
+      type: object
+      required: [items, total, page, size]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/UpskillingRow' }
+        total: { type: integer, format: int64, description: Tổng số ứng viên khớp bộ lọc }
+        page: { type: integer, description: Bắt đầu từ 1 }
+        size: { type: integer, description: Tối đa 100 }
+    TopMissingSkill:
+      type: object
+      required: [skillId, name, candidateCount]
+      properties:
+        skillId: { type: string, format: uuid }
+        name: { type: string }
+        candidateCount: { type: integer, format: int64, description: Số ứng viên đang thiếu kỹ năng này }
+    UpskillingSummary:
+      type: object
+      required: [learningCount, completedCount, topMissingSkills]
+      properties:
+        learningCount: { type: integer, format: int64 }
+        completedCount: { type: integer, format: int64 }
+        topMissingSkills:
+          type: array
+          description: Tối đa 5 phần tử
+          items: { $ref: '#/components/schemas/TopMissingSkill' }
+    SkillRef:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+    EnrollmentSummary:
+      type: object
+      required: [skillId, status, progress, enrolledAt]
+      properties:
+        skillId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/EnrollmentStatus' }
+        progress: { type: integer }
+        score: { type: number, nullable: true }
+        enrolledAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time, nullable: true }
+    PathCourse:
+      type: object
+      required: [lmsCourseId, name]
+      properties:
+        lmsCourseId: { type: string }
+        name: { type: string }
+        lessonHint: { type: string, nullable: true }
+    PathProgress:
+      type: object
+      required: [done, total, percent]
+      properties:
+        done: { type: integer }
+        total: { type: integer }
+        percent: { type: integer, description: Làm tròn nửa lên }
+    Readiness:
+      type: object
+      required: [atStart]
+      properties:
+        atStart: { type: integer, description: Mức sẵn sàng lúc tạo lộ trình }
+        current: { type: integer, nullable: true, description: Từ ảnh chụp phân tích gần nhất; null nếu chưa có hoặc mục tiêu đã khác lộ trình }
+    PathStep:
+      type: object
+      required: [order, skill, mandatory, course, status]
+      properties:
+        order: { type: integer }
+        skill: { $ref: '#/components/schemas/SkillRef' }
+        mandatory: { type: boolean }
+        course: { $ref: '#/components/schemas/PathCourse' }
+        status: { type: string, enum: [TODO, DOING, DONE] }
+        doneAt: { type: string, format: date-time, nullable: true }
+        enrollment:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/EnrollmentSummary'
+          nullable: true
+    UncoveredSkill:
+      type: object
+      required: [skill, reason]
+      properties:
+        skill: { $ref: '#/components/schemas/SkillRef' }
+        reason: { type: string, enum: [NO_COURSE, SHARED_COURSE] }
+    RadarSkill:
+      type: object
+      required: [skill, current, required]
+      properties:
+        skill: { $ref: '#/components/schemas/SkillRef' }
+        current: { type: number }
+        required: { type: integer }
+    LearningPath:
+      type: object
+      description: Cùng kiểu với DT-03. Ở endpoint của cán bộ, uncovered luôn rỗng, radar và synced luôn null
+      required: [id, status, target, createdAt, progress, readiness, steps, uncovered]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        target: { $ref: '#/components/schemas/Target' }
+        createdAt: { type: string, format: date-time }
+        progress: { $ref: '#/components/schemas/PathProgress' }
+        readiness: { $ref: '#/components/schemas/Readiness' }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/PathStep' }
+        uncovered:
+          type: array
+          description: Luôn rỗng ở endpoint của cán bộ
+          items: { $ref: '#/components/schemas/UncoveredSkill' }
+        radar:
+          type: array
+          nullable: true
+          description: Luôn null ở endpoint của cán bộ
+          items: { $ref: '#/components/schemas/RadarSkill' }
+        synced:
+          type: boolean
+          nullable: true
+          description: Luôn null ở endpoint của cán bộ

@@ -221,6 +221,14 @@ erDiagram
 
     learning_paths ||--o{ learning_path_steps : "có các bước"
 
+    candidate_cohorts {
+        UUID user_id PK "identity users.id, không FK; bản sao từ profile-service, không có FK liên service"
+        VARCHAR full_name "255"
+        VARCHAR class_code "100; chỉ mục (class_code, course_name)"
+        VARCHAR course_name "255"
+        TIMESTAMPTZ synced_at "thời điểm đồng bộ cuối"
+    }
+
     uploaded_files {
         UUID id PK
         UUID user_id "identity UUID"
@@ -552,6 +560,7 @@ erDiagram
 | learning-service | `learning` | `skill_course_mappings` (ánh xạ kỹ năng - khoá học LMS, `UNIQUE (skill_id, lms_course_id)`), `enrollments` (ghi danh khoá học, `UNIQUE (user_id, lms_course_id)`) và chỉ mục `idx_enrollments_status (status)` | `V3__course_enrollments.sql` | DT-02 |
 | learning-service | `learning` | seed 10 ánh xạ kỹ năng - khoá học LMS | `V4__seed_course_mappings.sql` | DT-02 |
 | learning-service | `learning` | `learning_paths` (lộ trình theo mục tiêu, kèm `active_user_id` `UNIQUE`, chỉ mục `idx_learning_paths_user_created (user_id, created_at DESC)`), `learning_path_steps` (PK `(path_id, step_order)`, `UNIQUE (path_id, lms_course_id)`, FK `ON DELETE CASCADE`) | `V5__learning_paths.sql` | DT-03 |
+| learning-service | `learning` | `candidate_cohorts` (bản sao tên, lớp, khoá của ứng viên từ profile-service; `user_id` khoá chính, không FK liên service), chỉ mục `idx_candidate_cohorts_class_course (class_code, course_name)` | `V6__candidate_cohorts.sql` | DT-04 |
 
 Bảng `job_views` thuộc schema `company` (DN-04 ghi mỗi lần mở `GET /public/jobs/{id}` với `track=true`, phục vụ thống kê UT-05; `user_id` không đặt khoá ngoại chéo schema và nhận `NULL` với khách).
 
@@ -560,6 +569,8 @@ Bảng `gap_results` (schema `learning`) là ảnh chụp kết quả mỗi lầ
 Bảng `enrollments` (schema `learning`, DT-02) có khoá duy nhất `(user_id, lms_course_id)`: mỗi ứng viên ghi danh một khoá đúng một lần, kể cả khi khác `skill_id`. `evidence_synced_at` trống nghĩa là còn nợ bằng chứng (đã `COMPLETED` nhưng chưa ghi sang profile-service, lần đồng bộ sau ghi bù). `score` lưu thang 100 (điểm LMS thang 10 nhân 10). `skill_course_mappings` có `UNIQUE (skill_id, lms_course_id)`, `level_from` ≤ `level_to` theo thứ tự bậc và `course_name` chỉ là tên dự phòng khi LMS không trả lời. `user_id`, `skill_id` chỉ lưu id, không có khoá ngoại chéo service; `lms_course_id` là mã khoá học bên LMS.
 
 Bảng `learning_paths` và `learning_path_steps` (schema `learning`, DT-03): một người chỉ có một lộ trình `ACTIVE` nhờ cột `active_user_id` (bằng `user_id` khi `ACTIVE`, NULL khi `ARCHIVED`, có `UNIQUE`; dùng cột này thay cho chỉ mục riêng phần vì H2 dùng cho test không hỗ trợ). `readiness_at_start` chụp lúc tạo lộ trình; `archived_at` chỉ có khi `ARCHIVED`. `mandatory` lưu ngay trên bước để `GET` không phụ thuộc profile-service; `done_at` có đúng khi `status = 'DONE'`. `user_id`, `target_id`, `skill_id`, `lms_course_id` chỉ lưu id, không có khoá ngoại chéo service (chỉ `learning_path_steps.path_id` có FK nội bộ tới `learning_paths.id`).
+
+Bảng `candidate_cohorts` (schema `learning`, DT-04) là bản sao họ tên, mã lớp và tên khoá của ứng viên từ `profile.candidate_profiles`, không có khoá ngoại liên service. learning-service ghi bản sao khi ứng viên ghi danh khoá học và `EnrollmentRefreshJob` bù cho người đã ghi danh mà chưa có bản sao; màn "Đào tạo bổ sung" của cán bộ lọc theo lớp và khoá trên bảng này (một truy vấn gộp, không gọi profile-service).
 
 Bảng `self_assessment_locks` (schema `assessment`) giữ tối đa một dòng mỗi ứng viên (`user_id`), dùng để khoá mức dòng trong transaction nhằm tuần tự hoá các lần gửi tự đánh giá đồng thời và bảo đảm cửa sổ trượt 7 ngày (DG-02). Các cột `user_id` (trỏ `users.id` của identity-service) và `skill_id` trong `self_assessment_scores` (trỏ `skills.id` của profile-service) chỉ lưu id tham chiếu, không đặt khoá ngoại chéo service.
 
