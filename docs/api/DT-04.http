@@ -1,0 +1,223 @@
+# DT-04 - request mẫu màn "Đào tạo bổ sung" của cán bộ (IntelliJ HTTP Client hoặc VS Code REST Client).
+# Chạy từ trên xuống dưới. Kết quả "chạy thật" ghi trong chú thích bên dưới từng request, chạy ngày 2026-12-20.
+#
+# Chạy trước: Postgres, mock (9000), identity (profile dev), profile-service (profile dev + PROFILE_DEMO_DATA_ENABLED=true),
+# company-service (profile dev), learning-service, gateway (8080).
+# BẮT BUỘC: INTERNAL_SERVICE_KEY=dev-internal-key cho company, profile và learning.
+# learning-service cần LMS_BASE_URL (mặc định http://localhost:9000) và LMS_SERVICE_KEY=dev-key.
+# Tài khoản mẫu: staff1@rikkeijobs.test <-> lms-st-001 (STAFF), hr1@rikkeijobs.test / Test@123 (HR),
+# candidate2@rikkeijobs.test <-> lms-sv-002 (CANDIDATE).
+#
+# Dữ liệu mẫu: nạp scripts/dt04/seed.sql sau khi learning-service đã chạy migration V1 đến V6 (nạp hai lần không lỗi, không nhân đôi):
+#   docker exec -i rikkei-postgres psql -U postgres -d <tên DB> -v ON_ERROR_STOP=1 -f - < scripts/dt04/seed.sql
+# Seed chỉ ghi vào schema learning với UUID tiền tố d4000000/d4100000/d4200000. Bảng số kỳ vọng ở đầu seed.sql.
+# Dọn dữ liệu seed (chỉ dòng DT-04): chạy lại seed.sql sẽ xoá rồi chèn lại đúng các dòng d4000000-*.
+#
+# Môi trường chạy thật 2026-12-20: Postgres của infra (container rikkei-postgres) nhưng dùng DB riêng rikkei_dt04_run
+# (POSTGRES_DB=rikkei_dt04_run cho mọi service), vì DB rikkei_jobs cũ có lịch sử Flyway lệch
+# (profile V24 sai checksum, company V11.1 chèn ngược thứ tự) nên profile-service và company-service không khởi động được trên đó.
+# Seed nạp hai lần: sau mỗi lần có candidate_cohorts 10, enrollments 15, candidate_targets 9, gap_results 72, learning_paths 1,
+# learning_path_steps 3 (khớp bảng kỳ vọng, lần hai không đổi).
+#
+# Lưu ý: vé SSO chỉ dùng một lần trong 60 giây; chạy 1a rồi 1b ngay. Token hết hạn thì chạy lại 1a, 1b.
+# Không có token thật trong file này: token lấy bằng các request 1a-1d lúc chạy.
+
+@gw = http://localhost:8080/api/v1
+@candA = d4000000-0000-0000-0000-000000000001
+@candB = d4000000-0000-0000-0000-000000000002
+@skillSpring = 00000000-0000-0000-0001-000000000002
+@skillClean = 00000000-0000-0000-0001-000000000008
+
+############################## 1. Token ##############################
+
+### 1a. Xin vé SSO cho cán bộ lms-st-001 (chỉ dev) -> 200 {ticket, issuedAt}
+# @name staffTicket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-st-001" }
+
+### 1b. Đổi vé lấy token STAFF (trong 60 giây, dùng một lần) -> 200 {accessToken, user.role: "STAFF"}
+# @name staffSso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{staffTicket.response.body.ticket}}" }
+
+### 1c. HR (Công ty A) -> 200 {accessToken}
+# @name hrLogin
+POST {{gw}}/auth/login
+Content-Type: application/json
+
+{ "email": "hr1@rikkeijobs.test", "password": "Test@123" }
+
+### 1d. Ứng viên lms-sv-002: xin vé rồi đổi (chạy 1d-1 và 1d-2 liền nhau) -> role CANDIDATE
+# @name candTicket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-sv-002" }
+
+###
+# @name candSso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{candTicket.response.body.ticket}}" }
+
+############################## 2. Danh sách ##############################
+# Kết quả chạy thật 2026-12-20: 10 ứng viên seed. Mặc định sắp theo họ tên (Bùi Anh Tuấn, Hồ Tấn Phát, Lê Hoàng Minh Khôi,
+# Mai Khánh Linh, Nguyễn Thị Phương Thảo Quỳnh Anh Hoàng Đ..., Ngô Gia Hân, Phạm Ngọc Bảo Châu, Trịnh Đức Long, Võ Thị Thanh Tâm,
+# Đặng Quốc Việt). Mỗi hàng: candidate{userId,fullName}, classCode, courseName, target, missingSkills[{skillId,name,gap}],
+# enrollments[{course{lmsCourseId,name},progress,score,status}], readiness.
+
+### 2.1 Không lọc -> 200 {items, total:10, page:1, size:20}
+# Thật: total 10, 10 hàng. readiness từng người đúng bảng seed (01:50, 02:63, 03:63, 04:75, 05:63, 06:75, 07:88, 08:57, 09:71);
+# người 10 chưa có mục tiêu -> target null, readiness null, missingSkills rỗng.
+GET {{gw}}/staff/upskilling
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 2.2 Lọc lớp JAVA-2026-01 -> 200, total 4 (người 01-04)
+# Thật: total 4, cả 4 hàng classCode JAVA-2026-01. Lớp JAVA-2026-02 -> total 3, lớp FE-2026-01 -> total 3 (đều khớp seed).
+GET {{gw}}/staff/upskilling?classCode=JAVA-2026-01
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 2.3 Lọc tên khoá học "Frontend React" -> 200, total 3 (người 08-10)
+# Thật: total 3, courseName "Frontend React". LƯU Ý: courseName so khớp BẰNG, không phân biệt hoa thường
+# (lower(c.course_name) = lower(:courseName), không phải "chứa"). "Frontend" hoặc "React" đứng một mình -> total 0;
+# "java backend" (thiếu "fresher") -> total 0.
+GET {{gw}}/staff/upskilling?courseName=Frontend React
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 2.4 Lọc trạng thái ghi danh COMPLETED -> 200, total 7
+# Thật: total 7 (01, 02, 04, 06, 07, 09, 10). ENROLLED -> total 3 (02, 05, 06); IN_PROGRESS = 4 theo seed (không chạy riêng).
+GET {{gw}}/staff/upskilling?status=COMPLETED
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 2.5 Lọc kỹ năng thiếu Spring Boot -> 200, total 5 (01, 02, 03, 04, 05)
+# Thật: total 5 (Bùi Anh Tuấn, Lê Hoàng Minh Khôi, Phạm Ngọc Bảo Châu, Võ Thị Thanh Tâm, Đặng Quốc Việt).
+# skillId Clean code (00000000-0000-0000-0001-000000000008) -> total 2, đúng Mai Khánh Linh và Trịnh Đức Long (08, 09), không có người 07
+# (gap_results của mục tiêu cũ người 07 bị bỏ qua).
+GET {{gw}}/staff/upskilling?skillId={{skillSpring}}
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 2.6 Kết hợp hai bộ lọc: lớp JAVA-2026-01 + ENROLLED -> 200, total 1
+# Thật: total 1 (Phạm Ngọc Bảo Châu, người 02). Kết hợp courseName=Java Backend Fresher + status=COMPLETED -> total 5 (01, 02, 04, 06, 07).
+GET {{gw}}/staff/upskilling?classCode=JAVA-2026-01&status=ENROLLED
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 2.7 Trang 2, size 4 -> 200, 4 hàng, total 10
+# Thật: {total:10, page:2, size:4}, 4 hàng (hàng thứ 5 đến 8 của danh sách mặc định).
+GET {{gw}}/staff/upskilling?page=2&size=4
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 2.8 Trạng thái sai -> 400 BAD_REQUEST
+# Thật: 400 {"code":"BAD_REQUEST","message":"Trạng thái không hợp lệ, chỉ nhận ENROLLED, IN_PROGRESS hoặc COMPLETED"}
+GET {{gw}}/staff/upskilling?status=BAD
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 2.9 skillId không phải UUID -> 400 BAD_REQUEST
+# Thật: 400 {"code":"BAD_REQUEST","message":"Mã kỹ năng không đúng định dạng UUID"}
+GET {{gw}}/staff/upskilling?skillId=abc
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 2.10 Phân trang sai -> 400
+# Thật: size=101 -> 400 "Kích thước trang phải từ 1 đến 100"; page=0 -> 400 "Trang phải từ 1 trở lên".
+GET {{gw}}/staff/upskilling?size=101
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+############################## 3. Tổng hợp ##############################
+
+### 3.1 Summary -> 200 {learningCount, completedCount, topMissingSkills}
+# Kỳ vọng (bảng đầu seed.sql): learningCount 6, completedCount 4, top 5 = Spring Boot 5, SQL 4, REST API 3, Clean code 2, Kiểm thử phần mềm 2
+# (ReactJS = 2 bị cắt do đồng hạng, xếp theo tên Clean code < Kiểm thử phần mềm < ReactJS).
+# Thật 2026-12-20: learningCount 6, completedCount 4; topMissingSkills (candidateCount): Spring Boot 5, SQL 4, REST API 3,
+# Clean code 2, Kiểm thử phần mềm 2. KHỚP HOÀN TOÀN, đúng thứ tự đồng hạng. Mỗi phần tử có skillId + name + candidateCount;
+# tên lấy từ danh mục profile-service.
+GET {{gw}}/staff/upskilling/summary
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+############################## 4. Xuất Excel ##############################
+# Lưu phản hồi thành file (IntelliJ: ">> upskilling.xlsx"; VS Code REST Client: "Save Response Body").
+
+### 4.1 Xuất không lọc -> 200 .xlsx, X-Export-Rows: 10
+# Thật qua gateway (curl -D, Origin http://localhost:3000): 200, Content-Type application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,
+# Content-Disposition: attachment; filename="upskilling-20261220.xlsx", X-Export-Rows: 10,
+# Access-Control-Expose-Headers: Content-Disposition, X-Export-Rows, Access-Control-Allow-Origin: http://localhost:3000.
+# => gateway CHUYỂN ĐẦY ĐỦ ba header này tới trình duyệt (cũng đúng khi gọi thẳng learning-service 8084).
+# Đọc lại file (giải nén xlsx, đếm hàng): 1 hàng tiêu đề + 10 hàng dữ liệu, thứ tự giống 2.1. Tiêu đề: Họ tên | Lớp | Khoá | Mục tiêu |
+# Readiness | Kỹ năng thiếu | Khoá học. Người 10: Mục tiêu "Chưa đặt mục tiêu", Readiness "Chưa có phân tích".
+GET {{gw}}/staff/upskilling/export
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+Origin: http://localhost:3000
+
+### 4.2 Xuất cùng bộ lọc với 2.6 -> khớp bảng đã lọc
+# Thật: X-Export-Rows 1; file có 1 hàng dữ liệu (Phạm Ngọc Bảo Châu, JAVA-2026-01), giống 2.6.
+# Xuất classCode=FE-2026-01 -> X-Export-Rows 3, 3 hàng (Hồ Tấn Phát, Mai Khánh Linh, Trịnh Đức Long), giống lọc lớp ở 2.2.
+GET {{gw}}/staff/upskilling/export?classCode=JAVA-2026-01&status=ENROLLED
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 4.3 Xuất với bộ lọc sai -> 400
+# Thật: status=BAD -> 400 BAD_REQUEST (cùng thông điệp 2.8).
+GET {{gw}}/staff/upskilling/export?status=BAD
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+# Vượt 5000 ứng viên -> 400: CHƯA CHẠY THẬT trên stack (cần chèn hơn 5000 cohort). Đã có test tích hợp
+# UpskillingExportApiTest#rejectsOver5000With400 (chạy bằng Maven, không phải kết quả của lần chạy này).
+
+############################## 5. Lộ trình của một ứng viên ##############################
+
+### 5.1 Ứng viên 01 có lộ trình ACTIVE -> 200
+# Thật: 200 {id d4100000-0000-0000-0000-000000000001, status ACTIVE, target Java Backend Fresher, progress {done 0,total 3,percent 0},
+# readiness {atStart 38, current 50}, 3 bước: 1 Spring Boot DOING, 2 SQL TODO, 3 Docker TODO; uncovered [], radar null, synced null}.
+GET {{gw}}/staff/upskilling/{{candA}}/learning-path
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 5.2 Ứng viên 02 chưa có lộ trình -> 404 NOT_FOUND
+# Thật: 404 {"code":"NOT_FOUND","message":"Ứng viên chưa có lộ trình học"}. Người 10 cũng 404.
+GET {{gw}}/staff/upskilling/{{candB}}/learning-path
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+### 5.3 userId không phải UUID -> 400
+# Thật: 400 {"code":"BAD_REQUEST","message":"Tham số 'userId' có giá trị 'abc' không đúng định dạng."}
+GET {{gw}}/staff/upskilling/abc/learning-path
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+############################## 6. Phân quyền ##############################
+# Thật: HR và CANDIDATE gọi cả bốn endpoint (danh sách, summary, export, learning-path) đều 403
+# {"code":"FORBIDDEN","message":"Bạn không có quyền thực hiện thao tác này."}; không token cả bốn đều 401.
+
+### 6.1 HR gọi danh sách -> 403 FORBIDDEN
+GET {{gw}}/staff/upskilling
+Authorization: Bearer {{hrLogin.response.body.accessToken}}
+
+### 6.2 HR gọi summary -> 403
+GET {{gw}}/staff/upskilling/summary
+Authorization: Bearer {{hrLogin.response.body.accessToken}}
+
+### 6.3 HR gọi export -> 403
+GET {{gw}}/staff/upskilling/export
+Authorization: Bearer {{hrLogin.response.body.accessToken}}
+
+### 6.4 HR gọi lộ trình -> 403
+GET {{gw}}/staff/upskilling/{{candA}}/learning-path
+Authorization: Bearer {{hrLogin.response.body.accessToken}}
+
+### 6.5 Ứng viên gọi danh sách -> 403 FORBIDDEN
+GET {{gw}}/staff/upskilling
+Authorization: Bearer {{candSso.response.body.accessToken}}
+
+### 6.6 Ứng viên gọi summary -> 403
+GET {{gw}}/staff/upskilling/summary
+Authorization: Bearer {{candSso.response.body.accessToken}}
+
+### 6.7 Ứng viên gọi export -> 403
+GET {{gw}}/staff/upskilling/export
+Authorization: Bearer {{candSso.response.body.accessToken}}
+
+### 6.8 Ứng viên gọi lộ trình -> 403
+GET {{gw}}/staff/upskilling/{{candA}}/learning-path
+Authorization: Bearer {{candSso.response.body.accessToken}}
+
+### 6.9 Không Authorization -> 401 (cả bốn endpoint)
+GET {{gw}}/staff/upskilling

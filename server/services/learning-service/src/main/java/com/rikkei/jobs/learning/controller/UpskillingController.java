@@ -38,8 +38,8 @@ public class UpskillingController {
 
     @Operation(
             summary = "Danh sách ứng viên theo dõi đào tạo bổ sung",
-            description = "Vai trò: STAFF. Bộ lọc: courseName = tên khoá học chứa chuỗi này; "
-                    + "classCode = mã lớp; status = ứng viên có ít nhất một ghi danh ở trạng thái đó; "
+            description = "Vai trò: STAFF. Bộ lọc: courseName = tên khoá học, so khớp đúng toàn bộ tên và không phân biệt hoa thường; "
+                    + "classCode = mã lớp, cũng so khớp đúng và không phân biệt hoa thường; status = ứng viên có ít nhất một ghi danh ở trạng thái đó; "
                     + "skillId = ứng viên đang thiếu kỹ năng đó. Phân trang page từ 1, size tối đa 100.")
     @ApiResponse(responseCode = "200", description = "Một trang ứng viên (có thể rỗng)")
     @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR / BAD_REQUEST: bộ lọc hoặc phân trang không hợp lệ")
