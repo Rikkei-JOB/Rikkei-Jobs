@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.rikkei.jobs.learning.exception.LearningErrorCode;
 import com.rikkei.jobs.learning.exception.LearningException;
 import com.rikkei.jobs.learning.repository.EnrollmentRepository;
+import com.rikkei.jobs.learning.service.CohortSyncService;
 import com.rikkei.jobs.learning.service.EnrollmentRefreshJob;
 import com.rikkei.jobs.learning.service.EnrollmentRefreshService;
 import java.util.List;
@@ -38,7 +39,7 @@ class RefreshJobTest {
         when(repo.findUserIdsWithOpenEnrollments()).thenReturn(List.of(a, b, c));
         doThrow(new LearningException(LearningErrorCode.EXTERNAL_UNAVAILABLE)).when(svc).sync(b);
 
-        EnrollmentRefreshJob job = new EnrollmentRefreshJob(repo, svc);
+        EnrollmentRefreshJob job = new EnrollmentRefreshJob(repo, svc, mock(CohortSyncService.class));
 
         assertThatCode(job::runOnce).doesNotThrowAnyException();
         verify(svc).sync(a);
@@ -52,9 +53,51 @@ class RefreshJobTest {
         EnrollmentRefreshService svc = mock(EnrollmentRefreshService.class);
         when(repo.findUserIdsWithOpenEnrollments()).thenReturn(List.of());
 
-        new EnrollmentRefreshJob(repo, svc).runOnce();
+        new EnrollmentRefreshJob(repo, svc, mock(CohortSyncService.class)).runOnce();
 
         verifyNoInteractions(svc);
+    }
+
+    @Test
+    void runOnceBackfillsCohortForUsersWithoutOne() {
+        EnrollmentRepository repo = mock(EnrollmentRepository.class);
+        EnrollmentRefreshService svc = mock(EnrollmentRefreshService.class);
+        CohortSyncService cohort = mock(CohortSyncService.class);
+        when(repo.findUserIdsWithOpenEnrollments()).thenReturn(List.of(UUID.randomUUID()));
+        when(cohort.backfillMissing()).thenReturn(3);
+
+        new EnrollmentRefreshJob(repo, svc, cohort).runOnce();
+
+        verify(cohort).backfillMissing();
+    }
+
+    @Test
+    void runOnceBackfillsEvenWhenEnrollmentSyncFails() {
+        EnrollmentRepository repo = mock(EnrollmentRepository.class);
+        EnrollmentRefreshService svc = mock(EnrollmentRefreshService.class);
+        CohortSyncService cohort = mock(CohortSyncService.class);
+        UUID a = UUID.randomUUID();
+        when(repo.findUserIdsWithOpenEnrollments()).thenReturn(List.of(a));
+        doThrow(new LearningException(LearningErrorCode.EXTERNAL_UNAVAILABLE)).when(svc).sync(a);
+
+        assertThatCode(() -> new EnrollmentRefreshJob(repo, svc, cohort).runOnce()).doesNotThrowAnyException();
+
+        verify(cohort).backfillMissing();
+    }
+
+    @Test
+    void runOnceSurvivesBackfillFailure() {
+        EnrollmentRepository repo = mock(EnrollmentRepository.class);
+        EnrollmentRefreshService svc = mock(EnrollmentRefreshService.class);
+        CohortSyncService cohort = mock(CohortSyncService.class);
+        UUID a = UUID.randomUUID();
+        when(repo.findUserIdsWithOpenEnrollments()).thenReturn(List.of(a));
+        when(cohort.backfillMissing()).thenThrow(new IllegalStateException("lỗi giả lập"));
+
+        assertThatCode(() -> new EnrollmentRefreshJob(repo, svc, cohort).runOnce()).doesNotThrowAnyException();
+
+        verify(svc).sync(a);
+        verify(cohort).backfillMissing();
     }
 
     @Test
