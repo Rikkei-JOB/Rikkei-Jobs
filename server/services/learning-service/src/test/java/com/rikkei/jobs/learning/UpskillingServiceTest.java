@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,6 +30,7 @@ import com.rikkei.jobs.learning.repository.UpskillingQueryRepository.GapRow;
 import com.rikkei.jobs.learning.repository.UpskillingQueryRepository.MissingSkillCount;
 import com.rikkei.jobs.learning.repository.UpskillingQueryRepository.TargetRow;
 import com.rikkei.jobs.learning.repository.UpskillingQueryRepository.UserPage;
+import com.rikkei.jobs.learning.service.UpskillingService;
 import com.rikkei.jobs.learning.service.impl.UpskillingServiceImpl;
 import com.rikkei.jobs.learning.util.UpskillingFilter;
 import java.math.BigDecimal;
@@ -291,6 +293,147 @@ class UpskillingServiceTest {
 
         assertThat(service.summary().topMissingSkills()).isEmpty();
         verifyNoInteractions(catalog);
+    }
+
+    /** Dữ liệu giả theo userId: cohort, một ghi danh, một dòng thiếu kỹ năng cho mọi người được hỏi. */
+    private void stubDataFor(List<UUID> allIds, UUID skill) {
+        when(cohortRepository.findAllById(anyCollection())).thenAnswer(inv -> {
+            List<CandidateCohort> out = new ArrayList<>();
+            for (Object o : (java.util.Collection<?>) inv.getArgument(0)) {
+                out.add(cohort((UUID) o, "N" + allIds.indexOf(o)));
+            }
+            return out;
+        });
+        when(repository.enrollmentsByUser(anyCollection())).thenAnswer(inv -> {
+            Map<UUID, List<EnrollmentRow>> out = new LinkedHashMap<>();
+            for (Object o : (java.util.Collection<?>) inv.getArgument(0)) {
+                out.put((UUID) o, List.of(new EnrollmentRow(
+                        (UUID) o, "L1", UUID.nameUUIDFromBytes(o.toString().getBytes()), "IN_PROGRESS", 10, null,
+                        Instant.EPOCH)));
+            }
+            return out;
+        });
+        when(repository.targetsByUser(anyCollection())).thenReturn(Map.of());
+        when(repository.gapsByUser(anyCollection())).thenAnswer(inv -> {
+            Map<UUID, List<GapRow>> out = new LinkedHashMap<>();
+            for (Object o : (java.util.Collection<?>) inv.getArgument(0)) {
+                out.put((UUID) o, List.of(new GapRow((UUID) o, skill, BigDecimal.TEN)));
+            }
+            return out;
+        });
+        when(repository.courseNamesByLmsCourseId(anyCollection())).thenReturn(Map.of("L1", "Khoa A"));
+    }
+
+    private static List<UUID> ids(int n) {
+        List<UUID> list = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            list.add(UUID.randomUUID());
+        }
+        return list;
+    }
+
+    @Test
+    void listAllReturnsSameRowsAsListPages() {
+        List<UUID> all = ids(7);
+        UUID skill = UUID.randomUUID();
+        stubDataFor(all, skill);
+        when(catalog.catalog()).thenReturn(cat(skill, "Java"));
+        when(repository.countUsers(any())).thenReturn(7L);
+        when(repository.findUserIds(any(), eq(UpskillingService.MAX_EXPORT_ROWS))).thenReturn(all);
+        when(repository.findUserPage(any(), eq(1), eq(3))).thenReturn(new UserPage(all.subList(0, 3), 7));
+        when(repository.findUserPage(any(), eq(2), eq(3))).thenReturn(new UserPage(all.subList(3, 6), 7));
+        when(repository.findUserPage(any(), eq(3), eq(3))).thenReturn(new UserPage(all.subList(6, 7), 7));
+
+        List<UpskillingRowResponse> paged = new ArrayList<>();
+        for (int p = 1; p <= 3; p++) {
+            paged.addAll(service.list("Khoa", null, null, null, p, 3).items());
+        }
+        List<UpskillingRowResponse> exported = service.listAll("Khoa", null, null, null);
+
+        assertThat(exported).hasSize(7).isEqualTo(paged);
+    }
+
+    @Test
+    void listAllBatchesBy500() {
+        List<UUID> all = ids(1200);
+        UUID skill = UUID.randomUUID();
+        stubDataFor(all, skill);
+        when(catalog.catalog()).thenReturn(Map.of());
+        when(repository.countUsers(any())).thenReturn(1200L);
+        when(repository.findUserIds(any(), anyInt())).thenReturn(all);
+
+        List<UpskillingRowResponse> rows = service.listAll(null, null, null, null);
+
+        assertThat(rows).hasSize(1200);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Collection<UUID>> cap = ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(repository, Mockito.times(3)).enrollmentsByUser(cap.capture());
+        assertThat(cap.getAllValues()).extracting(java.util.Collection::size).containsExactly(500, 500, 200);
+    }
+
+    @Test
+    void listAllRejectsOver5000Total() {
+        when(repository.countUsers(any())).thenReturn(5001L);
+
+        assertThatThrownBy(() -> service.listAll(null, null, null, null))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Có 5001 ứng viên khớp bộ lọc, vượt giới hạn 5000; hãy lọc bớt trước khi xuất");
+        verify(repository, never()).findUserIds(any(), anyInt());
+        verifyNoInteractions(catalog);
+    }
+
+    @Test
+    void listAllExactly5000Allowed() {
+        List<UUID> all = ids(5000);
+        stubDataFor(all, UUID.randomUUID());
+        when(catalog.catalog()).thenReturn(Map.of());
+        when(repository.countUsers(any())).thenReturn(5000L);
+        when(repository.findUserIds(any(), eq(5000))).thenReturn(all);
+
+        assertThat(service.listAll(null, null, null, null)).hasSize(5000);
+    }
+
+    @Test
+    void listAllEmptySkipsCatalog() {
+        when(repository.countUsers(any())).thenReturn(0L);
+
+        assertThat(service.listAll(null, null, null, null)).isEmpty();
+        verifyNoInteractions(catalog);
+        verify(repository, never()).findUserIds(any(), anyInt());
+    }
+
+    @Test
+    void listAllValidatesStatusAndSkillId() {
+        assertThatThrownBy(() -> service.listAll(null, null, "DONE", null)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.listAll(null, null, null, "khong-phai-uuid"))
+                .isInstanceOf(BadRequestException.class);
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void listAllCatalogCalledOnce() {
+        List<UUID> all = ids(1200);
+        stubDataFor(all, UUID.randomUUID());
+        when(catalog.catalog()).thenReturn(Map.of());
+        when(repository.countUsers(any())).thenReturn(1200L);
+        when(repository.findUserIds(any(), anyInt())).thenReturn(all);
+
+        service.listAll(null, null, null, null);
+
+        verify(catalog, Mockito.times(1)).catalog();
+    }
+
+    @Test
+    void listAllKeepsOrderAcrossBatches() {
+        List<UUID> all = ids(1100);
+        stubDataFor(all, UUID.randomUUID());
+        when(catalog.catalog()).thenReturn(Map.of());
+        when(repository.countUsers(any())).thenReturn(1100L);
+        when(repository.findUserIds(any(), anyInt())).thenReturn(all);
+
+        List<UpskillingRowResponse> rows = service.listAll(null, null, null, null);
+
+        assertThat(rows).extracting(r -> r.candidate().userId()).containsExactlyElementsOf(all);
     }
 
     @Test

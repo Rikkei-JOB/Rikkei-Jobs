@@ -44,6 +44,7 @@ import org.springframework.stereotype.Service;
 public class UpskillingServiceImpl implements UpskillingService {
 
     private static final int TOP_LIMIT = 5;
+    private static final int EXPORT_BATCH_SIZE = 500;
 
     private final UpskillingQueryRepository repository;
     private final CandidateCohortRepository cohortRepository;
@@ -69,6 +70,44 @@ public class UpskillingServiceImpl implements UpskillingService {
             return PageResponse.of(new PageImpl<UpskillingRowResponse>(List.of(), pageRequest, userPage.total()), List.of());
         }
 
+        // Lỗi danh mục để LearningException(EXTERNAL_UNAVAILABLE) nổi lên (503), không trả tên rỗng.
+        // Gọi sau các truy vấn DB của lô như trước đây.
+        List<UpskillingRowResponse> rows = buildRows(userIds, null);
+        return PageResponse.of(new PageImpl<>(userIds, pageRequest, userPage.total()), rows);
+    }
+
+    @Override
+    public List<UpskillingRowResponse> listAll(String courseName, String classCode, String status, String skillId) {
+        UpskillingFilter filter = new UpskillingFilter(
+                blankToNull(courseName), blankToNull(classCode), parseStatus(status), parseSkillId(skillId));
+
+        long total = repository.countUsers(filter);
+        if (total > MAX_EXPORT_ROWS) {
+            throw new BadRequestException("Có " + total
+                    + " ứng viên khớp bộ lọc, vượt giới hạn 5000; hãy lọc bớt trước khi xuất");
+        }
+        if (total == 0) {
+            return List.of();
+        }
+        List<UUID> userIds = repository.findUserIds(filter, MAX_EXPORT_ROWS);
+        if (userIds.isEmpty()) {
+            return List.of();
+        }
+        // Danh mục chỉ gọi một lần cho cả lần xuất, dùng chung cho mọi lô.
+        Map<UUID, CatalogSkill> catalog = skillCatalogClient.catalog();
+        List<UpskillingRowResponse> rows = new java.util.ArrayList<>(userIds.size());
+        for (int from = 0; from < userIds.size(); from += EXPORT_BATCH_SIZE) {
+            List<UUID> batch = userIds.subList(from, Math.min(from + EXPORT_BATCH_SIZE, userIds.size()));
+            rows.addAll(buildRows(batch, catalog));
+        }
+        return rows;
+    }
+
+    /**
+     * Dựng dòng cho một nhóm userId, giữ đúng thứ tự đầu vào; cohort không còn thì bỏ dòng.
+     * {@code catalog == null} nghĩa là tự lấy danh mục (sau các truy vấn DB của nhóm).
+     */
+    private List<UpskillingRowResponse> buildRows(List<UUID> userIds, Map<UUID, CatalogSkill> catalogOrNull) {
         Map<UUID, CandidateCohort> cohorts = new HashMap<>();
         for (CandidateCohort c : cohortRepository.findAllById(userIds)) {
             cohorts.put(c.getUserId(), c);
@@ -80,8 +119,7 @@ public class UpskillingServiceImpl implements UpskillingService {
         Set<String> courseIds = new LinkedHashSet<>();
         enrollments.values().forEach(list -> list.forEach(e -> courseIds.add(e.lmsCourseId())));
         Map<String, String> courseNames = repository.courseNamesByLmsCourseId(courseIds);
-        // Lỗi danh mục để LearningException(EXTERNAL_UNAVAILABLE) nổi lên (503), không trả tên rỗng.
-        Map<UUID, CatalogSkill> catalog = skillCatalogClient.catalog();
+        Map<UUID, CatalogSkill> catalog = catalogOrNull != null ? catalogOrNull : skillCatalogClient.catalog();
 
         List<UpskillingRowResponse> rows = new java.util.ArrayList<>(userIds.size());
         for (UUID userId : userIds) {
@@ -92,7 +130,7 @@ public class UpskillingServiceImpl implements UpskillingService {
             rows.add(buildRow(cohort, enrollments.get(userId), targets.get(userId), gaps.get(userId),
                     courseNames, catalog));
         }
-        return PageResponse.of(new PageImpl<>(userIds, pageRequest, userPage.total()), rows);
+        return rows;
     }
 
     @Override
