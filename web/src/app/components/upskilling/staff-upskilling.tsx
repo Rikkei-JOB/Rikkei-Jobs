@@ -1,5 +1,6 @@
 "use client";
 
+import { CandidatePathDrawer } from "@/app/components/upskilling/candidate-path-drawer";
 import { UpskillingExportButton } from "@/app/components/upskilling/upskilling-export-button";
 import { UpskillingFilterBar } from "@/app/components/upskilling/upskilling-filter-bar";
 import { UpskillingSummaryCards } from "@/app/components/upskilling/upskilling-summary-cards";
@@ -10,10 +11,7 @@ import { useUpskillingFilters } from "@/app/components/upskilling/use-upskilling
 /** Khung màn "Đào tạo bổ sung" của cán bộ; các khối con được gắn vào ở các task sau. */
 export function StaffUpskilling() {
   // Nối bộ lọc trong URL; các khối con sẽ nhận giá trị này qua props.
-  const { filters, page, candidateId } = useUpskillingFilters();
-  void filters;
-  void page;
-  void candidateId;
+  const { filters } = useUpskillingFilters();
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6">
@@ -30,7 +28,7 @@ export function StaffUpskilling() {
       <UpskillingTopSkillsChart />
       <UpskillingFilterBar />
       <UpskillingTable />
-      {/* ngăn kéo */}
+      <CandidatePathDrawer />
     </div>
   );
 }
