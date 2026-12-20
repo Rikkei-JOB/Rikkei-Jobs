@@ -42,7 +42,7 @@ spring:
           filters: [StripPrefix=2]
         - id: learning
           uri: ${LEARNING_SERVICE_URL:http://localhost:8084}
-          predicates: ["Path=/api/v1/learning/**,/api/v1/target-positions,/api/v1/me/target,/api/v1/me/gap-analysis,/api/v1/me/course-suggestions,/api/v1/me/enrollments,/api/v1/me/enrollments/**,/api/v1/me/learning-path,/api/v1/me/learning-path/**"]
+          predicates: ["Path=/api/v1/learning/**,/api/v1/target-positions,/api/v1/me/target,/api/v1/me/gap-analysis,/api/v1/me/course-suggestions,/api/v1/me/enrollments,/api/v1/me/enrollments/**,/api/v1/me/learning-path,/api/v1/me/learning-path/**,/api/v1/staff/upskilling,/api/v1/staff/upskilling/**"]
           filters: [StripPrefix=2]
         - id: recruitment-board
           uri: ${RECRUITMENT_SERVICE_URL:http://localhost:8083}
