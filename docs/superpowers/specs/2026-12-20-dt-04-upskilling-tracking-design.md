@@ -39,8 +39,8 @@ Cách dựng truy vấn (đã chọn A): hai bước. Bước 1 là một SQL ph
 
 Bản sao cohort:
 - Bảng `candidate_cohorts(user_id PK, full_name, class_code, course_name, synced_at)`, migration `V6__candidate_cohorts.sql` của learning-service, chỉ mục `(class_code, course_name)`. `enrollments(status)` đã có sẵn từ V3.
-- profile-service thêm `GET /internal/profiles/{userId}/cohort` (X-Internal-Key, không qua gateway) trả `{fullName, classCode, courseName}`. Học theo mẫu `InternalRecruitmentCourseController`.
-- `EnrollmentServiceImpl.enroll` upsert cohort sau khi ghi danh thành công, mỗi lần ghi danh đều upsert. Gọi profile lỗi thì ghi danh vẫn thành công, cohort bù sau.
+- profile-service thêm `GET /internal/profiles/{userId}/cohort` (X-Internal-Key, không qua gateway) trả `{fullName, classCode, courseName}`. Học theo mẫu `InternalRecruitmentCourseController`, kèm một dòng `permitAll` cho `GET /internal/profiles/*/cohort` trong `ProfileSecurityConfig` (thiếu thì learning nhận 401 dù khoá đúng).
+- `EnrollmentServiceImpl.enroll` upsert cohort sau khi ghi danh thành công, mỗi lần ghi danh đều upsert (ghi bằng "update trước, insert nếu 0 dòng" vì `ON CONFLICT` không chắc chạy trên H2; gọi profile ngoài transaction, `strip()` giá trị trước khi lưu). Gọi profile lỗi thì ghi danh vẫn thành công, cohort bù sau.
 - `EnrollmentRefreshJob` bù cohort cho mọi `user_id` có ghi danh mà chưa có dòng cohort (gồm ghi danh có trước DT-04 và dữ liệu seed).
 
 API (gateway `/api/v1/staff/upskilling/**` → learning, `StripPrefix=2`; controller map `/staff/upskilling`; `@PreAuthorize(Roles.STAFF)`):
@@ -67,14 +67,14 @@ Mỗi milestone chạy và test được riêng, có 5–10 task. Nhãn công s�
 3. [light] Entity `CandidateCohort` + `CandidateCohortRepository` (upsert, tìm user chưa có cohort).
 4. [medium] `ProfileCohortClient` + `HttpProfileCohortClient` (cấu hình giống `HttpProfileEvidenceClient`, mock/Stub cho test).
 5. [medium] `CohortSyncService`; gọi từ `EnrollmentServiceImpl.enroll` theo kiểu chịu lỗi; cập nhật `EnrollmentServiceTest`.
-6. [medium] Bù cohort trong `EnrollmentRefreshJob` (người có ghi danh mà thiếu cohort) + test.
+6. [medium] Bù cohort trong `EnrollmentRefreshJob` bằng truy vấn riêng "user có ghi danh mà chưa có cohort" (job hiện chỉ duyệt người còn ghi danh chưa xong, bỏ sót người đã COMPLETED) + test gọi `runOnce()` trực tiếp.
 7. [light] Kiểm thử đầu cuối M1 trên H2: ghi danh → có cohort; profile lỗi → ghi danh vẫn ổn → job bù.
 
 Chạm hợp đồng: không chạm `docs/mock-contract.md` hay `docs/conventions.md` (dữ liệu lấy từ profile-service, không gọi thêm LMS).
 
 ### M2 · API danh sách và tổng hợp
 1. [medium] Bộ lọc và truy vấn bước 1 (phân trang theo ứng viên, `status`, `skillId`, `classCode`, `courseName`) + test từng bộ lọc.
-2. [medium] Truy vấn bước 2 (ghi danh và kỹ năng thiếu theo lô `userId`).
+2. [medium] Truy vấn bước 2 (ghi danh và kỹ năng thiếu theo lô `userId`). `gap_results` chỉ tính theo mục tiêu hiện hành của ứng viên (nối `candidate_targets`); ảnh chụp của mục tiêu cũ không được đếm. Cột `current` phải đặt trong dấu nháy nếu truy vấn có chọn.
 3. [light] DTO request/response `dto/response` + `mapper` viết tay.
 4. [medium] Ghép tên kỹ năng (`SkillCatalogClient`), tên khoá (`skill_course_mappings`, tên dự phòng khi không có), tên mục tiêu; tính `readiness` từ `gap_results`.
 5. [medium] `UpskillingService` + impl, phục vụ danh sách và summary.
@@ -90,7 +90,7 @@ Chạm hợp đồng: không chạm hai file được bảo vệ. `service-conve
 3. [light] Dùng lại truy vấn M2 không phân trang, đọc theo đợt, giới hạn 5000.
 4. [light] Controller `GET /staff/upskilling/export` (đúng Content-Type và `Content-Disposition`).
 5. [medium] Test khớp: tạo workbook rồi đọc lại, so với danh sách API cùng bộ lọc (số dòng, thứ tự, giá trị); test ô công thức bị vô hiệu; test vượt giới hạn.
-6. [medium] `GET /staff/upskilling/{userId}/learning-path` tái dùng DTO và mapper của DT-03; 404 khi chưa có lộ trình; test 403 cho HR/CANDIDATE.
+6. [medium] `GET /staff/upskilling/{userId}/learning-path`: viết đường đọc riêng, chỉ đọc lộ trình đã lưu, tái dùng DTO và mapper của DT-03. Không gọi lại `LearningPathServiceImpl.get`, vì hàm đó chuyển JWT của người gọi sang profile-service và còn ghi DB, gọi LMS. 404 khi chưa có lộ trình; test 403 cho HR/CANDIDATE.
 
 ### M4 · Màn "Đào tạo bổ sung" (FE)
 1. [light] Interface TS, `upskilling.service.ts` (axios `api.ts`), hook TanStack Query.
@@ -98,7 +98,7 @@ Chạm hợp đồng: không chạm hai file được bảo vệ. `service-conve
 3. [light] Thẻ số tổng (đang học, đã hoàn thành).
 4. [medium] Biểu đồ cột top 5 kỹ năng thiếu (recharts), theo `dataviz`.
 5. [medium] Bảng có bộ lọc lớp, khoá, trạng thái, kỹ năng; phân trang; trạng thái rỗng, tải, lỗi.
-6. [medium] Bấm một dòng mở lộ trình của ứng viên (ngăn kéo hoặc trang con), tái dùng các thành phần `learning-path` ở chế độ chỉ đọc.
+6. [medium] Bấm một dòng mở lộ trình của ứng viên (ngăn kéo hoặc trang con), tái dùng các thành phần `learning-path` ở chế độ chỉ đọc (kiểm từng thành phần trước: `path-steps` có nút Ghi danh gọi API của ứng viên, phải ẩn hoặc tách).
 7. [light] Nút Xuất Excel truyền đúng bộ lọc hiện tại, tải file.
 8. [medium] Test Playwright (`web/e2e`) với API giả; chạy `type-check`, `lint`, `build`.
 
@@ -106,7 +106,7 @@ Chạm hợp đồng: không chạm hai file được bảo vệ. `service-conve
 1. [light] `docs/api/dt04-openapi.yaml` (4 endpoint) và `DT-04-upskilling.md`.
 2. [light] `docs/api/DT-04.http` với request mẫu và kết quả chạy thật.
 3. [medium] Script dữ liệu mẫu `scripts/dt04/seed.sql` (vài lớp, ghi danh, cohort, `gap_results`), đủ để top kỹ năng thiếu có số kiểm được.
-4. [light] Ảnh chụp màn hình vào `docs/screenshots`.
+4. [light] Ảnh chụp màn hình vào `docs/api/screenshots/DT-04/` (theo thư mục ảnh của các task trước).
 5. [light] Cập nhật `docs/database/erd.md` (bảng `candidate_cohorts`).
 6. [light] Mô tả PR: cách chạy, dữ liệu mẫu, ảnh, danh sách tiêu chí nghiệm thu đã đối chiếu.
 
