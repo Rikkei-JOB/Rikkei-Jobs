@@ -2,13 +2,19 @@ package com.rikkei.jobs.learning.controller;
 
 import com.rikkei.jobs.common.config.security.principle.Roles;
 import com.rikkei.jobs.common.dto.response.PageResponse;
+import com.rikkei.jobs.learning.dto.response.UpskillingExportFile;
 import com.rikkei.jobs.learning.dto.response.UpskillingRowResponse;
 import com.rikkei.jobs.learning.dto.response.UpskillingSummaryResponse;
+import com.rikkei.jobs.learning.service.UpskillingExportService;
 import com.rikkei.jobs.learning.service.UpskillingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -20,7 +26,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class UpskillingController {
 
+    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
     private final UpskillingService upskillingService;
+    private final UpskillingExportService exportService;
 
     @Operation(
             summary = "Danh sách ứng viên theo dõi đào tạo bổ sung",
@@ -56,5 +65,34 @@ public class UpskillingController {
     @PreAuthorize(Roles.STAFF)
     public UpskillingSummaryResponse summary() {
         return upskillingService.summary();
+    }
+
+    @Operation(
+            summary = "Xuất danh sách đào tạo bổ sung ra Excel",
+            description = "Vai trò: STAFF. Cùng bộ lọc courseName, classCode, status, skillId và cùng thứ tự với "
+                    + "GET /staff/upskilling, không phân trang. Tối đa 5000 ứng viên, vượt thì 400. "
+                    + "Cột: Họ tên, Lớp, Khoá, Mục tiêu, Readiness, Kỹ năng thiếu, Khoá học. "
+                    + "Header X-Export-Rows: số ứng viên.")
+    @ApiResponse(responseCode = "200", description = "File .xlsx")
+    @ApiResponse(responseCode = "400", description = "BAD_REQUEST: bộ lọc không hợp lệ hoặc vượt 5000 ứng viên")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải nhân viên")
+    @ApiResponse(responseCode = "503", description = "EXTERNAL_UNAVAILABLE: không kết nối được hệ thống ngoài")
+    @GetMapping(value = "/staff/upskilling/export", produces = XLSX)
+    @PreAuthorize(Roles.STAFF)
+    public ResponseEntity<byte[]> export(
+            @RequestParam(name = "courseName", required = false) String courseName,
+            @RequestParam(name = "classCode", required = false) String classCode,
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "skillId", required = false) String skillId) {
+        UpskillingExportFile file = exportService.export(courseName, classCode, status, skillId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(XLSX))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(file.fileName()).build().toString())
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header("X-Export-Rows", String.valueOf(file.rows()))
+                .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Disposition, X-Export-Rows")
+                .body(file.content());
     }
 }
