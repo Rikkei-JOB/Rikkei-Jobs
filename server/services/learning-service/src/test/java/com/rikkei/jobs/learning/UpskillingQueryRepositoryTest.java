@@ -247,6 +247,109 @@ class UpskillingQueryRepositoryTest {
         assertThat(page.total()).isZero();
     }
 
+    // ---- export: findUserIds và countUsers ----
+
+    @Test
+    void findUserIdsMatchesPageOrderAcrossAllPages() {
+        String cls = cls();
+        // Có cả hai người trùng tên để kiểm tra thứ tự phụ theo user_id.
+        for (String name : List.of("E", "C", "A", "D", "B", "C")) {
+            enroll(cohort(name, cls, "K1"), EnrollmentStatus.ENROLLED);
+        }
+        List<UUID> fromPages = new ArrayList<>();
+        for (int p = 1; p <= 4; p++) {
+            fromPages.addAll(repository.findUserPage(byClass(cls), p, 2).userIds());
+        }
+
+        List<UUID> all = repository.findUserIds(byClass(cls), 100);
+
+        assertThat(all).hasSize(6).containsExactlyElementsOf(fromPages);
+    }
+
+    @Test
+    void findUserIdsAppliesFilters() {
+        String cls = cls();
+        UUID skill = UUID.randomUUID();
+        UUID match = cohort("A", cls, "K1");
+        enroll(match, EnrollmentStatus.IN_PROGRESS);
+        UUID j1 = UUID.randomUUID();
+        targetJob(match, j1);
+        gap(match, "JOB", j1, skill, "10.00");
+        UUID wrongStatus = cohort("B", cls, "K1");
+        enroll(wrongStatus, EnrollmentStatus.ENROLLED);
+        UUID j2 = UUID.randomUUID();
+        targetJob(wrongStatus, j2);
+        gap(wrongStatus, "JOB", j2, skill, "10.00");
+        UUID wrongCourse = cohort("C", cls, "K2");
+        enroll(wrongCourse, EnrollmentStatus.IN_PROGRESS);
+        UUID j3 = UUID.randomUUID();
+        targetJob(wrongCourse, j3);
+        gap(wrongCourse, "JOB", j3, skill, "10.00");
+        UUID otherClass = cohort("D", cls + "-X", "K1");
+        enroll(otherClass, EnrollmentStatus.IN_PROGRESS);
+
+        assertThat(repository.findUserIds(byClass(cls), 100))
+                .containsExactlyInAnyOrder(match, wrongStatus, wrongCourse);
+        assertThat(
+                        repository.findUserIds(
+                                new UpskillingFilter("k1", cls, EnrollmentStatus.IN_PROGRESS, skill),
+                                100))
+                .containsExactly(match);
+        assertThat(repository.findUserIds(new UpskillingFilter(null, cls, null, skill), 100))
+                .containsExactlyInAnyOrder(match, wrongStatus, wrongCourse);
+    }
+
+    @Test
+    void findUserIdsRespectsLimit() {
+        String cls = cls();
+        for (String name : List.of("A1", "A2", "A3")) {
+            enroll(cohort(name, cls, "K1"), EnrollmentStatus.ENROLLED);
+        }
+        List<UUID> all = repository.findUserIds(byClass(cls), 100);
+
+        List<UUID> limited = repository.findUserIds(byClass(cls), 2);
+
+        assertThat(limited).containsExactlyElementsOf(all.subList(0, 2));
+    }
+
+    @Test
+    void findUserIdsZeroLimitReturnsEmpty() {
+        String cls = cls();
+        enroll(cohort("A", cls, "K1"), EnrollmentStatus.ENROLLED);
+
+        assertThat(repository.findUserIds(byClass(cls), 0)).isEmpty();
+        assertThat(repository.findUserIds(byClass(cls), -5)).isEmpty();
+    }
+
+    @Test
+    void countUsersMatchesFindUserPageTotal() {
+        String cls = cls();
+        for (String name : List.of("A1", "A2", "A3", "A4")) {
+            enroll(cohort(name, cls, "K1"), EnrollmentStatus.ENROLLED);
+        }
+        cohort("Chưa ghi danh", cls, "K1");
+        UpskillingFilter filter = byClass(cls);
+
+        assertThat(repository.countUsers(filter))
+                .isEqualTo(4)
+                .isEqualTo(repository.findUserPage(filter, 1, 2).total());
+        assertThat(repository.countUsers(byClass("KHONG-TON-TAI-" + UUID.randomUUID()))).isZero();
+    }
+
+    @Test
+    void countUsersIgnoresOldTargetSnapshot() {
+        String cls = cls();
+        UUID skill = UUID.randomUUID();
+        UUID u = cohort("A", cls, "K1");
+        enroll(u, EnrollmentStatus.ENROLLED);
+        UUID oldJob = UUID.randomUUID();
+        UUID newJob = UUID.randomUUID();
+        gap(u, "JOB", oldJob, skill, "20.00");
+        targetJob(u, newJob);
+
+        assertThat(repository.countUsers(new UpskillingFilter(null, cls, null, skill))).isZero();
+    }
+
     // ---- bước 2: nạp theo lô ----
 
     @Test

@@ -79,6 +79,36 @@ public class UpskillingQueryRepository {
         return new UserPage(ids, total == null ? 0 : total);
     }
 
+    /**
+     * Mọi userId khớp bộ lọc (không phân trang), cùng WHERE và thứ tự với {@link #findUserPage}.
+     * Dùng cho export; {@code limit <= 0} trả danh sách rỗng và không truy vấn.
+     */
+    public List<UUID> findUserIds(UpskillingFilter filter, int limit) {
+        if (limit <= 0) {
+            return new ArrayList<>();
+        }
+        MapSqlParameterSource params = new MapSqlParameterSource();
+        String where = buildWhere(filter, params);
+        params.addValue("limit", limit);
+        return jdbc.query(
+                "SELECT c.user_id"
+                        + FROM_CLAUSE
+                        + where
+                        + " ORDER BY c.full_name ASC, c.user_id ASC"
+                        + " LIMIT :limit",
+                params,
+                (rs, i) -> rs.getObject(1, UUID.class));
+    }
+
+    /** Tổng số ứng viên khớp bộ lọc (cùng WHERE với danh sách). */
+    public long countUsers(UpskillingFilter filter) {
+        MapSqlParameterSource params = new MapSqlParameterSource();
+        String where = buildWhere(filter, params);
+        Long total =
+                jdbc.queryForObject("SELECT COUNT(*)" + FROM_CLAUSE + where, params, Long.class);
+        return total == null ? 0 : total;
+    }
+
     /** Số ứng viên (có cohort và ghi danh) có ít nhất một ghi danh ENROLLED hoặc IN_PROGRESS. */
     public long countLearning() {
         Long n =
