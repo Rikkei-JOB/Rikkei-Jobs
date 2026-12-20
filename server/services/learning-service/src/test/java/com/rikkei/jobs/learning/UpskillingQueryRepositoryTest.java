@@ -3,13 +3,19 @@ package com.rikkei.jobs.learning;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rikkei.jobs.learning.entity.EnrollmentStatus;
+import com.rikkei.jobs.learning.entity.TargetType;
 import com.rikkei.jobs.learning.repository.UpskillingQueryRepository;
+import com.rikkei.jobs.learning.repository.UpskillingQueryRepository.EnrollmentRow;
+import com.rikkei.jobs.learning.repository.UpskillingQueryRepository.GapRow;
+import com.rikkei.jobs.learning.repository.UpskillingQueryRepository.TargetRow;
 import com.rikkei.jobs.learning.repository.UpskillingQueryRepository.UserPage;
 import com.rikkei.jobs.learning.util.UpskillingFilter;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +34,7 @@ class UpskillingQueryRepositoryTest {
 
     private final List<UUID> userIds = new ArrayList<>();
     private final List<UUID> positionIds = new ArrayList<>();
+    private final List<String> courseIds = new ArrayList<>();
 
     @AfterEach
     void cleanup() {
@@ -39,6 +46,9 @@ class UpskillingQueryRepositoryTest {
         }
         for (UUID p : positionIds) {
             jdbc.update("DELETE FROM learning.target_positions WHERE id = ?", p);
+        }
+        for (String c : courseIds) {
+            jdbc.update("DELETE FROM learning.skill_course_mappings WHERE lms_course_id = ?", c);
         }
     }
 
@@ -237,6 +247,120 @@ class UpskillingQueryRepositoryTest {
         assertThat(page.total()).isZero();
     }
 
+    // ---- bước 2: nạp theo lô ----
+
+    @Test
+    void enrollmentsByUserGroupsAndOrdersNewestFirst() {
+        UUID u1 = newUser();
+        UUID u2 = newUser();
+        Instant now = Instant.now();
+        enrollAt(u1, "C-OLD", now.minusSeconds(100));
+        enrollAt(u1, "C-NEW", now);
+        enrollAt(u2, "C-X", now);
+
+        Map<UUID, List<EnrollmentRow>> map = repository.enrollmentsByUser(List.of(u1, u2));
+
+        assertThat(map).containsOnlyKeys(u1, u2);
+        assertThat(map.get(u1)).extracting(EnrollmentRow::lmsCourseId).containsExactly("C-NEW", "C-OLD");
+        assertThat(map.get(u1).get(0).status()).isEqualTo("ENROLLED");
+        assertThat(map.get(u1).get(0).progress()).isZero();
+        assertThat(map.get(u2)).hasSize(1);
+    }
+
+    @Test
+    void targetsByUserResolvesPositionName() {
+        UUID u = newUser();
+        UUID pos = position();
+        jdbc.update(
+                "INSERT INTO learning.candidate_targets (user_id, position_id, job_id, chosen_at)"
+                        + " VALUES (?, ?, NULL, ?)",
+                u, pos, Timestamp.from(Instant.now()));
+
+        TargetRow row = repository.targetsByUser(List.of(u)).get(u);
+
+        assertThat(row.type()).isEqualTo(TargetType.POSITION);
+        assertThat(row.id()).isEqualTo(pos);
+        assertThat(row.name()).isEqualTo("Vị trí thử");
+    }
+
+    @Test
+    void targetsByUserJobHasNullName() {
+        UUID u = newUser();
+        UUID job = UUID.randomUUID();
+        targetJob(u, job);
+
+        TargetRow row = repository.targetsByUser(List.of(u)).get(u);
+
+        assertThat(row.type()).isEqualTo(TargetType.JOB);
+        assertThat(row.id()).isEqualTo(job);
+        assertThat(row.name()).isNull();
+    }
+
+    @Test
+    void targetsByUserOmitsUsersWithoutTarget() {
+        UUID withTarget = newUser();
+        targetJob(withTarget, UUID.randomUUID());
+        UUID without = newUser();
+
+        Map<UUID, TargetRow> map = repository.targetsByUser(List.of(withTarget, without));
+
+        assertThat(map).containsOnlyKeys(withTarget);
+    }
+
+    @Test
+    void gapsByUserIncludesZeroGapRows() {
+        UUID u = newUser();
+        UUID job = UUID.randomUUID();
+        targetJob(u, job);
+        UUID s1 = UUID.randomUUID();
+        UUID s2 = UUID.randomUUID();
+        gap(u, "JOB", job, s1, "10.00");
+        gap(u, "JOB", job, s2, "0.00");
+
+        List<GapRow> rows = repository.gapsByUser(List.of(u)).get(u);
+
+        assertThat(rows).extracting(GapRow::skillId).containsExactlyInAnyOrder(s1, s2);
+        assertThat(rows).filteredOn(r -> r.skillId().equals(s2)).singleElement()
+                .satisfies(r -> assertThat(r.gap()).isEqualByComparingTo("0"));
+    }
+
+    @Test
+    void gapsByUserIgnoresOldTargetSnapshot() {
+        UUID u = newUser();
+        UUID oldJob = UUID.randomUUID();
+        UUID newJob = UUID.randomUUID();
+        targetJob(u, newJob);
+        UUID oldSkill = UUID.randomUUID();
+        UUID newSkill = UUID.randomUUID();
+        gap(u, "JOB", oldJob, oldSkill, "20.00");
+        gap(u, "JOB", newJob, newSkill, "5.00");
+
+        List<GapRow> rows = repository.gapsByUser(List.of(u)).get(u);
+
+        assertThat(rows).extracting(GapRow::skillId).containsExactly(newSkill);
+    }
+
+    @Test
+    void courseNamesByLmsCourseId() {
+        String c1 = "TEST-" + UUID.randomUUID();
+        String c2 = "TEST-" + UUID.randomUUID();
+        mapping(c1, "Khoá B");
+        mapping(c1, "Khoá A");
+        mapping(c2, "Khoá C");
+
+        Map<String, String> names = repository.courseNamesByLmsCourseId(List.of(c1, c2));
+
+        assertThat(names).containsEntry(c1, "Khoá A").containsEntry(c2, "Khoá C").hasSize(2);
+    }
+
+    @Test
+    void emptyInputsReturnEmptyMaps() {
+        assertThat(repository.enrollmentsByUser(Set.of())).isEmpty();
+        assertThat(repository.targetsByUser(Set.of())).isEmpty();
+        assertThat(repository.gapsByUser(Set.of())).isEmpty();
+        assertThat(repository.courseNamesByLmsCourseId(Set.of())).isEmpty();
+    }
+
     // ---- hàm dựng dữ liệu ----
 
     private String cls() {
@@ -300,5 +424,20 @@ class UpskillingQueryRepositoryTest {
                         + " required, \"current\", gap, computed_at) VALUES (?, ?, ?, ?, true, 50, 0, ?, ?)",
                 userId, targetType, targetId, skillId, new java.math.BigDecimal(gap),
                 Timestamp.from(Instant.now()));
+    }
+
+    private void enrollAt(UUID userId, String courseId, Instant at) {
+        jdbc.update(
+                "INSERT INTO learning.enrollments (id, user_id, lms_course_id, skill_id, status, progress,"
+                        + " enrolled_at) VALUES (?, ?, ?, ?, 'ENROLLED', 0, ?)",
+                UUID.randomUUID(), userId, courseId, UUID.randomUUID(), Timestamp.from(at));
+    }
+
+    private void mapping(String lmsCourseId, String courseName) {
+        courseIds.add(lmsCourseId);
+        jdbc.update(
+                "INSERT INTO learning.skill_course_mappings (id, skill_id, lms_course_id, course_name,"
+                        + " lesson_hint, level_from, level_to) VALUES (?, ?, ?, ?, 'g', 'BASIC', 'FAIR')",
+                UUID.randomUUID(), UUID.randomUUID(), lmsCourseId, courseName);
     }
 }

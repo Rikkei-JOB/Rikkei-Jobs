@@ -1,7 +1,15 @@
 package com.rikkei.jobs.learning.repository;
 
+import com.rikkei.jobs.learning.entity.TargetType;
 import com.rikkei.jobs.learning.util.UpskillingFilter;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -17,6 +25,22 @@ public class UpskillingQueryRepository {
 
     /** Một trang userId (đã sắp xếp) và tổng số ứng viên khớp bộ lọc, không phụ thuộc trang. */
     public record UserPage(List<UUID> userIds, long total) {}
+
+    /** Một dòng ghi danh của ứng viên. */
+    public record EnrollmentRow(
+            UUID userId,
+            String lmsCourseId,
+            UUID skillId,
+            String status,
+            int progress,
+            BigDecimal score,
+            Instant enrolledAt) {}
+
+    /** Mục tiêu hiện hành; name chỉ có khi là vị trí mẫu (JD không gọi HTTP nên name = null). */
+    public record TargetRow(UUID userId, TargetType type, UUID id, String name) {}
+
+    /** Một dòng khoảng thiếu của mục tiêu hiện hành (gap = 0 nghĩa là đã đạt). */
+    public record GapRow(UUID userId, UUID skillId, BigDecimal gap) {}
 
     private static final String FROM_CLAUSE = " FROM learning.candidate_cohorts c";
 
@@ -83,5 +107,111 @@ public class UpskillingQueryRepository {
             params.addValue("skillId", filter.skillId());
         }
         return where.toString();
+    }
+
+    /** Ghi danh theo từng người, mới nhất trước. Tập rỗng thì không chạy truy vấn. */
+    public Map<UUID, List<EnrollmentRow>> enrollmentsByUser(Collection<UUID> userIds) {
+        Map<UUID, List<EnrollmentRow>> result = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return result;
+        }
+        jdbc.query(
+                "SELECT e.user_id, e.lms_course_id, e.skill_id, e.status, e.progress, e.score,"
+                        + " e.enrolled_at FROM learning.enrollments e WHERE e.user_id IN (:ids)"
+                        + " ORDER BY e.enrolled_at DESC, e.id",
+                new MapSqlParameterSource("ids", userIds),
+                rs -> {
+                    UUID userId = rs.getObject("user_id", UUID.class);
+                    java.sql.Timestamp at = rs.getTimestamp("enrolled_at");
+                    result.computeIfAbsent(userId, k -> new ArrayList<>())
+                            .add(
+                                    new EnrollmentRow(
+                                            userId,
+                                            rs.getString("lms_course_id"),
+                                            rs.getObject("skill_id", UUID.class),
+                                            rs.getString("status"),
+                                            rs.getInt("progress"),
+                                            rs.getBigDecimal("score"),
+                                            at == null ? null : at.toInstant()));
+                });
+        return result;
+    }
+
+    /** Mục tiêu hiện hành của từng người; người chưa chọn mục tiêu không có trong map. */
+    public Map<UUID, TargetRow> targetsByUser(Collection<UUID> userIds) {
+        Map<UUID, TargetRow> result = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return result;
+        }
+        jdbc.query(
+                "SELECT t.user_id, t.position_id, t.job_id, p.name AS position_name"
+                        + " FROM learning.candidate_targets t"
+                        + " LEFT JOIN learning.target_positions p ON p.id = t.position_id"
+                        + " WHERE t.user_id IN (:ids)",
+                new MapSqlParameterSource("ids", userIds),
+                rs -> {
+                    UUID userId = rs.getObject("user_id", UUID.class);
+                    UUID positionId = rs.getObject("position_id", UUID.class);
+                    if (positionId != null) {
+                        result.put(
+                                userId,
+                                new TargetRow(
+                                        userId,
+                                        TargetType.POSITION,
+                                        positionId,
+                                        rs.getString("position_name")));
+                    } else {
+                        result.put(
+                                userId,
+                                new TargetRow(
+                                        userId,
+                                        TargetType.JOB,
+                                        rs.getObject("job_id", UUID.class),
+                                        null));
+                    }
+                });
+        return result;
+    }
+
+    /** Mọi dòng khoảng thiếu (kể cả gap = 0) của mục tiêu hiện hành; bỏ ảnh chụp của mục tiêu cũ. */
+    public Map<UUID, List<GapRow>> gapsByUser(Collection<UUID> userIds) {
+        Map<UUID, List<GapRow>> result = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return result;
+        }
+        jdbc.query(
+                "SELECT g.user_id, g.skill_id, g.gap FROM learning.gap_results g"
+                        + " JOIN learning.candidate_targets t ON t.user_id = g.user_id"
+                        + " WHERE g.user_id IN (:ids)"
+                        + " AND ((g.target_type = 'POSITION' AND t.position_id = g.target_id)"
+                        + " OR (g.target_type = 'JOB' AND t.job_id = g.target_id))",
+                new MapSqlParameterSource("ids", userIds),
+                rs -> {
+                    UUID userId = rs.getObject("user_id", UUID.class);
+                    result.computeIfAbsent(userId, k -> new ArrayList<>())
+                            .add(
+                                    new GapRow(
+                                            userId,
+                                            rs.getObject("skill_id", UUID.class),
+                                            rs.getBigDecimal("gap")));
+                });
+        return result;
+    }
+
+    /** Tên khoá học theo mã LMS (lấy tên nhỏ nhất theo thứ tự chữ nếu một mã có nhiều tên). */
+    public Map<String, String> courseNamesByLmsCourseId(Collection<String> lmsCourseIds) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (lmsCourseIds.isEmpty()) {
+            return result;
+        }
+        jdbc.query(
+                "SELECT lms_course_id, MIN(course_name) AS course_name"
+                        + " FROM learning.skill_course_mappings WHERE lms_course_id IN (:ids)"
+                        + " GROUP BY lms_course_id",
+                new MapSqlParameterSource("ids", lmsCourseIds),
+                rs -> {
+                    result.put(rs.getString("lms_course_id"), rs.getString("course_name"));
+                });
+        return result;
     }
 }
