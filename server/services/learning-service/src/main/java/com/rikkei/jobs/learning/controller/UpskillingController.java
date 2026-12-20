@@ -2,14 +2,17 @@ package com.rikkei.jobs.learning.controller;
 
 import com.rikkei.jobs.common.config.security.principle.Roles;
 import com.rikkei.jobs.common.dto.response.PageResponse;
+import com.rikkei.jobs.learning.dto.response.LearningPathResponse;
 import com.rikkei.jobs.learning.dto.response.UpskillingExportFile;
 import com.rikkei.jobs.learning.dto.response.UpskillingRowResponse;
 import com.rikkei.jobs.learning.dto.response.UpskillingSummaryResponse;
+import com.rikkei.jobs.learning.service.StaffLearningPathService;
 import com.rikkei.jobs.learning.service.UpskillingExportService;
 import com.rikkei.jobs.learning.service.UpskillingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -17,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,6 +34,7 @@ public class UpskillingController {
 
     private final UpskillingService upskillingService;
     private final UpskillingExportService exportService;
+    private final StaffLearningPathService staffLearningPathService;
 
     @Operation(
             summary = "Danh sách ứng viên theo dõi đào tạo bổ sung",
@@ -94,5 +99,21 @@ public class UpskillingController {
                 .header("X-Export-Rows", String.valueOf(file.rows()))
                 .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Disposition, X-Export-Rows")
                 .body(file.content());
+    }
+
+    @Operation(
+            summary = "Xem lộ trình học của một ứng viên",
+            description = "Vai trò: STAFF. Chỉ đọc lộ trình ACTIVE đã lưu, không đồng bộ ghi danh và không gọi hệ thống ngoài. "
+                    + "uncovered luôn rỗng; radar và synced luôn null. readiness.current lấy từ ảnh chụp phân tích gần nhất, "
+                    + "null nếu chưa có hoặc mục tiêu hiện hành đã khác lộ trình.")
+    @ApiResponse(responseCode = "200", description = "Lộ trình hiện hành của ứng viên")
+    @ApiResponse(responseCode = "400", description = "BAD_REQUEST: userId không phải UUID")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token")
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải nhân viên")
+    @ApiResponse(responseCode = "404", description = "NOT_FOUND: ứng viên chưa có lộ trình hiện hành")
+    @GetMapping("/staff/upskilling/{userId}/learning-path")
+    @PreAuthorize(Roles.STAFF)
+    public LearningPathResponse learningPath(@PathVariable(name = "userId") UUID userId) {
+        return staffLearningPathService.get(userId);
     }
 }
