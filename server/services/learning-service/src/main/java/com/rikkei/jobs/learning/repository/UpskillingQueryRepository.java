@@ -42,6 +42,9 @@ public class UpskillingQueryRepository {
     /** Một dòng khoảng thiếu của mục tiêu hiện hành (gap = 0 nghĩa là đã đạt). */
     public record GapRow(UUID userId, UUID skillId, BigDecimal gap) {}
 
+    /** Số ứng viên (thuộc tập danh sách) đang thiếu một kỹ năng ở mục tiêu hiện hành. */
+    public record MissingSkillCount(UUID skillId, long candidateCount) {}
+
     private static final String FROM_CLAUSE = " FROM learning.candidate_cohorts c";
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -74,6 +77,56 @@ public class UpskillingQueryRepository {
                         pageParams,
                         (rs, i) -> rs.getObject(1, UUID.class));
         return new UserPage(ids, total == null ? 0 : total);
+    }
+
+    /** Số ứng viên (có cohort và ghi danh) có ít nhất một ghi danh ENROLLED hoặc IN_PROGRESS. */
+    public long countLearning() {
+        Long n =
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM learning.candidate_cohorts c"
+                                + " WHERE EXISTS (SELECT 1 FROM learning.enrollments e"
+                                + " WHERE e.user_id = c.user_id"
+                                + " AND e.status IN ('ENROLLED', 'IN_PROGRESS'))",
+                        new MapSqlParameterSource(),
+                        Long.class);
+        return n == null ? 0 : n;
+    }
+
+    /** Số ứng viên có ghi danh và mọi ghi danh đều COMPLETED. */
+    public long countCompleted() {
+        Long n =
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM learning.candidate_cohorts c"
+                                + " WHERE EXISTS (SELECT 1 FROM learning.enrollments e0"
+                                + " WHERE e0.user_id = c.user_id)"
+                                + " AND NOT EXISTS (SELECT 1 FROM learning.enrollments e1"
+                                + " WHERE e1.user_id = c.user_id AND e1.status <> 'COMPLETED')",
+                        new MapSqlParameterSource(),
+                        Long.class);
+        return n == null ? 0 : n;
+    }
+
+    /**
+     * Mỗi kỹ năng còn thiếu (gap > 0, chỉ mục tiêu hiện hành) kèm số ứng viên khác nhau; sắp theo số
+     * ứng viên giảm dần rồi skill_id tăng dần. Không giới hạn số dòng.
+     */
+    public List<MissingSkillCount> missingSkillCounts() {
+        return jdbc.query(
+                "SELECT g.skill_id, COUNT(DISTINCT g.user_id) AS candidate_count"
+                        + " FROM learning.gap_results g"
+                        + " JOIN learning.candidate_targets t ON t.user_id = g.user_id"
+                        + " JOIN learning.candidate_cohorts c ON c.user_id = g.user_id"
+                        + " WHERE g.gap > 0"
+                        + " AND ((g.target_type = 'POSITION' AND t.position_id = g.target_id)"
+                        + " OR (g.target_type = 'JOB' AND t.job_id = g.target_id))"
+                        + " AND EXISTS (SELECT 1 FROM learning.enrollments e"
+                        + " WHERE e.user_id = g.user_id)"
+                        + " GROUP BY g.skill_id"
+                        + " ORDER BY candidate_count DESC, g.skill_id ASC",
+                new MapSqlParameterSource(),
+                (rs, i) ->
+                        new MissingSkillCount(
+                                rs.getObject("skill_id", UUID.class), rs.getLong("candidate_count")));
     }
 
     /** Dựng mệnh đề WHERE dùng chung cho câu dữ liệu và câu đếm. */

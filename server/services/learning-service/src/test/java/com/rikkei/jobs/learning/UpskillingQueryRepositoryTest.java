@@ -361,6 +361,132 @@ class UpskillingQueryRepositoryTest {
         assertThat(repository.courseNamesByLmsCourseId(Set.of())).isEmpty();
     }
 
+    // ---- truy vấn summary ----
+
+    /** Xoá sạch bốn bảng liên quan để số đếm toàn cục không bị dữ liệu của test khác làm lệch. */
+    private void clearAll() {
+        jdbc.update("DELETE FROM learning.enrollments");
+        jdbc.update("DELETE FROM learning.gap_results");
+        jdbc.update("DELETE FROM learning.candidate_targets");
+        jdbc.update("DELETE FROM learning.candidate_cohorts");
+    }
+
+    @Test
+    void countLearningCountsDistinctUsers() {
+        clearAll();
+        UUID u = cohort("A", cls(), "K1");
+        enroll(u, EnrollmentStatus.ENROLLED);
+        enroll(u, EnrollmentStatus.IN_PROGRESS);
+        UUID v = cohort("B", cls(), "K1");
+        enroll(v, EnrollmentStatus.IN_PROGRESS);
+
+        assertThat(repository.countLearning()).isEqualTo(2);
+    }
+
+    @Test
+    void countLearningExcludesAllCompleted() {
+        clearAll();
+        UUID u = cohort("A", cls(), "K1");
+        enroll(u, EnrollmentStatus.COMPLETED);
+        enroll(u, EnrollmentStatus.COMPLETED);
+
+        assertThat(repository.countLearning()).isZero();
+    }
+
+    @Test
+    void countCompletedRequiresAllCompleted() {
+        clearAll();
+        UUID done = cohort("A", cls(), "K1");
+        enroll(done, EnrollmentStatus.COMPLETED);
+        enroll(done, EnrollmentStatus.COMPLETED);
+        UUID mixed = cohort("B", cls(), "K1");
+        enroll(mixed, EnrollmentStatus.COMPLETED);
+        enroll(mixed, EnrollmentStatus.IN_PROGRESS);
+
+        assertThat(repository.countCompleted()).isEqualTo(1);
+    }
+
+    @Test
+    void countsIgnoreUsersWithoutCohort() {
+        clearAll();
+        UUID noCohort = newUser();
+        enroll(noCohort, EnrollmentStatus.IN_PROGRESS);
+        UUID noCohortDone = newUser();
+        enroll(noCohortDone, EnrollmentStatus.COMPLETED);
+
+        assertThat(repository.countLearning()).isZero();
+        assertThat(repository.countCompleted()).isZero();
+    }
+
+    @Test
+    void missingSkillCountsCountsDistinctCandidates() {
+        clearAll();
+        UUID skill = UUID.randomUUID();
+        UUID job = UUID.randomUUID();
+        for (String name : List.of("A", "B")) {
+            UUID u = cohort(name, cls(), "K1");
+            enroll(u, EnrollmentStatus.ENROLLED);
+            targetJob(u, job);
+            gap(u, "JOB", job, skill, "10.00");
+        }
+
+        List<UpskillingQueryRepository.MissingSkillCount> rows = repository.missingSkillCounts();
+
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).skillId()).isEqualTo(skill);
+        assertThat(rows.get(0).candidateCount()).isEqualTo(2);
+    }
+
+    @Test
+    void missingSkillCountsIgnoresZeroGapAndOldTarget() {
+        clearAll();
+        UUID zeroSkill = UUID.randomUUID();
+        UUID oldSkill = UUID.randomUUID();
+        UUID u = cohort("A", cls(), "K1");
+        enroll(u, EnrollmentStatus.ENROLLED);
+        UUID oldJob = UUID.randomUUID();
+        UUID newJob = UUID.randomUUID();
+        targetJob(u, newJob);
+        gap(u, "JOB", newJob, zeroSkill, "0.00");
+        gap(u, "JOB", oldJob, oldSkill, "20.00");
+
+        assertThat(repository.missingSkillCounts()).isEmpty();
+    }
+
+    @Test
+    void missingSkillCountsOrdersByCountThenSkillId() {
+        clearAll();
+        UUID lowId = new UUID(0L, 1L);
+        UUID highId = new UUID(0L, 2L);
+        UUID popular = new UUID(0L, 9L);
+        UUID job = UUID.randomUUID();
+        for (int i = 0; i < 2; i++) {
+            UUID u = cohort("U" + i, cls(), "K1");
+            enroll(u, EnrollmentStatus.ENROLLED);
+            targetJob(u, job);
+            gap(u, "JOB", job, popular, "10.00");
+            if (i == 0) {
+                gap(u, "JOB", job, highId, "10.00");
+                gap(u, "JOB", job, lowId, "10.00");
+            }
+        }
+
+        List<UpskillingQueryRepository.MissingSkillCount> rows = repository.missingSkillCounts();
+
+        assertThat(rows)
+                .extracting(UpskillingQueryRepository.MissingSkillCount::skillId)
+                .containsExactly(popular, lowId, highId);
+    }
+
+    @Test
+    void emptyDatabaseReturnsZeros() {
+        clearAll();
+
+        assertThat(repository.countLearning()).isZero();
+        assertThat(repository.countCompleted()).isZero();
+        assertThat(repository.missingSkillCounts()).isEmpty();
+    }
+
     // ---- hàm dựng dữ liệu ----
 
     private String cls() {
