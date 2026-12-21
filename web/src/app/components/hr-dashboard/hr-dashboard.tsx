@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, Building2, CalendarClock, CalendarDays, ChevronRight, Clock, FilePlus2, FileText, Inbox, Undo2, UserSearch, Video } from "lucide-react";
 import { TaskBanner } from "@/app/components/ui/task-banner";
+import { HR_APPLICATION_LIST_PATH } from "@/app/components/recruitment/application-navigation";
 import { CompanyMark } from "@/app/components/company/company-mark";
 import { APPLICATION_STATUS } from "@/config/application-status";
 import { useAuthGuard } from "@/hooks/use-auth-guard";
@@ -77,7 +78,7 @@ export function HrDashboard() {
   const stats = [
     { label: "Tin đang tuyển", value: byStatus?.APPROVED, sub: summary.data?.expiringSoon != null ? `${summary.data.expiringSoon} tin sắp hết hạn` : "", icon: FileText, href: "/hr/jobs?status=APPROVED", tone: "green" },
     { label: "Chờ cán bộ duyệt", value: byStatus?.PENDING, sub: byStatus?.REJECTED != null ? `${byStatus.REJECTED} tin bị trả lại` : "", icon: Clock, href: "/hr/jobs?status=PENDING", tone: "amber" },
-    { label: "Hồ sơ mới", value: newApplications, sub: "Cần sàng lọc", icon: UserSearch, href: "/hr/recruitment?status=SUBMITTED", tone: "brand" },
+    { label: "Hồ sơ mới", value: newApplications, sub: "Cần sàng lọc", icon: UserSearch, href: `${HR_APPLICATION_LIST_PATH}?status=SUBMITTED`, tone: "brand" },
     { label: "Phỏng vấn sắp tới", value: interviews.data ? upcoming.length : undefined, sub: "Trong 14 ngày tới", icon: CalendarDays, href: "/hr/interviews", tone: "blue" },
   ];
   const pipelineMax = Math.max(1, ...PIPELINE.map(status => pipeline.data?.[status] ?? 0));
@@ -102,7 +103,7 @@ export function HrDashboard() {
         {PIPELINE.map((status, index) => {
           const count = pipeline.data?.[status];
           return <li key={status}>
-            <Link href={`/hr/recruitment?status=${status}`} className="hrd-step" data-status={status}>
+            <Link href={`${HR_APPLICATION_LIST_PATH}?status=${status}`} className="hrd-step" data-status={status}>
               <span className="hrd-step-index">{index + 1}</span>
               <strong>{count ?? "–"}</strong>
               <span>{APPLICATION_STATUS[status].label}</span>

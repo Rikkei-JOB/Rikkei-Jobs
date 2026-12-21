@@ -160,7 +160,7 @@ function StaffApplicationTable({ role }: { role: "STAFF" | "ADMIN" }) {
                   </div>
                   <p className="truncate text-sm font-medium text-body">{item.jobTitle}</p>
                   <p className="text-xs text-muted-foreground">{formatApplicationDate(item.createdAt)}</p>
-                  <ApplicationStatusBadge status={item.status} />
+                  <ApplicationStatusBadge status={item.status} onboardConfirmedAt={item.onboardConfirmedAt} />
                 </Link>
               ))}
             </div>

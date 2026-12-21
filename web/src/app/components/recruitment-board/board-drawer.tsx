@@ -12,6 +12,7 @@ import {
 } from "@/app/components/ui/tabs";
 import { InterviewRounds } from "@/app/components/recruitment/interview-rounds";
 import { OfferPanel } from "@/app/components/recruitment/offer-panel";
+import { SubmittedCv } from "@/app/components/recruitment/submitted-cv";
 import { ApplicationHistory } from "@/app/components/applications/application-history";
 import { ApplicationStatusBadge } from "@/app/components/applications/application-status-badge";
 import { hrApplicationService } from "@/services/hr-application.service";
@@ -33,9 +34,8 @@ export function BoardDrawer({
   onClose(): void;
   onChanged(): void;
 }) {
-  const [tab, setTab] = useState(initialTab),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+  const [tab, setTab] = useState(initialTab);
+  const [busy, setBusy] = useState(false);
   const detail = useQuery({
     queryKey: ["board-detail", token, jobId, id],
     queryFn: async ({ signal }) => {
@@ -50,23 +50,6 @@ export function BoardDrawer({
   function changed() {
     void detail.refetch();
     onChanged();
-  }
-  async function download() {
-    setBusy(true);
-    setError("");
-    try {
-      const blob = await hrApplicationService.downloadCv(id);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `cv-${id}.pdf`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (reason) {
-      setError(getErrorMessage(reason));
-    } finally {
-      setBusy(false);
-    }
   }
   return (
     <Dialog.Root
@@ -104,10 +87,9 @@ export function BoardDrawer({
                 <Button onClick={() => void detail.refetch()}>Thử lại</Button>
               </p>
             )}
-            {error && <p role="alert">{error}</p>}
             {application && (
               <>
-                <ApplicationStatusBadge status={application.status} />
+                <ApplicationStatusBadge status={application.status} onboardConfirmedAt={application.onboardConfirmedAt} />
                 <Tabs value={tab} onValueChange={(v) => { if (!busy) setTab(String(v)); }}>
                   <TabsList aria-label="Nội dung hồ sơ">
                     <TabsTrigger value="profile" disabled={busy}>Hồ sơ</TabsTrigger>
@@ -119,13 +101,7 @@ export function BoardDrawer({
                     <h2 className="text-xl font-semibold">
                       CV và thư giới thiệu
                     </h2>
-                    <Button
-                      variant="outline"
-                      disabled={busy}
-                      onClick={download}
-                    >
-                      Tải CV đã nộp
-                    </Button>
+                    <SubmittedCv applicationId={application.id} />
                     <p className="mt-4 whitespace-pre-wrap break-words">
                       {application.coverLetter ||
                         "Ứng viên chưa gửi thư giới thiệu."}
@@ -148,7 +124,7 @@ export function BoardDrawer({
                     />
                   </TabsContent>
                   <TabsContent value="history">
-                    <ApplicationHistory items={application.history} />
+                    <ApplicationHistory items={application.history} onboardConfirmedAt={application.onboardConfirmedAt} />
                   </TabsContent>
                 </Tabs>
               </>

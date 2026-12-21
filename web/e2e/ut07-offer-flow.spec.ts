@@ -82,9 +82,12 @@ test("HR tải lại vẫn thấy xác nhận đi làm và không xác nhận l�
   });
   await page.goto(`/hr/recruitment/${applicationId}?tab=offer`);
   await expect(page.getByText(/Đã phản hồi:/)).toBeVisible();
+  const progress = page.getByRole("region", { name: "Tiến trình tuyển dụng" });
+  await expect(progress.getByText(/Đang chờ nhà tuyển dụng xác nhận đi làm/)).toBeVisible();
   await page.getByRole("button", { name: "Xác nhận đã đi làm" }).click();
   await page.reload();
   await expect(page.getByText(/Đã xác nhận đi làm:/)).toBeVisible();
+  await expect(progress.getByText(/Nhà tuyển dụng đã xác nhận đi làm lúc/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Xác nhận đã đi làm" })).toHaveCount(0);
 });
 
@@ -113,6 +116,7 @@ test("ứng viên nhận offer và thấy kinh nghiệm trên hồ sơ", async (
   await expect(page.getByText("Đã nhận", { exact: true })).toBeVisible();
   await page.goto("/candidate/profile");
   await expect(page.getByText("Java Developer tại Công ty A")).toBeVisible();
+  await expect(page.getByText("Đã nhận offer · Chờ xác nhận đi làm", { exact: true })).toBeVisible();
   await page.screenshot({ path: "../docs/screenshots/UT-07/ut07-profile-employment.png", fullPage: true });
 });
 
