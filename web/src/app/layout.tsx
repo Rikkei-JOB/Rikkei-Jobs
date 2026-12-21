@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { connection } from "next/server";
 import { Lexend } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { AuthHydrator } from "@/app/components/auth/auth-hydrator";
@@ -10,7 +11,9 @@ const lexend = Lexend({ subsets: ["latin", "latin-ext", "vietnamese"], variable:
 
 export const metadata: Metadata = { title: "Rikkei Jobs" };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Render the document with a fresh CSP nonce on every request.
+  await connection();
   return (
     <html lang="vi" className={cn("font-sans", lexend.variable)}>
       <body>

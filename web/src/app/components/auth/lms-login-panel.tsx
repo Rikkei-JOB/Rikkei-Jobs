@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation"
 import { ChevronRight, FlaskConical, GraduationCap, Loader2, ShieldCheck } from "lucide-react"
 import { Alert } from "@/app/components/ui/alert"
 import { Button } from "@/app/components/ui/button"
+import { FormField } from "@/app/components/auth/form-field"
+import { PasswordInput } from "@/app/components/auth/password-input"
+import { pathAfterLogin } from "@/helper/next-path"
+import { useAuthStore } from "@/hooks/use-auth-store"
 import { ROLE_LABEL } from "@/config/roles"
 import { env } from "@/config/env"
 import type { Role } from "@/interface/auth"
@@ -21,8 +25,9 @@ export function LmsLoginPanel() {
   return (
     <div className="space-y-4">
       <p className="text-sm leading-relaxed text-muted-foreground">
-        Dành cho sinh viên, ứng viên, thực tập sinh IOC, Mentor và cán bộ. Xác thực một cửa bằng tài khoản LMS, không
-        cần tạo mật khẩu mới.
+        {env.lmsMockProtected
+          ? "Nhập mật khẩu demo rồi chọn tài khoản LMS mẫu để đăng nhập."
+          : "Dành cho sinh viên, ứng viên, thực tập sinh IOC, Mentor và cán bộ. Xác thực một cửa bằng tài khoản LMS, không cần tạo mật khẩu mới."}
       </p>
       {hasLms || !env.lmsMockEnabled ? (
         <Button type="button" size="lg" className="w-full" disabled={!hasLms} onClick={() => window.location.assign(env.lmsLoginUrl)}>
@@ -36,7 +41,7 @@ export function LmsLoginPanel() {
       {env.lmsMockEnabled ? <MockLmsUsers /> : null}
       <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
         <ShieldCheck className="size-3.5 text-[#15803d]" aria-hidden="true" />
-        Thông tin đăng nhập do LMS xác thực, Rikkei Jobs không lưu mật khẩu LMS.
+        {env.lmsMockProtected ? "Chỉ dùng mật khẩu demo. Không nhập mật khẩu LMS cá nhân." : "Thông tin đăng nhập do LMS xác thực, Rikkei Jobs không lưu mật khẩu LMS."}
       </p>
     </div>
   )
@@ -52,6 +57,8 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map((part)
 
 function MockLmsUsers() {
   const router = useRouter()
+  const setSession = useAuthStore((s) => s.setSession)
+  const [password, setPassword] = React.useState("")
   const [error, setError] = React.useState<string | null>(null)
   const [pending, setPending] = React.useState<string | null>(null)
 
@@ -59,10 +66,17 @@ function MockLmsUsers() {
     setPending(lmsUserId)
     setError(null)
     try {
+      if (env.lmsMockProtected) {
+        const { accessToken, user } = await lmsMockService.signIn(lmsUserId, password)
+        setPassword("")
+        setSession(accessToken, user)
+        router.replace(user.mustChangePassword ? "/change-password" : pathAfterLogin(user.role))
+        return
+      }
       const ticket = await lmsMockService.issueTicket(lmsUserId)
       router.push(`/sso-callback?ticket=${encodeURIComponent(ticket)}`)
     } catch (e) {
-      setError(getErrorMessage(e, "Không lấy được vé từ mock LMS."))
+      setError(getErrorMessage(e, "Không đăng nhập được tài khoản LMS mẫu."))
       setPending(null)
     }
   }
@@ -72,8 +86,24 @@ function MockLmsUsers() {
       <div className="flex items-center gap-2 border-b border-border bg-[#f8fafc] px-3.5 py-2.5">
         <FlaskConical className="size-4 text-[#b45309]" aria-hidden="true" />
         <h3 id="mock-lms-title" className="text-xs font-semibold text-heading">Tài khoản LMS mẫu</h3>
-        <span className="ml-auto rounded-md bg-[#fffbeb] px-1.5 py-0.5 text-[11px] font-semibold text-[#b45309]">Môi trường phát triển</span>
+        <span className="ml-auto rounded-md bg-[#fffbeb] px-1.5 py-0.5 text-[11px] font-semibold text-[#b45309]">{env.lmsMockProtected ? "Demo" : "Môi trường phát triển"}</span>
       </div>
+      {env.lmsMockProtected ? (
+        <div className="border-b border-border p-3">
+          <FormField label="Mật khẩu demo (ADMIN dùng mật khẩu riêng)" htmlFor="lms-demo-password">
+            <PasswordInput
+              id="lms-demo-password"
+              autoComplete="off"
+              value={password}
+              disabled={pending !== null}
+              onChange={(event) => {
+                setPassword(event.target.value)
+                setError(null)
+              }}
+            />
+          </FormField>
+        </div>
+      ) : null}
       {error ? <Alert variant="destructive" className="m-3">{error}</Alert> : null}
       <ul className="divide-y divide-border bg-white">
         {MOCK_LMS_USERS.map((u) => (
@@ -81,7 +111,7 @@ function MockLmsUsers() {
             <button
               type="button"
               className="flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left transition-colors hover:bg-[#fff8f8] focus-visible:bg-[#fff8f8] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#b4232d] disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={pending !== null}
+              disabled={pending !== null || (env.lmsMockProtected && !password)}
               onClick={() => signIn(u.lmsUserId)}
               aria-label={`Đăng nhập thử bằng ${u.fullName}, vai trò ${ROLE_LABEL[u.role]}`}
             >

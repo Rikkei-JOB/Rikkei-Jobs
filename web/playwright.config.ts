@@ -15,7 +15,7 @@ export default defineConfig({
   use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: process.env.UT01_BROWSER_CHANNEL } }],
   webServer: {
-    env: { PLAYWRIGHT_TEST: "1" },
+    env: { PLAYWRIGHT_TEST: "1", NEXT_PUBLIC_PLAYWRIGHT_FIXTURES: "1" },
     command: `npm run dev -- --hostname 127.0.0.1 --port ${port}`,
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: !process.env.CI,
