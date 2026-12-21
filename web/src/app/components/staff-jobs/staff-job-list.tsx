@@ -60,7 +60,7 @@ function StaffJobListContent() {
   const summary = useStaffJobSummary();
   const list = useStaffJobs({ status: tab === "ALL" ? undefined : tab, q, page, size: PAGE_SIZE });
   const lastPage = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.size)) : 1;
-  const count = (key: StaffJobStatus | "ALL") => summary.data ? (key === "ALL" ? summary.data.total : summary.data.byStatus[key]) : undefined;
+  const count = (key: StaffJobStatus | "ALL") => summary.data ? (key === "ALL" ? summary.data.total : summary.data.byStatus?.[key]) : undefined;
 
   return <div className="sjr space-y-5">
     <TaskBanner eyebrow="Kiểm duyệt nội dung" title="Duyệt JD" illustration="applications" compact
