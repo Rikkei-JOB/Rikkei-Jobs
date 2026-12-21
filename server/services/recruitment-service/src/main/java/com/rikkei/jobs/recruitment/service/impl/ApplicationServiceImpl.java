@@ -1,5 +1,7 @@
 package com.rikkei.jobs.recruitment.service.impl;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.*;
 import com.rikkei.jobs.common.config.security.principle.*;
 import com.rikkei.jobs.common.dto.response.PageResponse;
@@ -89,7 +91,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override @Transactional(readOnly=true)
     public PageResponse<ApplicationSummaryResponse> listOwn(UUID userId, ApplicationStatus status, int page, int size) {
         if (page < 1 || size < 1 || size > 100) throw new BadRequestException("Phân trang không hợp lệ.");
-        var pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var pageable = PageRequest.of(PageBounds.index(page, size), size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         var result = status == null ? applications.findByUserId(userId, pageable) : applications.findByUserIdAndStatus(userId, status, pageable);
         var confirmed = employmentRecords.confirmedAtByApplication(result.getContent());
         return PageResponse.of(result, result.stream().map(a -> mapper.summary(a, confirmed.get(a.getId()))).toList());

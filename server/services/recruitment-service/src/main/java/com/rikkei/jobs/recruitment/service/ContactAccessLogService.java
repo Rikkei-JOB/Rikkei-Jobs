@@ -1,4 +1,6 @@
 package com.rikkei.jobs.recruitment.service;
+
+import com.rikkei.jobs.common.pagination.PageBounds;
 import com.rikkei.jobs.recruitment.client.*;
 import com.rikkei.jobs.recruitment.config.RecruitmentDependencyException;
 import com.rikkei.jobs.recruitment.dto.contact.ContactDtos.*;
@@ -37,7 +39,7 @@ public class ContactAccessLogService {
             if(from!=null)filters.add(cb.greaterThanOrEqualTo(root.get("createdAt"),from));
             if(to!=null)filters.add(cb.lessThan(root.get("createdAt"),to));
             return cb.and(filters.toArray(Predicate[]::new));
-        },PageRequest.of(page-1,size,Sort.by(Sort.Order.desc("createdAt"),Sort.Order.desc("id"))));
+        },PageRequest.of(PageBounds.index(page, size), size,Sort.by(Sort.Order.desc("createdAt"),Sort.Order.desc("id"))));
         if(result.isEmpty())return PageResponse.of(result,List.of());
         var companies=result.stream().map(ContactAccessLog::getCompanyId).collect(Collectors.toSet());
         var hrs=staff?result.stream().map(ContactAccessLog::getHrId).collect(Collectors.toSet()):Set.<UUID>of();

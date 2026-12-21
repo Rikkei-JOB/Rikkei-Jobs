@@ -1,5 +1,7 @@
 package com.rikkei.jobs.recruitment.service.impl;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.recruitment.config.InvitationException;
@@ -139,7 +141,7 @@ public class InvitationServiceImpl implements InvitationService {
         if (page < 1 || size < 1 || size > 100) {
             throw new BadRequestException("page phải từ 1, size từ 1 đến 100.");
         }
-        var pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var pageable = PageRequest.of(PageBounds.index(page, size), size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         Page<JobInvitation> found = status == null || status.isBlank()
             ? invitations.findByUserId(userId, pageable)
             : invitations.findByUserIdAndStatus(userId, parseStatus(status), pageable);

@@ -1,5 +1,7 @@
 package com.rikkei.jobs.profile.service.sync;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.profile.dto.sync.SyncDtos.CandidateSyncView;
 import com.rikkei.jobs.profile.dto.sync.SyncDtos.ExternalRecordView;
@@ -62,7 +64,7 @@ public class SyncAdminService {
         if (size < 1 || size > 100) {
             throw new FieldValidationException("size", "size phải từ 1 đến 100");
         }
-        Page<SyncRun> result = runs.search(status, userId, PageRequest.of(page - 1, size,
+        Page<SyncRun> result = runs.search(status, userId, PageRequest.of(PageBounds.index(page, size), size,
                 Sort.by(Sort.Order.desc("startedAt"), Sort.Order.desc("finishedAt"))));
         return new PageView<>(views(result.getContent()), result.getTotalElements(), page, size);
     }

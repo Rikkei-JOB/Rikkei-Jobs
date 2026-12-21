@@ -1,5 +1,7 @@
 package com.rikkei.jobs.company.service;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.dto.response.PageResponse;
@@ -76,7 +78,7 @@ public class StaffJobService {
                             : List.of(cb.desc(root.get("updatedAt")), cb.desc(root.get("id"))));
                     return null;
                 });
-        Page<Job> result = jobRepository.findAll(spec, PageRequest.of(page - 1, size));
+        Page<Job> result = jobRepository.findAll(spec, PageRequest.of(PageBounds.index(page, size), size));
 
         List<UUID> jobIds = result.getContent().stream().map(Job::getId).toList();
         Map<UUID, Integer> required = new HashMap<>();

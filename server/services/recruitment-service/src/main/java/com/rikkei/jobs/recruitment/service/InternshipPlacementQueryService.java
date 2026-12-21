@@ -1,4 +1,6 @@
 package com.rikkei.jobs.recruitment.service;
+
+import com.rikkei.jobs.common.pagination.PageBounds;
 import com.rikkei.jobs.recruitment.client.*;
 import com.rikkei.jobs.recruitment.repository.*;
 import com.rikkei.jobs.recruitment.entity.*;
@@ -64,7 +66,7 @@ public class InternshipPlacementQueryService {
             if(jobId!=null)p.add(cb.equal(r.get("jobId"),jobId));
             if(userId!=null)p.add(cb.equal(r.get("userId"),userId));
             return cb.and(p.toArray(jakarta.persistence.criteria.Predicate[]::new));
-        },PageRequest.of(page-1,size,Sort.by(Sort.Direction.DESC,"placedAt","id")));
+        },PageRequest.of(PageBounds.index(page, size), size,Sort.by(Sort.Direction.DESC,"placedAt","id")));
         var content=result.getContent();
         if(content.isEmpty())return PageResponse.of(result,List.of());
         var names=identities.getBatch(content.stream().map(InternshipPlacement::getUserId).distinct().toList());

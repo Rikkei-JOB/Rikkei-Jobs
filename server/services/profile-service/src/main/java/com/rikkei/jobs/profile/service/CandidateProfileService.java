@@ -1,5 +1,7 @@
 package com.rikkei.jobs.profile.service;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
@@ -122,7 +124,7 @@ public class CandidateProfileService {
         if ((long) (page - 1) * size > Integer.MAX_VALUE) {
             throw new BadRequestException("Vị trí trang vượt giới hạn truy vấn.");
         }
-        var result = profiles.reviewQueue(status, q, classCode, courseName, PageRequest.of(page - 1, size));
+        var result = profiles.reviewQueue(status, q, classCode, courseName, PageRequest.of(PageBounds.index(page, size), size));
         return PageResponse.of(result, result.getContent());
     }
 

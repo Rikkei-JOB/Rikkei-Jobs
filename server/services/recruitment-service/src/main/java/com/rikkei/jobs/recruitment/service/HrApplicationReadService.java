@@ -1,5 +1,7 @@
 package com.rikkei.jobs.recruitment.service;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ForbiddenException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
@@ -105,7 +107,7 @@ public class HrApplicationReadService {
         if (q != null && q.length() > 200) throw new BadRequestException("Từ khóa tối đa 200 ký tự.");
         String query = normalizeSearch(q);
         if (page < 1 || size < 1 || size > 100) throw new BadRequestException("page/size không hợp lệ.");
-        var pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        var pageable = PageRequest.of(PageBounds.index(page, size), size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
         Page<Application> result;
         Map<UUID, CandidateIdentity> candidates;
         if (query.isEmpty()) {
