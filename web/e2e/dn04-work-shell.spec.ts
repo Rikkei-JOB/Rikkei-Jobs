@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import type { UpskillingSummary } from "../src/interface/upskilling";
 
 type TestRole = "STAFF" | "MENTOR" | "ADMIN" | "HR";
 
@@ -41,6 +42,12 @@ async function signIn(page: Page, role: TestRole) {
       return route.fulfill({
         headers: cors,
         json: { total: 0, expiringSoon: 0, byStatus: { DRAFT: 0, PENDING: 0, APPROVED: 0, REJECTED: 0, CLOSED: 0 } },
+      });
+    }
+    if (path.endsWith("/staff/upskilling/summary")) {
+      return route.fulfill({
+        headers: cors,
+        json: { learningCount: 0, completedCount: 0, topMissingSkills: [] } satisfies UpskillingSummary,
       });
     }
     if (path.endsWith("/admin/users/summary")) {
@@ -102,6 +109,7 @@ test("staff dropdown opens, navigates and marks the group current", async ({ pag
   await expect(page.getByRole("menuitem", { name: "Ghép thực tập", exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "Đào tạo bổ sung", exact: true }).click();
   await expect(page).toHaveURL(/\/staff\/upskilling$/);
+  await expect(page.getByRole("group", { name: "Đang học: 0 ứng viên" })).toBeVisible();
   await expect(trainingButton).toHaveAttribute("data-current", "");
 
   // Mở nhóm "Hệ thống" rồi bấm Escape phải đóng menu thả xuống.
