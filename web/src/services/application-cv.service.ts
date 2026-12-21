@@ -23,5 +23,5 @@ export async function deleteUploadedCv(id: string): Promise<void> {
   await api.delete(`${library}/${encodeURIComponent(id)}`);
 }
 export async function downloadApplicationCv(id: string): Promise<Blob> {
-  return (await api.get<Blob>(`/profile/cvs/${encodeURIComponent(id)}/pdf`, { responseType: "blob" })).data;
+  return (await api.get<Blob>(`/profile/cvs/${encodeURIComponent(id)}/pdf`, { responseType: "blob", timeout: 30000 })).data;
 }

@@ -177,6 +177,11 @@ export async function boardFixtures(
   const { signedIn = true, failMatch = false, failMatchDetail = false } = options ?? {};
   if (signedIn) await signIn(page);
   await apiFixtures(page);
+  await page.route("**/api/v1/recruitment/me/applications?**", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("size") !== "100" || route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({ headers: cors, json: { items: [], total: 0, page: 1, size: 100 } });
+  });
 
   const listRequests: URL[] = [];
   const detailRequests: URL[] = [];

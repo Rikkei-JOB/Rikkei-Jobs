@@ -18,6 +18,7 @@ import { JobCard, JobSearchForm, SkillSuggestions, topSkills } from "./job-parts
 import "./job-board.css";
 
 const SALARY_LABEL = { lt15: "Dưới 15 triệu", "15to30": "15 - 30 triệu", gt30: "Trên 30 triệu" } as const;
+const SKILL_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 /** Tên tham số trên URL cho từng bộ lọc, để link chia sẻ được và nút Quay lại hoạt động đúng. */
 const PARAM: Record<keyof BoardFilters, string> = { q: "q", position: "position", skills: "skills", city: "city", level: "level", workMode: "mode", type: "type", salary: "salary", sort: "sort" };
@@ -27,9 +28,9 @@ function oneOf<T extends string>(value: string | null, allowed: readonly T[]): T
 }
 
 function readFilters(params: URLSearchParams, validSkillIds: Set<string> | null, candidate: boolean): BoardFilters {
-  // Bỏ id kỹ năng trùng hoặc không có trong danh mục (khi danh mục đã tải xong).
+  // Giữ bộ lọc có UUID hợp lệ khi danh mục kỹ năng tạm thời không có dữ liệu.
   const skills = (params.get(PARAM.skills) ?? "").split(",").filter((id, index, all) =>
-    id !== "" && all.indexOf(id) === index && (!validSkillIds || validSkillIds.has(id)));
+    all.indexOf(id) === index && (validSkillIds ? validSkillIds.has(id) : SKILL_ID.test(id)));
   const sort = params.get(PARAM.sort);
   return {
     q: params.get(PARAM.q) ?? "",
@@ -55,14 +56,17 @@ function JobBoardContent({ basePath }: { basePath: string }) {
   const pathname = usePathname();
   const { data: catalog } = useSkillCatalog();
   const candidate = useAuthStore(s => s.user?.role === "CANDIDATE");
-  const validSkillIds = useMemo(() => (catalog ? new Set(catalog.map(skill => skill.id)) : null), [catalog]);
+  const validSkillIds = useMemo(() => (catalog?.length ? new Set(catalog.map(skill => skill.id)) : null), [catalog]);
   const filters = useMemo(() => readFilters(new URLSearchParams(params.toString()), validSkillIds, candidate), [params, validSkillIds, candidate]);
   const search = useBoardSearch(filters);
   const jobs = useMemo(() => search.data?.pages.flatMap(page => page.items) ?? [], [search.data]);
   const total = search.data?.pages[0]?.total ?? 0;
   const selectedId = jobs.find(job => job.id === params.get("job"))?.id ?? jobs[0]?.id;
   const preview = useBoardJob(selectedId);
+  const previewParams = new URLSearchParams(params.toString());
+  if (selectedId) previewParams.set("job", selectedId);
   const suggestions = useMemo(() => topSkills(jobs).map(([skill]) => skill), [jobs]);
+  const waitingForResults = search.isPending || search.isPlaceholderData;
   const matchUnavailable = filters.sort === "match" && search.error instanceof ApiError && search.error.status === 503;
 
   const previewRef = useRef<HTMLElement>(null);
@@ -126,7 +130,7 @@ function JobBoardContent({ basePath }: { basePath: string }) {
       </div>
 
       <div className="jb-results-head">
-        <h2 aria-live="polite">{search.isPending ? "Đang tìm việc làm…" : <><em>{total}</em> việc làm{filters.q ? <> cho “{filters.q}”</> : ""}{filters.city !== "all" ? ` tại ${filters.city}` : ""}</>}</h2>
+        <h2 aria-live="polite">{search.isError ? "Kết quả tìm việc" : waitingForResults ? "Đang tìm việc làm…" : <><em>{total}</em> việc làm{filters.q ? <> cho “{filters.q}”</> : ""}{filters.city !== "all" ? ` tại ${filters.city}` : ""}</>}</h2>
         <div className="jb-sort"><span id="jb-sort-label">Sắp xếp</span>
           <SelectMenu aria-label="Sắp xếp" value={filters.sort} onValueChange={value => update({ sort: value })} className="ui-select-trigger jb-sort-trigger"
             options={[{ value: "newest", label: "Mới nhất" }, { value: "salary", label: "Lương cao nhất" },
@@ -134,9 +138,9 @@ function JobBoardContent({ basePath }: { basePath: string }) {
       </div>
 
       {search.error ? <div className="jb-empty" role="alert"><AlertCircle aria-hidden="true" /><h3>Chưa thể tải việc làm</h3><p>{getErrorMessage(search.error)}</p>
-        <Button variant="outline" disabled={search.isFetching} onClick={() => search.refetch()}>Thử lại</Button>
+        <Button variant="outline" disabled={search.isFetching} onClick={() => search.refetch()}>{search.isFetching ? "Đang thử lại…" : "Thử lại"}</Button>
           {matchUnavailable && <Button onClick={() => update({ sort: "newest" })}>Sắp theo Mới nhất</Button>}</div>
-        : search.isPending ? <div className="jb-board"><div className="jb-list" role="status" aria-label="Đang tải">{[0, 1, 2].map(i => <div key={i} className="jb-skeleton" />)}</div></div>
+        : waitingForResults && !jobs.length ? <div className="jb-board"><div className="jb-list" role="status" aria-label="Đang tải">{[0, 1, 2].map(i => <div key={i} className="jb-skeleton" />)}</div></div>
         : jobs.length === 0 ? <div className="jb-empty"><EmptySearchArt className="jb-empty-art" />
           <h3>{hasFilters ? "Không tìm thấy việc làm phù hợp" : "Chưa có tin tuyển dụng đang mở"}</h3>
           <p>{hasFilters ? "Thử bỏ bớt bộ lọc bên dưới hoặc dùng từ khoá ngắn hơn." : "Tin sẽ xuất hiện ở đây khi doanh nghiệp đăng và được cán bộ duyệt."}</p>
@@ -145,11 +149,11 @@ function JobBoardContent({ basePath }: { basePath: string }) {
           <div className="jb-list" style={search.isPlaceholderData ? { opacity: .6 } : undefined}>
             {jobs.map(job => <JobCard key={job.id} job={job} href={jobHref(basePath, job.id)}
               selected={job.id === selectedId} onSelect={id => update({ job: id })} />)}
-            {search.hasNextPage && <Button variant="outline" className="h-11" disabled={search.isFetchingNextPage} onClick={() => search.fetchNextPage()}>
+            {!search.isPlaceholderData && search.hasNextPage && <Button variant="outline" className="h-11" disabled={search.isFetchingNextPage} onClick={() => search.fetchNextPage()}>
               {search.isFetchingNextPage ? "Đang tải…" : `Xem thêm việc làm (còn ${total - jobs.length})`}</Button>}
           </div>
           <aside ref={previewRef} className="jb-preview" aria-label="Xem nhanh việc làm" aria-busy={preview.isFetching}>
-            {preview.data ? <JobDetailView key={preview.data.id} job={preview.data} basePath={basePath} variant="preview" />
+            {preview.data ? <JobDetailView key={preview.data.id} job={preview.data} basePath={basePath} variant="preview" loginReturnTo={`${basePath}?${previewParams}`} />
               : preview.error ? <div className="jb-empty" role="alert"><AlertCircle aria-hidden="true" /><h3>Chưa thể tải chi tiết</h3><p>{getErrorMessage(preview.error)}</p></div>
               : <div className="jb-detail-body"><div className="jb-skeleton" /><div className="jb-skeleton" style={{ marginTop: 16 }} /></div>}
           </aside>

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { boardFixtures, cors, fixtureJobs, reactJob } from "./candidate-career-fixtures";
-import { jobId, cvId } from "./ut01-fixtures";
+import { application, jobId, cvId } from "./ut01-fixtures";
 
 const jobsListPattern = /\/api\/v1\/public\/jobs(\?.*)?$/;
 
@@ -96,26 +96,92 @@ test("quick preview applies without leaving the list", async ({ page }) => {
   await expect(page).toHaveURL(`/candidate/jobs?job=${firstJob.id}`);
 });
 
+test("leaving CV creation restores the letter and the selected CV", async ({ page }) => {
+  await page.route(`**/api/v1/profile/cvs/${cvId}`, route => route.request().method() === "GET"
+    ? route.fulfill({ headers: cors, json: { id: cvId, name: "CV Backend", targetPosition: "Java Developer", sections: [] } })
+    : route.fallback());
+  const jobPath = `/jobs/${jobId}`;
+  const coverLetter = "Giữ thư này khi tôi quay lại.";
+  await page.goto(jobPath);
+  await page.getByRole("article", { name: reactJob.title }).getByRole("button", { name: "Ứng tuyển", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Nộp hồ sơ ứng tuyển" });
+  const letter = dialog.getByLabel("Thư giới thiệu");
+  const cv = dialog.getByRole("radio", { name: "CV Backend" });
+  await cv.check();
+  await letter.fill(coverLetter);
+
+  const manage = dialog.getByRole("link", { name: "Quản lý CV hệ thống" });
+  await manage.click();
+  await expect(page.getByRole("link", { name: "Quay lại ứng tuyển" })).toBeVisible();
+  await page.getByRole("button", { name: "Tạo CV mới", exact: true }).click();
+  await page.getByRole("dialog", { name: "Tạo CV mới" }).getByRole("button", { name: "Huỷ" }).click();
+  await expect(page).toHaveURL(jobPath);
+  await expect(letter).toHaveValue(coverLetter);
+  await expect(cv).toBeChecked();
+
+  await manage.click();
+  await expect(page.getByRole("link", { name: "Quay lại ứng tuyển" })).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await expect(letter).toHaveValue(coverLetter);
+  await expect(cv).toBeChecked();
+});
+
 // Đã bỏ test "closed job explains why applying is unavailable" vì API công khai không trả JD hết hạn.
 
 test("list error can be retried without losing the search form", async ({ page }) => {
   let failed = true;
+  const reactSkillId = reactJob.skills[0].skillId;
+  const searchPath = `/candidate/jobs?q=React&level=JUNIOR&skills=${reactSkillId}`;
+  await page.route("**/api/v1/skills", route => route.request().method() === "GET"
+    ? route.fulfill({ status: 503, headers: cors, json: { code: "UNAVAILABLE" } })
+    : route.fallback());
   await page.route(jobsListPattern, route => {
     if (route.request().method() === "OPTIONS") return route.fallback();
     return failed
       ? route.fulfill({ status: 503, headers: cors, json: { code: "UNAVAILABLE", message: "Chưa thể tải việc làm." } })
       : route.fallback();
   });
-  await page.goto("/candidate/jobs?q=React");
+  await page.goto(searchPath);
   await expect(page.getByRole("alert").filter({ hasText: "Chưa thể tải việc làm." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /\d+ việc làm/ })).toHaveCount(0);
   const retryButton = page.getByRole("button", { name: "Thử lại", exact: true });
   await expect(retryButton).toBeVisible();
   await expect(page.getByRole("search", { name: "Tìm việc làm" }).getByRole("searchbox", { name: "Từ khoá" })).toHaveValue("React");
   failed = false;
+  const request = page.waitForRequest(r => r.method() === "GET" && jobsListPattern.test(r.url()));
   await retryButton.click();
+  const params = new URL((await request).url()).searchParams;
+  expect(params.get("level")).toBe("JUNIOR");
+  expect(params.get("skillIds")).toBe(reactSkillId);
   const cards = page.locator(".jb-list").getByRole("article");
+  await expect(page).toHaveURL(searchPath);
+  await expect(page.getByRole("heading", { name: "1 việc làm cho “React”" })).toBeVisible();
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText(reactJob.title);
+});
+
+test("waits for the new filters before reporting a result count", async ({ page }) => {
+  let releaseSearch!: () => void;
+  const pendingSearch = new Promise<void>(resolve => { releaseSearch = resolve; });
+  await page.route(jobsListPattern, async route => {
+    const query = new URL(route.request().url()).searchParams.get("q");
+    if (route.request().method() === "GET" && query === "React") await pendingSearch;
+    return route.fallback();
+  });
+  try {
+    await page.goto("/candidate/jobs?q=KhongCoTin");
+    await expect(page.getByRole("heading", { name: "0 việc làm cho “KhongCoTin”" })).toBeVisible();
+    const query = page.getByRole("searchbox", { name: "Từ khoá" });
+    await query.fill("React");
+    await query.press("Enter");
+    await expect(page.getByRole("heading", { name: "Đang tìm việc làm…" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /\d+ việc làm/ })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Không tìm thấy việc làm phù hợp" })).toHaveCount(0);
+  } finally {
+    releaseSearch();
+  }
+  await expect(page.getByRole("heading", { name: "1 việc làm cho “React”" })).toBeVisible();
 });
 
 test("mobile detail action and application popup fit a narrow and short screen", async ({ page }) => {
@@ -194,6 +260,10 @@ test("reopening refreshes CVs before allowing submission with a new selection", 
 test("uncertain submission blocks resending until the result is reconciled", async ({ page }) => {
   let attempts = 0;
   await page.route(`**/recruitment/jobs/${jobId}/apply`, route => { attempts++; return route.abort("failed"); });
+  await page.route("**/api/v1/recruitment/me/applications?**", route => {
+    if (route.request().method() !== "GET" || !attempts) return route.fallback();
+    return route.fulfill({ headers: cors, json: { items: [application], total: 1, page: 1, size: 100 } });
+  });
   await page.goto(`/candidate/jobs/${jobId}`);
   await expect(page.getByRole("heading", { level: 1, name: reactJob.title })).toBeVisible();
   await page.getByRole("button", { name: "Ứng tuyển", exact: true }).click();
