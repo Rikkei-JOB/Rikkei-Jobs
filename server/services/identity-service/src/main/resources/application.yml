@@ -32,7 +32,7 @@ spring:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:your_super_secret_jwt_key_at_least_256_bits_long_rikkei_jobs}
+    secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRATION_MS:28800000} # 8 hours
   auth:
     max-failed-attempts: 5
@@ -47,14 +47,12 @@ app:
   lms:
     # identity-service calls the external LMS (mock/ on port 9000 in dev) with the X-Service-Key header.
     base-url: ${LMS_BASE_URL:http://localhost:9000}
-    service-key: ${LMS_SERVICE_KEY:dev-key}
+    service-key: ${LMS_SERVICE_KEY}
     dev-tickets:
-      # POST /auth/dev/sso-ticket issues an SSO ticket for ANY lmsUserId without authentication.
-      # Off by default so a deployment that forgets to configure it stays safe; the "dev" profile turns it on.
       enabled: ${LMS_DEV_TICKETS_ENABLED:false}
   internal:
     # Khoá X-Internal-Key cho /internal/** (company-service gọi identity). Rỗng thì mọi request bị từ chối.
-    service-key: ${INTERNAL_SERVICE_KEY:dev-internal-key}
+    service-key: ${INTERNAL_SERVICE_KEY}
   dev-data:
     # Seeds the sample accounts of docs/conventions.md (known password Test@123). Off by default; on in the "dev" profile.
     enabled: ${DEV_DATA_ENABLED:false}

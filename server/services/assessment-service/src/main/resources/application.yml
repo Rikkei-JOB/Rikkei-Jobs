@@ -34,10 +34,10 @@ app:
   learning:
     base-url: ${LEARNING_SERVICE_URL:http://localhost:8084}
   internal:
-    service-key: ${INTERNAL_SERVICE_KEY:dev-internal-key}
+    service-key: ${INTERNAL_SERVICE_KEY}
   jwt:
     # Must equal identity-service's JWT_SECRET: tokens are issued there and only verified here.
-    secret: ${JWT_SECRET:your_super_secret_jwt_key_at_least_256_bits_long_rikkei_jobs}
+    secret: ${JWT_SECRET}
 
 management:
   endpoints:

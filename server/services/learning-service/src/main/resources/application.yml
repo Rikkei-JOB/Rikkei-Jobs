@@ -26,10 +26,10 @@ app:
   company:
     base-url: ${COMPANY_SERVICE_URL:http://localhost:8085}
   internal:
-    service-key: ${INTERNAL_SERVICE_KEY:dev-internal-key}
+    service-key: ${INTERNAL_SERVICE_KEY}
   lms:
     base-url: ${LMS_BASE_URL:http://localhost:9000}
-    service-key: ${LMS_SERVICE_KEY:dev-key}
+    service-key: ${LMS_SERVICE_KEY}
   identity:
     base-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
   learning:
@@ -45,7 +45,7 @@ app:
     cohort-backfill-retry-delay-seconds: ${LEARNING_COHORT_BACKFILL_RETRY_DELAY_SECONDS:30}
   jwt:
     # Must equal identity-service's JWT_SECRET: tokens are issued there and only verified here.
-    secret: ${JWT_SECRET:your_super_secret_jwt_key_at_least_256_bits_long_rikkei_jobs}
+    secret: ${JWT_SECRET}
 
 management:
   endpoints:

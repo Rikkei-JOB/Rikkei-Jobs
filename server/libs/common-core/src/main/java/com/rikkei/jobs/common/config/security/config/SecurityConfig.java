@@ -46,7 +46,26 @@ public class SecurityConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public JwtUtils jwtUtils(JwtProperties jwtProperties) {
+    public JwtUtils jwtUtils(JwtProperties jwtProperties, org.springframework.core.env.Environment environment) {
+        if (environment.matchesProfiles("prod", "production")) {
+            var keys = new java.util.ArrayList<>(List.of("JWT_SECRET", "INTERNAL_SERVICE_KEY"));
+            if (environment.containsProperty("LMS_SERVICE_KEY") || List.of("identity-service", "learning-service",
+                    "assessment-service", "recruitment-service", "profile-service")
+                    .contains(environment.getProperty("spring.application.name", ""))) {
+                keys.add("LMS_SERVICE_KEY");
+            }
+            for (String key : keys) {
+                String value = environment.getProperty(key, "");
+                if (value.isBlank() || value.length() < 32 || value.startsWith("your_super_secret")
+                    || value.startsWith("local_development_only") || value.startsWith("test_secret_")) {
+                    throw new IllegalStateException("Thiếu khóa riêng cho môi trường triển khai: " + key);
+                }
+            }
+            if (environment.getProperty("LMS_DEV_TICKETS_ENABLED", Boolean.class, false)
+                || environment.getProperty("DEV_DATA_ENABLED", Boolean.class, false)) {
+                throw new IllegalStateException("Không bật vé dev hoặc tài khoản mặc định trong production");
+            }
+        }
         return new JwtUtils(jwtProperties);
     }
 

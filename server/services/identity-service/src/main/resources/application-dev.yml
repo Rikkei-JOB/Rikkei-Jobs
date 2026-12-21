@@ -1,3 +1,6 @@
+JWT_SECRET: local_development_only_please_change_32_bytes
+INTERNAL_SERVICE_KEY: dev-internal-key
+LMS_SERVICE_KEY: dev-key
 # Local development / demo only. Activate with SPRING_PROFILES_ACTIVE=dev
 # or: mvn -pl services/identity-service -am spring-boot:run -Dspring-boot.run.profiles=dev
 # Never activate this profile on a shared or production environment.
