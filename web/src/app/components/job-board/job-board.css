@@ -72,7 +72,7 @@
 .jb-stats span { font-size: 12px; color: rgb(255 255 255 / .7); }
 
 /* Khối nội dung trang chủ */
-.jb-section { padding: 40px 0; }
+.jb-section { padding-block: 40px; }
 .jb-section + .jb-section { padding-top: 0; }
 .jb-section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 .jb-eyebrow { color: var(--jb-primary); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
