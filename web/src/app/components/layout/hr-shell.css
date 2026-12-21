@@ -91,7 +91,10 @@
 .hr-calendar-grid[data-view=list] > section { min-height: 0; border-right: 0; border-bottom: 1px solid var(--surface-border); }
 .hr-calendar-grid[data-view=list] .hr-calendar-events { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); }
 @media (min-width: 1200px) { .hr-detail-grid { grid-template-columns: minmax(0,1fr) 300px; } }
-@media (max-width: 1439px) { .hr-desktop-nav { gap: 16px; } .hr-topbar { gap: 20px; } }
+/* Ngưỡng 1535px (không phải 1439px): ở 1440px thanh STAFF có 8 mục cấp 1 và tên tài khoản tới 150px, cần thu khoảng cách mới không tràn. */
+@media (max-width: 1535px) { .hr-desktop-nav { gap: 16px; } .hr-topbar { gap: 20px; } }
+/* Dưới 1440px còn thiếu chỗ cho tên dài: thu khoảng cách menu thêm và cắt tên tài khoản ở 100px (ba chấm). */
+@media (max-width: 1439px) { .hr-desktop-nav { gap: 14px; } .hr-account-name { max-width: 100px; } }
 /* Ngưỡng thu về nút menu: 1199px. @media không đọc được var(), nên Staff (Task 6) ghi đè bằng khối @media riêng. */
 @media (max-width: 1199px) { .hr-desktop-nav { display: none; } .hr-mobile-trigger { display: inline-flex; } .hr-topbar { padding: 0 24px; gap: 16px; } }
 @media (max-width: 767px) {

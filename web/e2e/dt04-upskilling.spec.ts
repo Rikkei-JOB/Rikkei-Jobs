@@ -9,6 +9,7 @@ import {
   NO_TARGET_NAME,
   SERVER_EXPORT_FILE,
   TOO_MANY_MESSAGE,
+  VERY_LONG_USER_NAME,
   skillIds,
   upskillingFixtures,
 } from "./dt04-upskilling-fixtures";
@@ -230,9 +231,10 @@ test("xoá bộ lọc không đẩy lại giá trị lớp cũ lên URL hay API"
   await expect(page).toHaveURL(/classCode=WEB-02/);
   await expect(bodyRows(page)).toHaveCount(10);
 
+  // Lấy mốc TRƯỚC khi bấm: yêu cầu mang classCode cũ bị đẩy lại nhanh đến đâu cũng nằm sau mốc này.
+  const clearedAt = fx.listUrls.length;
   await page.getByRole("button", { name: "Xoá bộ lọc" }).click();
   await expect(page).not.toHaveURL(/classCode/);
-  const clearedAt = fx.listUrls.length;
 
   // Chờ cố định có chủ đích (> 400ms debounce), kiểm liên tục: classCode không được quay lại.
   const deadline = Date.now() + 900;
@@ -244,15 +246,40 @@ test("xoá bộ lọc không đẩy lại giá trị lớp cũ lên URL hay API"
   await expect(page.getByLabel("Lớp", { exact: true })).toHaveValue("");
 });
 
-test("ở 1440x900 trang không tràn ngang và nút tài khoản STAFF nằm trong khung nhìn", async ({ page }) => {
+test("xoá bộ lọc rồi dán lại ngay đúng giá trị cũ thì bộ lọc vẫn được áp", async ({ page }) => {
   await upskillingFixtures(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/staff/upskilling");
   await expect(bodyRows(page)).toHaveCount(20);
-  const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: innerWidth }));
-  expect(overflow.scroll).toBeLessThanOrEqual(overflow.inner);
-  const box = await page.getByRole("button", { name: "Tài khoản cán bộ" }).boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(1440);
+  const input = page.getByLabel("Lớp", { exact: true });
+  await input.fill("WEB-02");
+  await expect(page).toHaveURL(/classCode=WEB-02/);
+  await expect(bodyRows(page)).toHaveCount(10);
+
+  await page.getByRole("button", { name: "Xoá bộ lọc" }).click();
+  await expect(page).not.toHaveURL(/classCode/);
+  // Dán lại đúng giá trị cũ ngay, trong khoảng debounce 400ms.
+  await input.fill("WEB-02");
+  await expect(page).toHaveURL(/classCode=WEB-02/);
+  await expect(bodyRows(page)).toHaveCount(10);
+  // Không kiểm yêu cầu mạng: kết quả lớp WEB-02 có thể lấy từ bộ nhớ đệm TanStack Query; URL và 10 dòng là bằng chứng bộ lọc đã áp.
+  await expect(input).toHaveValue("WEB-02");
 });
+
+for (const width of [1440, 1366]) {
+  test(`ở ${width}px với tên cán bộ dài trang không tràn ngang và nút tài khoản STAFF nằm trong khung nhìn`, async ({ page }) => {
+    await upskillingFixtures(page, "STAFF", { fullName: VERY_LONG_USER_NAME });
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/staff/upskilling");
+    await expect(bodyRows(page)).toHaveCount(20);
+    const account = page.getByRole("button", { name: "Tài khoản cán bộ" });
+    // Tên phải dài tới mức bị cắt (ba chấm), nếu không ca này không bảo vệ gì.
+    const clipped = await account.locator(".hr-account-name").evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(clipped).toBe(true);
+    const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: innerWidth }));
+    expect(overflow.scroll).toBeLessThanOrEqual(overflow.inner);
+    const box = await account.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+  });
+}

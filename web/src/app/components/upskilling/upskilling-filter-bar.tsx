@@ -33,22 +33,23 @@ function TextFilter({ label, value, maxLength, onCommit }: TextFilterProps) {
   const debounced = useDebouncedValue(text, 400);
   // Giá trị gần nhất do chính ô này đẩy lên URL, để không ghi đè chữ đang gõ dở khi URL cập nhật theo.
   const pushed = useRef(value);
-  // Giá trị debounce đã xử lý, để mỗi lần debounce đổi chỉ commit đúng một lần.
-  const handled = useRef(debounced);
+  // Đặt khi người dùng gõ/dán, xoá khi đồng bộ từ URL hoặc sau khi commit. Phân biệt "người dùng đổi" với
+  // "URL đổi từ ngoài" mà không so sánh giá trị, nên dán lại đúng giá trị cũ vừa xoá vẫn được áp.
+  const dirty = useRef(false);
 
   useEffect(() => {
     if (value !== pushed.current) {
       pushed.current = value;
+      dirty.current = false;
       setText(value);
     }
   }, [value]);
 
   useEffect(() => {
-    // Chỉ commit khi chính `debounced` vừa đổi (do người dùng gõ). Khi URL đổi từ ngoài (xoá bộ lọc),
-    // `debounced` còn giá trị cũ nên không được đẩy lại lên URL.
-    if (debounced === handled.current) return;
-    handled.current = debounced;
-    if (debounced !== text) return;
+    // Chỉ commit khi người dùng đã gõ và chữ trong ô đã yên đủ 400ms (debounced khớp text).
+    // Khi URL đổi từ ngoài (xoá bộ lọc), `debounced` còn giá trị cũ nhưng dirty=false nên không đẩy lại lên URL.
+    if (!dirty.current || debounced !== text) return;
+    dirty.current = false;
     const next = debounced.trim();
     if (next === value) return;
     pushed.current = next;
@@ -58,7 +59,7 @@ function TextFilter({ label, value, maxLength, onCommit }: TextFilterProps) {
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} type="text" value={text} maxLength={maxLength} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+      <Input id={id} type="text" value={text} maxLength={maxLength} onChange={(e) => { dirty.current = true; setText(e.target.value); }} autoComplete="off" />
     </div>
   );
 }

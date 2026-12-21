@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { FIRST_NAME, upskillingFixtures } from "./dt04-upskilling-fixtures";
+import { FIRST_NAME, VERY_LONG_USER_NAME, upskillingFixtures } from "./dt04-upskilling-fixtures";
 
 const viewports = [
   { name: "desktop", width: 1440, height: 1000 },
@@ -14,6 +14,8 @@ const output = path.resolve(__dirname, "../../docs/api/screenshots/DT-04");
 
 // Chỉ chụp khi chủ động bật, để chạy cả bộ test không ghi đè ảnh tài liệu.
 test.skip(process.env.DT04_CAPTURE_SCREENSHOTS !== "1", "Bỏ qua chụp ảnh: đặt DT04_CAPTURE_SCREENSHOTS=1 để sinh lại ảnh DT-04.");
+// Ảnh dùng tên cán bộ dài (bị cắt ở 150px) để thấy header không tràn.
+const LONG_NAME_OPTIONS = { fullName: VERY_LONG_USER_NAME };
 const PAGE = "/staff/upskilling";
 
 const bodyRows = (page: Page) => page.getByRole("region", { name: "Danh sách ứng viên đào tạo bổ sung" }).locator("tbody tr");
@@ -24,9 +26,10 @@ async function capture(page: Page, viewport: { name: string; width: number }, st
   // Nhãn báo ảnh dùng dữ liệu API giả.
   await page.evaluate((width) => {
     let label = document.getElementById("fixture-capture-label");
-    if (!label) { label = document.createElement("div"); label.id = "fixture-capture-label"; document.body.append(label); }
+    // Dải nằm trong luồng ở đầu trang (không dùng position:fixed) nên không đè menu hay chữ chân trang ở mọi viewport.
+    if (!label) { label = document.createElement("div"); label.id = "fixture-capture-label"; document.body.prepend(label); }
     label.textContent = `API fixture · ${width}px`;
-    label.style.cssText = "position:fixed;bottom:8px;left:8px;z-index:1000;background:#18233a;color:white;padding:3px 8px;border-radius:4px;font:11px/16px sans-serif;pointer-events:none";
+    label.style.cssText = "background:#18233a;color:white;padding:2px 12px;font:11px/16px sans-serif;text-align:right";
   }, viewport.width);
   // Kiểm cả trang (kể cả thanh đầu trang) không tràn ngang.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -46,7 +49,7 @@ for (const viewport of viewports) {
     await open(page, viewport);
 
     // 01: tổng quan
-    await upskillingFixtures(page);
+    await upskillingFixtures(page, "STAFF", LONG_NAME_OPTIONS);
     await page.goto(PAGE);
     await expect(page.getByRole("group", { name: "Đang học: 17 ứng viên" })).toBeVisible();
     await expect(bodyRows(page)).toHaveCount(20);
@@ -60,7 +63,7 @@ for (const viewport of viewports) {
     // 03: ngăn kéo lộ trình
     const drawerPage = await page.context().newPage();
     await open(drawerPage, viewport);
-    await upskillingFixtures(drawerPage);
+    await upskillingFixtures(drawerPage, "STAFF", LONG_NAME_OPTIONS);
     await drawerPage.goto(PAGE);
     await expect(bodyRows(drawerPage)).toHaveCount(20);
     await drawerPage.getByRole("button", { name: FIRST_NAME, exact: true }).click();
@@ -71,7 +74,7 @@ for (const viewport of viewports) {
     // 04: rỗng
     const emptyPage = await page.context().newPage();
     await open(emptyPage, viewport);
-    await upskillingFixtures(emptyPage);
+    await upskillingFixtures(emptyPage, "STAFF", LONG_NAME_OPTIONS);
     await emptyPage.goto(`${PAGE}?classCode=KHONG-CO`);
     await expect(emptyPage.getByText("Không có ứng viên nào khớp bộ lọc")).toBeVisible();
     await capture(emptyPage, viewport, "04-rong");
@@ -79,7 +82,7 @@ for (const viewport of viewports) {
     // 05: lỗi 500
     const errorPage = await page.context().newPage();
     await open(errorPage, viewport);
-    await upskillingFixtures(errorPage, "STAFF", { failList: true });
+    await upskillingFixtures(errorPage, "STAFF", { ...LONG_NAME_OPTIONS, failList: true });
     await errorPage.goto(PAGE);
     const alert = errorPage.getByRole("alert").filter({ hasText: "Lỗi máy chủ" });
     await expect(alert.getByRole("button", { name: "Thử lại" })).toBeVisible();
@@ -89,7 +92,7 @@ for (const viewport of viewports) {
     // 06: sau khi xuất Excel
     const exportPage = await page.context().newPage();
     await open(exportPage, viewport);
-    await upskillingFixtures(exportPage);
+    await upskillingFixtures(exportPage, "STAFF", LONG_NAME_OPTIONS);
     await exportPage.goto(`${PAGE}?classCode=JAVA-01`);
     await expect(bodyRows(exportPage)).toHaveCount(15);
     const download = exportPage.waitForEvent("download");

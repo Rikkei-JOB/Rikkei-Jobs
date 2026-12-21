@@ -105,11 +105,16 @@ export interface UpskillingFixtureOptions {
   failList?: boolean;
   /** Độ trễ (ms) của endpoint xuất, để bấm đúp được. */
   exportDelayMs?: number;
+  /** Họ tên người đăng nhập; mặc định là tên ngắn. Tên dài kiểm header không tràn. */
+  fullName?: string;
 }
+
+/** Tên đủ dài để chip tài khoản chạm giới hạn 150px (bị cắt bằng dấu ba chấm). */
+export const VERY_LONG_USER_NAME = "Nguyễn Thị Phương Thảo Anh Minh Khôi";
 
 /** Đăng nhập giả và giả toàn bộ API của màn Đào tạo bổ sung, ghi lại mọi yêu cầu. */
 export async function upskillingFixtures(page: Page, role: UpskillingRole = "STAFF", options: UpskillingFixtureOptions = {}) {
-  const user = { id: `${role.toLowerCase()}-dt04`, fullName: "Hoàng Thu Hà", email: "staff@rikkeijobs.test", role, companyId: role === "HR" ? "company-a" : null, mustChangePassword: false };
+  const user = { id: `${role.toLowerCase()}-dt04`, fullName: options.fullName ?? "Hoàng Thu Hà", email: "staff@rikkeijobs.test", role, companyId: role === "HR" ? "company-a" : null, mustChangePassword: false };
   await page.addInitScript(
     (u) => localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { token: "test-token", user: u }, version: 0 })),
     user,
