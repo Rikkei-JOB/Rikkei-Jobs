@@ -33,7 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * NT-08: tái hiện lỗi đã ghi trong docs/bugs.md (tag {@code nt08-bug}, không chạy trong CI).
+ * NT-08: tái hiện lỗi đã ghi trong docs/bugs.md (tag {@code nt08-bug}).
  * Cấu hình giống {@link Nt08AssessmentSecurityTest} để dùng chung Spring context.
  */
 @Tag("nt08-bug")
@@ -65,7 +65,8 @@ class Nt08AssessmentKnownBugsTest {
      * hiện trên hồ sơ ứng viên cho HR. Mong đợi: kiểm userId là ứng viên và mentor được giao (theo đợt/vòng phỏng vấn).
      */
     @Test
-    void bug10MentorCanEvaluateAnyone() throws Exception {
+    void bug10UnassignedMentorCannotCreateEvaluation() throws Exception {
+        long before = evaluations.count();
         String mentor = "Bearer " + jwt.generateJwtToken(UUID.randomUUID(), Role.MENTOR, null);
         String body = """
             {"templateId":"%s","userId":"%s","context":"INTERNSHIP","batchId":"%s","overallComment":"Phiếu giả",
@@ -74,5 +75,6 @@ class Nt08AssessmentKnownBugsTest {
         mvc.perform(post("/evaluations").header("Authorization", mentor)
                 .contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().is4xxClientError());
+        org.assertj.core.api.Assertions.assertThat(evaluations.count()).isEqualTo(before);
     }
 }
