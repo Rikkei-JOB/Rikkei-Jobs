@@ -124,7 +124,7 @@ Số liệu dưới đây là **kết quả chạy thật ngày 2026-12-20** ghi
 
 ## 7. Giao diện
 
-Trang `/staff/upskilling` (tiêu đề "Đào tạo bổ sung"), mục menu của STAFF. Gồm:
+Trang `/staff/upskilling` (tiêu đề "Đào tạo bổ sung"), nằm trong nhóm thả xuống "Thực tập & đào tạo" của menu STAFF (cùng "Ghép thực tập"). Gồm:
 
 - **Thẻ số tổng**: đang học (`learningCount`), đã hoàn thành (`completedCount`).
 - **Biểu đồ cột** top kỹ năng thiếu (`topMissingSkills`).
@@ -145,6 +145,8 @@ Trang `/staff/upskilling` (tiêu đề "Đào tạo bổ sung"), mục menu củ
 | `06-xuat-excel` | `desktop-06-xuat-excel.png`, `tablet-06-xuat-excel.png`, `mobile-06-xuat-excel.png` |
 
 Riêng desktop có thêm ảnh toàn trang `desktop-01-tong-quan-full.png`, `desktop-02-loc-theo-lop-full.png`, `desktop-03-ngan-keo-lo-trinh-full.png`, `desktop-04-rong-full.png`, `desktop-05-loi-full.png`, `desktop-06-xuat-excel-full.png`. Chưa có bằng chứng về giao diện chạy với backend thật (chưa chụp màn hình trên stack thật).
+
+Chụp lại ảnh (trong `web/`): `DT04_CAPTURE_SCREENSHOTS=1 npx playwright test e2e/dt04-upskilling.visual.spec.ts`. Mặc định spec này bị bỏ qua (không có biến thì 3 ca skipped), đường dẫn ghi ảnh tính theo vị trí file spec. 24 ảnh hiện có được chụp lại ngày 2026-12-21 sau khi gom menu STAFF thành nhóm thả xuống.
 
 ## 8. Cách chạy
 
@@ -174,11 +176,13 @@ Sau khi learning-service đã chạy migration, nạp dữ liệu mẫu (mục 5
 
 Lưu ý:
 
-- **`INTERNAL_SERVICE_KEY=dev-internal-key` phải đặt cho cả company, profile và learning**, nếu không đồng bộ cohort và tên kỹ năng thất bại (summary 503).
+- **`INTERNAL_SERVICE_KEY` phải giống nhau ở company, profile và learning.** Cả ba đều có mặc định `dev-internal-key` (`application.yml` của từng service), nên không đặt gì vẫn chạy; chỉ khi các service nhận giá trị khác nhau thì đồng bộ cohort và lấy tên kỹ năng mới thất bại (summary 503).
 - Lần chạy thật ngày 2026-12-20 dùng DB sạch `rikkei_dt04_run` (đặt `POSTGRES_DB` cho mọi service) vì DB cục bộ `rikkei_jobs` cũ có lịch sử Flyway lệch (profile V24 sai checksum, company V11.1 chèn ngược thứ tự) nên profile-service và company-service không khởi động được trên đó; đây là trạng thái DB cục bộ.
 - Dọn dữ liệu seed: chạy lại `seed.sql` sẽ xoá rồi chèn lại đúng các dòng `d4000000-*`.
 - Trên PowerShell đặt `"-Dspring-boot.run.profiles=dev"` trong dấu nháy. Không dùng `-am spring-boot:run`.
 - Test backend: `mvn -f server/pom.xml clean test`. Frontend (trong `web/`): `npm run type-check`, `npm run lint`, `npm run build`, `npx playwright test e2e/dt04-upskilling.spec.ts`.
+- Chụp lại ảnh mục 7 (trong `web/`): `DT04_CAPTURE_SCREENSHOTS=1 npx playwright test e2e/dt04-upskilling.visual.spec.ts` (PowerShell: `$env:DT04_CAPTURE_SCREENSHOTS="1"` trước). Không đặt biến này thì spec chụp ảnh bị bỏ qua, nên `npx playwright test` thường không ghi đè ảnh đã lưu.
+- Bù cohort khi khởi động: learning-service tự chạy `backfillMissing()` một lần ở nền ngay sau khi khởi động (xem mục 10). Muốn tắt: `LEARNING_COHORT_BACKFILL_ON_STARTUP=false`. Cờ chỉ có tác dụng khi `LEARNING_REFRESH_ENABLED=true` (mặc định `true`).
 
 ## 9. Ca kiểm thử và tiêu chí nghiệm thu
 
@@ -190,7 +194,7 @@ Test backend ở `server/services/learning-service/src/test/java/com/rikkei/jobs
 | 2 | Lọc theo khoá, trạng thái, kỹ năng thiếu | DT-04.http 2.3 đến 2.6; `UpskillingApiTest#filterByCourseName`, `#filterByStatusKeepsAllEnrollmentsOfMatchedUser`, `#filterBySkillIdMatchesOnlyMissingAtCurrentTarget`; `UpskillingQueryRepositoryTest` |
 | 3 | Top kỹ năng thiếu và thẻ số khớp dữ liệu seed | DT-04.http 3.1 (6, 4, top 5 khớp seed); `UpskillingApiTest#summaryCountsMatchSeed`, `#summaryTop5MatchesSeedAndTieBreaksByName` |
 | 4 | Excel khớp bảng đang lọc | DT-04.http 4.1, 4.2; `UpskillingExportApiTest#workbookMatchesListApiForSameFilters`, `#filterByClassCodeExportsOnlyThatClass`, `#exactly5000Allowed`, `#rejectsOver5000With400`; `UpskillingExcelExporterTest`; e2e "xuất Excel gửi đúng bộ lọc, tên file từ máy chủ, bấm đúp chỉ một yêu cầu" |
-| 5 | HR và CANDIDATE gọi API nhận 403 | DT-04.http 6.1 đến 6.9 (chạy thật, cả bốn endpoint); `hrForbidden403`, `candidateForbidden403`, `adminForbidden403`, `noTokenUnauthorized401` trong `UpskillingApiTest`, `UpskillingExportApiTest`, `StaffLearningPathApiTest`; e2e "HR/CANDIDATE mở /staff/upskilling bị chặn" |
+| 5 | HR và CANDIDATE gọi API nhận 403 | DT-04.http 6.1 đến 6.8 (403, chạy thật cả bốn endpoint cho HR và CANDIDATE); 6.9 (401, chạy thật một endpoint là danh sách; ba endpoint còn lại chỉ có test 401); `hrForbidden403`, `candidateForbidden403`, `adminForbidden403`, `noTokenUnauthorized401` trong `UpskillingApiTest`, `UpskillingExportApiTest`, `StaffLearningPathApiTest`; e2e "HR/CANDIDATE mở /staff/upskilling bị chặn" |
 | 6 | Xem lộ trình của một ứng viên, chỉ đọc | DT-04.http 5.1 đến 5.3; `StaffLearningPathApiTest#staffGetsActivePathWithStepsAndProgress`, `#returns404WhenNoPath`, `#isReadOnly`, `#doesNotCallExternalClients`; e2e "ngăn kéo chỉ đọc: không Ghi danh, không gọi /me, Esc/Đóng/bấm nền đều đóng" |
 | 7 | Ứng viên chưa có mục tiêu vẫn được liệt kê | DT-04.http 2.1 (người 10); `UpskillingApiTest#candidateWithoutTargetStillListed`; `UpskillingExportApiTest#candidateWithoutTargetExported` |
 | 8 | Gateway chuyển đúng đường dẫn | `LearningRouteIntegrationTest#routesStaffUpskillingAndSubpaths` (gateway); DT-04.http 4.1 (header qua gateway) |
@@ -201,15 +205,15 @@ Frontend: các kịch bản trong `web/e2e/dt04-upskilling.spec.ts` (API giả) 
 
 ## 10. Rủi ro đã biết / việc để sau
 
-- **Ứng viên đã ghi danh từ trước chưa hiện ngay sau khi triển khai.** Bảng `candidate_cohorts` bắt đầu rỗng. Ứng viên chỉ hiện sau khi `EnrollmentRefreshJob` bù cohort hoặc khi họ ghi danh mới. Job chạy theo lịch `app.learning.refresh-cron` với giá trị mặc định `0 0 2 * * *` (02:00 hằng ngày, múi giờ `Asia/Ho_Chi_Minh`), đổi bằng biến `LEARNING_REFRESH_CRON`; bật hoặc tắt bằng `LEARNING_REFRESH_ENABLED` (mặc định `true`, tắt thì không có lần bù nào). Ngày đầu, cán bộ có thể thấy danh sách thiếu hoặc rỗng, thẻ số bằng 0, lọc lớp ra thiếu người. **Chưa có cách kích hoạt tay**: đã kiểm trong code, không có endpoint, lệnh hay hook khởi động nào gọi `backfillMissing()`; `POST /me/enrollments/refresh` chỉ đồng bộ ghi danh của chính ứng viên gọi, không bù cohort. Cách giảm tạm duy nhất hiện có: chờ lần chạy 02:00, hoặc đặt `LEARNING_REFRESH_CRON` gần hơn rồi khởi động lại learning-service (cấu hình, không phải kích hoạt tay). Đề xuất để sau: bù một lần khi khởi động (sự kiện `ApplicationReadyEvent`) hoặc thêm endpoint kích hoạt cho ADMIN.
+- **Bù cohort cho ứng viên đã ghi danh từ trước (đã xử lý bằng bù khi khởi động).** Bảng `candidate_cohorts` bắt đầu rỗng. Từ nay `CohortStartupBackfill` (learning-service) gọi `backfillMissing()` **một lần, bất đồng bộ (luồng riêng `cohort-startup-backfill`), ngay sau khi ứng dụng sẵn sàng** (`ApplicationReadyEvent`); lỗi chỉ ghi log, không làm hỏng việc khởi động. Điều kiện bật: `app.learning.refresh-enabled=true` (biến `LEARNING_REFRESH_ENABLED`, mặc định `true`) **và** `app.learning.cohort-backfill-on-startup=true` (biến `LEARNING_COHORT_BACKFILL_ON_STARTUP`, mặc định `true`); đặt `LEARNING_COHORT_BACKFILL_ON_STARTUP=false` để tắt. Job `EnrollmentRefreshJob` theo lịch `LEARNING_REFRESH_CRON` (mặc định `0 0 2 * * *`, 02:00 giờ `Asia/Ho_Chi_Minh`) vẫn còn và tiếp tục bù người chưa có dòng. Lưu ý: bù chạy ở nền nên ngay sau khi khởi động danh sách có thể còn thiếu cho tới khi lần bù xong (thời gian phụ thuộc số ứng viên và profile-service, chưa đo); bù chỉ ghi cohort của người chưa có dòng, profile-service trả 404 thì bỏ qua. **Vẫn chưa có endpoint hay lệnh kích hoạt tay**: `POST /me/enrollments/refresh` chỉ đồng bộ ghi danh của chính ứng viên gọi, không bù cohort. Kiểm bằng test `CohortStartupBackfillTest` (gọi đúng một lần, bất đồng bộ, nuốt lỗi, bật/tắt theo cờ, đếm đúng); chưa có bằng chứng chạy thật trên stack sống sau thay đổi này. Đề xuất để sau nếu cần: endpoint kích hoạt cho ADMIN.
 - **Cohort cũ khi ứng viên đổi lớp ở LMS.** Bản sao chỉ cập nhật ở lần ghi danh tiếp theo (hoặc không bao giờ nếu dòng đã tồn tại và ứng viên không ghi danh nữa, vì job chỉ bù người **chưa có** dòng).
 - **`gap_results` là ảnh chụp**, có thể cũ hơn điểm hiện tại của ứng viên; màn hình không hiện thời điểm phân tích.
 - **Ứng viên chưa mở phân tích khoảng thiếu thì không có `readiness`** (hành vi đã chọn: vẫn liệt kê, để trống).
 - **Danh mục kỹ năng lỗi thì summary trả 503** (và danh sách/xuất cũng 503 khi cần tên kỹ năng), không trả tên rỗng. Kiểm bằng test, chưa chạy thật trên stack.
 - **Thứ tự họ tên theo collation của cơ sở dữ liệu**, nên thứ tự chữ có dấu có thể khác giữa Postgres và H2 hoặc giữa các cấu hình locale.
 - **Khớp bộ lọc `courseName` và `classCode` là khớp đúng, không khớp một phần** (xem mục 3). Cần người dùng quyết định có đổi sang "chứa" hay không; hiện tại đúng với hành vi của profile-service nhưng dễ gây hiểu nhầm cho người dùng gõ chưa đủ chữ.
-- **Thanh menu khung STAFF có thể tràn ngang khoảng 81 px ở màn 1440 px**: quan sát được khi chụp ảnh, **chưa xác minh nguyên nhân** (có thể do mục menu mới thêm).
-- **Lỗi đã biết, chưa sửa**: bấm "Xoá bộ lọc" khi đang có chữ ở ô Lớp/Khoá có thể đẩy lại giá trị cũ vào URL trong khoảng 400 ms (bảng nhấp nháy, có yêu cầu thừa; bấm Xuất Excel đúng lúc đó có thể xuất theo bộ lọc cũ). Phát hiện khi review bằng cách đọc code (`web/src/app/components/upskilling/upskilling-filter-bar.tsx`), e2e vẫn xanh vì Playwright tự thử lại.
+- **Thanh menu khung STAFF (đã sửa ở 1440 px, còn tràn ở 1200 đến 1355 px).** Nguyên nhân tràn 81 px ở 1440 px là mục menu cấp 1 thứ chín "Đào tạo bổ sung" của nhánh này. Đã gom "Ghép thực tập" và "Đào tạo bổ sung" thành nhóm thả xuống "Thực tập & đào tạo" (`web/src/config/menu.ts`): đo `scrollWidth`/`innerWidth` ở 1440 px trước 1521/1440, sau 1440/1440; có ca e2e "ở 1440x900 trang không tràn ngang và nút tài khoản STAFF nằm trong khung nhìn". Có thêm một quy tắc CSS khoảng cách menu dưới 1440 px (`web/src/app/components/layout/hr-shell.css`, `max-width: 1439px`: khoảng cách giữa mục 24 xuống 16 px, đệm hai bên thanh đầu trang 32 xuống 20 px), dùng chung cho HR, Mentor và STAFF; với nó ở 1366 px đo 1366/1366. **Còn tràn, có từ trước nhánh này và ngoài phạm vi DT-04**: ở 1280 px và 1200 px thanh menu STAFF vẫn tràn (đo 1355/1280 và 1355/1200) vì thanh menu desktop hiện từ 1200 px nhưng cần khoảng 1355 px. Đề xuất để người dùng quyết: nâng ngưỡng thu menu STAFF về nút menu lên khoảng 1360 px.
+- **Lỗi "Xoá bộ lọc" đẩy lại giá trị cũ trong khoảng 400 ms (đã sửa).** Trước đây bấm "Xoá bộ lọc" khi ô Lớp/Khoá đang có chữ có thể đẩy lại giá trị cũ vào URL (bảng nhấp nháy, yêu cầu thừa). Đã sửa trong `web/src/app/components/upskilling/upskilling-filter-bar.tsx` (ref `handled`, chỉ commit khi `debounced` vừa đổi). Ca e2e `xoá bộ lọc không đẩy lại giá trị lớp cũ lên URL hay API` đỏ trước khi sửa và xanh sau khi sửa. Ô Khoá nay nhận tới 255 ký tự (khớp `course_name VARCHAR(255)`), ô Lớp vẫn 100.
 - **Tên schema `learning.` gõ cứng** trong các câu SQL của `UpskillingQueryRepository`; trỏ sang schema khác (biến `LEARNING_DB_SCHEMA`) sẽ làm các truy vấn này hỏng.
 - **Chưa chạy thật**: xuất vượt 5000 ứng viên, lọc `IN_PROGRESS` riêng, giao diện với backend thật (ảnh chỉ là API giả).
 
@@ -221,21 +225,21 @@ Chỉ ghi điều đã thật sự thấy. Mục chưa có bằng chứng ghi r�
 | --- | --- | --- |
 | Chạy thật trên stack sống (2026-12-20) | đạt | Qua gateway 8080 + identity, profile, company, learning, mock 9000, Postgres docker, DB sạch `rikkei_dt04_run`, dữ liệu seed. Số liệu và kết quả điền vào [DT-04.http](DT-04.http): danh sách và bộ lọc, summary khớp bảng kỳ vọng seed, xuất Excel (đủ ba header qua gateway), lộ trình 200/404/400, 403 và 401 |
 | Seed chạy hai lần | đạt | Lần nào cũng ra `candidate_cohorts` 10, `enrollments` 15, `candidate_targets` 9, `gap_results` 72, `learning_paths` 1, `learning_path_steps` 3 |
-| Playwright `dt04-upskilling.visual` (chụp ảnh) | PASS | 3 passed (ba viewport); API giả |
-| Playwright `dt04-upskilling`, `dt03-learning-path`, `dt03-learning-path.visual`, `dn04-work-shell` | PASS | 43 passed, 0 failed (kết quả khi hoàn thành M4, ngày 2026-12-20); API giả |
-| Playwright `dt04-upskilling` + `dt03-learning-path` + `dn04-work-shell` (chạy lại ở rà soát cuối) | PASS | 2026-12-20: 40 passed, 0 failed; API giả |
-| `npm run type-check`, `npm run lint` | PASS | 2026-12-20 (chạy lại ở rà soát cuối): `type-check` sạch; `lint` 0 lỗi, 1 cảnh báo có sẵn ở `web/commitlint.config.mjs`, không thuộc DT-04 |
-| `mvn -f server/pom.xml clean test` toàn bộ | PASS | 2026-12-20: BUILD SUCCESS, 3057 test, 0 lỗi, 0 fail, 1 skipped (`SkillProfileReadConsistencyTest`, thiếu biến `HS01_TEST_DB_URL`, không thuộc DT-04). Theo module: api-gateway 65, common-core 58, ai-service 126, assessment 230, company 565, identity 349, internship 5, learning 724, profile 493, recruitment 442. Cụm lỗi nền cũ (GapAnalysisApiTest, Nt08LearningSecurityTest, 500 thiếu `-parameters`) không xuất hiện |
-| `npm run build` | PASS | 2026-12-20: exit 0, có route `/staff/upskilling` |
+| Playwright `dt04-upskilling` + `dt03-learning-path` + `dn04-work-shell` | PASS | 2026-12-21: 42 passed, 0 failed; API giả. Số này lấy từ lần chạy của task sửa lỗi sau review lần 2 (sau khi gom nhóm menu, sửa "Xoá bộ lọc", thêm hai ca e2e); các số cũ (43 và 40, ngày 2026-12-20) đã bị thay |
+| Playwright `dt04-upskilling.visual` (chụp ảnh) | đã chụp lại 24 ảnh | 2026-12-21, với `DT04_CAPTURE_SCREENSHOTS=1`; không đặt biến thì spec bị bỏ qua (chạy không biến cho 3 skipped). API giả |
+| `npm run type-check`, `npm run lint` | PASS | 2026-12-21 (task sửa lỗi): `type-check` sạch; `lint` 0 lỗi, 1 cảnh báo có sẵn ở `web/commitlint.config.mjs`, không thuộc DT-04 |
+| `mvn -f server/pom.xml clean test` toàn bộ | PASS | 2026-12-20 (trước hai bản sửa ngày 2026-12-21; **chưa chạy lại toàn repo sau đó**, chỉ có số learning-service ở dòng trên; số learning 724 ở đây là của lần này): BUILD SUCCESS, 3057 test, 0 lỗi, 0 fail, 1 skipped (`SkillProfileReadConsistencyTest`, thiếu biến `HS01_TEST_DB_URL`, không thuộc DT-04). Theo module: api-gateway 65, common-core 58, ai-service 126, assessment 230, company 565, identity 349, internship 5, learning 724, profile 493, recruitment 442. Cụm lỗi nền cũ (GapAnalysisApiTest, Nt08LearningSecurityTest, 500 thiếu `-parameters`) không xuất hiện |
+| `npm run build` | PASS | 2026-12-21 (task sửa lỗi): xanh. Lần 2026-12-20 exit 0, có route `/staff/upskilling` |
+| learning-service sau thêm bù cohort khi khởi động | PASS | 2026-12-21: 728 test, 0 lỗi, 0 fail (chỉ phạm vi learning-service, gồm `CohortStartupBackfillTest` mới) |
 | OpenAPI [dt04-openapi.yaml](dt04-openapi.yaml) | đạt | `npx @redocly/cli lint` báo hợp lệ, 0 lỗi, 2 cảnh báo cấu hình (thiếu `license`, server `localhost`) |
-| Ảnh màn hình | đạt, **ảnh API giả** | `docs/api/screenshots/DT-04/` có 24 ảnh (mục 7), không phải dữ liệu thật từ backend |
+| Ảnh màn hình | đạt, **ảnh API giả** | `docs/api/screenshots/DT-04/` có 24 ảnh (mục 7), chụp lại 2026-12-21 sau khi sửa menu; không phải dữ liệu thật từ backend |
 | Xuất vượt 5000, 503 danh mục lỗi trên stack | chưa có bằng chứng chạy thật | Chỉ có test tích hợp (mục 6) |
 
 ## 12. Checklist nộp PR
 
 - [ ] Nhánh `feature/DT-04-upskilling-tracking`, PR **vào `test`** (không vào `main`), tiêu đề bắt đầu `[DT-04]`; mô tả PR nêu rõ có sửa gateway (route `/api/v1/staff/upskilling`), thêm endpoint nội bộ ở profile-service (`GET /internal/profiles/{userId}/cohort`) và migration `V6__candidate_cohorts.sql`
-- [x] Có: cách chạy (mục 8), dữ liệu mẫu (`scripts/dt04/seed.sql`), OpenAPI (`dt04-openapi.yaml`), request mẫu có kết quả chạy thật (`DT-04.http`), ảnh màn hình `docs/api/screenshots/DT-04/` (ảnh API giả, ghi rõ trong mô tả PR)
+- [x] Có: cách chạy (mục 8), dữ liệu mẫu (`scripts/dt04/seed.sql`), OpenAPI (`dt04-openapi.yaml`), request mẫu có kết quả chạy thật (`DT-04.http`), ảnh màn hình `docs/api/screenshots/DT-04/` (ảnh là API giả, **phải ghi rõ trong mô tả PR khi mở PR**; mô tả PR chưa nằm trong repo)
 - [x] Không chạm `docs/mock-contract.md`, `docs/conventions.md`; không đưa service key ra frontend
-- [x] Tự chạy `mvn -f server/pom.xml clean test`, `npm run type-check`, `npm run lint`, `npm run build` rồi điền lại mục 11 (CI frontend chỉ chạy `type-check`)
-- [ ] Người dùng quyết định: khớp một phần hay khớp đúng cho `courseName`/`classCode`; chấp nhận hay xử lý các rủi ro ở mục 10 (đặc biệt cohort rỗng sau triển khai)
+- [ ] Chạy lại `mvn -f server/pom.xml clean test` toàn repo sau hai bản sửa ngày 2026-12-21 rồi điền lại mục 11 (hiện chỉ có số learning-service 728 test; `type-check`, `lint`, `build` và Playwright đã chạy lại, CI frontend chỉ chạy `type-check`)
+- [ ] Người dùng quyết định: khớp một phần hay khớp đúng cho `courseName`/`classCode`; chấp nhận hay xử lý các rủi ro ở mục 10 (thanh menu STAFF còn tràn ở 1200 đến 1355 px, có từ trước; cohort sau triển khai đã có bù khi khởi động, người triển khai cần biết cờ `LEARNING_COHORT_BACKFILL_ON_STARTUP`)
 - [ ] Một bạn trong nhóm review trước, mentor duyệt PR

@@ -3,7 +3,7 @@
 #
 # Chạy trước: Postgres, mock (9000), identity (profile dev), profile-service (profile dev + PROFILE_DEMO_DATA_ENABLED=true),
 # company-service (profile dev), learning-service, gateway (8080).
-# BẮT BUỘC: INTERNAL_SERVICE_KEY=dev-internal-key cho company, profile và learning.
+# INTERNAL_SERVICE_KEY phải GIỐNG NHAU ở company, profile và learning (mặc định cả ba đều là dev-internal-key, không đặt gì vẫn chạy; chỉ lỗi khi các giá trị khác nhau).
 # learning-service cần LMS_BASE_URL (mặc định http://localhost:9000) và LMS_SERVICE_KEY=dev-key.
 # Tài khoản mẫu: staff1@rikkeijobs.test <-> lms-st-001 (STAFF), hr1@rikkeijobs.test / Test@123 (HR),
 # candidate2@rikkeijobs.test <-> lms-sv-002 (CANDIDATE).
@@ -219,5 +219,8 @@ Authorization: Bearer {{candSso.response.body.accessToken}}
 GET {{gw}}/staff/upskilling/{{candA}}/learning-path
 Authorization: Bearer {{candSso.response.body.accessToken}}
 
-### 6.9 Không Authorization -> 401 (cả bốn endpoint)
+### 6.9 Không Authorization -> 401
+# Chỉ request danh sách dưới đây được chạy thật. Ba endpoint còn lại (summary, export, lộ trình) chỉ có test 401:
+# UpskillingApiTest#noTokenUnauthorized401 (danh sách và summary), UpskillingExportApiTest#noTokenUnauthorized401,
+# StaffLearningPathApiTest#noTokenUnauthorized401.
 GET {{gw}}/staff/upskilling

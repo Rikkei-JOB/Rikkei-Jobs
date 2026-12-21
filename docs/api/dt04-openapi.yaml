@@ -64,7 +64,7 @@ paths:
                     missingSkills:
                       - { skillId: 00000000-0000-0000-0001-000000000002, name: Spring Boot, gap: 25.00 }
                     enrollments:
-                      - course: { lmsCourseId: LMS-C-SPRING-01, name: Spring Boot cơ bản }
+                      - course: { lmsCourseId: LMS-C-SPRING-01, name: Spring Boot từ cơ bản }
                         progress: 40
                         score: null
                         status: IN_PROGRESS
@@ -200,7 +200,7 @@ paths:
                   - order: 1
                     skill: { id: 00000000-0000-0000-0001-000000000002, code: SPRING_BOOT, name: Spring Boot }
                     mandatory: true
-                    course: { lmsCourseId: LMS-C-SPRING-01, name: Spring Boot cơ bản, lessonHint: null }
+                    course: { lmsCourseId: LMS-C-SPRING-01, name: Spring Boot từ cơ bản, lessonHint: Ôn dependency injection và annotation cơ bản trước khi dựng ứng dụng Spring Boot. }
                     status: DOING
                     doneAt: null
                     enrollment:
@@ -229,8 +229,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
               example: { code: NOT_FOUND, message: Ứng viên chưa có lộ trình học }
-        '503':
-          $ref: '#/components/responses/ExternalUnavailable'
 components:
   securitySchemes:
     bearerAuth:
