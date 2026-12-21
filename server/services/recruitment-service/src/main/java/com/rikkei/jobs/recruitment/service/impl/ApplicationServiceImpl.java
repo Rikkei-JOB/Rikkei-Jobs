@@ -31,6 +31,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     private final ApplicationWriteService writer;
     private final ApplicationTransitionService transitions;
     private final ApplicationMapper mapper;
+    private final EmploymentRecordReadService employmentRecords;
     private final Clock clock;
 
     @Override
@@ -90,14 +91,15 @@ public class ApplicationServiceImpl implements ApplicationService {
         if (page < 1 || size < 1 || size > 100) throw new BadRequestException("Phân trang không hợp lệ.");
         var pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         var result = status == null ? applications.findByUserId(userId, pageable) : applications.findByUserIdAndStatus(userId, status, pageable);
-        return PageResponse.of(result, result.stream().map(mapper::summary).toList());
+        var confirmed = employmentRecords.confirmedAtByApplication(result.getContent());
+        return PageResponse.of(result, result.stream().map(a -> mapper.summary(a, confirmed.get(a.getId()))).toList());
     }
 
     @Override @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public ApplicationDetailResponse getOwn(UUID userId, UUID id) {
         var a = get(id);
         if (!a.getUserId().equals(userId)) throw new ForbiddenException("Bạn không có quyền xem đơn này.");
-        return mapper.detail(a, histories.findByApplicationIdOrderByCreatedAtAscIdAsc(id));
+        return mapper.detail(a, histories.findByApplicationIdOrderByCreatedAtAscIdAsc(id), employmentRecords.confirmedAt(a));
     }
 
     @Override

@@ -37,6 +37,38 @@ class HrApplicationReadApiTest extends ApplicationIntegrationSupport {
             .header("Authorization", hr)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
     }
 
+    @Test void hrSearchCombinesJobsWithinCompanyBeforePaginating() throws Exception {
+        UUID first = apply();
+        UUID secondJob = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        jdbc.update("""
+            insert into recruitment.applications
+                (id, user_id, job_id, job_title, company_id, company_name, cv_id, cv_snapshot_url, status, created_at, updated_at)
+            select ?, user_id, ?, 'Second job', company_id, company_name, cv_id, cv_snapshot_url, status,
+                created_at + interval '1 minute', updated_at
+            from recruitment.applications where id = ?
+            """, second, secondJob, first);
+        jdbc.update("""
+            insert into recruitment.applications
+                (id, user_id, job_id, job_title, company_id, company_name, cv_id, cv_snapshot_url, status, created_at, updated_at)
+            select ?, ?, ?, 'Foreign job', ?, company_name, cv_id, cv_snapshot_url, status, created_at, updated_at
+            from recruitment.applications where id = ?
+            """, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), first);
+        when(identities.getBatch(java.util.List.of(user))).thenReturn(Map.of(user,
+            new CandidateIdentity(user, "Nguyễn Đăng An", null)));
+
+        String hr = token(UUID.randomUUID(), Role.HR, company);
+        mvc.perform(get("/recruitment/hr/applications").param("q", " nguyen   dang ").param("size", "1")
+            .header("Authorization", hr)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+            .andExpect(jsonPath("$.items[0].id").value(second.toString()));
+        mvc.perform(get("/recruitment/hr/applications").param("q", "Nguyễn").param("size", "1").param("page", "2")
+            .header("Authorization", hr)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+            .andExpect(jsonPath("$.items[0].id").value(first.toString()));
+        mvc.perform(get("/recruitment/hr/applications").param("q", "dang").param("size", "1").param("page", "3")
+            .header("Authorization", hr)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+            .andExpect(jsonPath("$.items").isEmpty());
+    }
+
     @Test void detailAggregatesCurrentCandidateMatchRoundsAndHistory() throws Exception {
         UUID id = apply();
         transitions.transition(id, ApplicationStatus.SCREENING, UUID.randomUUID(), "Xem CV");

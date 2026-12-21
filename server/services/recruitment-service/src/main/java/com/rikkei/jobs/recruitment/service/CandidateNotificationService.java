@@ -48,7 +48,7 @@ public class CandidateNotificationService {
     public void statusChanged(Application application, UUID historyId, ApplicationStatus target, Instant now) {
         String label = switch (target) {
             case SUBMITTED -> "Đã gửi"; case SCREENING -> "Sàng lọc"; case INTERVIEW -> "Phỏng vấn";
-            case OFFER -> "Offer"; case HIRED -> "Nhận việc"; case REJECTED -> "Không đạt"; case WITHDRAWN -> "Đã rút";
+            case OFFER -> "Offer"; case HIRED -> "Đã nhận offer"; case REJECTED -> "Không đạt"; case WITHDRAWN -> "Đã rút";
         };
         String href = "/candidate/applications/" + application.getId();
         if (target == ApplicationStatus.OFFER) {
@@ -60,6 +60,14 @@ public class CandidateNotificationService {
             target == ApplicationStatus.OFFER ? "OFFER" : "APPLICATION_STATUS",
             target == ApplicationStatus.OFFER ? "Bạn có offer mới" : revoked ? "Offer đã được thu hồi" : "Cập nhật trạng thái ứng tuyển",
             application.getJobTitle() + " tại " + application.getCompanyName() + ": " + label + ".", href, now);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onboardingConfirmed(Application application, Instant confirmedAt) {
+        publish(application.getUserId(), application.getId(), "onboard:" + application.getId(),
+            "ONBOARDING_CONFIRMED", "Nhà tuyển dụng đã xác nhận đi làm",
+            application.getJobTitle() + " tại " + application.getCompanyName() + ". Xem chi tiết trong hồ sơ ứng tuyển.",
+            "/candidate/applications/" + application.getId(), confirmedAt);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

@@ -2,6 +2,7 @@ package com.rikkei.jobs.recruitment.controller;
 
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.dto.response.PageResponse;
+import com.rikkei.jobs.recruitment.dto.request.OnboardingFilter;
 import com.rikkei.jobs.recruitment.dto.response.HrApplicationSummaryResponse;
 import com.rikkei.jobs.recruitment.entity.ApplicationStatus;
 import com.rikkei.jobs.recruitment.service.HrApplicationReadService;
@@ -19,7 +20,8 @@ public class HrApplicationListController {
     public PageResponse<HrApplicationSummaryResponse> list(@AuthenticationPrincipal AuthPrincipal actor,
         @RequestParam(required = false) UUID jobId, @RequestParam(required = false) ApplicationStatus status,
         @RequestParam(required = false) String q,
+        @RequestParam(required = false) OnboardingFilter onboarding,
         @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
-        return service.listHr(actor, jobId, status, page, size, q);
+        return service.listHr(actor, jobId, status, page, size, q, onboarding);
     }
 }
