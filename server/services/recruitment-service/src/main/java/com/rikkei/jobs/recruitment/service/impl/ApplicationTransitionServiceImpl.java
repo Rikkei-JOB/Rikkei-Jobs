@@ -26,14 +26,14 @@ public class ApplicationTransitionServiceImpl implements ApplicationTransitionSe
     @Override @Transactional
     public Application transition(UUID id, ApplicationStatus target, UUID actorId, String note) {
         var a = locked(id);
-        if (target == ApplicationStatus.WITHDRAWN && !a.getUserId().equals(actorId)) throw new ForbiddenException("Chỉ chủ đơn được rút đơn.");
+        if (target == ApplicationStatus.WITHDRAWN && !a.getUserId().equals(actorId)) throw new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển.");
         return change(a, target, actorId, note);
     }
 
     @Override @Transactional
     public Application withdraw(UUID id, UUID userId, String reason) {
         var a = locked(id);
-        if (!a.getUserId().equals(userId)) throw new ForbiddenException("Bạn không có quyền rút đơn này.");
+        if (!a.getUserId().equals(userId)) throw new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển.");
         if (reason == null || reason.isBlank() || reason.strip().length() > 1000) throw new BadRequestException("Lý do rút đơn phải từ 1 đến 1.000 ký tự.");
         return change(a, ApplicationStatus.WITHDRAWN, userId, reason.strip());
     }

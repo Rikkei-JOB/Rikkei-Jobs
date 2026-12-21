@@ -98,7 +98,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public ApplicationDetailResponse getOwn(UUID userId, UUID id) {
         var a = get(id);
-        if (!a.getUserId().equals(userId)) throw new ForbiddenException("Bạn không có quyền xem đơn này.");
+        if (!a.getUserId().equals(userId)) throw new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển.");
         return mapper.detail(a, histories.findByApplicationIdOrderByCreatedAtAscIdAsc(id), employmentRecords.confirmedAt(a));
     }
 
@@ -115,7 +115,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         boolean owner = actor.getRole() == Role.CANDIDATE && a.getUserId().equals(actor.getUserId());
         boolean hr = actor.getRole() == Role.HR && a.getCompanyId().equals(actor.getCompanyId());
         boolean staff = actor.getRole() == Role.STAFF || actor.getRole() == Role.ADMIN;
-        if (actor.getRole() == Role.HR && !hr) throw new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển.");
+        if ((actor.getRole() == Role.HR && !hr) || (actor.getRole() == Role.CANDIDATE && !owner)) throw new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển.");
         if (!owner && !hr && !staff) throw new ForbiddenException("Bạn không có quyền xem CV của đơn này.");
         return snapshots.read(id);
     }
