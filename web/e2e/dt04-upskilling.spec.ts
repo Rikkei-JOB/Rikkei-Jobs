@@ -206,8 +206,10 @@ test("xuất Excel: thiếu Content-Disposition vẫn tải với tên upskillin
 
 test("menu STAFF có mục Đào tạo bổ sung", async ({ page }) => {
   await upskillingFixtures(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/staff/upskilling");
-  await expect(page.getByRole("link", { name: "Đào tạo bổ sung" }).filter({ visible: true }).first()).toBeVisible();
+  await page.getByRole("navigation", { name: "Menu cán bộ", exact: true }).getByRole("button", { name: "Thực tập & đào tạo", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Đào tạo bổ sung", exact: true })).toBeVisible();
 });
 
 for (const role of ["HR", "CANDIDATE"] as const) {
@@ -219,3 +221,38 @@ for (const role of ["HR", "CANDIDATE"] as const) {
     expect(fx.pathUrls).toHaveLength(0);
   });
 }
+
+test("xoá bộ lọc không đẩy lại giá trị lớp cũ lên URL hay API", async ({ page }) => {
+  const fx = await upskillingFixtures(page);
+  await page.goto("/staff/upskilling");
+  await expect(bodyRows(page)).toHaveCount(20);
+  await page.getByLabel("Lớp", { exact: true }).fill("WEB-02");
+  await expect(page).toHaveURL(/classCode=WEB-02/);
+  await expect(bodyRows(page)).toHaveCount(10);
+
+  await page.getByRole("button", { name: "Xoá bộ lọc" }).click();
+  await expect(page).not.toHaveURL(/classCode/);
+  const clearedAt = fx.listUrls.length;
+
+  // Chờ cố định có chủ đích (> 400ms debounce), kiểm liên tục: classCode không được quay lại.
+  const deadline = Date.now() + 900;
+  while (Date.now() < deadline) {
+    expect(page.url()).not.toMatch(/classCode/);
+    await page.waitForTimeout(50);
+  }
+  expect(fx.listUrls.slice(clearedAt).filter((u) => u.searchParams.get("classCode"))).toHaveLength(0);
+  await expect(page.getByLabel("Lớp", { exact: true })).toHaveValue("");
+});
+
+test("ở 1440x900 trang không tràn ngang và nút tài khoản STAFF nằm trong khung nhìn", async ({ page }) => {
+  await upskillingFixtures(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/staff/upskilling");
+  await expect(bodyRows(page)).toHaveCount(20);
+  const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: innerWidth }));
+  expect(overflow.scroll).toBeLessThanOrEqual(overflow.inner);
+  const box = await page.getByRole("button", { name: "Tài khoản cán bộ" }).boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(1440);
+});

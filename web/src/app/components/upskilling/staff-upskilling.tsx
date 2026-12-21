@@ -8,9 +8,9 @@ import { UpskillingTopSkillsChart } from "@/app/components/upskilling/upskilling
 import { UpskillingTable } from "@/app/components/upskilling/upskilling-table";
 import { useUpskillingFilters } from "@/app/components/upskilling/use-upskilling-filters";
 
-/** Khung màn "Đào tạo bổ sung" của cán bộ; các khối con được gắn vào ở các task sau. */
+/** Màn "Đào tạo bổ sung" của cán bộ: thẻ số, biểu đồ, bộ lọc, bảng ứng viên và ngăn kéo lộ trình. */
 export function StaffUpskilling() {
-  // Nối bộ lọc trong URL; các khối con sẽ nhận giá trị này qua props.
+  // Bộ lọc nằm trong URL; nút xuất Excel dùng đúng bộ lọc đang áp.
   const { filters } = useUpskillingFilters();
 
   return (

@@ -9,8 +9,11 @@ const viewports = [
   { name: "mobile", width: 390, height: 844 },
 ];
 
-// Chỉ ghi vào thư mục DT-04, không đụng ảnh của task khác.
-const output = path.resolve("../docs/api/screenshots/DT-04");
+// Chỉ ghi vào thư mục DT-04, tính từ vị trí file spec nên không phụ thuộc thư mục đang đứng.
+const output = path.resolve(__dirname, "../../docs/api/screenshots/DT-04");
+
+// Chỉ chụp khi chủ động bật, để chạy cả bộ test không ghi đè ảnh tài liệu.
+test.skip(process.env.DT04_CAPTURE_SCREENSHOTS !== "1", "Bỏ qua chụp ảnh: đặt DT04_CAPTURE_SCREENSHOTS=1 để sinh lại ảnh DT-04.");
 const PAGE = "/staff/upskilling";
 
 const bodyRows = (page: Page) => page.getByRole("region", { name: "Danh sách ứng viên đào tạo bổ sung" }).locator("tbody tr");
@@ -23,15 +26,10 @@ async function capture(page: Page, viewport: { name: string; width: number }, st
     let label = document.getElementById("fixture-capture-label");
     if (!label) { label = document.createElement("div"); label.id = "fixture-capture-label"; document.body.append(label); }
     label.textContent = `API fixture · ${width}px`;
-    label.style.cssText = "position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:1000;background:#18233a;color:white;padding:3px 8px;border-radius:4px;font:11px/16px sans-serif;pointer-events:none";
+    label.style.cssText = "position:fixed;bottom:8px;left:8px;z-index:1000;background:#18233a;color:white;padding:3px 8px;border-radius:4px;font:11px/16px sans-serif;pointer-events:none";
   }, viewport.width);
-  // Kiểm không tràn ngang ở vùng nội dung chính. Thanh đầu trang của khung STAFF hiện tràn ~81px ở 1440px
-  // (lỗi bố cục khung dùng chung, ngoài phạm vi DT-04) nên không đưa vào điều kiện kiểm.
-  expect(await page.evaluate(() => {
-    const main = document.querySelector("main");
-    if (!main) return false;
-    return main.scrollWidth <= main.clientWidth && main.getBoundingClientRect().right <= innerWidth;
-  })).toBe(true);
+  // Kiểm cả trang (kể cả thanh đầu trang) không tràn ngang.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: path.join(output, `${viewport.name}-${state}.png`), animations: "disabled" });
   if (viewport.name === "desktop") {
     await page.screenshot({ path: path.join(output, `${viewport.name}-${state}-full.png`), fullPage: true, animations: "disabled" });

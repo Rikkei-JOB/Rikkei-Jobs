@@ -19,18 +19,22 @@ const STATUS_OPTIONS = [
 
 interface TextFilterProps {
   label: string;
+  /** Độ dài tối đa khớp cột tương ứng ở backend. */
+  maxLength: number;
   /** Giá trị đang áp trong URL. */
   value: string;
   onCommit(value: string): void;
 }
 
 /** Ô chữ: gõ xong 400ms mới đẩy lên URL; URL đổi từ ngoài (mở link, xoá bộ lọc) thì đồng bộ lại ô. */
-function TextFilter({ label, value, onCommit }: TextFilterProps) {
+function TextFilter({ label, value, maxLength, onCommit }: TextFilterProps) {
   const id = useId();
   const [text, setText] = useState(value);
   const debounced = useDebouncedValue(text, 400);
   // Giá trị gần nhất do chính ô này đẩy lên URL, để không ghi đè chữ đang gõ dở khi URL cập nhật theo.
   const pushed = useRef(value);
+  // Giá trị debounce đã xử lý, để mỗi lần debounce đổi chỉ commit đúng một lần.
+  const handled = useRef(debounced);
 
   useEffect(() => {
     if (value !== pushed.current) {
@@ -40,7 +44,10 @@ function TextFilter({ label, value, onCommit }: TextFilterProps) {
   }, [value]);
 
   useEffect(() => {
-    // Chỉ đẩy khi giá trị debounce đã bắt kịp chữ trong ô (tránh đẩy lại giá trị cũ sau khi xoá bộ lọc).
+    // Chỉ commit khi chính `debounced` vừa đổi (do người dùng gõ). Khi URL đổi từ ngoài (xoá bộ lọc),
+    // `debounced` còn giá trị cũ nên không được đẩy lại lên URL.
+    if (debounced === handled.current) return;
+    handled.current = debounced;
     if (debounced !== text) return;
     const next = debounced.trim();
     if (next === value) return;
@@ -51,7 +58,7 @@ function TextFilter({ label, value, onCommit }: TextFilterProps) {
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} type="text" value={text} maxLength={100} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+      <Input id={id} type="text" value={text} maxLength={maxLength} onChange={(e) => setText(e.target.value)} autoComplete="off" />
     </div>
   );
 }
@@ -82,8 +89,8 @@ export function UpskillingFilterBar() {
   return (
     <section aria-label="Bộ lọc ứng viên" className="rounded-xl border border-border bg-card p-4">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <TextFilter label="Lớp" value={filters.classCode ?? ""} onCommit={(v) => setFilters({ classCode: v })} />
-        <TextFilter label="Khoá" value={filters.courseName ?? ""} onCommit={(v) => setFilters({ courseName: v })} />
+        <TextFilter label="Lớp" maxLength={100} value={filters.classCode ?? ""} onCommit={(v) => setFilters({ classCode: v })} />
+        <TextFilter label="Khoá" maxLength={255} value={filters.courseName ?? ""} onCommit={(v) => setFilters({ courseName: v })} />
         <div className="space-y-1.5">
           <Label htmlFor={statusId}>Trạng thái</Label>
           <SelectMenu

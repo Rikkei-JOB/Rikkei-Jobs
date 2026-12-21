@@ -123,10 +123,11 @@ export const ROLE_NAV_GROUPS: Partial<Record<Role, NavGroup[]>> = {
   STAFF: [
     { label: "Tổng quan", items: pick("STAFF", "/staff") },
     { label: "Duyệt", items: pick("STAFF", "/staff/profile-reviews", "/staff/jobs", "/staff/contact-requests") },
-    ...pick("STAFF", "/staff/recruitment-board", "/staff/applications", "/staff/companies", "/staff/internship-placements", "/staff/upskilling", "/staff/recruitment-report").map((item) => ({
+    ...pick("STAFF", "/staff/recruitment-board", "/staff/applications", "/staff/companies", "/staff/recruitment-report").map((item) => ({
       label: item.label,
       items: [item],
     })),
+    { label: "Thực tập & đào tạo", items: pick("STAFF", "/staff/internship-placements", "/staff/upskilling") },
     { label: "Hệ thống", items: pick("STAFF", "/staff/sync", "/staff/reports", "/staff/contact-access-logs") },
   ],
   // Nhóm mục ở sidebar quản trị (AdminShell).

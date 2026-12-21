@@ -56,7 +56,7 @@ async function signIn(page: Page, role: TestRole) {
   });
 }
 
-test("staff desktop menu has direct links and two dropdown groups", async ({ page }) => {
+test("staff desktop menu has direct links and three dropdown groups", async ({ page }) => {
   await signIn(page, "STAFF");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/staff");
@@ -64,11 +64,14 @@ test("staff desktop menu has direct links and two dropdown groups", async ({ pag
   const nav = page.getByRole("navigation", { name: "Menu cán bộ", exact: true });
   await expect(nav).toBeVisible();
 
-  for (const label of ["Tổng quan", "Đơn ứng tuyển", "Doanh nghiệp", "Ghép thực tập"]) {
+  for (const label of ["Tổng quan", "Đơn ứng tuyển", "Doanh nghiệp"]) {
     await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole("button", { name: "Duyệt", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Thực tập & đào tạo", exact: true })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Hệ thống", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button")).toHaveCount(3);
+  await expect(nav.getByRole("link", { name: "Ghép thực tập", exact: true })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Tổng quan", exact: true })).toHaveAttribute("aria-current", "page");
 
   // Không còn thanh bên quản trị hay các nhóm rail cũ của cán bộ.
@@ -92,6 +95,14 @@ test("staff dropdown opens, navigates and marks the group current", async ({ pag
   await page.getByRole("menuitem", { name: "Duyệt JD", exact: true }).click();
   await expect(page).toHaveURL(/\/staff\/jobs$/);
   await expect(reviewButton).toHaveAttribute("data-current", "");
+
+  // Nhóm "Thực tập & đào tạo": mở, đi tới Đào tạo bổ sung và nhóm được đánh dấu đang chọn.
+  const trainingButton = nav.getByRole("button", { name: "Thực tập & đào tạo", exact: true });
+  await trainingButton.click();
+  await expect(page.getByRole("menuitem", { name: "Ghép thực tập", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Đào tạo bổ sung", exact: true }).click();
+  await expect(page).toHaveURL(/\/staff\/upskilling$/);
+  await expect(trainingButton).toHaveAttribute("data-current", "");
 
   // Mở nhóm "Hệ thống" rồi bấm Escape phải đóng menu thả xuống.
   await nav.getByRole("button", { name: "Hệ thống", exact: true }).click();
@@ -166,6 +177,7 @@ test("staff mobile menu lists every item with group headings", async ({ page }) 
     await expect(mobileNav.getByRole("link", { name: label, exact: true })).toBeVisible();
   }
   await expect(mobileNav.getByText("Duyệt", { exact: true })).toBeVisible();
+  await expect(mobileNav.getByText("Thực tập & đào tạo", { exact: true })).toBeVisible();
   await expect(mobileNav.getByText("Hệ thống", { exact: true })).toBeVisible();
 
   await expect(mobileNav.getByRole("link", { name: "Báo cáo tuyển dụng", exact: true }))
