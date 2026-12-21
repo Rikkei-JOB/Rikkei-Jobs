@@ -54,7 +54,7 @@ export function JobDetailPage({ jobId, basePath }: { jobId: string; basePath: st
               <CompanySummary company={job.company} />
             </aside>
           </div>
-          <div className="jb-mobile-apply"><JobApplyAction job={job} /><SaveJobButton jobId={job.id} jobTitle={job.title} large /></div>
+          <div className="jb-mobile-apply"><JobApplyAction job={job} mobile /><SaveJobButton jobId={job.id} jobTitle={job.title} large /></div>
         </>}
     </div>
   </div>;

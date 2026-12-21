@@ -36,6 +36,10 @@ Lương là **số nguyên dương VND/tháng gross**. API nhận `salary: 12000
 
 Form HR nhận lương có hoặc không có dấu phân cách nghìn (`12.000.000` hoặc `12000000`) và gửi cùng số nguyên `12000000`. Chi tiết HR đọc lại `onboardConfirmedAt` từ DB để ẩn nút xác nhận sau khi tải lại trang.
 
+Danh sách và chi tiết đơn trả `onboardConfirmedAt` từ bản ghi việc làm cho HR, STAFF và ứng viên xem đơn của mình. Với ADMIN, trường này là null. Mã `HIRED` tiếp tục đánh dấu offer đã được nhận. Giao diện hiển thị **Đã nhận offer** khi `onboardConfirmedAt` còn null và **Đã xác nhận đi làm** khi HR đã xác nhận.
+
+Danh sách HR và bảng tuyển dụng nhận bộ lọc `onboarding=PENDING` hoặc `onboarding=CONFIRMED`. Khi HR xác nhận lần đầu, hệ thống tạo một thông báo `ONBOARDING_CONFIRMED` trong ứng dụng, trỏ tới chi tiết hồ sơ của ứng viên. Thao tác lặp trả lại thời điểm cũ.
+
 ## Quy tắc và quyền
 
 | Thao tác | Điều kiện | Kết quả |

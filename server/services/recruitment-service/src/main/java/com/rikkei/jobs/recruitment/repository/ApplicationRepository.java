@@ -28,8 +28,28 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
     @Query("select a from Application a where a.id = :id")
     Optional<Application> findForUpdate(@Param("id") UUID id);
 
-    @Query("select a from Application a where (:companyId is null or a.companyId = :companyId) "
-        + "and (:jobId is null or a.jobId = :jobId) and (:status is null or a.status = :status)")
+    String VISIBLE_APPLICATIONS = """
+        from Application a
+        where (:companyId is null or a.companyId = :companyId)
+          and (:jobId is null or a.jobId = :jobId)
+          and (:status is null or a.status = :status)
+          and (:onboardConfirmed is null
+            or (:onboardConfirmed = true and exists (
+                select e.id from EmploymentRecord e where e.applicationId = a.id and e.confirmedAt is not null))
+            or (:onboardConfirmed = false and not exists (
+                select e.id from EmploymentRecord e where e.applicationId = a.id and e.confirmedAt is not null)))
+        """;
+
+    @Query("select a " + VISIBLE_APPLICATIONS)
     Page<Application> findVisible(@Param("companyId") UUID companyId, @Param("jobId") UUID jobId,
-        @Param("status") ApplicationStatus status, Pageable page);
+        @Param("status") ApplicationStatus status, @Param("onboardConfirmed") Boolean onboardConfirmed, Pageable page);
+
+    interface ApplicantRef {
+        UUID getId();
+        UUID getUserId();
+    }
+
+    @Query("select a.id as id, a.userId as userId " + VISIBLE_APPLICATIONS)
+    List<ApplicantRef> findVisibleApplicantRefs(@Param("companyId") UUID companyId, @Param("jobId") UUID jobId,
+        @Param("status") ApplicationStatus status, @Param("onboardConfirmed") Boolean onboardConfirmed, Sort sort);
 }

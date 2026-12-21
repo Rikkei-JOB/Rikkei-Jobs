@@ -5,6 +5,7 @@ import com.rikkei.jobs.common.config.security.principle.*;
 import com.rikkei.jobs.recruitment.client.*;
 import com.rikkei.jobs.recruitment.config.RecruitmentDependencyException;
 import com.rikkei.jobs.recruitment.dto.integration.JobApplicationContext;
+import com.rikkei.jobs.recruitment.dto.request.OnboardingFilter;
 import com.rikkei.jobs.recruitment.entity.ApplicationStatus;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -30,25 +31,32 @@ public class JobBoardService {
     private static final List<ApplicationStatus> STATUSES=List.of(ApplicationStatus.SUBMITTED,ApplicationStatus.SCREENING,
         ApplicationStatus.INTERVIEW,ApplicationStatus.OFFER,ApplicationStatus.HIRED,ApplicationStatus.REJECTED);
     public record Card(UUID applicationId,String candidateName,BigDecimal matchScore,Instant matchComputedAt,
-        boolean matchStale,Instant appliedAt,Instant nextInterviewAt) {}
+        boolean matchStale,Instant appliedAt,Instant nextInterviewAt,Instant onboardConfirmedAt) {}
     public record Column(ApplicationStatus status,long count,boolean hasMore,String nextCursor,List<Card> items) {}
     public record Board(UUID jobId,String jobTitle,UUID companyId,String companyName,boolean readOnly,
         long withdrawnCount,boolean matchDataAvailable,List<Column> columns) {}
     public record Refresh(int processed,int total,int failedCount,String nextCursor,boolean done) {}
 
     public Board board(AuthPrincipal actor,UUID job,String bearer,String q,BigDecimal min,BigDecimal max,
-        String matchState,int limit,ApplicationStatus status,String cursor) {
+        String matchState,int limit,ApplicationStatus status,String cursor,OnboardingFilter onboarding) {
         var context=authorize(actor,job); limit(limit);
+        if (onboarding != null && status != null && status != ApplicationStatus.HIRED) throw invalid();
+        var selectedStatus = onboarding == null ? status : ApplicationStatus.HIRED;
         String state=matchState==null?"ALL":matchState;
         if(!Set.of("ALL","AVAILABLE","MISSING","STALE").contains(state)
             || min!=null&&(min.signum()<0 || min.compareTo(BigDecimal.valueOf(100))>0)
             || max!=null&&(max.signum()<0 || max.compareTo(BigDecimal.valueOf(100))>0)
             || min!=null&&max!=null&&min.compareTo(max)>0) throw invalid();
         String query=normalize(q);
-        String scope=digest(job+"|"+query+"|"+decimal(min)+"|"+decimal(max)+"|"+state+"|"+limit);
+        String scope=digest(job+"|"+query+"|"+decimal(min)+"|"+decimal(max)+"|"+state+"|"+limit
+            +(onboarding==null?"":"|"+onboarding));
         String[] anchor=cursor==null?null:decode(cursor,scope);
-        if(anchor!=null&&(status==null || anchor.length!=4 || !status.name().equals(anchor[1]))) throw invalid();
+        if(anchor!=null&&(selectedStatus==null || anchor.length!=4 || !selectedStatus.name().equals(anchor[1]))) throw invalid();
         var rows=repository.rows(job,clock.instant());
+        if (onboarding != null) {
+            rows = rows.stream().filter(row -> row.status() == ApplicationStatus.HIRED
+                && (row.onboardConfirmedAt() != null) == (onboarding == OnboardingFilter.CONFIRMED)).toList();
+        }
         var users=rows.stream().map(JobBoardRepository.Row::userId).distinct().toList();
         var names=new HashMap<UUID,CandidateIdentity>(); var scores=new HashMap<UUID,MatchScoreBatchClient.Score>();
         boolean available=true;
@@ -72,22 +80,22 @@ public class JobBoardService {
                 && (max==null || score!=null&&score.score().compareTo(max)<=0);
         }).toList();
         var columns=new ArrayList<Column>();var displayed=new ArrayList<>(STATUSES);
-        if(status==ApplicationStatus.WITHDRAWN)displayed.add(status);
+        if(selectedStatus==ApplicationStatus.WITHDRAWN)displayed.add(selectedStatus);
         for(var column:displayed) {
             var all=filtered.stream().filter(r->r.status()==column).toList();
             var remaining=all;
-            if(anchor!=null && column==status) {
+            if(anchor!=null && column==selectedStatus) {
                 try {
                     Instant after=Instant.parse(anchor[2]);UUID id=UUID.fromString(anchor[3]);
                     remaining=all.stream().filter(r->r.appliedAt().isBefore(after)
                         || r.appliedAt().equals(after)&&r.applicationId().toString().compareTo(id.toString())<0).toList();
                 } catch(java.time.format.DateTimeParseException | IllegalArgumentException ex){throw invalid();}
             }
-            var selected=status!=null && column!=status?List.<JobBoardRepository.Row>of():remaining.subList(0,Math.min(limit,remaining.size()));
+            var selected=selectedStatus!=null && column!=selectedStatus?List.<JobBoardRepository.Row>of():remaining.subList(0,Math.min(limit,remaining.size()));
             boolean more=!selected.isEmpty() && remaining.size()>selected.size();
             String next=null;
             if(more){var last=selected.getLast();next=encode(scope,column.name(),last.appliedAt().toString(),last.applicationId().toString());}
-            var items=selected.stream().map(r->{var score=scores.get(r.userId());return new Card(r.applicationId(),names.get(r.userId()).fullName(),score==null?null:score.score(),score==null?null:score.computedAt(),score!=null&&score.stale(),r.appliedAt(),r.nextInterviewAt());}).toList();
+            var items=selected.stream().map(r->{var score=scores.get(r.userId());return new Card(r.applicationId(),names.get(r.userId()).fullName(),score==null?null:score.score(),score==null?null:score.computedAt(),score!=null&&score.stale(),r.appliedAt(),r.nextInterviewAt(),r.onboardConfirmedAt());}).toList();
             columns.add(new Column(column,all.size(),more,next,items));
         }
         return new Board(job,context.jobTitle(),context.companyId(),context.companyName(),actor.getRole()==Role.STAFF,

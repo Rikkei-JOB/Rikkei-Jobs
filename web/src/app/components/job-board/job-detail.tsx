@@ -14,15 +14,15 @@ export const jobHref = (basePath: string, id: string) => `${basePath}/${encodeUR
 export const companyHref = (id: string) => `/companies/${encodeURIComponent(id)}`;
 
 /** Nút ứng tuyển: dùng ApplyButton (DN-04) có sẵn hộp chọn CV; API công khai chỉ trả tin còn hạn. */
-export function JobApplyAction({ job }: { job: BoardJobDetail }) {
-  return <div className="career"><ApplyButton jobId={job.id} jobTitle={job.title} companyName={job.company.name} acceptingApplications /></div>;
+export function JobApplyAction({ job, mobile, loginReturnTo }: { job: BoardJobDetail; mobile?: boolean; loginReturnTo?: string }) {
+  return <div className="career"><ApplyButton jobId={job.id} jobTitle={job.title} companyName={job.company.name} acceptingApplications mobile={mobile} loginReturnTo={loginReturnTo} /></div>;
 }
 
 /**
  * Chi tiết tin. `preview`: khung xem nhanh bên phải trang danh sách (tiêu đề dính trên cùng, có link mở trang riêng).
  * `page`: trang chi tiết, thông tin công ty nằm ở cột bên.
  */
-export function JobDetailView({ job, basePath, variant }: { job: BoardJobDetail; basePath: string; variant: "preview" | "page" }) {
+export function JobDetailView({ job, basePath, variant, loginReturnTo }: { job: BoardJobDetail; basePath: string; variant: "preview" | "page"; loginReturnTo?: string }) {
   const TitleTag = variant === "page" ? "h1" : "h2";
   return <article aria-label={job.title}>
     <header className="jb-detail-head">
@@ -30,7 +30,7 @@ export function JobDetailView({ job, basePath, variant }: { job: BoardJobDetail;
         <div><Link href={companyHref(job.company.id)}>{job.company.name}</Link>{job.company.industry && <div className="jb-meta"><span>{job.company.industry}</span></div>}</div></div>
       <TitleTag className="jb-detail-title">{variant === "preview" ? <Link href={jobHref(basePath, job.id)}>{job.title}</Link> : job.title}</TitleTag>
       <Salary job={job} />
-      <div className="jb-actions"><JobApplyAction job={job} /><SaveJobButton jobId={job.id} jobTitle={job.title} large /></div>
+      <div className="jb-actions"><JobApplyAction job={job} loginReturnTo={loginReturnTo} /><SaveJobButton jobId={job.id} jobTitle={job.title} large /></div>
     </header>
     <div className="jb-detail-body">
       <JobMatchPanel jobId={job.id} />

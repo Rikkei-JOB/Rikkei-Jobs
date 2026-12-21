@@ -6,11 +6,13 @@ import { BriefcaseBusiness } from "lucide-react";
 import { useAuthGuard } from "@/hooks/use-auth-guard";
 import { applicationLinks } from "@/config/application-status";
 import { ApplyDialog } from "./apply-dialog";
+import { clearApplicationCvReturn, useApplicationCvReturn } from "./application-cv-return";
 
 export function ApplyEntry() {
   const allowed = useAuthGuard({ roles: ["CANDIDATE"] });
   const jobId = useSearchParams().get("jobId");
   const router = useRouter();
+  const cvReturn = useApplicationCvReturn(jobId, "entry");
   if (!allowed) return null;
 
   return (
@@ -36,11 +38,19 @@ export function ApplyEntry() {
         ) : (
           <ApplyDialog
             jobId={jobId}
+            source="entry"
+            cvReturn={cvReturn}
             open
             onOpenChange={(open) => {
-              if (!open) router.push("/candidate/applications");
+              if (!open) {
+                if (cvReturn) clearApplicationCvReturn(cvReturn);
+                router.push("/candidate/applications");
+              }
             }}
-            onApplied={(a) => router.push(`/candidate/applications/${a.id}`)}
+            onApplied={(a) => {
+              if (cvReturn) clearApplicationCvReturn(cvReturn);
+              router.push(`/candidate/applications/${a.id}`);
+            }}
           />
         )}
       </div>

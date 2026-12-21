@@ -1,4 +1,5 @@
 import type { ApplicationStatus } from "@/interface/application";
+import type { OnboardingFilter } from "@/interface/hr-application";
 import { api } from "./api";
 export const BOARD_STATUSES: ApplicationStatus[] = [
   "SUBMITTED",
@@ -16,6 +17,7 @@ export interface BoardCard {
   matchStale: boolean;
   appliedAt: string;
   nextInterviewAt: string | null;
+  onboardConfirmedAt?: string | null;
 }
 export interface BoardColumn {
   status: ApplicationStatus;
@@ -35,6 +37,7 @@ export interface RecruitmentBoard {
   columns: BoardColumn[];
 }
 export interface BoardFilters {
+  onboarding?: OnboardingFilter;
   q?: string;
   minScore?: string;
   maxScore?: string;

@@ -173,6 +173,14 @@ paths:
       parameters:
         - $ref: '#/components/parameters/JobId'
         - $ref: '#/components/parameters/Status'
+        - name: q
+          in: query
+          description: Tìm tên ứng viên có dấu hoặc không dấu trong công ty. Có thể giới hạn theo jobId.
+          schema: { type: string, maxLength: 200 }
+        - name: onboarding
+          in: query
+          description: Lọc hồ sơ đã nhận offer theo trạng thái xác nhận đi làm. Bỏ status hoặc dùng status HIRED.
+          schema: { type: string, enum: [PENDING, CONFIRMED] }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
       responses:
@@ -281,6 +289,7 @@ components:
         status: { $ref: '#/components/schemas/Status' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        onboardConfirmedAt: { type: string, format: date-time, nullable: true, description: Thời điểm HR xác nhận đi làm }
     Candidate:
       type: object
       required: [userId, fullName, email]

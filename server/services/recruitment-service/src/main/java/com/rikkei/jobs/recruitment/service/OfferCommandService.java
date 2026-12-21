@@ -34,6 +34,7 @@ public class OfferCommandService {
     private final ApplicationTransitionService transitions;
     private final Clock clock;
     private final InterviewQueryService interviewQueries;
+    private final CandidateNotificationService candidateNotifications;
     private final com.rikkei.jobs.recruitment.repository.ApplicationStatusHistoryRepository histories;
     private static final java.time.ZoneId VIETNAM = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -144,10 +145,12 @@ public class OfferCommandService {
         var record = employmentRecords.findByApplicationId(applicationId)
             .orElseThrow(() -> new ConflictException("Chưa có bản ghi việc làm."));
         if (record.getConfirmedAt() == null) {
-            if (clock.instant().atZone(VIETNAM).toLocalDate().isBefore(offer.getStartDate()))
+            var confirmedAt = clock.instant();
+            if (confirmedAt.atZone(VIETNAM).toLocalDate().isBefore(offer.getStartDate()))
                 throw new ConflictException("Chỉ có thể xác nhận đi làm từ ngày bắt đầu theo giờ Việt Nam.");
-            record.setConfirmedAt(clock.instant());
+            record.setConfirmedAt(confirmedAt);
             employmentRecords.saveAndFlush(record);
+            candidateNotifications.onboardingConfirmed(application, confirmedAt);
         }
         return EmploymentRecordResponse.from(record, application.getCompanyName());
     }

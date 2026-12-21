@@ -12,7 +12,7 @@ import type { Offer } from "@/interface/offer";
 import { ApiError, getErrorMessage } from "@/services/api";
 import { offerService } from "@/services/offer.service";
 import { applicationService } from "@/services/application.service";
-import { formatApplicationDate } from "@/config/application-status";
+import { ONBOARDING_CONFIRMED_LABEL, formatApplicationDate } from "@/config/application-status";
 import { SwitchAccountButton } from "../auth/switch-account-button";
 import { useJourneyNow } from "../applications/use-journey-now";
 import { OfferStatusBadge } from "./offer-status-badge";
@@ -47,6 +47,8 @@ function OfferDetail({ id }: { id: string }) {
     await client.cancelQueries({ queryKey: key, exact: true });
     client.setQueryData(key, value);
     void client.invalidateQueries({ queryKey: ["candidate-offers"] });
+    void client.invalidateQueries({ queryKey: ["candidate-application", user?.id, token, value.applicationId] });
+    void client.invalidateQueries({ queryKey: ["candidate-applications"] });
   }
   // Reconciliation is a bounded read, not an online-paused query/retry loop.
   async function refresh() { return offerService.detail(id); }
@@ -58,7 +60,11 @@ function OfferDetail({ id }: { id: string }) {
     {offer && <div className="journey-stack"><section className="journey-card"><div className="journey-card-top"><div><div className="journey-eyebrow">Thư mời nhận việc</div><h1>{offer.position}</h1>{context.data?.companyName && !context.isError && <p className="journey-company"><Building2 aria-hidden="true" />{context.data.companyName}</p>}{offer.applicationId && <Link href={`/candidate/applications/${encodeURIComponent(offer.applicationId)}`} className="journey-link mt-2">Xem hồ sơ ứng tuyển →</Link>}</div><OfferStatusBadge offer={offer} now={now} /></div></section>
       <div className="journey-detail-grid"><div className="journey-stack"><section className="journey-card"><h2>Thông tin offer</h2><dl className="journey-metadata mt-6"><div><dt>Lương gross/tháng</dt><dd><span className="journey-salary">{formatOfferSalary(offer.salary)}</span></dd></div><div><dt>Ngày bắt đầu</dt><dd>{new Intl.DateTimeFormat("vi-VN", { dateStyle: "long", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(`${offer.startDate}T00:00:00+07:00`))}</dd></div><div><dt>Địa điểm làm việc</dt><dd>{offer.workLocation}</dd></div><div><dt>Hạn trả lời · Giờ Việt Nam</dt><dd>{formatApplicationDate(offer.responseDeadline)}</dd></div></dl></section>
         {offer.note && <section className="journey-card"><h2>Nội dung thư mời</h2><p className="journey-note mt-4">{offer.note}</p></section>}
-      </div><aside className="journey-aside"><section className="journey-card"><OfferResponseDialog offer={offer} now={now} disabled={query.isError || query.isFetching} onUpdated={update} refresh={refresh} />{offer.status === "SENT" && <p className={`mt-4 ${!expired && minutes <= 48 * 60 ? "journey-warning" : "journey-muted journey-small"}`} role="timer">{expired ? "Đã hết hạn trả lời" : `Còn ${Math.floor(minutes / 1440)} ngày ${Math.floor(minutes % 1440 / 60)} giờ ${minutes % 60} phút để phản hồi.`}</p>}</section></aside></div>
+      </div><aside className="journey-aside"><section className="journey-card"><OfferResponseDialog offer={offer} now={now} disabled={query.isError || query.isFetching} onUpdated={update} refresh={refresh} />{offer.status === "SENT" && <p className={`mt-4 ${!expired && minutes <= 48 * 60 ? "journey-warning" : "journey-muted journey-small"}`} role="timer">{expired ? "Đã hết hạn trả lời" : `Còn ${Math.floor(minutes / 1440)} ngày ${Math.floor(minutes % 1440 / 60)} giờ ${minutes % 60} phút để phản hồi.`}</p>}
+        {offer.status === "ACCEPTED" && context.data?.status === "HIRED" && <p className="journey-small journey-muted mt-3">
+          {context.data.onboardConfirmedAt ? ONBOARDING_CONFIRMED_LABEL : "Đang chờ nhà tuyển dụng xác nhận đi làm."}
+        </p>}
+      </section></aside></div>
     </div>}
   </div>;
 }

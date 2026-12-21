@@ -31,7 +31,7 @@ class JobBoardSqlBudgetTest extends ApplicationIntegrationSupport {
         when(identities.getBatch(anyList())).thenAnswer(a->{var result=new HashMap<UUID,CandidateIdentity>();for(UUID id:a.<List<UUID>>getArgument(0))result.put(id,new CandidateIdentity(id,"Nguyễn","a@example.test"));return result;});
         when(scores.get(eq(job),anyList(),anyString(),eq(false))).thenReturn(Map.of());
         var service=new JobBoardService(new JobBoardRepository(counted),jobs,identities,scores,clock,"test-secret");
-        var board=service.board(new AuthPrincipal(UUID.randomUUID(),Role.HR,company),job,"Bearer",null,null,null,"ALL",30,null,null);
+        var board=service.board(new AuthPrincipal(UUID.randomUUID(),Role.HR,company),job,"Bearer",null,null,null,"ALL",30,null,null,null);
         assertThat(board.columns().getFirst().count()).isEqualTo(count);
         assertThat(board.columns().getFirst().items()).hasSize(Math.min(count,30));
         assertThat(sql).hasSize(1);assertThat(sql.getFirst()).contains("where a.job_id=?","s.status='SCHEDULED'","t.start_at>?");

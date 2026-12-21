@@ -3,6 +3,7 @@ export type ApplicationStatus = "SUBMITTED" | "SCREENING" | "INTERVIEW" | "OFFER
 export interface ApplicationSummary {
   id: string; jobId: string; jobTitle: string; companyId: string; companyName: string;
   status: ApplicationStatus; createdAt: string; updatedAt: string; canWithdraw: boolean;
+  onboardConfirmedAt?: string | null;
 }
 export interface ApplicationHistoryItem {
   id: string; fromStatus: ApplicationStatus | null; toStatus: ApplicationStatus;

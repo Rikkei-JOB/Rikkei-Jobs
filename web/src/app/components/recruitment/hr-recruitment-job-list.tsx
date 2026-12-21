@@ -16,6 +16,7 @@ import { TaskBanner } from "@/app/components/ui/task-banner";
 import { SelectMenu } from "@/app/components/ui/select-menu";
 import { Button } from "@/app/components/ui/button";
 import type { JobStatus } from "@/interface/job";
+import { HR_APPLICATION_LIST_PATH } from "./application-navigation";
 
 export function HrRecruitmentJobList() {
   const allowed = useAuthGuard({ roles: ["HR"] });
@@ -43,7 +44,9 @@ export function HrRecruitmentJobList() {
   }
   if (!allowed) return null;
   return <div className="hr-page">
-    <TaskBanner title="Hồ sơ ứng tuyển" eyebrow="Quản lý theo JD" description="Chọn một JD để xem ứng viên, sàng lọc hồ sơ và theo dõi tiến trình tuyển dụng." illustration="applications" compact />
+    <TaskBanner title="Hồ sơ ứng tuyển" eyebrow="Quản lý theo JD" description="Chọn một JD để xem ứng viên, sàng lọc hồ sơ và theo dõi tiến trình tuyển dụng." illustration="applications" compact>
+      <Link href={HR_APPLICATION_LIST_PATH}>Xem hồ sơ của tất cả JD</Link>
+    </TaskBanner>
     <section className="hr-surface hr-filter-bar" aria-label="Bộ lọc JD"><RecruitmentListSearch value={q} label="Tìm kiếm JD" placeholder="Nhập tên JD…" onSearch={value => navigate(status ?? "", 1, value)} /><div className="min-w-0 flex-1"><label htmlFor="recruitment-jd-status">Trạng thái tuyển dụng</label><SelectMenu id="recruitment-jd-status" value={status ?? ""} onValueChange={value => navigate(String(value))} options={[{ value: "", label: "Tất cả JD" }, ...Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label }))]} /></div></section>
     {stats.isError && <div role="alert" className="hr-surface"><p>Chưa tải được số hồ sơ.</p><Button variant="outline" onClick={() => stats.refetch()}>Thử tải thống kê</Button></div>}
     {jobs.isFetching && <div role="status" className="hr-surface">Đang tải JD…</div>}

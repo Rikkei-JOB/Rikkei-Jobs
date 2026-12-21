@@ -281,7 +281,7 @@ test("offer drawer stays on board, cancellation keeps column and send uses UT07"
       .getByText("Nguyễn An", { exact: true }),
   ).toBeVisible();
   await page.getByLabel("Chuyển bước Nguyễn An").click();
-  await page.getByRole("option", { name: "Nhận việc", exact: true }).click();
+  await page.getByRole("option", { name: "Đã nhận offer", exact: true }).click();
   await expect(page.locator(".utb-error[role=alert]")).toContainText(
     "Ứng viên chấp nhận",
   );

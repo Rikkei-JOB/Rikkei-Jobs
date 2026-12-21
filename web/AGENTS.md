@@ -14,3 +14,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Dùng chung tokens, typography, spacing, component và quy tắc responsive trong tài liệu; ưu tiên tái sử dụng `src/app/components/ui/` và pattern đã có.
 - `DESIGN.md` là chuẩn đích. Theme/component cũ còn khác chuẩn: chuyển đổi trong phạm vi nhiệm vụ, kiểm tra các màn bị ảnh hưởng và tránh tạo một bộ màu riêng cho mỗi vai trò.
 - Khi thay đổi nền tảng thiết kế dùng chung, cập nhật `DESIGN.md` trong cùng PR; kiểm tra ảnh desktop/tablet/mobile và các trạng thái liên quan theo hướng dẫn trong file.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

@@ -1,12 +1,12 @@
 import { api } from "@/services/api";
 import type { ApplicationStatus } from "@/interface/application";
-import type { HrApplicationDetail, HrApplicationPage, InterviewRound, RoundResult, MatchLookupResponse } from "@/interface/hr-application";
+import type { HrApplicationDetail, HrApplicationPage, InterviewRound, RoundResult, MatchLookupResponse, OnboardingFilter } from "@/interface/hr-application";
 import type { CreateOfferPayload, EmploymentRecord, Offer, OfferLocation } from "@/interface/offer";
 
 const root = "/recruitment";
 const idPath = (id: string) => `${root}/applications/${encodeURIComponent(id)}`;
 export const hrApplicationService = {
-  async listHr(params: { q?: string; jobId?: string; status?: ApplicationStatus; page?: number; size?: number }, signal?: AbortSignal) {
+  async listHr(params: { q?: string; jobId?: string; status?: ApplicationStatus; onboarding?: OnboardingFilter; page?: number; size?: number }, signal?: AbortSignal) {
     return (await api.get<HrApplicationPage>(`${root}/hr/applications`, { params, signal })).data;
   },
   async listStaff(params: { companyId?: string; jobId?: string; status?: ApplicationStatus; page?: number; size?: number }) {
@@ -35,7 +35,7 @@ export const hrApplicationService = {
   async updateRound(id: string, roundId: string, payload: { result: RoundResult; note: string | null; reason?: string }) {
     return (await api.put<InterviewRound>(`${idPath(id)}/rounds/${encodeURIComponent(roundId)}`, payload)).data;
   },
-  async downloadCv(id: string) {
-    return (await api.get<Blob>(`${idPath(id)}/cv`, { responseType: "blob" })).data;
+  async downloadCv(id: string, signal?: AbortSignal) {
+    return (await api.get<Blob>(`${idPath(id)}/cv`, { responseType: "blob", signal })).data;
   },
 };

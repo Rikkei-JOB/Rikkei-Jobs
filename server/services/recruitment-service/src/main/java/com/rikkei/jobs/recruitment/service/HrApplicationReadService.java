@@ -10,16 +10,25 @@ import com.rikkei.jobs.recruitment.client.IdentityCandidateClient;
 import com.rikkei.jobs.recruitment.client.CandidateContactClient;
 import com.rikkei.jobs.recruitment.client.CandidateIdentity;
 import com.rikkei.jobs.recruitment.client.JobMatchClient;
+import com.rikkei.jobs.recruitment.config.RecruitmentDependencyException;
+import com.rikkei.jobs.recruitment.dto.request.OnboardingFilter;
 import com.rikkei.jobs.recruitment.dto.response.*;
 import com.rikkei.jobs.recruitment.entity.*;
 import com.rikkei.jobs.recruitment.repository.*;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service @RequiredArgsConstructor
@@ -34,7 +43,7 @@ public class HrApplicationReadService {
     private final ApplicationReadAccessService access;
     private final HrTransitionPolicy policy;
     private final OfferRepository offers;
-    private final EmploymentRecordRepository employmentRecords;
+    private final EmploymentRecordReadService employmentRecords;
     private final InterviewQueryService interviewQueries;
 
     @Transactional(readOnly = true)
@@ -68,23 +77,19 @@ public class HrApplicationReadService {
             application.getCvSnapshotUrl(), application.getCoverLetter(), match.match(), roundData, revisionData,
             historyData, actor.getRole() == Role.HR ? policy.allowedFrom(application.getStatus()) : java.util.Set.of(),
             recruitingReader ? offers.findByApplicationId(id).map(OfferResponse::from).orElse(null) : null,
-            recruitingReader ? employmentRecords.findByApplicationId(id)
-                .map(EmploymentRecord::getConfirmedAt).orElse(null) : null, match.matchStatus(),
+            recruitingReader ? employmentRecords.confirmedAt(application) : null, match.matchStatus(),
             recruitingReader ? offers.findByApplicationIdOrderByVersionDesc(id).stream().map(OfferResponse::from).toList() : java.util.List.of());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResponse<HrApplicationSummaryResponse> listHr(AuthPrincipal actor, UUID jobId,
-        ApplicationStatus status, int page, int size) {
-        return listHr(actor, jobId, status, page, size, null);
-    }
-
-    @Transactional(readOnly = true)
-    public PageResponse<HrApplicationSummaryResponse> listHr(AuthPrincipal actor, UUID jobId,
-        ApplicationStatus status, int page, int size, String q) {
+        ApplicationStatus status, int page, int size, String q, OnboardingFilter onboarding) {
         if (actor == null || actor.getRole() != Role.HR || actor.getCompanyId() == null)
             throw new ForbiddenException("Chỉ HR được xem đơn của công ty.");
-        return list(actor.getCompanyId(), jobId, status, page, size, q);
+        if (onboarding != null && status != null && status != ApplicationStatus.HIRED)
+            throw new BadRequestException("Chỉ lọc xác nhận đi làm cho hồ sơ đã nhận offer.");
+        return list(actor.getCompanyId(), jobId, onboarding == null ? status : ApplicationStatus.HIRED,
+            page, size, q, onboarding == null ? null : onboarding == OnboardingFilter.CONFIRMED, true);
     }
 
     @Transactional(readOnly = true)
@@ -92,49 +97,52 @@ public class HrApplicationReadService {
         UUID jobId, ApplicationStatus status, int page, int size) {
         if (actor == null || (actor.getRole() != Role.STAFF && actor.getRole() != Role.ADMIN))
             throw new ForbiddenException("Chỉ STAFF hoặc ADMIN được xem toàn bộ đơn.");
-        return list(companyId, jobId, status, page, size);
+        return list(companyId, jobId, status, page, size, null, null, actor.getRole() == Role.STAFF);
     }
 
     private PageResponse<HrApplicationSummaryResponse> list(UUID companyId, UUID jobId,
-        ApplicationStatus status, int page, int size) {
-        return list(companyId, jobId, status, page, size, null);
-    }
-
-    private PageResponse<HrApplicationSummaryResponse> list(UUID companyId, UUID jobId,
-        ApplicationStatus status, int page, int size, String q) {
+        ApplicationStatus status, int page, int size, String q, Boolean onboardConfirmed, boolean includeConfirmation) {
         if (q != null && q.length() > 200) throw new BadRequestException("Từ khóa tối đa 200 ký tự.");
         String query = normalizeSearch(q);
-        if (!query.isEmpty() && jobId == null) throw new BadRequestException("Chọn JD trước khi tìm ứng viên.");
         if (page < 1 || size < 1 || size > 100) throw new BadRequestException("page/size không hợp lệ.");
         var pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
-        var result = applications.findVisible(companyId, jobId, status, query.isEmpty() ? pageable
-            : org.springframework.data.domain.Pageable.unpaged(pageable.getSort()));
-        var ids = new ArrayList<>(new LinkedHashSet<>(result.getContent().stream().map(Application::getUserId).toList()));
-        var candidates = new java.util.HashMap<UUID, CandidateIdentity>();
+        Page<Application> result;
+        Map<UUID, CandidateIdentity> candidates;
+        if (query.isEmpty()) {
+            result = applications.findVisible(companyId, jobId, status, onboardConfirmed, pageable);
+            candidates = candidateNames(result.stream().map(Application::getUserId).distinct().toList());
+        } else {
+            var refs = applications.findVisibleApplicantRefs(companyId, jobId, status, onboardConfirmed, pageable.getSort());
+            candidates = candidateNames(refs.stream().map(ApplicationRepository.ApplicantRef::getUserId).distinct().toList());
+            var matches = refs.stream()
+                .filter(ref -> normalizeSearch(candidates.get(ref.getUserId()).fullName()).contains(query))
+                .map(ApplicationRepository.ApplicantRef::getId).toList();
+            int from = (int) Math.min(pageable.getOffset(), matches.size());
+            var pageIds = matches.subList(from, Math.min(from + size, matches.size()));
+            var byId = applications.findAllById(pageIds).stream().collect(Collectors.toMap(Application::getId, Function.identity()));
+            result = new PageImpl<>(pageIds.stream().map(byId::get).toList(), pageable, matches.size());
+        }
+        var confirmed = includeConfirmation ? employmentRecords.confirmedAtByApplication(result.getContent())
+            : Map.<UUID, Instant>of();
+        var summaries = result.getContent().stream().map(a -> {
+            var candidate = candidates.get(a.getUserId());
+            return new HrApplicationSummaryResponse(a.getId(), a.getJobId(), a.getJobTitle(), a.getCompanyId(),
+                a.getCompanyName(), a.getUserId(), candidate.fullName(), a.getStatus(), a.getCreatedAt(), a.getUpdatedAt(),
+                confirmed.get(a.getId()));
+        }).toList();
+        return PageResponse.of(result, summaries);
+    }
+
+    private Map<UUID, CandidateIdentity> candidateNames(List<UUID> ids) {
+        var candidates = new HashMap<UUID, CandidateIdentity>();
         for (int from = 0; from < ids.size(); from += 100) {
             var batch = ids.subList(from, Math.min(from + 100, ids.size()));
             var names = identities.getBatch(batch);
             if (names == null || batch.stream().anyMatch(id -> names.get(id) == null))
-                throw new com.rikkei.jobs.recruitment.config.RecruitmentDependencyException(
-                    502, "INVALID_CANDIDATE_IDENTITY", "Thông tin ứng viên không hợp lệ.");
+                throw new RecruitmentDependencyException(502, "INVALID_CANDIDATE_IDENTITY", "Thông tin ứng viên không hợp lệ.");
             candidates.putAll(names);
         }
-        if (!query.isEmpty()) {
-            // Search all names within this JD before applying pagination, as in the recruitment board.
-            var matches = result.getContent().stream()
-                .filter(a -> normalizeSearch(candidates.get(a.getUserId()).fullName()).contains(query)).toList();
-            int from = (int) Math.min(pageable.getOffset(), matches.size());
-            result = new org.springframework.data.domain.PageImpl<>(
-                matches.subList(from, Math.min(from + size, matches.size())), pageable, matches.size());
-        }
-        var summaries = result.getContent().stream().map(a -> {
-            var candidate = candidates.get(a.getUserId());
-            if (candidate == null) throw new com.rikkei.jobs.recruitment.config.RecruitmentDependencyException(
-                502, "INVALID_CANDIDATE_IDENTITY", "Thông tin ứng viên không hợp lệ.");
-            return new HrApplicationSummaryResponse(a.getId(), a.getJobId(), a.getJobTitle(), a.getCompanyId(),
-                a.getCompanyName(), a.getUserId(), candidate.fullName(), a.getStatus(), a.getCreatedAt(), a.getUpdatedAt());
-        }).toList();
-        return PageResponse.of(result, summaries);
+        return candidates;
     }
 
     private static String normalizeSearch(String value) {
