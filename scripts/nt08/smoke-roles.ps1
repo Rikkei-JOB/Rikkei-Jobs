@@ -23,6 +23,8 @@ function Call([string]$method, [string]$path, [string]$token = '', $body = $null
     $h = @{} + $headers
     if ($token) { $h.Authorization = "Bearer $token" }
     $p = @{ Method = $method; Uri = "$BaseUrl$path"; Headers = $h; UseBasicParsing = $true }
+    # PowerShell 7 returns HttpResponseMessage on error. Keep the response body for status and privacy checks.
+    if ($PSVersionTable.PSVersion.Major -ge 7) { $p.SkipHttpErrorCheck = $true }
     if ($null -ne $body) { $p.ContentType = 'application/json; charset=utf-8'; $p.Body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Depth 10 -InputObject $body)) }
     try { $r = Invoke-WebRequest @p; return [pscustomobject]@{ Status = [int]$r.StatusCode; Body = $r.Content; Headers = $r.Headers; Raw = $r } }
     catch {
