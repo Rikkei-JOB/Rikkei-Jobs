@@ -44,9 +44,12 @@ test("API outage shows a banner that clears after reconnecting", async ({ page }
   await expect(banner).toContainText("Mất kết nối tới máy chủ");
   await expect(banner).toHaveAttribute("role", "alert");
 
+  // Chờ truy vấn hết lượt tự thử lại để kiểm tra chính cơ chế khôi phục của banner.
+  await expect(page.getByRole("heading", { name: "Chưa thể tải việc làm" })).toBeVisible();
   apiDown = false;
   await banner.getByRole("button", { name: "Thử lại" }).click();
   await expect(banner).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Chưa có tin tuyển dụng đang mở" })).toBeVisible();
 });
 
 test("gateway 502 also counts as lost connection", async ({ page }) => {

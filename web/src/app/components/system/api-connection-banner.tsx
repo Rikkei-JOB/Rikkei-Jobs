@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { WifiOff } from "lucide-react";
-import { api } from "@/services/api";
-import { useApiConnection } from "@/hooks/use-api-connection";
+import { api, ApiError } from "@/services/api";
+import { isProxyUnavailable, useApiConnection } from "@/hooks/use-api-connection";
 
 const RETRY_MS = 5000;
 
 /**
  * NT-09: thanh thông báo khi mất kết nối API (máy chủ không phản hồi) hoặc trình duyệt mất mạng.
- * Trong lúc mất kết nối, cứ 5 giây thử gọi một API công khai nhẹ; kết nối lại thì ẩn thanh và tải lại các dữ liệu đang xem.
+ * Trong lúc mất kết nối, cứ 5 giây thử gọi một API công khai nhẹ. Khi kết nối lại, chỉ tải lại truy vấn bị lỗi kết nối.
  * Dữ liệu người dùng đang nhập trên trang không bị đụng tới.
  */
 export function ApiConnectionBanner() {
@@ -49,7 +49,13 @@ export function ApiConnectionBanner() {
     if (!down) {
       if (wasDown.current) {
         wasDown.current = false;
-        void queryClient.invalidateQueries({ type: "active" });
+        // Tải lại cả bảng sẽ ghi đè các trang vừa được ghép vào bộ nhớ đệm.
+        void queryClient.refetchQueries({
+          type: "active",
+          fetchStatus: "idle",
+          predicate: ({ state: { error } }) =>
+            error instanceof ApiError && (error.status === 0 || isProxyUnavailable(error.status)),
+        });
       }
       return;
     }
