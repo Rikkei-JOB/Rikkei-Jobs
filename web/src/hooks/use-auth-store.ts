@@ -40,7 +40,7 @@ export const useAuthStore = create<AuthState>()(
       // The reference works only with the matching Secure HttpOnly cookie.
       // Direct HTTP development clients keep bearer tokens in memory only.
       version: fixtures ? 0 : 2,
-      migrate: () => ({ reference: null, user: null }),
+      migrate: (): StoredSession => ({ reference: null, user: null }),
       partialize: (state): StoredSession => {
         if (state.token?.startsWith("web-")) return { reference: state.token, user: state.user };
         if (fixtures && state.token && !state.token.includes(".")) return { token: state.token, user: state.user };
