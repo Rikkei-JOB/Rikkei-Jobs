@@ -63,7 +63,7 @@ public final class GapCalculator {
     }
 
     /** achieved * 100 / total, làm tròn HALF_UP bằng số nguyên; không có kỹ năng thì 0. */
-    private static int readiness(int achieved, int total) {
+    public static int readiness(int achieved, int total) {
         if (total == 0) {
             return 0;
         }

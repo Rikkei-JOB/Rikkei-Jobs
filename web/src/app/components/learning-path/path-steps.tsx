@@ -9,14 +9,64 @@ import { STEP_STATUS_CLASS, STEP_STATUS_LABEL } from "@/config/learning-step-sta
 import { enrollErrorMessage, useEnroll } from "@/hooks/use-course-suggestions"
 import type { PathStep } from "@/interface/learning-path"
 
-/** Một hàng của dòng thời gian; mỗi hàng có trạng thái gửi ghi danh riêng. */
-function StepRow({ step, isLast }: { step: PathStep; isLast: boolean }) {
+/** Phần có thao tác (ghi danh, tiếp tục học); tách riêng để chế độ chỉ đọc không gọi hook của ứng viên. */
+function StepActions({ step }: { step: PathStep }) {
   const { course, skill, enrollment, status } = step
   const enroll = useEnroll()
   // Chặn đồng bộ bấm đúp: hai click sát nhau chỉ gửi một request.
   const submittingRef = useRef(false)
   const locked = enroll.isPending || enroll.isSuccess
   const url = status === "DOING" ? lmsCourseUrl(course.lmsCourseId) : null
+
+  return (
+    <>
+        {status === "TODO" && enrollment === null ? (
+          <div className="space-y-1.5">
+            <Button
+              size="sm"
+              className="w-full sm:w-auto"
+              aria-label={`Ghi danh khoá ${course.name}`}
+              disabled={locked}
+              onClick={() => {
+                if (submittingRef.current) return
+                submittingRef.current = true
+                enroll.mutate(
+                  { lmsCourseId: course.lmsCourseId, skillId: skill.id },
+                  { onSettled: () => { submittingRef.current = false } },
+                )
+              }}
+            >
+              Ghi danh
+            </Button>
+            {enroll.isError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {enrollErrorMessage(enroll.error)}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {status === "DOING" ? (
+          url !== null ? (
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block text-sm font-medium text-primary underline underline-offset-2"
+            >
+              Tiếp tục học
+            </a>
+          ) : (
+            <p className="text-xs text-muted-foreground">Học trên LMS rồi bấm Cập nhật tiến độ</p>
+          )
+        ) : null}
+    </>
+  )
+}
+
+/** Một hàng của dòng thời gian; mỗi hàng có trạng thái gửi ghi danh riêng. */
+function StepRow({ step, isLast, readOnly = false }: { step: PathStep; isLast: boolean; readOnly?: boolean }) {
+  const { course, skill, enrollment, status } = step
 
   return (
     <li className="relative flex gap-3 pb-6 last:pb-0">
@@ -66,59 +116,20 @@ function StepRow({ step, isLast }: { step: PathStep; isLast: boolean }) {
           </p>
         ) : null}
 
-        {status === "TODO" && enrollment === null ? (
-          <div className="space-y-1.5">
-            <Button
-              size="sm"
-              className="w-full sm:w-auto"
-              aria-label={`Ghi danh khoá ${course.name}`}
-              disabled={locked}
-              onClick={() => {
-                if (submittingRef.current) return
-                submittingRef.current = true
-                enroll.mutate(
-                  { lmsCourseId: course.lmsCourseId, skillId: skill.id },
-                  { onSettled: () => { submittingRef.current = false } },
-                )
-              }}
-            >
-              Ghi danh
-            </Button>
-            {enroll.isError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {enrollErrorMessage(enroll.error)}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {status === "DOING" ? (
-          url !== null ? (
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block text-sm font-medium text-primary underline underline-offset-2"
-            >
-              Tiếp tục học
-            </a>
-          ) : (
-            <p className="text-xs text-muted-foreground">Học trên LMS rồi bấm Cập nhật tiến độ</p>
-          )
-        ) : null}
+        {readOnly ? null : <StepActions step={step} />}
       </div>
     </li>
   )
 }
 
 /** Dòng thời gian các bước của lộ trình theo thứ tự, kèm trạng thái và thao tác. */
-export function PathSteps({ steps }: { steps: PathStep[] }) {
+export function PathSteps({ steps, readOnly = false }: { steps: PathStep[]; readOnly?: boolean }) {
   const sorted = [...steps].sort((a, b) => a.order - b.order)
 
   return (
     <ol className="space-y-0">
       {sorted.map((step, index) => (
-        <StepRow key={step.order} step={step} isLast={index === sorted.length - 1} />
+        <StepRow key={step.order} step={step} isLast={index === sorted.length - 1} readOnly={readOnly} />
       ))}
     </ol>
   )

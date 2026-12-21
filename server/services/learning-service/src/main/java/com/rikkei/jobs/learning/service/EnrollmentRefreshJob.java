@@ -10,7 +10,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Job hằng ngày đồng bộ ghi danh đang mở của mọi người dùng từ LMS.
+ * Job hằng ngày đồng bộ ghi danh đang mở của mọi người dùng từ LMS, rồi bù cohort còn thiếu.
  * Lỗi của một người dùng không chặn những người còn lại. Tắt bằng {@code app.learning.refresh-enabled=false}.
  */
 @Component
@@ -21,6 +21,7 @@ public class EnrollmentRefreshJob {
 
     private final EnrollmentRepository enrollmentRepository;
     private final EnrollmentRefreshService refreshService;
+    private final CohortSyncService cohortSyncService;
 
     @Scheduled(cron = "${app.learning.refresh-cron}", zone = "Asia/Ho_Chi_Minh")
     public void scheduled() {
@@ -42,5 +43,13 @@ public class EnrollmentRefreshJob {
             }
         }
         log.info("Job đồng bộ ghi danh xong: {} người thành công, {} người lỗi", ok, failed);
+
+        // Bù cohort cho mọi người có ghi danh mà chưa có bản sao, kể cả người đã COMPLETED; chạy độc lập với vòng trên.
+        try {
+            int filled = cohortSyncService.backfillMissing();
+            log.info("Job bù cohort xong: {} người được bù", filled);
+        } catch (RuntimeException ex) {
+            log.warn("Bù cohort thất bại: {}", ex.getClass().getSimpleName());
+        }
     }
 }

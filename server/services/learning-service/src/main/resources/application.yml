@@ -36,6 +36,13 @@ app:
     course-evidence-weight: ${LEARNING_COURSE_EVIDENCE_WEIGHT:1.0}
     refresh-enabled: ${LEARNING_REFRESH_ENABLED:true}
     refresh-cron: "${LEARNING_REFRESH_CRON:0 0 2 * * *}"
+    # Bù bản sao cohort một lần (bất đồng bộ) ngay khi service khởi động xong, để màn "Đào tạo bổ sung"
+    # không trống tới job 02:00 hôm sau. Chỉ có tác dụng khi refresh-enabled=true.
+    cohort-backfill-on-startup: ${LEARNING_COHORT_BACKFILL_ON_STARTUP:true}
+    # Nếu lần bù khi khởi động gặp lỗi (ví dụ profile-service chưa sẵn sàng) thì thử lại tối đa N lần,
+    # giãn cách tăng gấp đôi sau mỗi lần: delay, 2*delay, 4*delay... (mặc định 30s, 60s, 120s, 240s, 480s).
+    cohort-backfill-retry-max: ${LEARNING_COHORT_BACKFILL_RETRY_MAX:5}
+    cohort-backfill-retry-delay-seconds: ${LEARNING_COHORT_BACKFILL_RETRY_DELAY_SECONDS:30}
   jwt:
     # Must equal identity-service's JWT_SECRET: tokens are issued there and only verified here.
     secret: ${JWT_SECRET:your_super_secret_jwt_key_at_least_256_bits_long_rikkei_jobs}

@@ -26,6 +26,7 @@ import com.rikkei.jobs.learning.exception.LearningException;
 import com.rikkei.jobs.learning.mapper.EnrollmentMapper;
 import com.rikkei.jobs.learning.repository.EnrollmentRepository;
 import com.rikkei.jobs.learning.repository.SkillCourseMappingRepository;
+import com.rikkei.jobs.learning.service.CohortSyncService;
 import com.rikkei.jobs.learning.service.LearningPathReconciler;
 import com.rikkei.jobs.learning.service.impl.EnrollmentServiceImpl;
 import java.math.BigDecimal;
@@ -63,6 +64,8 @@ class EnrollmentServiceTest {
     private LmsCourseClient lmsCourseClient;
     @Mock
     private LearningPathReconciler learningPathReconciler;
+    @Mock
+    private CohortSyncService cohortSyncService;
 
     private EnrollmentServiceImpl service;
 
@@ -70,7 +73,7 @@ class EnrollmentServiceTest {
     void setUp() {
         service = new EnrollmentServiceImpl(
                 mappingRepository, enrollmentRepository, lmsIdentityClient, lmsCourseClient, new EnrollmentMapper(),
-                learningPathReconciler);
+                learningPathReconciler, cohortSyncService);
     }
 
     private static SkillCourseMapping mapping(String courseId, UUID skillId, String name) {
@@ -397,6 +400,38 @@ class EnrollmentServiceTest {
 
         assertThat(response.lmsCourseId()).isEqualTo(COURSE);
         verify(learningPathReconciler).reconcile(USER_ID);
+    }
+
+    // ---- đồng bộ cohort (DT-04) ----
+
+    @Test
+    void enrollCallsCohortSyncAfterSuccess() {
+        stubMappingFound();
+        when(enrollmentRepository.existsByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(false);
+        when(lmsIdentityClient.lmsUserId(USER_ID)).thenReturn(LMS_USER);
+        when(lmsCourseClient.enroll(LMS_USER, COURSE)).thenReturn(lmsEnrollment(Instant.now()));
+        stubSaveEcho();
+
+        service.enroll(USER_ID, request());
+
+        InOrder order = inOrder(enrollmentRepository, cohortSyncService);
+        order.verify(enrollmentRepository).save(any(Enrollment.class));
+        order.verify(cohortSyncService).sync(USER_ID);
+    }
+
+    @Test
+    void enrollStillSucceedsWhenCohortSyncThrows() {
+        stubMappingFound();
+        when(enrollmentRepository.existsByUserIdAndLmsCourseId(USER_ID, COURSE)).thenReturn(false);
+        when(lmsIdentityClient.lmsUserId(USER_ID)).thenReturn(LMS_USER);
+        when(lmsCourseClient.enroll(LMS_USER, COURSE)).thenReturn(lmsEnrollment(Instant.now()));
+        stubSaveEcho();
+        doThrow(new IllegalStateException("sync lỗi")).when(cohortSyncService).sync(USER_ID);
+
+        EnrollmentResponse response = service.enroll(USER_ID, request());
+
+        assertThat(response.lmsCourseId()).isEqualTo(COURSE);
+        verify(cohortSyncService).sync(USER_ID);
     }
 
     // ------------------------------------------------------------------ list
