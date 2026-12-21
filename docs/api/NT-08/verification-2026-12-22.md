@@ -48,10 +48,27 @@ mvn test "-Dtest=AdminLockAuthTest,AdminUserApiTest,AuthFlowIntegrationTest,DevF
 | `CandidateApplicationApiTest` | 11 |
 | `InternalInvitationApiTest` | 26 |
 
+## Kiểm tra qua gateway với dữ liệu dev
+
+Chạy [smoke-roles.ps1](../../../scripts/nt08/smoke-roles.ps1) theo hai đợt trên cùng DB thử nghiệm đã nạp seed NT-16. Đợt Core gồm identity, profile, company, recruitment và gateway. Đợt Extended giữ identity và gateway, chạy assessment, learning và AI. Cả hai dùng cùng mock LMS. Lặp lại đăng nhập mentor và quản trị ở đợt sau.
+
+| Kịch bản | Kết quả |
+|---|---|
+| Core | 35/35 đạt, gồm S10 trả 400 cho trang quá lớn và H6 trả 403 với mã CONTACT_LOCKED |
+| Extended | 7/7 đạt, gồm mẫu phiếu của mentor, cấu hình và nhật ký AI, phân quyền mục tiêu |
+| Tổng sau khi loại hai bước đăng nhập trùng | 40/40 đạt |
+
+```powershell
+pwsh -File scripts/nt08/smoke-roles.ps1 -Phase Core
+pwsh -File scripts/nt08/smoke-roles.ps1 -Phase Extended
+```
+
+Trên PowerShell 7, script giữ nội dung HTTP 4xx để kiểm tra H6. Lượt trước khi sửa script không đọc được mã lỗi. Các điều kiện kiểm tra trạng thái, mã lỗi và thông tin liên hệ không thay đổi.
+
 ## Đối chiếu các lỗi
 
 - BUG-01 đến BUG-05, BUG-08 đến BUG-11 có 11 ca trong các lớp `KnownBugsTest`. Lượt bổ sung kiểm tra cả trường hợp mentor bị từ chối và không có bản ghi phiếu mới.
 - BUG-06 và BUG-07 có kiểm tra phiên trình duyệt, phiên bị thu hồi, khóa tài khoản và đổi mật khẩu. Playwright kiểm tra CSP, chặn nhúng trang và loại bỏ token cũ khỏi bộ nhớ trình duyệt.
-- BUG-12 kiểm tra số truy vấn ở 1.000 ứng viên trong `InternalInvitationApiTest` với kết quả 7 câu SQL. Cần đo lại p95 trên stack và dữ liệu NT-16 để so sánh với [mốc tải](load-report.md).
+- BUG-12 kiểm tra số truy vấn ở 1.000 ứng viên trong `InternalInvitationApiTest` với kết quả 7 câu SQL. [X3 trên seed NT-16](load-report.md) có 0 lỗi HTTP. Lượt đầu p95 2.067 ms, lượt thứ hai 804,2 ms.
 - BUG-13 đã sửa trong NT-08. Nhóm company khởi tạo thành công, 20 ca bảo mật và 3 ca hồi quy đều đạt.
 - [Bảng số liệu ngày 20/12](regression-2026-12-20.json) lưu riêng cho lần chạy trước. Các bước smoke và đo tải trong [báo cáo ngày 09/12](verification-2026-12-09.md) thuộc phiên bản cũ.

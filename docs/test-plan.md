@@ -21,7 +21,7 @@ Cột **Cách kiểm**:
 
 Cột **Kết quả**: Đạt / Không đạt (kèm mã lỗi trong [bugs.md](bugs.md)).
 
-**NT-11 · 22/12/2026.** [Kết quả chạy lại](api/NT-08/verification-2026-12-22.md) gồm 139 ca NT-08 và một lượt 80 ca liên quan có phần trùng. [Bảng lỗi](bugs.md) dẫn đến từng commit. Xem [các màn đã kiểm tra ở 375 và 1366 px](api/NT-11.md). Các kết quả smoke, kiểm tay và tải giữ nguyên thời điểm ghi nhận. Chưa đo lại p95 trên bộ dữ liệu NT-16.
+**NT-11 · 22/12/2026.** [Kết quả chạy lại](api/NT-08/verification-2026-12-22.md) gồm 139 ca NT-08 và một lượt 80 ca liên quan có phần trùng. [Bảng lỗi](bugs.md) dẫn đến từng commit. Xem [các màn đã kiểm tra ở 375 và 1366 px](api/NT-11.md). Smoke Core đạt 35/35, Extended 7/7, tương ứng 40/40 bước duy nhất. Kết quả kiểm tay giữ nguyên thời điểm ghi nhận. Đã đo lại X3 trên seed NT-16 trong hai lượt.
 
 **Lần chạy ngày 2026-12-04, nhánh `feature/NT-08-kiem-thu-xuyen-suot-bao-mat` (mốc đối chiếu):**
 
@@ -135,6 +135,6 @@ TĐ: `Nt08IdentitySecurityTest`, `Nt08AiSecurityTest`, `Nt08ProfileSecurityTest`
 |---|---|---|---|---|
 | X1 | Ràng buộc DB: khoá ngoại, unique, not null, check ở 7 module | Câu `INSERT`/`UPDATE` sai bị từ chối (`DataIntegrityViolationException`) | TĐ | Đạt |
 | X2 | Tham số rác (`page=0`, `size=100000`, UUID sai, enum sai, JSON hỏng, `q` 10.000 ký tự) | 4xx, không có 500 | TĐ | Đạt, gồm [BUG-03](bugs.md#bug-03) |
-| X3 | 20 người dùng đồng thời tìm ứng viên trên 1.000 hồ sơ | p95 < 1 giây, 0 lỗi | k6 | Không đạt ngày 2026-12-09: p95 5,56 giây, 30/666 lượt tìm lỗi, timeout khi hỏi quyền mời ở recruitment ([BUG-11](bugs.md#bug-11), [BUG-12](bugs.md#bug-12)); 0 lần phát hiện lộ liên hệ trong phản hồi thành công. Chi tiết: [load-report.md](api/NT-08/load-report.md) |
+| X3 | 20 người dùng đồng thời tìm ứng viên trên 1.000 hồ sơ | p95 < 1 giây, 0 lỗi | k6 | 22/12/2026 · Sau nạp seed p95 2.067 ms, chưa đạt. Chạy lại p95 804,2 ms, đạt. Cả hai lượt đều 0 lỗi và không phát hiện lộ liên hệ. [Số liệu BUG-11 và BUG-12](api/NT-08/load-report.md) |
 | X4 | Header bảo mật của web (CSP) | Có `Content-Security-Policy` | Tay | Đạt hồi quy ([BUG-06](bugs.md#bug-06)) |
 | X5 | Dò email đã đăng ký qua khoá đăng nhập | Cùng phản hồi cho email có và không có | TĐ (`nt08-bug`) | Đạt hồi quy ([BUG-08](bugs.md#bug-08)) |

@@ -2,6 +2,19 @@
 
 `GET /api/v1/jobs/{id}/candidates` qua gateway: 20 người dùng ảo (VU) chạy liên tục trong 60 giây trên 1.000 hồ sơ seed NT-16. Mỗi lượt chọn ngẫu nhiên 1 trong 10 JD seed, trang 1–5, `minScore` (trống / 0 / 30 / 50 / 70) và từ khoá (trống / "Nguyễn" / "Java" / "Linh" / "an"). Script: [`scripts/nt08/load-search.js`](../../../scripts/nt08/load-search.js).
 
+## NT-11 · Chạy lại ngày 22/12/2026
+
+Chạy cùng [kịch bản k6](../../../scripts/nt08/load-search.js) hai lần liên tiếp trên một stack Docker riêng. Giữ nguyên 20 người dùng ảo, 60 giây, ngưỡng p95 dưới 1.000 ms và tỷ lệ lỗi bằng 0. Mỗi lượt có thêm một yêu cầu đăng nhập được tính vào tổng HTTP trong JSON. Bảng chỉ đếm các lượt tìm kiếm.
+
+| Lượt | Tìm kiếm trả 200 | p50 | p95 | Lỗi HTTP | Lộ liên hệ | X3 |
+|---|---:|---:|---:|---:|---:|---|
+| [Ngay sau khi nạp seed](nt11-x3-cold.json) | 1.277/1.277 | 684,6 ms | 2.067 ms | 0 | 0 | Chưa đạt p95 |
+| [Chạy lại trên cùng dữ liệu](nt11-x3-warm.json) | 2.850/2.850 | 361,8 ms | 804,2 ms | 0 | 0 | Đạt |
+
+Cả hai lượt đều trả danh sách hợp lệ. So với 30 lỗi trên 666 lượt tìm ngày 09/12, lần này không có lỗi HTTP. Chỉ lượt thứ hai đạt cả hai ngưỡng. Cần theo dõi thời gian khởi tạo chỉ mục và tính điểm khi hệ thống vừa khởi động. Đo đạc trên máy phát triển chưa đủ để kết luận về hiệu năng môi trường triển khai.
+
+Dùng JAR Java 21 vừa build từ mã NT-11, PostgreSQL 16, Redis, RabbitMQ, MailHog, mock, gateway, identity, profile, company và recruitment. Docker có 3,5 GiB RAM, mỗi JVM dùng tối đa 192 MiB heap và 2 CPU hoạt động. K6 gọi gateway qua mạng Docker nội bộ. Seed NT-16 có 1.000 hồ sơ công khai, 10.124 điểm kỹ năng, 50 JD và 292 yêu cầu kỹ năng. Để tái hiện, chạy lệnh k6 ở cuối tài liệu hai lần sau khi nạp seed vào cơ sở dữ liệu thử nghiệm riêng.
+
 ## Kết quả (2026-12-04)
 
 | Chỉ số | **20 VU** (lượt chính) | 5 VU (so sánh) |
@@ -59,7 +72,7 @@ Phần phân tích dưới đây thuộc lượt đo 2026-12-04.
    - Riêng health check của các service đã có lúc mất 1–7 giây.
 4. **Không lộ liên hệ khi chịu tải.** Check của k6 quét khoá JSON và các trường chữ của mọi thẻ: 0 vi phạm.
 
-## Việc cần làm
+## Đề xuất tại thời điểm đo ban đầu
 
 - Sửa BUG-12 (gom truy vấn theo danh sách người) và BUG-11 (lỗi hỏi quyền mời thì vẫn trả danh sách, chỉ tắt nút "Mời"), rồi đo lại.
 - Đo lại trên máy có Docker từ 6 GB RAM trở lên, chạy đủ stack, không có ứng dụng nặng khác. Ghi kết quả thêm thành một cột trong bảng trên.
