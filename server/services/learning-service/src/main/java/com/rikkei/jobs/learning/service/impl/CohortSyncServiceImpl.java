@@ -27,10 +27,15 @@ public class CohortSyncServiceImpl implements CohortSyncService {
 
     @Override
     public void sync(UUID userId) {
+        syncAndReport(userId);
+    }
+
+    /** Đồng bộ một người; trả true chỉ khi thực sự ghi (cập nhật hoặc chèn) cohort, false khi profile chưa có hồ sơ. */
+    private boolean syncAndReport(UUID userId) {
         Optional<CohortInfo> found = profileCohortClient.find(userId);
         if (found.isEmpty()) {
             log.info("Ứng viên {} chưa có hồ sơ cohort, bỏ qua đồng bộ", userId);
-            return;
+            return false;
         }
         CohortInfo info = found.get();
         String fullName = info.fullName().strip();
@@ -38,7 +43,7 @@ public class CohortSyncServiceImpl implements CohortSyncService {
         String courseName = info.courseName().strip();
 
         if (repository.updateCohort(userId, fullName, classCode, courseName, Instant.now()) > 0) {
-            return;
+            return true;
         }
         CandidateCohort cohort = new CandidateCohort();
         cohort.setUserId(userId);
@@ -52,6 +57,7 @@ public class CohortSyncServiceImpl implements CohortSyncService {
             // Request khác vừa chèn cùng userId: cập nhật lại đúng một lần.
             repository.updateCohort(userId, fullName, classCode, courseName, Instant.now());
         }
+        return true;
     }
 
     @Override
@@ -59,8 +65,9 @@ public class CohortSyncServiceImpl implements CohortSyncService {
         int synced = 0;
         for (UUID userId : repository.findUserIdsWithoutCohort()) {
             try {
-                sync(userId);
-                synced++;
+                if (syncAndReport(userId)) {
+                    synced++;
+                }
             } catch (RuntimeException ex) {
                 log.warn("Không đồng bộ được cohort của người dùng {}: {}", userId, ex.getClass().getSimpleName());
             }

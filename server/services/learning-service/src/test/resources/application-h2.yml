@@ -7,3 +7,5 @@ spring:
 app:
   learning:
     refresh-enabled: false
+    # Test không được gọi profile-service khi khởi động.
+    cohort-backfill-on-startup: false
