@@ -23,6 +23,9 @@ const screens = [
   ["admin-applications", "/admin/applications", "/recruitment/staff/applications", "Không có đơn phù hợp."],
   ["candidate-assistant", "/candidate/assistant", "/me/conversations", "Chưa có hội thoại nào."],
   ["staff-board", "/staff/recruitment-board", "/staff/companies", "Không tìm thấy công ty."],
+  ["home-companies", "/", "/public/companies", "Chưa có công ty đang tuyển."],
+  ["home-jobs", "/", "/public/jobs", "Chưa có tin tuyển dụng đang mở."],
+  ["companies", "/companies", "/public/companies", "Chưa có công ty"],
 ] as const;
 
 const evidence = "../docs/api/screenshots/NT-11";
@@ -52,7 +55,7 @@ for (const width of [375, 1366]) {
         const user = { id: "sample", fullName: "Nguyễn Minh An", role: role.toUpperCase(),
           email: "sample@example.test", companyId: role === "hr" ? "company" : null, mustChangePassword: false };
         const reference = "web-00000000-0000-4000-8000-000000000011";
-        await page.addInitScript(({ user, reference }) => {
+        if (!endpoint.startsWith("/public/")) await page.addInitScript(({ user, reference }) => {
           localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { reference, user }, version: 0 }));
         }, { user, reference });
         let resume!: () => void;
@@ -72,6 +75,8 @@ for (const width of [375, 1366]) {
             from: "2026-12-01", to: "2026-12-14", byDay: [], byFeature: [],
             total: { total: 0, ok: 0, error: 0, blocked: 0, tokensIn: 0, tokensOut: 0 },
           });
+          // A partially populated summary must not take down the HR list.
+          if (screen === "hr" && width === 375 && url.endsWith("/jobs/summary")) return ok({ total: 0 });
           if (url.endsWith("/summary")) return ok({
             total: 0, locked: 0,
             byRole: { HR: 0, ADMIN: 0, CANDIDATE: 0, STAFF: 0, MENTOR: 0 },
@@ -79,20 +84,27 @@ for (const width of [375, 1366]) {
           });
           if (url === "/api/v1" + endpoint && offline) {
             await hold;
+            if (screen === "home-companies") return ok({ items: [] });
             return route.fulfill({ status: 400, headers: cors, json: { code: "INVALID_REQUEST", message: "Không tải được danh sách." } });
           }
-          if (["/api/v1/me/conversations", "/api/v1/skills", "/api/v1/staff/sync/candidates", "/api/v1/admin/skills", "/api/v1/admin/evaluation-templates", "/api/v1/me/interview-practices"].includes(url)) return ok([]);
+          if (["/api/v1/public/companies", "/api/v1/me/conversations", "/api/v1/skills", "/api/v1/staff/sync/candidates", "/api/v1/admin/skills", "/api/v1/admin/evaluation-templates", "/api/v1/me/interview-practices"].includes(url)) return ok([]);
           return ok({ items: [], total: 0, page: 1, size: 20, totalPages: 0 });
         });
-        await page.goto(path, { waitUntil: "domcontentloaded" });
+        const started = page.waitForRequest(request =>
+          request.method() === "GET" && new URL(request.url()).pathname === "/api/v1" + endpoint);
         try {
-          await expect(page.getByRole("status").filter({ visible: true }).first()).toBeVisible();
+          await Promise.all([started, page.goto(path, { waitUntil: "domcontentloaded" })]);
+          const target = screen === "home-companies" ? page.locator('[aria-labelledby="companies-title"]')
+            : screen === "home-jobs" ? page.locator('[aria-labelledby="featured-title"]') : page;
+          await expect(target.getByRole("status").filter({ visible: true }).first()).toBeVisible();
           await expect(page.getByText(empty)).toHaveCount(0);
           await checkLayout(page, screen + "-loading");
         } finally {
           resume();
         }
-        await expect(page.getByText("Không tải được danh sách.").first()).toBeVisible();
+        const error = screen === "home-companies" ? "Không tải được danh sách công ty."
+          : screen === "home-jobs" ? "Chưa thể tải việc làm." : "Không tải được danh sách.";
+        await expect(page.getByText(error).first()).toBeVisible();
         const retry = page.getByRole("button", { name: "Thử lại", exact: true }).first();
         await expect(retry).toBeVisible();
         await expect(page.getByText(empty)).toHaveCount(0);
