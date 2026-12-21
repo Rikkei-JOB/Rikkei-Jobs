@@ -209,9 +209,12 @@ class AuthFlowIntegrationTest {
         assertThat(jwtUtils.getPrincipalFromJwtToken(json.readTree(changed).get("accessToken").asText())
                 .isMustChangePassword()).isFalse();
 
-        // Same token works for other APIs now (404 = got past the filter, route does not exist).
-        mvc.perform(get("/api/anything").header("Authorization", "Bearer " + token))
-                .andExpect(status().isNotFound());
+        // A password change revokes the old session across services.
+        mvc.perform(get("/auth/session/status").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+        String replacement = json.readTree(changed).get("accessToken").asText();
+        mvc.perform(get("/auth/session/status").header("Authorization", "Bearer " + replacement))
+                .andExpect(status().isNoContent());
         assertThat(users.findByEmail("hr1@acme.test").orElseThrow().getMustChangePassword()).isFalse();
     }
 

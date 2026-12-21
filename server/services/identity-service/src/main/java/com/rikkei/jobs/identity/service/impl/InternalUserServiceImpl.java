@@ -143,6 +143,7 @@ public class InternalUserServiceImpl implements InternalUserService {
         Instant now = clock.instant();
         user.setStatus(UserStatus.LOCKED);
         user.setLockedReason(reason);
+        user.revokeSessions();
         user.setLockedAt(now);
         return InternalUserStatusResponse.from(userRepository.save(user), now);
     }
@@ -169,13 +170,14 @@ public class InternalUserServiceImpl implements InternalUserService {
         Instant now = clock.instant();
         Set<UUID> distinct = new LinkedHashSet<>(ids);
         Map<UUID, User> byId = new HashMap<>();
-        userRepository.findAllById(distinct).forEach(u -> byId.put(u.getId(), u));
+        userRepository.lockAllById(distinct).forEach(u -> byId.put(u.getId(), u));
         return distinct.stream()
                 .map(byId::get)
                 .filter(u -> u != null && u.getRole() == Role.HR)
                 .map(u -> {
                     if (locked) {
                         if (u.getCompanyLockedAt() == null) {
+                            u.revokeSessions();
                             u.setCompanyLockedAt(now);
                         }
                     } else {
@@ -202,7 +204,7 @@ public class InternalUserServiceImpl implements InternalUserService {
     }
 
     private User findHr(UUID id, String notHrMessage) {
-        User user = userRepository.findById(id)
+        User user = userRepository.lockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
         if (user.getRole() != Role.HR) {
             throw new ConflictException(notHrMessage);

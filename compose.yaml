@@ -2,6 +2,8 @@
 name: infra
 
 x-backend-env: &backend-env
+  IDENTITY_SERVICE_URL: http://identity-service:8081
+  SESSION_CHECK_ENABLED: "true"
   SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
   MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
   POSTGRES_HOST: postgres

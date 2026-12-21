@@ -13,6 +13,18 @@ import org.springframework.stereotype.Repository;
 public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificationExecutor<User> {
   Optional<User> findByEmail(String email);
 
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @Query("select u from User u where u.email = :email")
+  Optional<User> lockByEmail(String email);
+
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @Query("select u from User u where u.id = :id")
+  Optional<User> lockById(UUID id);
+
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @Query("select u from User u where u.id in :ids order by u.id")
+  List<User> lockAllById(java.util.Collection<UUID> ids);
+
   List<User> findAllByEmailInAndRole(
       List<String> emails, com.rikkei.jobs.common.config.security.principle.Role role);
 

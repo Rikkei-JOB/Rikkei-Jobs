@@ -40,6 +40,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 response.getWriter().write(MUST_CHANGE_PASSWORD_BODY);
                 return;
             }
+            int status = jwtUtils.sessionStatus(jwt);
+            if (status != 204) {
+                response.setStatus(status);
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                response.getWriter().write(status == 401
+                        ? "{\"code\":\"UNAUTHORIZED\"}" : "{\"code\":\"IDENTITY_UNAVAILABLE\"}");
+                return;
+            }
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                     principal, null, List.of(new SimpleGrantedAuthority("ROLE_" + principal.getRole().name())));
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

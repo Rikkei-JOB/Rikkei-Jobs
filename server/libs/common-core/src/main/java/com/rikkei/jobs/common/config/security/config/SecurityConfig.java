@@ -66,6 +66,12 @@ public class SecurityConfig {
                 throw new IllegalStateException("Không bật vé dev hoặc tài khoản mặc định trong production");
             }
         }
+        if (!"identity-service".equals(environment.getProperty("spring.application.name"))
+                && (environment.matchesProfiles("prod", "production")
+                || environment.getProperty("SESSION_CHECK_ENABLED", Boolean.class, false))) {
+            return new JwtUtils(jwtProperties, com.rikkei.jobs.common.config.security.jwt.SessionVerifier.identity(
+                    environment.getRequiredProperty("IDENTITY_SERVICE_URL")));
+        }
         return new JwtUtils(jwtProperties);
     }
 

@@ -16,6 +16,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "users")
 public class User {
     @Id
@@ -69,6 +70,13 @@ public class User {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(name = "session_version", nullable = false)
+    private long sessionVersion;
+
+    public void revokeSessions() {
+        sessionVersion++;
+    }
 
     @PrePersist
     public void prePersist() {

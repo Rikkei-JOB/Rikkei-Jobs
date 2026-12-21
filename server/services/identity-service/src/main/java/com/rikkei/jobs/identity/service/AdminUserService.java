@@ -80,6 +80,7 @@ public class AdminUserService {
         Instant now = clock.instant();
         user.setStatus(UserStatus.LOCKED);
         user.setLockedReason(reason);
+        user.revokeSessions();
         user.setLockedAt(now);
         return AdminUserItem.from(users.save(user));
     }
@@ -99,6 +100,6 @@ public class AdminUserService {
     }
 
     private User find(UUID id) {
-        return users.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản."));
+        return users.lockById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản."));
     }
 }

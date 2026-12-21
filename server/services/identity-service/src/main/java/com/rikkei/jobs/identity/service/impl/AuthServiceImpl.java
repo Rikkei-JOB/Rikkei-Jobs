@@ -88,7 +88,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public String changePassword(UUID userId, ChangePasswordRequest request) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.lockById(userId)
                 .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED));
         if (user.getPasswordHash() == null
                 || !passwordEncoder.matches(request.getOldPassword(), user.getPasswordHash())) {
@@ -97,6 +97,7 @@ public class AuthServiceImpl implements AuthService {
         if (request.getOldPassword().equals(request.getNewPassword())) {
             throw new ApiException(ErrorCode.SAME_PASSWORD);
         }
+        user.revokeSessions();
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         user.setMustChangePassword(false);
         // Token cũ có thể mang claim mustChangePassword=true; trả token mới để các service khác chấp nhận ngay.
@@ -105,7 +106,7 @@ public class AuthServiceImpl implements AuthService {
 
     private String issueToken(User user) {
         return jwtUtils.generateJwtToken(user.getId(), user.getRole(), user.getCompanyId(),
-                Boolean.TRUE.equals(user.getMustChangePassword()));
+                Boolean.TRUE.equals(user.getMustChangePassword()), user.getSessionVersion());
     }
 
     @Override

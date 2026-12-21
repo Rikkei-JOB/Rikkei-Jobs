@@ -26,7 +26,6 @@ import java.util.Optional;
 
 /**
  * Xác thực JWT và áp luật must_change_password: khi cờ còn bật, mọi API ngoài /auth/** trả 403 MUST_CHANGE_PASSWORD.
- * Cờ được đọc từ DB ở mỗi request (không lấy từ token) nên đổi mật khẩu xong có hiệu lực ngay, không cần token mới.
  */
 @RequiredArgsConstructor
 public class IdentityJwtAuthenticationFilter extends OncePerRequestFilter {
@@ -48,7 +47,16 @@ public class IdentityJwtAuthenticationFilter extends OncePerRequestFilter {
                     writeAccountDisabled(response);
                     return;
                 }
-                if (Boolean.TRUE.equals(user.get().getMustChangePassword()) && !isAuthEndpoint(request)) {
+                User current = user.get();
+                if (!Long.valueOf(current.getSessionVersion()).equals(request.getAttribute("sessionVersion"))
+                        || current.getRole() != principal.getRole()
+                        || !java.util.Objects.equals(current.getCompanyId(), principal.getCompanyId())) {
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    objectMapper.writeValue(response.getWriter(), ErrorResponse.of("UNAUTHORIZED", "Phiên đã hết hạn"));
+                    return;
+                }
+                if (Boolean.TRUE.equals(current.getMustChangePassword()) && !isAuthEndpoint(request)) {
                     writeMustChangePassword(response);
                     return;
                 }
@@ -72,7 +80,7 @@ public class IdentityJwtAuthenticationFilter extends OncePerRequestFilter {
 
     private boolean isAuthEndpoint(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        return path.startsWith("/auth/");
+        return path.startsWith("/auth/") && !path.equals("/auth/session/status");
     }
 
     private void writeAccountDisabled(HttpServletResponse response) throws IOException {
