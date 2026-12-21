@@ -53,6 +53,7 @@ Nhóm này theo dõi riêng, ngoài 13 lỗi của NT-08. Nguyễn Duy Thắng p
 | UI-02 | Trang chủ nhận danh sách công ty sai cấu trúc hoặc lỗi API việc làm | Hiện lỗi và nút Thử lại, có hướng dẫn khi rỗng | [fc7a7751](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/fc7a7751b73b9b1bb0b6da1d288b46d17a979d6a) |
 | UI-03 | Đo khung chat khi chuyển hội thoại làm phần tử cũ biến mất | Kiểm tra chiều rộng và độ tràn trên cùng một phần tử ở 360, 834 và 1440 px | [b1312742](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/b131274230f0590e35ff46758d05c5bc1e4b2a9e) |
 | UI-04 | Lề ngang của mục việc làm, công ty bị đặt về 0 ở 375 px | Giữ lề ngang của khung trang, chỉ điều chỉnh khoảng cách dọc | [c16b6aa1](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/c16b6aa1c42c36026dfc551d5d16e9799f5a9b1f) |
+| UI-05 | Mở Tin tuyển dụng từ menu HR khi có dữ liệu, trang rộng 902 px ở màn hình 360 px | Xếp các cột thành thẻ dưới 640 px. Kiểm tra cả trang và danh sách ở 360, 375 px | [824a24d4](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/824a24d457df738cc491bb3061809e2e57a6773a) |
 
 <a id="bug-01"></a>
 ## BUG-01 · Sai vai trò mà body sai nhận 400 thay vì 403
