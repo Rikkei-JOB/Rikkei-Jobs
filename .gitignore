@@ -89,3 +89,8 @@ resource
 
 # NT-08: kết quả k6 chạy tại máy (chép số cần giữ vào docs/api/NT-08/)
 scripts/nt08/load-summary.json
+
+# Local agent instructions and tool outputs
+/AGENTS.md
+graphify-out/
+.playwright-mcp/
