@@ -21,6 +21,8 @@ Cột **Cách kiểm**:
 
 Cột **Kết quả**: Đạt / Không đạt (kèm mã lỗi trong [bugs.md](bugs.md)).
 
+**NT-11 · 22/12/2026.** [Kết quả chạy lại](api/NT-08/verification-2026-12-22.md) gồm 139 ca NT-08 và một lượt 80 ca liên quan có phần trùng. [Bảng lỗi](bugs.md) dẫn đến từng commit. Xem [các màn đã kiểm tra ở 375 và 1366 px](api/NT-11.md). Các kết quả smoke, kiểm tay và tải giữ nguyên thời điểm ghi nhận. Chưa đo lại p95 trên bộ dữ liệu NT-16.
+
 **Lần chạy ngày 2026-12-04, nhánh `feature/NT-08-kiem-thu-xuyen-suot-bao-mat` (mốc đối chiếu):**
 
 - TĐ: 122/122 đạt.
@@ -48,9 +50,9 @@ Tải 20 VU: 666 lượt tìm, 30 lỗi, p95 **5.561,3 ms**. Tải 5 VU: 812 lư
 | C2 | Mở hồ sơ, sửa thông tin cá nhân, lưu | 200; chính mình thấy email, số điện thoại của mình | Smoke, TĐ | Đạt |
 | C3 | Tải tệp `.exe` đổi đuôi thành `.pdf`; tải ảnh làm CV; tải tệp lớn hơn 5MB | 400 `INVALID_FILE_TYPE`, 400, 413 `FILE_TOO_LARGE`; không lưu tệp | TĐ | Đạt |
 | C4 | Nhập `<script>alert(1)</script><img src=x onerror=…>` vào ghi chú học vấn | Lưu nguyên văn, API trả JSON + `nosniff`, giao diện hiện dạng chữ, không chạy script | TĐ, Tay | Đạt; người kiểm thử xác nhận giao diện ngày 2026-12-09 |
-| C5 | Ghi số điện thoại/email vào headline hồ sơ công khai | Bị từ chối hoặc bị che trước khi tới HR | TĐ (`nt08-bug`) | Không đạt ([BUG-04](bugs.md#bug-04)) |
+| C5 | Ghi số điện thoại/email vào headline hồ sơ công khai | Bị từ chối hoặc bị che trước khi tới HR | TĐ (`nt08-bug`) | Đạt hồi quy ([BUG-04](bugs.md#bug-04)) |
 | C6 | Ứng tuyển một JD đang tuyển bằng CV của mình, thư giới thiệu có thẻ `<script>` | 201, đơn `SUBMITTED`; HR đọc thư giới thiệu dạng chữ | TĐ | Đạt |
-| C7 | Mở đơn của mình; đổi `id` sang đơn của ứng viên khác | Đơn của mình 200; đơn người khác 404 | TĐ (`nt08-bug`) | Không đạt ([BUG-02](bugs.md#bug-02): trả 403) |
+| C7 | Mở đơn của mình; đổi `id` sang đơn của ứng viên khác | Đơn của mình 200; đơn người khác 404 | TĐ (`nt08-bug`) | Đạt hồi quy ([BUG-02](bugs.md#bug-02)) |
 | C8 | Gọi API của HR (`/recruitment/hr/applications`, `/jobs/{id}/candidates`) và quản trị (`/admin/users`) | 403 | Smoke, TĐ | Đạt |
 | C9 | Xem mục tiêu nghề nghiệp (`/me/target`) bằng token của ứng viên khác | Chỉ thấy mục tiêu của mình; không đọc được của người khác | TĐ | Đạt |
 | C10 | Dùng token hết hạn, token ký bằng khoá khác, `alg: none`, token sửa vai trò | 401 `UNAUTHORIZED` ở mọi service | TĐ, Smoke | Đạt |
@@ -71,8 +73,8 @@ TĐ: `Nt08ProfileSecurityTest`, `Nt08RecruitmentSecurityTest`, `Nt08LearningSecu
 | H8 | Gọi API của cán bộ (`/staff/companies`, `/staff/jobs`) | 403 | Smoke, TĐ | Đạt |
 | H9 | Tải logo là tệp `.exe` đổi đuôi; logo lớn hơn 2MB | 400 `INVALID_FILE_TYPE`, 400 `FILE_TOO_LARGE` | TĐ | Đạt |
 | H10 | Nhập `<script>` vào mô tả JD | Lưu nguyên văn; trang JD công khai hiện dạng chữ | TĐ, Tay | Đạt; người kiểm thử xác nhận giao diện ngày 2026-12-09 |
-| H11 | Gọi API của ứng viên (`POST /recruitment/jobs/{id}/apply`) với body rỗng | 403 | TĐ (`nt08-bug`) | Không đạt ([BUG-01](bugs.md#bug-01): trả 400) |
-| H12 | Gửi "Quên mật khẩu" 20 lần liên tiếp | Tối đa vài thư; link mới huỷ link cũ | TĐ (`nt08-bug`) | Không đạt ([BUG-09](bugs.md#bug-09)) |
+| H11 | Gọi API của ứng viên (`POST /recruitment/jobs/{id}/apply`) với body rỗng | 403 | TĐ (`nt08-bug`) | Đạt hồi quy ([BUG-01](bugs.md#bug-01)) |
+| H12 | Gửi "Quên mật khẩu" 20 lần liên tiếp | Tối đa vài thư; link mới huỷ link cũ | TĐ (`nt08-bug`) | Đạt hồi quy ([BUG-09](bugs.md#bug-09)) |
 
 TĐ: `Nt08CompanySecurityTest`, `Nt08RecruitmentSecurityTest`, `Nt08IdentityKnownBugsTest`.
 
@@ -89,7 +91,7 @@ TĐ: `Nt08CompanySecurityTest`, `Nt08RecruitmentSecurityTest`, `Nt08IdentityKnow
 | S7 | Gọi API quản trị kỹ năng (`/admin/skills`) | 403 | Smoke, TĐ | Đạt |
 | S8 | Khoá tài khoản người dùng (`PATCH /admin/users/{id}/lock`) | 403, tài khoản vẫn `ACTIVE` | TĐ | Đạt |
 | S9 | Gọi API của HR (`/companies/me`) | 403 | Smoke, TĐ | Đạt |
-| S10 | Mở trang JD với `page=999999999` | 400 | Smoke, TĐ (`nt08-bug`) | Không đạt ([BUG-03](bugs.md#bug-03): trả 500) |
+| S10 | Mở trang JD với `page=999999999` | 400 | Smoke, TĐ (`nt08-bug`) | Đạt hồi quy ([BUG-03](bugs.md#bug-03)) |
 
 TĐ: `Nt08ProfileSecurityTest`, `Nt08IdentitySecurityTest`, `Nt08CompanySecurityTest`, `Nt08RecruitmentSecurityTest`.
 
@@ -102,7 +104,7 @@ TĐ: `Nt08ProfileSecurityTest`, `Nt08IdentitySecurityTest`, `Nt08CompanySecurity
 | M3 | Tạo phiếu đánh giá cho thực tập sinh | 201, trạng thái `DRAFT` | TĐ | Đạt |
 | M4 | Nhập `<script>` vào nhận xét chung và nhận xét từng tiêu chí | Lưu nguyên văn, trả JSON + `nosniff` | TĐ | Đạt |
 | M5 | Mở, sửa, nộp phiếu của mentor khác bằng `id` | 404 ở cả ba | TĐ | Đạt |
-| M6 | Tạo phiếu cho `userId` không phải ứng viên mình hướng dẫn | 4xx | TĐ (`nt08-bug`) | Không đạt ([BUG-10](bugs.md#bug-10): trả 201) |
+| M6 | Tạo phiếu cho `userId` không phải ứng viên mình hướng dẫn | 4xx | TĐ (`nt08-bug`) | Đạt hồi quy ([BUG-10](bugs.md#bug-10)) |
 | M7 | Gọi API quản trị mẫu phiếu | 403 | Smoke, TĐ | Đạt |
 | M8 | Mở kanban tuyển dụng của JD | 403 | Smoke, TĐ | Đạt |
 | M9 | Xem nhật ký xem liên hệ | 403 | Smoke, TĐ | Đạt |
@@ -117,13 +119,13 @@ TĐ: `Nt08AssessmentSecurityTest`, `Nt08AssessmentKnownBugsTest`, `Nt08Recruitme
 | A1 | Đăng nhập qua LMS bằng `lms-ad-001` | Vào `/admin` | Smoke | Đạt |
 | A2 | Tìm người dùng bằng `' OR 1=1--` | 200, 0 kết quả | Smoke, TĐ | Đạt |
 | A3 | Khoá tài khoản ứng viên rồi ứng viên đăng nhập lại | Đăng nhập bị từ chối | TĐ (test NT-12 hiện có) | Đạt |
-| A4 | Sau khi khoá, dùng token cũ của ứng viên gọi `/profiles/me` | 401 | Tay | Không đạt ([BUG-07](bugs.md#bug-07): trả 200) |
+| A4 | Sau khi khoá, dùng token cũ của ứng viên gọi `/profiles/me` | 401 | TĐ, kiểm tra identity và bộ lọc từng phần | Đạt hồi quy ([BUG-07](bugs.md#bug-07)) |
 | A5 | Xem và sửa cấu hình AI | 200; cán bộ sửa → 403 | Smoke, TĐ | Đạt |
 | A6 | Xem nhật ký AI, thống kê lượt dùng | 200; ứng viên → 403 | Smoke, TĐ | Đạt |
 | A7 | Thêm kỹ năng trùng mã; nhập điểm ngoài 0–100; trọng số 150 | DB từ chối (unique, check) | TĐ | Đạt |
 | A8 | Gọi API của ứng viên (`/me/target`) | 403 | Smoke, TĐ | Đạt |
 | A9 | Gọi API nội bộ `/internal/users/{id}` qua gateway; gọi thẳng service không có khoá | Gateway không mở; service trả 401 khi thiếu hoặc sai `X-Internal-Key` | Smoke, TĐ | Đạt |
-| A10 | Chạy service không đặt `JWT_SECRET` | Service không khởi động | TĐ (`nt08-bug`) | Không đạt ([BUG-05](bugs.md#bug-05)) |
+| A10 | Chạy service không đặt `JWT_SECRET` | Service không khởi động | TĐ (`nt08-bug`) | Đạt hồi quy ([BUG-05](bugs.md#bug-05)) |
 
 TĐ: `Nt08IdentitySecurityTest`, `Nt08AiSecurityTest`, `Nt08ProfileSecurityTest`, `Nt08LearningSecurityTest`, `Nt08ConfigKnownBugsTest`.
 
@@ -132,7 +134,7 @@ TĐ: `Nt08IdentitySecurityTest`, `Nt08AiSecurityTest`, `Nt08ProfileSecurityTest`
 | # | Nội dung | Mong đợi | Cách kiểm | Kết quả |
 |---|---|---|---|---|
 | X1 | Ràng buộc DB: khoá ngoại, unique, not null, check ở 7 module | Câu `INSERT`/`UPDATE` sai bị từ chối (`DataIntegrityViolationException`) | TĐ | Đạt |
-| X2 | Tham số rác (`page=0`, `size=100000`, UUID sai, enum sai, JSON hỏng, `q` 10.000 ký tự) | 4xx, không có 500 | TĐ | Đạt (trừ `page` rất lớn, [BUG-03](bugs.md#bug-03)) |
+| X2 | Tham số rác (`page=0`, `size=100000`, UUID sai, enum sai, JSON hỏng, `q` 10.000 ký tự) | 4xx, không có 500 | TĐ | Đạt, gồm [BUG-03](bugs.md#bug-03) |
 | X3 | 20 người dùng đồng thời tìm ứng viên trên 1.000 hồ sơ | p95 < 1 giây, 0 lỗi | k6 | Không đạt ngày 2026-12-09: p95 5,56 giây, 30/666 lượt tìm lỗi, timeout khi hỏi quyền mời ở recruitment ([BUG-11](bugs.md#bug-11), [BUG-12](bugs.md#bug-12)); 0 lần phát hiện lộ liên hệ trong phản hồi thành công. Chi tiết: [load-report.md](api/NT-08/load-report.md) |
-| X4 | Header bảo mật của web (CSP) | Có `Content-Security-Policy` | Tay | Không đạt ([BUG-06](bugs.md#bug-06)) |
-| X5 | Dò email đã đăng ký qua khoá đăng nhập | Cùng phản hồi cho email có và không có | TĐ (`nt08-bug`) | Không đạt ([BUG-08](bugs.md#bug-08)) |
+| X4 | Header bảo mật của web (CSP) | Có `Content-Security-Policy` | Tay | Đạt hồi quy ([BUG-06](bugs.md#bug-06)) |
+| X5 | Dò email đã đăng ký qua khoá đăng nhập | Cùng phản hồi cho email có và không có | TĐ (`nt08-bug`) | Đạt hồi quy ([BUG-08](bugs.md#bug-08)) |
