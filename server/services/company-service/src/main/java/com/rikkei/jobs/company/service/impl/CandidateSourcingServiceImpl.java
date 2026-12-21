@@ -1,5 +1,7 @@
 package com.rikkei.jobs.company.service.impl;
 
+import static com.rikkei.jobs.common.privacy.PublicContactRedactor.redact;
+
 import com.rikkei.jobs.company.repository.CandidateIndexRepository;
 import com.rikkei.jobs.company.util.MatchDetail;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
@@ -205,8 +207,8 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
         } else if (permission != null && !permission.invitable()) {
             reason = permission.reason();
         }
-        return new CandidateCardResponse(candidate.userId(), candidate.fullName(), candidate.avatarUrl(),
-            candidate.headline(), candidate.program(), candidate.className(),
+        return new CandidateCardResponse(candidate.userId(), redact(candidate.fullName()), candidate.avatarUrl(),
+            redact(candidate.headline()), candidate.program(), candidate.className(),
             result.score(), result.belowMinimum(), skills(result.met()), skills(result.missing()),
             shortlisted, invited, applied, reason == null, reason);
     }
