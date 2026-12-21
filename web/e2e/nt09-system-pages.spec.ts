@@ -18,7 +18,7 @@ test("unknown section under a role is a real 404, menu placeholders stay reachab
     expect((await request.get(path)).status(), path).toBe(404);
   }
   // Mục menu chưa có trang thật vẫn mở được trang "đang hoàn thiện" (trang con của vai trò nào cũng phải sinh đủ).
-  for (const path of ["/staff/reports", "/candidate/roadmap"]) {
+  for (const path of ["/staff/reports", "/hr/recruitment-report", "/candidate/learning-path"]) {
     expect((await request.get(path)).status(), path).toBe(200);
   }
 });
@@ -32,7 +32,10 @@ test("API outage shows a banner that clears after reconnecting", async ({ page }
     if (apiDown) {
       return route.abort("connectionrefused");
     }
-    return route.fulfill({ status: 200, headers: cors, json: { items: [], total: 0, page: 1, size: 20 } });
+    const json = new URL(route.request().url()).pathname.endsWith("/skills")
+      ? []
+      : { items: [], total: 0, page: 1, size: 20 };
+    return route.fulfill({ status: 200, headers: cors, json });
   });
 
   await page.goto("/jobs");
