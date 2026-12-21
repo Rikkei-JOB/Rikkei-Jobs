@@ -20,7 +20,8 @@ test("Ứng viên chọn giờ và vào phòng, gửi một yêu cầu", async (
   await page.goto("/candidate/interviews");
   await page.getByRole("radio").check(); await page.getByRole("button", { name: "Xác nhận khung giờ" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Đã xác nhận khung giờ" })).toBeVisible();
-  await page.getByRole("tab", { name: /Sắp diễn ra/ }).click();
+  await expect(page.getByRole("tab", { name: /Sắp diễn ra/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Kỹ thuật", exact: true })).toBeFocused();
   await expect(page.getByRole("link", { name: "Vào phòng phỏng vấn" })).toHaveAttribute("href", "https://meet.test/room");
   await expect(page.getByText(/09:00/)).toBeVisible(); expect(posts).toBe(1);
   await page.screenshot({ path: "../docs/screenshots/UT-06/ut06-candidate.png", fullPage: true });
@@ -40,6 +41,7 @@ test("Khung bị huỷ trả 409 thì tải lại lời mời và báo lỗi", a
   });
   await page.goto("/candidate/interviews"); await page.getByRole("radio").check(); await page.getByRole("button", { name: "Xác nhận khung giờ" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "khả dụng" })).toBeVisible(); await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /Cần xử lý/ })).toHaveAttribute("aria-selected", "true");
 });
 test("HR đề xuất 1–5 khung, validation và gửi giờ +07", async ({ page }) => {
   await auth(page, "HR"); let sent: { startAt: string; endAt: string }[] = [];
