@@ -1,13 +1,12 @@
 "use client";
 
+import { ListEmpty, ListError, ListLoading } from "@/app/components/ui/list-feedback";
 import Link from "next/link";
 import * as React from "react";
 import { DeclineDialog } from "@/app/components/invitation/decline-dialog";
-import { Alert } from "@/app/components/ui/alert";
 import { Button } from "@/app/components/ui/button";
 import { useDeclineInvitation, useInvitations } from "@/hooks/use-invitations";
 import type { Invitation } from "@/interface/invitation";
-import { getErrorMessage } from "@/services/api";
 
 const STATUS_LABEL: Record<Invitation["status"], string> = {
   SENT: "Đang chờ bạn trả lời",
@@ -38,17 +37,13 @@ export default function CandidateInvitationsPage() {
         </Link>
       </p>
 
-      {invitations.isError ? (
-        <Alert variant="destructive" className="mt-4">
-          {getErrorMessage(invitations.error)}
-        </Alert>
+      <div className="mt-4">
+      {invitations.isPending ? <ListLoading /> : invitations.isError ? (
+        <ListError error={invitations.error} pending={invitations.isFetching} retry={() => void invitations.refetch()} />
+      ) : invitations.data.items.length === 0 ? (
+        <ListEmpty action={<Link className="font-semibold text-primary underline" href="/jobs">Tìm việc làm</Link>}>Bạn chưa có lời mời nào.</ListEmpty>
       ) : null}
-
-      {!invitations.isPending && items.length === 0 ? (
-        <p className="mt-6 rounded-xl border bg-background p-6 text-center text-sm text-muted-foreground">
-          Bạn chưa có lời mời nào.
-        </p>
-      ) : null}
+      </div>
 
       <div className="mt-4 space-y-3">
         {items.map((invitation) => (

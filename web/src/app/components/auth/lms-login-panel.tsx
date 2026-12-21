@@ -90,9 +90,11 @@ function MockLmsUsers() {
       </div>
       {env.lmsMockProtected ? (
         <div className="border-b border-border p-3">
-          <FormField label="Mật khẩu demo (ADMIN dùng mật khẩu riêng)" htmlFor="lms-demo-password">
+          <FormField label="Mật khẩu demo (ADMIN dùng mật khẩu riêng)" htmlFor="lms-demo-password" error={error ?? undefined}>
             <PasswordInput
               id="lms-demo-password"
+              aria-invalid={!!error}
+              aria-describedby={error ? "lms-demo-password-error" : undefined}
               autoComplete="off"
               value={password}
               disabled={pending !== null}
@@ -104,7 +106,7 @@ function MockLmsUsers() {
           </FormField>
         </div>
       ) : null}
-      {error ? <Alert variant="destructive" className="m-3">{error}</Alert> : null}
+      {error && !env.lmsMockProtected ? <Alert variant="destructive" className="m-3">{error}</Alert> : null}
       <ul className="divide-y divide-border bg-white">
         {MOCK_LMS_USERS.map((u) => (
           <li key={u.lmsUserId}>

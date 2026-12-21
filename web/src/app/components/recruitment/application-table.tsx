@@ -1,5 +1,6 @@
 "use client";
 
+import { ListLoading } from "@/app/components/ui/list-feedback";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -33,6 +34,12 @@ function StaffApplicationTable({ role }: { role: "STAFF" | "ADMIN" }) {
   const [data, setData] = useState<HrApplicationPage | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const reload = () => {
+    setError("");
+    setLoading(true);
+    setRevision(value => value + 1);
+  };
   const root = role === "ADMIN" ? "/admin/applications" : "/staff/applications";
 
   useEffect(() => {
@@ -56,7 +63,7 @@ function StaffApplicationTable({ role }: { role: "STAFF" | "ADMIN" }) {
     return () => {
       active = false;
     };
-  }, [allowed, role, companyId, jobId, status, page]);
+  }, [allowed, role, companyId, jobId, status, page, revision]);
 
   function navigate(changes: Record<string, string>) {
     const next = new URLSearchParams(search.toString());
@@ -64,6 +71,8 @@ function StaffApplicationTable({ role }: { role: "STAFF" | "ADMIN" }) {
       if (value) next.set(key, value);
       else next.delete(key);
     }
+    if (next.toString() === search.toString()) return;
+    setError("");
     setLoading(true);
     router.push(`${root}${next.size ? `?${next}` : ""}`);
   }
@@ -134,15 +143,20 @@ function StaffApplicationTable({ role }: { role: "STAFF" | "ADMIN" }) {
 
       {error && (
         <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#B91C1C]">
-          {error}
+          {error}{" "}
+          <Button type="button" variant="outline" onClick={reload}>Thử lại</Button>
         </p>
       )}
-      {loading && <p role="status" className="text-sm text-muted-foreground">Đang tải đơn ứng tuyển…</p>}
+      {loading && <ListLoading />}
 
-      {data && !loading && (
+      {data && !error && !loading && (
         <section className="ptit-surface overflow-hidden">
           {data.items.length === 0 ? (
-            <p className="p-10 text-center text-sm text-muted-foreground">Không có đơn phù hợp.</p>
+            <p className="p-10 text-center text-sm text-muted-foreground">Không có đơn phù hợp.{" "}
+              {companyId || jobId || status || page > 1 ? (
+                <Button variant="link" onClick={() => navigate({ companyId: "", jobId: "", status: "", page: "" })}>Xóa bộ lọc</Button>
+              ) : <Button variant="link" onClick={reload}>Làm mới</Button>}
+            </p>
           ) : (
             <div className="divide-y divide-border">
               {data.items.map((item) => (

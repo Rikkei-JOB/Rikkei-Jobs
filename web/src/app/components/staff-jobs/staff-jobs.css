@@ -167,3 +167,8 @@ a.sjr-title:hover { color: var(--sjr-brand); text-decoration: underline; text-un
 .sov-sync h2 { margin: 0; font-size: 15px; }
 .sov-sync p { color: var(--sjr-muted); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .sov-stat, .sjr-tab { transition: none; } .sov-stat:hover { transform: none; } }
+
+.sjr-search input[type="search"] { padding-inline-start: 36px !important; }
+@media (max-width: 640px) {
+  .sjr-search { min-width: 0; width: 100%; }
+}

@@ -46,7 +46,11 @@ function Applicants({ jobId, row }: { jobId: string; row: JobApplicationStatsIte
 export function JobTable({ items, companyLocked = false, onFeedback, stats }: JobTableProps) {
   const router = useRouter()
   if (items.length === 0) {
-    return <div className="hr-surface py-12 text-center"><h2 className="text-xl font-semibold">Chưa có tin tuyển dụng</h2><p className="hr-description">Tạo tin để bắt đầu kết nối với ứng viên.</p></div>
+    return <div className="hr-surface py-12 text-center"><h2 className="text-xl font-semibold">Chưa có tin tuyển dụng</h2>{companyLocked
+      ? <p className="hr-description">Liên hệ cán bộ để mở khoá công ty trước khi tạo tin.</p>
+      : <><p className="hr-description">Tạo tin để bắt đầu kết nối với ứng viên.</p>
+        <Link className="mt-3 inline-block font-semibold text-primary underline" href="/hr/jobs/new">Tạo tin mới</Link></>}
+    </div>
   }
   return (
     <div className="overflow-x-auto rounded-xl border bg-background" role="region" aria-label="Danh sách tin tuyển dụng" tabIndex={0}>

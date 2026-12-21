@@ -1,4 +1,5 @@
 "use client";
+import { ListLoading } from "@/app/components/ui/list-feedback";
 import { Dialog } from "@base-ui/react/dialog";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/app/components/ui/button";
@@ -45,9 +46,12 @@ export function StaffContactRequests() {
         options={[{ value: "", label: "Tất cả" }, ...Object.entries(statusLabels).map(([value, label]) => ({ value, label }))]} />
     </div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {!data && !error && <p role="status">Đang tải…</p>}
+    {!data && !error && <ListLoading />}
     {!data && error && <Button className="min-h-11" variant="outline" onClick={() => { setError(""); refresh(); }}>Thử lại</Button>}
-    {data && <><div className="space-y-4">{data.items.length === 0 && <p className="rounded-xl border bg-card p-6 text-muted-foreground">Không có yêu cầu phù hợp.</p>}
+    {data && <><div className="space-y-4">{data.items.length === 0 && <p className="rounded-xl border bg-card p-6 text-muted-foreground">Không có yêu cầu phù hợp.{" "}
+        {status ? <Button variant="link" onClick={() => { setStatus(""); setPage(1); setData(null); setError(""); }}>Xem tất cả</Button>
+          : <Button variant="link" onClick={() => { setData(null); refresh(); }}>Làm mới</Button>}
+      </p>}
       {data.items.map(request => <article key={request.id} className="rounded-xl border bg-card p-5 text-card-foreground">
         <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 break-words"><h2 className="text-lg font-semibold">{request.candidateName || request.userId}</h2><p className="mt-1 text-sm">{request.companyName || request.companyId}</p></div><span className="rounded-full bg-muted px-3 py-1 text-sm">{statusLabels[request.status]}</span></div>
         <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2"><div className="min-w-0"><dt className="text-muted-foreground">JD liên quan</dt><dd className="break-all">{request.jobId}</dd></div><div><dt className="text-muted-foreground">Ngày yêu cầu</dt><dd>{contactDate(request.createdAt)}</dd></div></dl>

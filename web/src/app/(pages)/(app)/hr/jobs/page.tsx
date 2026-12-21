@@ -1,5 +1,6 @@
 "use client"
 
+import { ListLoading } from "@/app/components/ui/list-feedback";
 import * as React from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -92,7 +93,7 @@ function HrJobsView() {
 
       <JobStats summary={summary} active={status} onSelect={(next) => navigate({ status: next, page: 1 })} />
 
-      {isPending ? <p className="text-xs text-muted-foreground">Đang tải...</p> : null}
+      {isPending ? <ListLoading /> : null}
 
       {error ? (
         <Alert variant="destructive" className="flex items-center justify-between gap-2">
@@ -127,7 +128,7 @@ function HrJobsView() {
 
 export default function HrJobsPage() {
   return (
-    <React.Suspense fallback={<p className="text-xs text-muted-foreground">Đang tải...</p>}>
+    <React.Suspense fallback={<ListLoading />}>
       <HrJobsView />
     </React.Suspense>
   )
