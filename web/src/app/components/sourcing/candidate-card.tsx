@@ -13,6 +13,7 @@ import type { CandidateCard as Candidate, InvitableReason } from "@/interface/so
  */
 const REASON_LABEL: Record<InvitableReason, string> = {
   LOW_MATCH: "Điểm khớp chưa đủ để mời",
+  UNKNOWN: "Chưa kiểm tra được quyền mời",
   QUOTA_FULL: "JD đã dùng hết hạn mức lời mời",
   NOT_ACCEPTING: "Ứng viên hiện không nhận lời mời",
   ALREADY_INVITED: "Đã mời",

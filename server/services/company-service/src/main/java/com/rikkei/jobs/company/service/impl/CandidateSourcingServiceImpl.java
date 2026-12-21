@@ -173,11 +173,8 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
             job.getId(), visible.stream().map(s -> s.candidate().userId()).toList()));
 
         // Chỉ hỏi recruitment về những người đang hiện trên trang, và hỏi đúng một lần cho cả trang.
-        InvitationClient.InvitabilityResult permission = visible.isEmpty()
-            ? new InvitationClient.InvitabilityResult(Map.of(), false)
-            : invitations.invitability(new InvitationClient.InvitabilityRequest(job.getCompanyId(),
-                job.getId(), job.getLevel() == null ? null : job.getLevel().name(),
-                visible.stream().map(s -> s.candidate().userId()).toList()), authorization);
+        InvitationClient.InvitabilityResult permission = permissions(job,
+            visible.stream().map(s -> s.candidate().userId()).toList(), authorization);
 
         List<CandidateCardResponse> items = visible.stream()
             .map(s -> card(s.candidate(), s.result(), shortlisted.contains(s.candidate().userId()),
@@ -190,12 +187,27 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
      * Thứ tự lý do giữ nguyên tinh thần của gate: nói về chính ứng viên trước khi nói về JD, nhưng
      * mọi lý do thuộc về quyền riêng tư của ứng viên vẫn chỉ là một chữ NOT_ACCEPTING.
      */
+    private InvitationClient.InvitabilityResult permissions(Job job, List<UUID> users, String authorization) {
+        if (!users.isEmpty()) {
+            try {
+                return invitations.invitability(new InvitationClient.InvitabilityRequest(job.getCompanyId(),
+                    job.getId(), job.getLevel() == null ? null : job.getLevel().name(), users), authorization);
+            } catch (CompanyException ex) {
+                if (ex.getCode() != CompanyErrorCode.EXTERNAL_UNAVAILABLE) throw ex;
+                // Vẫn hiển thị kết quả, nhưng không cho phép mời khi chưa kiểm tra được quyền.
+            }
+        }
+        return new InvitationClient.InvitabilityResult(Map.of(), false);
+    }
+
     private CandidateCardResponse card(PublicCandidateClient.Candidate candidate, MatchResult result,
         boolean shortlisted, InvitationClient.Invitability permission, boolean quotaFull) {
         boolean applied = permission != null && permission.applied();
         boolean invited = permission != null && "ALREADY_INVITED".equals(permission.reason());
         String reason = null;
-        if (applied) {
+        if (permission == null) {
+            reason = quotaFull ? "QUOTA_FULL" : "UNKNOWN";
+        } else if (applied) {
             reason = "ALREADY_APPLIED";
         } else if (result.score() < properties.getInvite().getMinMatchScore()) {
             reason = "LOW_MATCH";
@@ -204,8 +216,8 @@ public class CandidateSourcingServiceImpl implements CandidateSourcingService {
         } else if (quotaFull) {
             // Hạn mức là chuyện của JD: nói thẳng để HR khỏi viết xong 50 ký tự mới bị từ chối.
             reason = "QUOTA_FULL";
-        } else if (permission != null && !permission.invitable()) {
-            reason = permission.reason();
+        } else if (!permission.invitable()) {
+            reason = permission.reason() == null ? "UNKNOWN" : permission.reason();
         }
         return new CandidateCardResponse(candidate.userId(), redact(candidate.fullName()), candidate.avatarUrl(),
             redact(candidate.headline()), candidate.program(), candidate.className(),

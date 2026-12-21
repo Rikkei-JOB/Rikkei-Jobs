@@ -27,6 +27,7 @@ export interface CandidateCard {
 
 export type InvitableReason =
   | "LOW_MATCH"
+  | "UNKNOWN"
   | "QUOTA_FULL"
   | "NOT_ACCEPTING"
   | "ALREADY_INVITED"
