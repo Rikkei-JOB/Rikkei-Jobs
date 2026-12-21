@@ -15,6 +15,7 @@ import com.rikkei.jobs.identity.dto.response.UserResponse;
 import com.rikkei.jobs.identity.entity.User;
 import com.rikkei.jobs.identity.mapper.UserMapper;
 import com.rikkei.jobs.identity.repository.UserRepository;
+import com.rikkei.jobs.identity.repository.PasswordResetTokenRepository;
 import com.rikkei.jobs.identity.service.AuthService;
 import com.rikkei.jobs.identity.service.LoginService;
 import com.rikkei.jobs.identity.service.SsoTicketService;
@@ -38,6 +39,7 @@ public class AuthServiceImpl implements AuthService {
     private final SsoUserService ssoUserService;
     private final LoginService loginService;
     private final UserRepository userRepository;
+    private final PasswordResetTokenRepository resetTokens;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
@@ -97,6 +99,7 @@ public class AuthServiceImpl implements AuthService {
         if (request.getOldPassword().equals(request.getNewPassword())) {
             throw new ApiException(ErrorCode.SAME_PASSWORD);
         }
+        resetTokens.invalidateActive(userId, clock.instant());
         user.revokeSessions();
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         user.setMustChangePassword(false);
