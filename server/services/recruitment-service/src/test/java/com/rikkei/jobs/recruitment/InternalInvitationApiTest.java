@@ -23,6 +23,31 @@ import org.springframework.test.web.servlet.ResultActions;
 /** DN-03: recruitment là nơi quyết định cuối cùng "có được phép làm phiền ứng viên này không". */
 class InternalInvitationApiTest extends ApplicationIntegrationSupport {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    jakarta.persistence.EntityManagerFactory factory;
+
+    @Test
+    @org.junit.jupiter.api.Tag("nt08")
+    void thousandInvitationChecksUseBoundedQueries() throws Exception {
+        var ids = java.util.stream.IntStream.range(0, 1000).mapToObj(i -> UUID.randomUUID()).toList();
+        var stats = factory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        boolean previous = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long start = stats.getPrepareStatementCount();
+            var body = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(Map.of(
+                    "companyId", company, "jobId", job, "jobLevel", "JUNIOR", "userIds", ids));
+            mvc.perform(post(INVITABILITY).header("Authorization", hr()).header("X-Internal-Key", KEY)
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1000));
+            long statements = stats.getPrepareStatementCount() - start;
+            assertThat(statements).isBetween(1L, 10L);
+            System.out.println("NT08 invitation checks: 1000, SQL statements: " + statements);
+        } finally {
+            stats.setStatisticsEnabled(previous);
+        }
+    }
+
     private static final String CREATE = "/internal/invitations";
     private static final String INVITABILITY = "/internal/invitations/invitability";
     private static final String KEY = "dev-internal-key";
