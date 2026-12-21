@@ -4,6 +4,7 @@ import com.rikkei.jobs.learning.client.CohortInfo;
 import com.rikkei.jobs.learning.client.ProfileCohortClient;
 import com.rikkei.jobs.learning.entity.CandidateCohort;
 import com.rikkei.jobs.learning.repository.CandidateCohortRepository;
+import com.rikkei.jobs.learning.service.CohortBackfillResult;
 import com.rikkei.jobs.learning.service.CohortSyncService;
 import java.time.Instant;
 import java.util.Optional;
@@ -61,17 +62,23 @@ public class CohortSyncServiceImpl implements CohortSyncService {
     }
 
     @Override
-    public int backfillMissing() {
+    public CohortBackfillResult backfill() {
         int synced = 0;
+        int failed = 0;
         for (UUID userId : repository.findUserIdsWithoutCohort()) {
             try {
                 if (syncAndReport(userId)) {
                     synced++;
                 }
             } catch (RuntimeException ex) {
+                failed++;
                 log.warn("Không đồng bộ được cohort của người dùng {}: {}", userId, ex.getClass().getSimpleName());
             }
+            if (Thread.currentThread().isInterrupted()) {
+                log.info("Bù cohort bị ngắt giữa chừng (service đang tắt)");
+                break;
+            }
         }
-        return synced;
+        return new CohortBackfillResult(synced, failed);
     }
 }

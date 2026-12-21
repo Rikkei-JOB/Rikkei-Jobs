@@ -17,5 +17,14 @@ public interface CohortSyncService {
      *
      * @return số ứng viên đồng bộ được
      */
-    int backfillMissing();
+    default int backfillMissing() {
+        return backfill().synced();
+    }
+
+    /**
+     * Như {@link #backfillMissing()} nhưng báo thêm số người bị lỗi, để nơi gọi biết có nên thử lại.
+     *
+     * @return số người bù được và số người lỗi
+     */
+    CohortBackfillResult backfill();
 }
