@@ -22,9 +22,6 @@
         <mapstruct.version>1.5.5.Final</mapstruct.version>
         <!-- 2.6.x is the springdoc line for Spring Boot 3.3 -->
         <springdoc.version>2.6.0</springdoc.version>
-        <!-- NT-08: test tái hiện lỗi đã biết (docs/bugs.md) không chạy mặc định để CI xanh.
-             Chạy riêng: mvn test -Dgroups=nt08-bug -DexcludedGroups=none -->
-        <excludedGroups>nt08-bug</excludedGroups>
     </properties>
 
     <modules>
