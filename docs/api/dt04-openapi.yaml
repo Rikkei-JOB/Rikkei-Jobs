@@ -107,11 +107,6 @@ paths:
                 completedCount: 4
                 topMissingSkills:
                   - { skillId: 00000000-0000-0000-0001-000000000002, name: Spring Boot, candidateCount: 5 }
-        '400':
-          description: BAD_REQUEST - yêu cầu không hợp lệ
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -249,8 +244,11 @@ components:
     Status:
       name: status
       in: query
-      description: Lấy ứng viên có ít nhất một ghi danh ở trạng thái này
-      schema: { $ref: '#/components/schemas/EnrollmentStatus' }
+      description: >-
+        Lấy ứng viên có ít nhất một ghi danh ở trạng thái này. Giá trị hợp lệ là ENROLLED, IN_PROGRESS hoặc COMPLETED,
+        không phân biệt hoa thường (server đổi sang chữ hoa). Giá trị khác trả 400 BAD_REQUEST
+        ("Trạng thái không hợp lệ, chỉ nhận ENROLLED, IN_PROGRESS hoặc COMPLETED"), không bỏ qua âm thầm.
+      schema: { type: string, example: IN_PROGRESS }
     SkillId:
       name: skillId
       in: query
