@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
       { source: "/evaluate/:path*", headers: privateHeaders },
     ];
   },
+  /** NT-09: gói server tối thiểu (.next/standalone) cho image Docker; không ảnh hưởng `next dev`. */
+  output: "standalone",
   /**
    * Trang chủ của ứng viên là trang chủ tìm việc "/"; trang việc làm chính là "/jobs".
    * Chuyển hướng ở server (307, tham số truy vấn được giữ nguyên) để chạy trước kiểm tra đăng nhập của layout (app).

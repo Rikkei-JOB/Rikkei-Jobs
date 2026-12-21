@@ -127,7 +127,7 @@ Khai báo tại `web/src/config/menu.ts` (`ROLE_MENU`):
 - Layout chung (`app/components/layout/app-shell.tsx`): thanh trên có tên, vai trò, nút đăng xuất (HR có thêm nút đổi mật khẩu); menu bên trái. Trên điện thoại, menu thu gọn sau nút ☰ và tự đóng khi chuyển trang.
 - Trang chủ vai trò (`/candidate`, `/hr`…) hiện lối tắt tới các mục menu.
 - Mục đã có trang thật: ứng viên **Hồ sơ** `/candidate/profile` hiển thị Hồ sơ năng lực kỹ năng của HS-01 (`web/src/app/(pages)/(app)/candidate/profile/page.tsx`).
-- Mục chưa có trang thật hiển thị "Đang phát triển" (`[role]/[...section]/page.tsx`). Đường dẫn không có trong menu → 404.
+- Mục chưa có trang thật hiển thị "Đang phát triển" (`[role]/[section]/page.tsx`, đúng 2 đoạn như `/staff/reports`). Đường dẫn không có trong menu → 404 thật (HTTP 404, NT-09: `dynamicParams = false`).
 
 ### 5.2 Route guard
 

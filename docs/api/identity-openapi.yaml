@@ -8,6 +8,8 @@ servers:
     description: Through the gateway (the gateway strips /api/v1, identity-service itself serves /auth/...)
 tags:
   - name: auth
+  - name: admin
+    description: Quản trị (ADMIN) - nhật ký thao tác và công cụ vận hành (NT-09)
   - name: dev
     description: Dev/demo only (LMS_DEV_TICKETS_ENABLED=true)
   - name: internal
@@ -433,6 +435,60 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /admin/audit-logs:
+    get:
+      tags: [admin]
+      summary: Nhật ký thao tác audit_logs (NT-09)
+      description: >-
+        Vai trò ADMIN. Mọi request POST/PUT/PATCH/DELETE của 8 service được ghi bởi middleware chung (common-core AuditLogFilter)
+        vào bảng audit.audit_logs, mới nhất trước. Không lưu body request/response; query đã che token/mật khẩu.
+        Bỏ qua /internal/**, /actuator/**. Request bị chặn ngay ở bước xác thực (401) không được ghi.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: query, schema: { type: string, format: uuid } }
+        - { name: method, in: query, description: POST, PUT, PATCH hoặc DELETE (không phân biệt hoa thường), schema: { type: string } }
+        - { name: entity, in: query, description: 'Loại đối tượng, ví dụ users, jobs, applications', schema: { type: string } }
+        - { name: entityId, in: query, schema: { type: string } }
+        - { name: from, in: query, description: Ngày bắt đầu (giờ Việt Nam), schema: { type: string, format: date } }
+        - { name: to, in: query, description: Ngày kết thúc, gồm cả ngày này, schema: { type: string, format: date } }
+        - { name: page, in: query, schema: { type: integer, default: 1, minimum: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: Một trang nhật ký
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditLogPage' }
+        '400':
+          description: BAD_REQUEST - phân trang sai, method lạ hoặc from sau to
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN - không phải ADMIN
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /admin/ops/alert-test:
+    post:
+      tags: [admin]
+      summary: Gây lỗi 500 thử để kiểm tra cảnh báo (NT-09)
+      description: >-
+        Vai trò ADMIN. Luôn trả 500 INTERNAL_ERROR. Nếu server đặt ALERT_DISCORD_WEBHOOK_URL hoặc ALERT_TELEGRAM_BOT_TOKEN
+        và ALERT_TELEGRAM_CHAT_ID, kênh nhóm nhận tin trong vài giây gồm service, method, đường dẫn, thời điểm (giờ Việt Nam),
+        tên lỗi và trace id. Cùng lỗi trong 60 giây chỉ gửi một tin, các lần sau được gộp vào tin kế tiếp.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '500':
+          description: INTERNAL_ERROR - lỗi thử
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN - không phải ADMIN
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 components:
   securitySchemes:
     internalKey:
@@ -553,6 +609,31 @@ components:
       type: object
       properties:
         message: { type: string }
+    AuditLogItem:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        userId: { type: string, format: uuid, nullable: true, description: null khi chưa đăng nhập (ví dụ POST /auth/login) }
+        userEmail: { type: string, nullable: true }
+        userName: { type: string, nullable: true }
+        action: { type: string, example: 'PATCH /admin/users/{id}/lock', description: Method và mẫu route }
+        entity: { type: string, nullable: true, example: users }
+        entityId: { type: string, nullable: true, description: Biến đường dẫn, hoặc id trong response khi tạo mới }
+        data:
+          type: object
+          description: service, status, path, query (đã che), pathVariables, role, durationMs, userAgent
+          example: { service: identity-service, status: 200, path: /admin/users/6f1c.../lock, role: ADMIN, durationMs: 18 }
+        ip: { type: string, nullable: true, example: 203.0.113.7 }
+        createdAt: { type: string, format: date-time }
+    AuditLogPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AuditLogItem' }
+        total: { type: integer, format: int64 }
+        page: { type: integer }
+        size: { type: integer }
     Error:
       type: object
       properties:

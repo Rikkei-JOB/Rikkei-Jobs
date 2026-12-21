@@ -2,8 +2,35 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Construction, Home } from "lucide-react"
 import { Button } from "@/app/components/ui/button"
-import { findMenuItem } from "@/config/menu"
+import { findMenuItem, ROLE_MENU } from "@/config/menu"
 import { ROLE_HOME, roleFromSlug } from "@/config/roles"
+
+/**
+ * NT-09: chỉ các mục menu (đúng 2 đoạn, ví dụ /staff/reports) là hợp lệ; đường dẫn khác trả 404 thật ngay khi định tuyến.
+ * notFound() bên dưới không đủ: layout (app) là client component nên nó không chạy lúc server dựng HTML và URL lạ trả 200.
+ * Trước đây là catch-all [...section], nhưng dynamicParams = false không áp cho catch-all; mọi mục menu đều 2 đoạn nên đổi sang [section].
+ */
+export const dynamicParams = false
+
+/**
+ * Chạy lúc build (Node). Trả đủ { role, section } của mọi vai trò, không dựa vào tham số cha:
+ * - Next gọi hàm này một lần cho mỗi vai trò của layout cha. Nếu một vai trò trả mảng rỗng (mọi mục đã có trang thật,
+ *   ví dụ hr), Next coi route thiếu tham số section và bỏ toàn bộ danh sách, kể cả /staff/reports, nên chúng 404.
+ *   Kết quả trùng giữa các lần gọi được Next tự gộp.
+ * - Mục đã có trang thật (thư mục tĩnh cùng tên) không sinh ở đây: trang thật được ưu tiên, và trả cả chúng
+ *   làm Next bỏ fallback: false của route này (đường dẫn lạ lại trả 200).
+ */
+export async function generateStaticParams() {
+  const { existsSync } = await import("node:fs")
+  const { join } = await import("node:path")
+  const appDir = join(process.cwd(), "src", "app", "(pages)", "(app)")
+  return Object.values(ROLE_MENU)
+    .flat()
+    .map((item) => item.href.split("/").filter(Boolean))
+    .filter(([slug, section, ...rest]) => section && rest.length === 0 && roleFromSlug(slug))
+    .filter(([slug, section]) => !existsSync(join(appDir, slug, section)))
+    .map(([role, section]) => ({ role, section }))
+}
 
 /**
  * Trang tạm cho mục menu chưa có trang thật (ví dụ /hr/interns). Task tính năng tạo
@@ -13,11 +40,11 @@ import { ROLE_HOME, roleFromSlug } from "@/config/roles"
 export default async function SectionPlaceholderPage({
   params,
 }: {
-  params: Promise<{ role: string; section: string[] }>
+  params: Promise<{ role: string; section: string }>
 }) {
   const { role: slug, section } = await params
   const role = roleFromSlug(slug)
-  const item = role ? findMenuItem(role, `/${slug}/${section.join("/")}`) : undefined
+  const item = role ? findMenuItem(role, `/${slug}/${section}`) : undefined
   if (!role || !item) notFound()
 
   return (

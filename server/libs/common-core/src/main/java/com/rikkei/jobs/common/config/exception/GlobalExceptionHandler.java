@@ -3,6 +3,7 @@ package com.rikkei.jobs.common.config.exception;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.rikkei.jobs.common.config.security.config.AccessDeniedExceptionHandler;
 import com.rikkei.jobs.common.dto.response.ErrorResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,9 @@ import static java.util.Arrays.stream;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    /** Trùng AlertServletFilter.ERROR_ATTRIBUTE (common-observability); common-core không phụ thuộc thư viện đó. */
+    public static final String ALERT_ERROR_ATTRIBUTE = "com.rikkei.jobs.alert.error";
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidationExceptions(MethodArgumentNotValidException ex) {
@@ -128,12 +132,14 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleGlobalException(Exception ex) throws Exception {
+    public ResponseEntity<ErrorResponse> handleGlobalException(Exception ex, HttpServletRequest request) throws Exception {
         // Các lỗi Spring MVC khác (ngoài 404, 405, 415 đã xử lý ở trên) giữ nguyên cách xử lý mặc định.
         if (ex instanceof org.springframework.web.ErrorResponse) {
             throw ex;
         }
         log.error("Lỗi hệ thống không xác định", ex);
+        // NT-09: bộ lọc cảnh báo 5xx (common-observability, AlertServletFilter.ERROR_ATTRIBUTE) đọc để ghi tên lỗi vào tin.
+        request.setAttribute(ALERT_ERROR_ATTRIBUTE, ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ErrorResponse.of("INTERNAL_ERROR", "Lỗi hệ thống"));
     }
