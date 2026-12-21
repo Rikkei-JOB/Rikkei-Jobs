@@ -111,3 +111,15 @@
   .hr-detail-tabs [data-slot=tabs-trigger] { padding: 10px 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .hr-theme * { transition-duration: 0s !important; animation-duration: 0s !important; } }
+
+/* Giữ các thao tác cạnh tin tương ứng khi không đủ chỗ cho bảy cột. */
+@media (max-width: 639px) {
+  .hr-job-table { display: block; min-width: 0; }
+  .hr-job-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .hr-job-table tbody { display: block; }
+  .hr-job-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); padding: 12px 16px; }
+  .hr-job-table tbody td { min-width: 0; max-width: none; border: 0; padding: 5px 0; }
+  .hr-job-table td[data-label] { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .hr-job-table td[data-label]::before { content: attr(data-label); min-width: 80px; color: var(--text-muted); }
+  .hr-job-table td:last-child > div { flex-wrap: wrap; justify-content: space-between; }
+}

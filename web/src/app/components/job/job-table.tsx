@@ -53,7 +53,7 @@ export function JobTable({ items, companyLocked = false, onFeedback, stats }: Jo
     </div>
   }
   return (
-    <div className="overflow-x-auto rounded-xl border bg-background" role="region" aria-label="Danh sách tin tuyển dụng" tabIndex={0}>
+    <div className="relative min-w-0 overflow-x-auto rounded-xl border bg-background" role="region" aria-label="Danh sách tin tuyển dụng" tabIndex={0}>
       <table className="hr-table hr-job-table">
         <caption className="sr-only">Tin tuyển dụng của công ty</caption>
         <thead className="bg-muted/50 text-muted-foreground">
@@ -90,18 +90,18 @@ export function JobTable({ items, companyLocked = false, onFeedback, stats }: Jo
                     </p>
                   )}
                 </td>
-                <td className="px-3 py-2">{job.level ? LEVEL_LABEL[job.level] : "—"}</td>
-                <td className="px-3 py-2">
+                <td data-label="Cấp độ" className="px-3 py-2">{job.level ? LEVEL_LABEL[job.level] : "—"}</td>
+                <td data-label="Hạn nộp" className="px-3 py-2">
                   {formatDate(job.deadline)}
                   {hint ? <span className={hint.urgent ? "text-red-600" : "text-muted-foreground"}> · {hint.text}</span> : null}
                 </td>
-                <td className="px-3 py-2" data-testid={`job-applicants-${job.id}`}>
+                <td data-label="Ứng viên" className="px-3 py-2" data-testid={`job-applicants-${job.id}`}>
                   <Applicants jobId={job.id} row={stats?.get(job.id)} />
                 </td>
-                <td className="px-3 py-2">
+                <td data-label="Trạng thái" className="px-3 py-2">
                   <JobStatusBadge status={job.status} />
                 </td>
-                <td className="px-3 py-2">{formatDate(job.updatedAt)}</td>
+                <td data-label="Cập nhật" className="px-3 py-2">{formatDate(job.updatedAt)}</td>
                 <td className="px-3 py-2">
                   <div className="flex items-center gap-2">
                     <Link
