@@ -15,6 +15,7 @@ import com.rikkei.jobs.recruitment.dto.request.OnboardingFilter;
 import com.rikkei.jobs.recruitment.dto.response.*;
 import com.rikkei.jobs.recruitment.entity.*;
 import com.rikkei.jobs.recruitment.repository.*;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,7 +77,7 @@ public class HrApplicationReadService {
             application.getCvSnapshotUrl(), application.getCoverLetter(), match.match(), roundData, revisionData,
             historyData, actor.getRole() == Role.HR ? policy.allowedFrom(application.getStatus()) : java.util.Set.of(),
             recruitingReader ? offers.findByApplicationId(id).map(OfferResponse::from).orElse(null) : null,
-            employmentRecords.confirmedAt(application), match.matchStatus(),
+            recruitingReader ? employmentRecords.confirmedAt(application) : null, match.matchStatus(),
             recruitingReader ? offers.findByApplicationIdOrderByVersionDesc(id).stream().map(OfferResponse::from).toList() : java.util.List.of());
     }
 
@@ -88,7 +89,7 @@ public class HrApplicationReadService {
         if (onboarding != null && status != null && status != ApplicationStatus.HIRED)
             throw new BadRequestException("Chỉ lọc xác nhận đi làm cho hồ sơ đã nhận offer.");
         return list(actor.getCompanyId(), jobId, onboarding == null ? status : ApplicationStatus.HIRED,
-            page, size, q, onboarding == null ? null : onboarding == OnboardingFilter.CONFIRMED);
+            page, size, q, onboarding == null ? null : onboarding == OnboardingFilter.CONFIRMED, true);
     }
 
     @Transactional(readOnly = true)
@@ -96,11 +97,11 @@ public class HrApplicationReadService {
         UUID jobId, ApplicationStatus status, int page, int size) {
         if (actor == null || (actor.getRole() != Role.STAFF && actor.getRole() != Role.ADMIN))
             throw new ForbiddenException("Chỉ STAFF hoặc ADMIN được xem toàn bộ đơn.");
-        return list(companyId, jobId, status, page, size, null, null);
+        return list(companyId, jobId, status, page, size, null, null, actor.getRole() == Role.STAFF);
     }
 
     private PageResponse<HrApplicationSummaryResponse> list(UUID companyId, UUID jobId,
-        ApplicationStatus status, int page, int size, String q, Boolean onboardConfirmed) {
+        ApplicationStatus status, int page, int size, String q, Boolean onboardConfirmed, boolean includeConfirmation) {
         if (q != null && q.length() > 200) throw new BadRequestException("Từ khóa tối đa 200 ký tự.");
         String query = normalizeSearch(q);
         if (page < 1 || size < 1 || size > 100) throw new BadRequestException("page/size không hợp lệ.");
@@ -121,7 +122,8 @@ public class HrApplicationReadService {
             var byId = applications.findAllById(pageIds).stream().collect(Collectors.toMap(Application::getId, Function.identity()));
             result = new PageImpl<>(pageIds.stream().map(byId::get).toList(), pageable, matches.size());
         }
-        var confirmed = employmentRecords.confirmedAtByApplication(result.getContent());
+        var confirmed = includeConfirmation ? employmentRecords.confirmedAtByApplication(result.getContent())
+            : Map.<UUID, Instant>of();
         var summaries = result.getContent().stream().map(a -> {
             var candidate = candidates.get(a.getUserId());
             return new HrApplicationSummaryResponse(a.getId(), a.getJobId(), a.getJobTitle(), a.getCompanyId(),

@@ -17,6 +17,8 @@ import com.rikkei.jobs.recruitment.service.OfferCommandService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -75,6 +77,8 @@ class OfferReadApiTest extends ApplicationIntegrationSupport {
         when(clock.instant()).thenReturn(java.time.Instant.parse("2030-02-01T00:00:00Z"));
         offers.confirmOnboard(new AuthPrincipal(UUID.randomUUID(), Role.HR, company), offer.applicationId());
         when(identities.get(user)).thenReturn(new CandidateIdentity(user, "Ứng viên A", "a@example.test"));
+        when(identities.getBatch(List.of(user)))
+            .thenReturn(Map.of(user, new CandidateIdentity(user, "Ứng viên A", "a@example.test")));
         when(matches.get(eq(job), eq(user), anyString())).thenReturn(Optional.empty());
         mvc.perform(get("/recruitment/applications/{id}", offer.applicationId())
             .header("Authorization", token(UUID.randomUUID(), Role.HR, company)))
@@ -88,6 +92,16 @@ class OfferReadApiTest extends ApplicationIntegrationSupport {
             .header("Authorization", token(UUID.randomUUID(), Role.ADMIN, null)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.onboardConfirmedAt").doesNotExist());
+        mvc.perform(get("/recruitment/staff/applications").param("jobId", job.toString())
+            .header("Authorization", token(UUID.randomUUID(), Role.STAFF, null)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].id").value(offer.applicationId().toString()))
+            .andExpect(jsonPath("$.items[0].onboardConfirmedAt").value("2030-02-01T00:00:00Z"));
+        mvc.perform(get("/recruitment/staff/applications").param("jobId", job.toString())
+            .header("Authorization", token(UUID.randomUUID(), Role.ADMIN, null)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].id").value(offer.applicationId().toString()))
+            .andExpect(jsonPath("$.items[0].onboardConfirmedAt").doesNotExist());
     }
 
     OfferResponse readyOffer() throws Exception {
