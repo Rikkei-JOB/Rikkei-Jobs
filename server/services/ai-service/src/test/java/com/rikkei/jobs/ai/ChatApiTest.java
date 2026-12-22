@@ -355,6 +355,50 @@ class ChatApiTest {
         assertThat(interviewChat()).as("phiên cũ đã xong thì mở hội thoại mới").isNotEqualTo(id);
     }
 
+    private ResultActions restart(UUID user, String conversation) throws Exception {
+        return mvc.perform(post("/me/conversations/" + conversation + "/restart")
+                .header("Authorization", bearer(user, Role.CANDIDATE)));
+    }
+
+    @Test
+    void restartReplacesTheQuestionsOfAnUnfinishedInterview() throws Exception {
+        String id = interviewChat();
+        String first = currentQuestion(id);
+        send(CANDIDATE, id, "Trả lời câu 1", first).andExpect(status().isOk());
+
+        restart(UUID.randomUUID(), id).andExpect(status().isNotFound());
+        restart(CANDIDATE, id).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
+
+        history(CANDIDATE, id).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].content").value(containsString("Câu 1/5")));
+        assertThat(currentQuestion(id)).isNotEqualTo(first);
+        assertThat(questions.count()).isEqualTo(5);
+        send(CANDIDATE, id, "Trả lời câu cũ", first).andExpect(status().isConflict());
+    }
+
+    @Test
+    void failedRestartKeepsTheOldAnswers() throws Exception {
+        String id = interviewChat();
+        send(CANDIDATE, id, "Trả lời câu 1", currentQuestion(id)).andExpect(status().isOk());
+        limit(2);
+
+        restart(CANDIDATE, id).andExpect(status().isTooManyRequests());
+
+        history(CANDIDATE, id).andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[1].content").value("Trả lời câu 1"));
+    }
+
+    @Test
+    void finishedInterviewAndCareerChatCannotRestart() throws Exception {
+        String id = interviewChat();
+        for (int i = 1; i <= 5; i++) {
+            send(CANDIDATE, id, "Trả lời", currentQuestion(id)).andExpect(status().isOk());
+        }
+        restart(CANDIDATE, id).andExpect(status().isConflict());
+        history(CANDIDATE, id).andExpect(jsonPath("$.length()").value(16));
+        restart(CANDIDATE, careerChat()).andExpect(status().isBadRequest());
+    }
+
     @Test
     void resentAnswerIsNotGradedForTheNextQuestion() throws Exception {
         String id = interviewChat();

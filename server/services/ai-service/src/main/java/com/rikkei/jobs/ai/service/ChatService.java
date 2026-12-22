@@ -75,6 +75,17 @@ public class ChatService {
         }));
     }
 
+    /** Luyện lại buổi đang dở: giữ hội thoại, thay bằng 5 câu mới, đưa lên đầu danh sách. */
+    public ConversationResponse restart(UUID userId, UUID conversationId, String authorization) {
+        ChatConversation c = owned(userId, conversationId);
+        if (c.getMode() != Mode.INTERVIEW) {
+            throw new BadRequestException("Chỉ luyện lại được buổi luyện phỏng vấn.");
+        }
+        practices.restart(userId, c.getPracticeId(), authorization);
+        c.setCreatedAt(Instant.now(clock));
+        return ConversationResponse.of(conversations.save(c));
+    }
+
     public List<ConversationResponse> list(UUID userId) {
         return conversations.findByUserIdOrderByCreatedAtDesc(userId).stream().map(ConversationResponse::of).toList();
     }
