@@ -72,14 +72,18 @@ export function AdminSkills() {
     </div>
 
     {skills.error ? <div role="alert" className="adm-panel adm-panel-body"><p>{errorText(skills.error)}</p><Button variant="outline" className="mt-3" onClick={() => skills.refetch()}>Thử lại</Button></div>
-      : skills.isPending ? <div className="h-64 rounded-xl bg-muted motion-safe:animate-pulse" role="status" aria-label="Đang tải" />
+      : skills.isPending ? <div className="h-64 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" role="status" aria-label="Đang tải" />
+      : visible.length === 0 ? <p className="adm-panel adm-empty flex-wrap px-5">Không có kỹ năng khớp bộ lọc.{" "}
+          {q || group || status ? (
+            <Button variant="link" onClick={() => { setQ(""); setGroup(null); setStatus(""); }}>Xóa bộ lọc</Button>
+          ) : <Button variant="link" onClick={() => { setAdding(true); setEditing(null); setNotice(null); }}>Tạo kỹ năng đầu tiên</Button>}
+        </p>
       : <div className="adm-table-wrap">
         <table className="adm-table">
           <thead><tr><th>Mã</th><th>Tên kỹ năng</th><th>Nhóm</th><th>Trạng thái</th><th><span className="sr-only">Thao tác</span></th></tr></thead>
           <tbody>{visible.map(skill => <SkillRow key={skill.id} skill={skill} groups={groups.map(([name]) => name)}
             mode={editing?.id === skill.id ? editing.mode : null}
             onMode={mode => { setEditing(mode ? { id: skill.id, mode } : null); setAdding(false); setNotice(null); }} onDone={done} />)}
-            {visible.length === 0 && <tr><td colSpan={5} className="adm-muted py-8 text-center">Không có kỹ năng khớp bộ lọc.</td></tr>}
           </tbody>
         </table>
       </div>}

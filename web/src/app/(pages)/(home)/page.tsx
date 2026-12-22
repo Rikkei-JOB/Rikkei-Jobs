@@ -71,7 +71,9 @@ export default function Home() {
   const jobs = search.data?.pages[0]?.items
   const totalJobs = search.data?.pages[0]?.total
   const jobsPending = search.isPending
-  const { data: companies, isPending: companiesPending } = useBoardCompanies()
+  const directory = useBoardCompanies()
+  const companies = directory.data
+  const hiringCompanies = companies?.filter(company => company.openJobs > 0).slice(0, 6) ?? []
 
   const featured = React.useMemo(
     () => [...(jobs ?? [])].sort((a, b) => Number(isHotJob(b)) - Number(isHotJob(a)) || b.createdAt.localeCompare(a.createdAt)).slice(0, 6),
@@ -116,9 +118,12 @@ export default function Home() {
           {jobsPending ? (
             <div className="jb-grid jb-grid-3" role="status" aria-label="Đang tải">{[0, 1, 2].map((i) => <div key={i} className="jb-skeleton" />)}</div>
           ) : search.error ? (
-            <p className="jb-empty" role="alert">Chưa thể tải việc làm. Vui lòng thử lại sau.</p>
+            <p className="jb-empty" role="alert">Chưa thể tải việc làm.{" "}
+              <button type="button" className="jb-link" disabled={search.isFetching} onClick={() => void search.refetch()}>Thử lại</button></p>
           ) : featured.length === 0 ? (
-            <p className="jb-empty">Chưa có tin tuyển dụng đang mở.</p>
+            <p className="jb-empty">Chưa có tin tuyển dụng đang mở.{" "}
+              <Link href="/companies" className="jb-link">Khám phá công ty</Link>
+            </p>
           ) : (
             <div className="jb-grid jb-grid-3">{featured.map((job) => <JobCard key={job.id} job={job} href={jobHref("/jobs", job.id)} />)}</div>
           )}
@@ -149,10 +154,18 @@ export default function Home() {
             <div><p className="jb-eyebrow">Nhà tuyển dụng</p><h2 id="companies-title">Công ty hàng đầu</h2></div>
             <Link href="/companies" className="jb-link">Xem tất cả công ty <ArrowRight aria-hidden="true" /></Link>
           </div>
-          {companiesPending ? (
+          {directory.isPending ? (
             <div className="jb-grid jb-grid-3" role="status" aria-label="Đang tải">{[0, 1, 2].map((i) => <div key={i} className="jb-skeleton" />)}</div>
+          ) : directory.isError ? (
+            <p className="jb-empty" role="alert">Không tải được danh sách công ty.{" "}
+              <button type="button" className="jb-link" disabled={directory.isFetching} onClick={() => void directory.refetch()}>Thử lại</button>
+            </p>
+          ) : hiringCompanies.length ? (
+            <CompanyGrid entries={hiringCompanies} />
           ) : (
-            <CompanyGrid entries={(companies ?? []).filter((company) => company.openJobs > 0).slice(0, 6)} />
+            <p className="jb-empty">Chưa có công ty đang tuyển.{" "}
+              <Link href="/companies" className="jb-link">Xem danh bạ công ty</Link>
+            </p>
           )}
         </section>
 

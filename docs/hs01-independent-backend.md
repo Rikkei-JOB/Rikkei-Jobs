@@ -69,7 +69,10 @@ verified_score = Σ(score × weight × hệ số) / Σ(weight × hệ số)
 Mốc đúng một năm vẫn dùng hệ số 1. Chỉ dùng bằng chứng `verified=true`; SELF luôn bị loại. Không có bằng chứng xác thực thì `verifiedScore=null`, `level=null`.
 
 - 80 điểm mới, trọng số 0.7 và 60 điểm cũ, trọng số 0.3: `(80×0.7 + 60×0.3×0.5) / (0.7 + 0.3×0.5) = 76.470588`, bậc `GOOD`.
-- Java candidate1 tại mốc demo 2026-11-11: LMS 85 trọng số 0.7 và EXAM 80 trọng số 1, đều mới: `(85×0.7 + 80×1) / 1.7 = 82.058824`, bậc `GOOD`.
+
+Từ DG-03, điểm kỹ năng gộp theo nguồn: điểm nguồn tính theo công thức trên rồi gộp theo `score_weights`; mặc định 30/20/25/25 (`LMS/EXAM/INTERNSHIP/MENTOR`), xem mục 4.1 trong [thiết kế DG-03](superpowers/specs/2026-12-15-dg-03-composite-badges-design.md).
+
+- Java candidate1 tại mốc demo 2026-11-11: LMS 85 + EXAM 80 với trọng số nguồn 30/20: `(85×30 + 80×20) / 50 = 83`, bậc `GOOD`.
 - Điểm nguồn `8.5`, `score_max=10` thành 85 trước khi áp dụng trọng số. Fixture demo vốn đã ở thang 100 nên seeder lưu `score_max=100`.
 
 Bậc dựa trên giá trị chưa làm tròn: `<40 BASIC`, `<70 FAIR`, `<85 GOOD`, còn lại `EXCELLENT`. Điểm tổng hợp trả ra/lưu sáu chữ số thập phân; không dùng điểm đã làm tròn để phân bậc.

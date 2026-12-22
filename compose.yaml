@@ -2,6 +2,8 @@
 name: infra
 
 x-backend-env: &backend-env
+  IDENTITY_SERVICE_URL: http://identity-service:8081
+  SESSION_CHECK_ENABLED: "true"
   SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
   MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
   POSTGRES_HOST: postgres
@@ -106,6 +108,7 @@ services:
       MAIL_ENABLED: ${MAIL_ENABLED:-true}
       LMS_BASE_URL: http://mock:9000
       LMS_SERVICE_KEY: ${LMS_SERVICE_KEY:-dev-key}
+      GOOGLE_LOGIN_CLIENT_ID: ${GOOGLE_LOGIN_CLIENT_ID:-}
       LMS_DEV_TICKETS_ENABLED: ${LMS_DEV_TICKETS_ENABLED:-true}
     depends_on:
       postgres:
@@ -130,6 +133,8 @@ services:
       IDENTITY_SERVICE_URL: http://identity-service:8081
       LMS_BASE_URL: http://mock:9000
       LMS_SERVICE_KEY: ${LMS_SERVICE_KEY:-dev-key}
+      # Gọi learning-service để lấy kỹ năng mục tiêu cho chỉ số năng lực chung (DG-03); mặc định localhost không tới được trong container.
+      LEARNING_SERVICE_URL: ${DOCKER_PROFILE_LEARNING_URL:-http://learning-service:8084}
     depends_on:
       postgres:
         condition: service_healthy

@@ -3,6 +3,7 @@ import type { Offer } from "@/interface/offer";
 import type { InterviewSlot, InterviewSchedule } from "@/interface/interview";
 
 export type RoundResult = "PENDING" | "PASS" | "FAIL" | "NO_SHOW";
+export type OnboardingFilter = "PENDING" | "CONFIRMED";
 export interface InterviewRound {
   slotMutationId?: string | null;
   id: string; applicationId: string; roundNo: number; name: string; interviewerEmail: string;
@@ -25,6 +26,7 @@ export interface MatchLookupResponse { matchStatus: MatchStatus; match: MatchSco
 export interface HrApplicationSummary {
   id: string; jobId: string; jobTitle: string; companyId: string; companyName: string;
   userId: string; candidateName: string; status: ApplicationStatus; createdAt: string; updatedAt: string;
+  onboardConfirmedAt?: string | null;
 }
 export interface HrApplicationPage { items: HrApplicationSummary[]; total: number; page: number; size: number }
 export interface HrApplicationDetail {
@@ -38,7 +40,3 @@ export interface HrApplicationDetail {
   offer: Offer | null;
   onboardConfirmedAt: string | null;
 }
-export interface MentorRoundItem {
-  jobTitle: string; companyName: string; applicationStatus: ApplicationStatus; round: InterviewRound;
-}
-export interface MentorRoundPage { items: MentorRoundItem[]; total: number; page: number; size: number }

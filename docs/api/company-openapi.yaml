@@ -22,10 +22,46 @@ tags:
   - name: internal
     description: API nội bộ giữa service (header X-Internal-Key), KHÔNG qua gateway
 paths:
+  /internal/jobs/{jobId}/offer-branches:
+    get:
+      tags: [internal]
+      operationId: getJobOfferBranches
+      summary: Chi nhánh đang hoạt động theo các tỉnh của JD
+      security: []
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: companyId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: X-Internal-Key, in: header, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Danh sách chi nhánh của công ty và chi nhánh gắn trực tiếp nếu hợp lệ
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobId, companyId, branches]
+                properties:
+                  jobId: { type: string, format: uuid }
+                  companyId: { type: string, format: uuid }
+                  defaultBranchId: { type: string, format: uuid, nullable: true }
+                  branches:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, address, provinceCode, city]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        address: { type: string }
+                        provinceCode: { type: string }
+                        city: { type: string }
+        '401': { description: INVALID_SERVICE_KEY }
+        '404': { description: JD không thuộc công ty trong yêu cầu }
   /internal/jobs/{jobId}/offer-location:
     get:
       operationId: getJobOfferLocation
-      summary: Địa điểm chi nhánh hiện tại cho offer
+      summary: Địa điểm chi nhánh theo hợp đồng cũ
+      deprecated: true
       description: 'X-Internal-Key bắt buộc. Chỉ trả JD và chi nhánh thuộc companyId; không gọi identity-service. Quy tắc (UI-02 M4): (1) JD có chi nhánh gắn trực tiếp (jobs.branch_id) thì trả chi nhánh đó, kể cả INACTIVE; (2) JD không có chi nhánh gắn trực tiếp nhưng có đúng một tỉnh và công ty có đúng một chi nhánh ACTIVE ở tỉnh đó thì trả chi nhánh đó với branchStatus = ACTIVE (chỉ suy ra khi đọc, không ghi vào DB); (3) mọi trường hợp khác (nhiều tỉnh, chưa có tỉnh, không có hoặc có nhiều chi nhánh ACTIVE trong tỉnh) trả các field chi nhánh null. Hình dạng response không đổi.'
       security: []
       parameters:
@@ -655,6 +691,41 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /companies/me/interviewers:
+    get:
+      tags: [company]
+      summary: Danh sách HR có thể được chọn làm người phỏng vấn
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: HR đang hoạt động cùng công ty và có email hợp lệ
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CompanyInterviewer' }
+        '403':
+          description: FORBIDDEN
+        '503':
+          description: EXTERNAL_UNAVAILABLE
+  /internal/companies/{companyId}/interviewers/{interviewerId}:
+    get:
+      tags: [company]
+      summary: Xác minh HR được chọn làm người phỏng vấn
+      parameters:
+        - { in: path, name: companyId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: interviewerId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-Internal-Key, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: HR hợp lệ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyInterviewer' }
+        '401':
+          description: INVALID_SERVICE_KEY
+        '404':
+          description: HR không đủ điều kiện
   /companies/me:
     get:
       tags: [company]
@@ -2015,6 +2086,13 @@ components:
       name: X-Internal-Key
       description: Khoá dịch vụ nội bộ INTERNAL_SERVICE_KEY (mặc định dev-internal-key), chỉ cho /internal/**. Không bao giờ đưa ra frontend.
   schemas:
+    CompanyInterviewer:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: string, format: uuid }
+        fullName: { type: string, nullable: true }
+        email: { type: string, format: email }
     Province:
       type: object
       required: [code, name]

@@ -114,12 +114,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name, interviewerEmail]
+              required: [name, interviewerId]
               properties:
                 name: { type: string, minLength: 1, maxLength: 255 }
-                interviewerEmail: { type: string, format: email, maxLength: 320 }
+                interviewerId: { type: string, format: uuid, description: HR đang hoạt động thuộc công ty của đơn }
+                roundId: { type: string, format: uuid, description: Mã vòng do trình duyệt tạo để kiểm tra kết quả và gửi lại cùng thao tác }
                 scheduledAt: { type: string, format: date-time, nullable: true }
-            example: { name: 'Kỹ thuật', interviewerEmail: 'interviewer@example.test' }
+            example: { name: 'Kỹ thuật', interviewerId: '00000000-0000-0000-0000-000000000001' }
       responses:
         '201':
           description: Vòng được thêm với result PENDING
@@ -172,6 +173,14 @@ paths:
       parameters:
         - $ref: '#/components/parameters/JobId'
         - $ref: '#/components/parameters/Status'
+        - name: q
+          in: query
+          description: Tìm tên ứng viên có dấu hoặc không dấu trong công ty. Có thể giới hạn theo jobId.
+          schema: { type: string, maxLength: 200 }
+        - name: onboarding
+          in: query
+          description: Lọc hồ sơ đã nhận offer theo trạng thái xác nhận đi làm. Bỏ status hoặc dùng status HIRED.
+          schema: { type: string, enum: [PENDING, CONFIRMED] }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
       responses:
@@ -200,61 +209,19 @@ paths:
         '503': { $ref: '#/components/responses/Error' }
   /mentor/rounds:
     get:
-      summary: MENTOR xem các vòng được mời bằng email tài khoản hiện hành
-      operationId: listInvitedMentorRounds
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/Size'
+      deprecated: true
+      summary: Mentor không có quyền đọc vòng phỏng vấn
       responses:
-        '200':
-          description: Chỉ gồm thông tin JD, công ty, trạng thái và vòng; không có liên hệ ứng viên
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items, total, page, size]
-                properties:
-                  items: { type: array, items: { $ref: '#/components/schemas/MentorRound' } }
-                  total: { type: integer, format: int64 }
-                  page: { type: integer }
-                  size: { type: integer }
-        '400': { $ref: '#/components/responses/Error' }
-        '401': { $ref: '#/components/responses/Error' }
-        '403': { $ref: '#/components/responses/Error' }
-        '503': { $ref: '#/components/responses/Error' }
+        '403': { description: FORBIDDEN }
   /mentor/rounds/{roundId}:
     put:
-      summary: MENTOR ghi kết quả vòng được mời khi đơn ở INTERVIEW
-      operationId: updateInvitedMentorRound
+      deprecated: true
+      summary: Mentor không có quyền cập nhật vòng phỏng vấn
       parameters:
-        - name: roundId
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [result]
-              properties:
-                result: { type: string, enum: [PENDING, PASS, FAIL, NO_SHOW], description: Quyết định chỉ từ endAt của lịch xác nhận không huỷ; NO_SHOW bắt buộc note }
-                score: { type: number, minimum: 0, maximum: 100, nullable: true }
-                note: { type: string, maxLength: 50000, nullable: true, description: "HTML tối giản (chỉ p, br, strong, em, ul, ol, li, a với href http/https/mailto, server thêm rel) hoặc văn bản thuần cũ. Server lọc HTML trước khi lưu. Tối đa 2000 ký tự theo văn bản thuần và 50.000 ký tự HTML thô; vượt một trong hai trả 400 'Ghi chú vòng phỏng vấn quá dài.'. Response trả chuỗi đã lọc; rỗng (ví dụ <p>&nbsp;</p>) lưu null." }
-                reason: { type: string, maxLength: 1000, nullable: true, description: Bắt buộc khi sửa đánh giá đã lưu hoặc đặt lại PENDING }
+        - { name: roundId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        '200':
-          description: Vòng sau cập nhật; revision ghi actorId của mentor
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Round' }
-        '400': { $ref: '#/components/responses/Error' }
-        '401': { $ref: '#/components/responses/Error' }
-        '403': { $ref: '#/components/responses/Error' }
-        '404': { $ref: '#/components/responses/Error' }
-        '409': { $ref: '#/components/responses/Error' }
-        '503': { $ref: '#/components/responses/Error' }
+        '403': { description: FORBIDDEN }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -322,6 +289,7 @@ components:
         status: { $ref: '#/components/schemas/Status' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        onboardConfirmedAt: { type: string, format: date-time, nullable: true, description: Thời điểm HR xác nhận đi làm }
     Candidate:
       type: object
       required: [userId, fullName, email]

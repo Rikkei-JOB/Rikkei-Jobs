@@ -16,6 +16,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "users")
 public class User {
     @Id
@@ -25,6 +26,9 @@ public class User {
 
     @Column(name = "email", length = 255, unique = true, nullable = false)
     private String email;
+
+    @Column(name = "google_subject", unique = true)
+    private String googleSubject;
 
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
@@ -69,6 +73,13 @@ public class User {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(name = "session_version", nullable = false)
+    private long sessionVersion;
+
+    public void revokeSessions() {
+        sessionVersion++;
+    }
 
     @PrePersist
     public void prePersist() {

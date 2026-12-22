@@ -153,6 +153,32 @@ class SkillProfileApiTest {
     }
 
     @Test
+    void manualReasonHiddenFromPublicViewerButVisibleToOwnerAndAdmin() throws Exception {
+        UUID owner = seededCandidate("85");
+        UUID javaSkillId = jdbc.queryForObject("SELECT id FROM profile.skills WHERE code='JAVA'", UUID.class);
+        jdbc.update("INSERT INTO profile.score_adjustments (id,user_id,skill_id,old_score,new_score,reason,admin_id,"
+                        + "created_at) VALUES (?,?,?,?,?,?,?,?)",
+                UUID.randomUUID(), owner, javaSkillId, new BigDecimal("85"), new BigDecimal("60"),
+                "Ghi chú nội bộ của admin", UUID.randomUUID(), RECORDED_AT.atOffset(java.time.ZoneOffset.UTC));
+        publication(owner, true, true);
+        jdbc.update("insert into profile.candidate_profiles(user_id,full_name,email,program,class_code,course_name,"
+                + "visibility,consent_at,updated_at) values (?, 'Candidate','c@example.test','P','C','K','PUBLIC',"
+                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", owner);
+
+        JsonNode own = body(read("/profiles/me/skills", token(owner, Role.CANDIDATE)).andExpect(status().isOk()));
+        assertThat(javaSkill(own).path("manual").path("reason").asText()).isEqualTo("Ghi chú nội bộ của admin");
+
+        JsonNode viewer = body(read("/profiles/" + owner + "/skills", token(UUID.randomUUID(), Role.HR))
+                .andExpect(status().isOk()));
+        assertThat(javaSkill(viewer).path("manual").path("score").decimalValue()).isEqualByComparingTo("60");
+        assertThat(javaSkill(viewer).path("manual").path("reason").isNull()).isTrue();
+
+        JsonNode admin = body(read("/profiles/" + owner + "/skills", token(UUID.randomUUID(), Role.ADMIN))
+                .andExpect(status().isOk()));
+        assertThat(javaSkill(admin).path("manual").path("reason").asText()).isEqualTo("Ghi chú nội bộ của admin");
+    }
+
+    @Test
     void malformedUserIdReturnsBadRequest() throws Exception {
         read("/profiles/not-a-uuid/skills", token(UUID.randomUUID(), Role.HR))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BAD_REQUEST"));

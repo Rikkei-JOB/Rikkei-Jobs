@@ -1,11 +1,10 @@
 "use client";
 
+import { ListError, ListLoading } from "@/app/components/ui/list-feedback";
 import * as React from "react";
-import { Alert } from "@/app/components/ui/alert";
 import { Button } from "@/app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app/components/ui/card";
 import { useSyncRuns } from "@/hooks/use-sync";
-import { getErrorMessage } from "@/services/api";
 import type { SyncStatus } from "@/interface/sync";
 import { StatusBadge, TRIGGER_LABEL, describeCounts, formatDateTime } from "./sync-format";
 import { cn } from "cn";
@@ -69,47 +68,46 @@ export function SyncRunTable({ candidate }: { candidate: { userId: string; fullN
           </Button>
         </div>
 
-        {error ? <Alert variant="destructive">{getErrorMessage(error)}</Alert> : null}
-
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-xs">
-            <thead className="border-b border-border text-muted-foreground">
-              <tr>
-                <th className="py-2 pr-3 font-medium">Thời điểm</th>
-                <th className="py-2 pr-3 font-medium">Kiểu</th>
-                <th className="py-2 pr-3 font-medium">Ứng viên</th>
-                <th className="py-2 pr-3 font-medium">Trạng thái</th>
-                <th className="py-2 pr-3 font-medium">Số bản ghi</th>
-                <th className="py-2 font-medium">Lỗi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {isPending ? (
-                <tr>
-                  <td colSpan={6} className="py-4 text-center text-muted-foreground">Đang tải...</td>
-                </tr>
-              ) : data && data.items.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-4 text-center text-muted-foreground">Chưa có lần đồng bộ nào.</td>
-                </tr>
-              ) : (
-                data?.items.map((run) => (
-                  <tr key={run.id} className="border-b border-border/60 align-top last:border-0">
-                    <td className="py-2 pr-3 whitespace-nowrap">{formatDateTime(run.startedAt)}</td>
-                    <td className="py-2 pr-3 whitespace-nowrap">{TRIGGER_LABEL[run.trigger]}</td>
-                    <td className="py-2 pr-3">
-                      {run.candidateName ?? "—"}
-                      {run.lmsUserId ? <div className="text-muted-foreground">{run.lmsUserId}</div> : null}
-                    </td>
-                    <td className="py-2 pr-3"><StatusBadge status={run.status} /></td>
-                    <td className="py-2 pr-3 whitespace-nowrap">{describeCounts(run.counts)}</td>
-                    <td className="py-2 text-destructive">{run.error ?? ""}</td>
+        {error ? <ListError error={error} pending={isFetching} retry={() => void refetch()} />
+          : isPending ? <ListLoading />
+          : data.items.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              Chưa có lần đồng bộ nào.{" "}
+              {status || onlyCandidate ? (
+                <Button type="button" variant="link" onClick={() => { setStatus(undefined); setOnlyCandidate(false); }}>Xóa bộ lọc</Button>
+              ) : "Chọn một ứng viên để đồng bộ."}
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-xs">
+                <thead className="border-b border-border text-muted-foreground">
+                  <tr>
+                    <th className="py-2 pr-3 font-medium">Thời điểm</th>
+                    <th className="py-2 pr-3 font-medium">Kiểu</th>
+                    <th className="py-2 pr-3 font-medium">Ứng viên</th>
+                    <th className="py-2 pr-3 font-medium">Trạng thái</th>
+                    <th className="py-2 pr-3 font-medium">Số bản ghi</th>
+                    <th className="py-2 font-medium">Lỗi</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody>
+                  {data.items.map((run) => (
+                      <tr key={run.id} className="border-b border-border/60 align-top last:border-0">
+                        <td className="py-2 pr-3 whitespace-nowrap">{formatDateTime(run.startedAt)}</td>
+                        <td className="py-2 pr-3 whitespace-nowrap">{TRIGGER_LABEL[run.trigger]}</td>
+                        <td className="py-2 pr-3">
+                          {run.candidateName ?? "—"}
+                          {run.lmsUserId ? <div className="text-muted-foreground">{run.lmsUserId}</div> : null}
+                        </td>
+                        <td className="py-2 pr-3"><StatusBadge status={run.status} /></td>
+                        <td className="py-2 pr-3 whitespace-nowrap">{describeCounts(run.counts)}</td>
+                        <td className="py-2 text-destructive">{run.error ?? ""}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+        )}
 
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>{data ? `${data.total} lần chạy` : ""}</span>

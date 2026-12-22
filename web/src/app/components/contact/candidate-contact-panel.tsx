@@ -46,7 +46,7 @@ function ContactPanel({ userId, jobId }: { userId: string; jobId?: string }) {
     {access?.canSeeContact ? <div className="space-y-3">
       {contact && <dl className="space-y-2 break-all text-sm"><div><dt className="text-muted-foreground">Email</dt><dd>{contact.email || "Chưa cập nhật"}</dd></div><div><dt className="text-muted-foreground">Điện thoại</dt><dd>{contact.phone || "Chưa cập nhật"}</dd></div></dl>}
       <Button className="min-h-11" onClick={reveal} disabled={busy}>{busy ? "Đang lấy liên hệ…" : contact ? "Xem lại" : "Xem liên hệ"}</Button>
-      <p className="text-xs text-muted-foreground">Mỗi lần xem được ghi vào nhật ký để ứng viên tra cứu.</p>
+      <p className="text-xs text-muted-foreground">Mỗi lần mở được thông tin tại đây sẽ được ghi vào nhật ký của ứng viên.</p>
     </div> : access && <div className="space-y-3">
       {access.requestStatus === "PENDING" ? <><p className="text-sm text-muted-foreground">Đang chờ STAFF duyệt</p><Button className="min-h-11" variant="outline" onClick={refresh}>Kiểm tra trạng thái</Button></> : <>
         {access.requestStatus === "REJECTED" && <p className="whitespace-pre-wrap break-words text-sm text-destructive">Yêu cầu bị từ chối: {access.latestRequest?.rejectionReason}</p>}

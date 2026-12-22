@@ -5,7 +5,8 @@ Bộ kiểm thử bảo mật chạy bằng một lệnh cho 7 module, kế ho�
 | Sản phẩm | Vị trí |
 |---|---|
 | Kế hoạch kiểm thử (5 vai trò, cột Đạt/Không đạt) | [docs/test-plan.md](../test-plan.md) |
-| Danh sách lỗi (12 lỗi mở, 1 lỗi migration đã sửa local) | [docs/bugs.md](../bugs.md) |
+| [Xác minh NT-11 ngày 22/12/2026](NT-08/verification-2026-12-22.md) | Hồi quy 139 ca, kiểm tra bổ sung 80 ca có phần trùng, [ảnh Playwright](NT-11.md) |
+| Danh sách lỗi | [docs/bugs.md](../bugs.md) |
 | Kết quả kiểm thử tải | [NT-08/load-report.md](NT-08/load-report.md) |
 | Test tự động | `server/**/src/test/java/**/nt08/`, `Nt08*Test.java` |
 | Script | `scripts/nt08/` (`test-security.sh`/`.ps1`, `smoke-roles.ps1`, `load-search.js`) |
@@ -16,20 +17,20 @@ Bộ kiểm thử bảo mật chạy bằng một lệnh cho 7 module, kế ho�
 Kết quả ngày **2026-12-09** sau merge `test` được lưu trong [báo cáo xác minh](NT-08/verification-2026-12-09.md). Backend được build lại từ source hiện tại, kèm sửa trùng migration company `V11`. Bộ chính **122/122 đạt**; nhóm lỗi có **11 assertion thất bại**; kiểm thử tải 20 VU vẫn chưa đạt.
 
 ```sh
-# Bộ chính (tag nt08): 122 test, khoảng 5 phút, phải xanh. Cần JDK 21, Maven, Docker (recruitment dùng Testcontainers).
+# Bộ chính và hồi quy (nt08, nt08-bug). Cần JDK 21, Maven, Docker (recruitment dùng Testcontainers).
 sh scripts/nt08/test-security.sh                 # Windows: .\scripts\nt08\test-security.ps1
 
-# Lỗi đã biết (tag nt08-bug): đỏ cho tới khi lỗi được sửa.
+# Chỉ chạy các ca tái hiện lỗi cũ (nt08-bug).
 sh scripts/nt08/test-security.sh bugs            # Windows: .\scripts\nt08\test-security.ps1 -Bugs
 
 # Chạy tay tương đương, từ thư mục server/
-mvn -pl libs/common-core,services/identity-service,services/profile-service,services/company-service,services/recruitment-service,services/assessment-service,services/learning-service,services/ai-service \
-    test -Dgroups=nt08 -Dsurefire.failIfNoSpecifiedTests=false
+mvn -pl api-gateway,libs/common-core,services/identity-service,services/profile-service,services/company-service,services/recruitment-service,services/assessment-service,services/learning-service,services/ai-service \
+    -am --fail-at-end package -Dgroups=nt08,nt08-bug -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 `-pl` phải có `libs/common-core`, vì các service dùng test-jar của nó (`Nt08Security`); thiếu thì Maven không tìm được artifact khi chạy offline.
 
-CI không cần bước riêng: job "Build & Test Backend" chạy `mvn clean test`, đã gồm bộ `nt08`. Test `nt08-bug` bị loại khỏi lần chạy mặc định nhờ thuộc tính `excludedGroups=nt08-bug` trong `server/pom.xml`.
+Maven chạy mặc định cả hai nhóm nt08 và nt08-bug. Lỗi hồi quy làm lệnh kiểm thử trả mã thoát khác 0.
 
 Kiểm trên stack thật:
 
@@ -84,7 +85,7 @@ Lỗ hổng tìm được: ứng viên tự ghi số điện thoại vào headli
 ### 2.2 Bảo mật cơ bản
 
 - **SQL injection**: 8 chuỗi ở ô tìm của company (ứng viên, JD công khai), recruitment (kanban), profile (hồ sơ chờ duyệt, đồng bộ), identity (người dùng, đăng nhập). Kết quả: 200 với 0 kết quả, hoặc 4xx; số dòng trong bảng không đổi.
-- **XSS**: chuỗi `<script>…</script><img onerror=…>` ở mô tả JD, thư giới thiệu, ghi chú học vấn, nhận xét của mentor. API lưu và trả nguyên văn dạng JSON kèm `X-Content-Type-Options: nosniff`. Web không dùng `dangerouslySetInnerHTML`, React tự escape. Web chưa có CSP ([BUG-06](../bugs.md#bug-06)).
+- **XSS**: chuỗi `<script>…</script><img onerror=…>` ở mô tả JD, thư giới thiệu, ghi chú học vấn, nhận xét của mentor. API lưu và trả nguyên văn dạng JSON kèm `X-Content-Type-Options: nosniff`. Web không dùng `dangerouslySetInnerHTML`, React tự escape. NT-11 bổ sung CSP và kiểm thử header trong trình duyệt ([BUG-06](../bugs.md#bug-06)).
 - **Tệp**: `.exe` đổi đuôi `.pdf`/`.png` bị từ chối nhờ kiểm magic bytes; CV lớn hơn 5MB → 413; logo lớn hơn 2MB → 400.
 - **JWT**: 5 loại token xấu → 401 ở cả 7 service.
 
@@ -115,11 +116,11 @@ File tải về: [ung-vien-a5fa8cbc-….xlsx](screenshots/NT-08/ung-vien-a5fa8cb
 
 - `common-core/pom.xml`: thêm goal `test-jar` để các service dùng chung `Nt08Security`.
 - `pom.xml` của 7 service: phụ thuộc `common-core:test-jar` (scope `test`).
-- `server/pom.xml`: `excludedGroups=nt08-bug`; ghim `maven-jar-plugin` 3.4.1 (bản mặc định của Maven 3.9.9) để test-jar không gây cảnh báo.
+- Maven đóng gói test-jar của common-core để các mô-đun dùng chung bộ hỗ trợ NT-08.
 
 ## 5. Hạn chế
 
 - C4 và H10 đã được người kiểm thử xác nhận đạt trên giao diện ngày 2026-12-09, với frontend từ commit `9e37aa5` và backend từ Docker image có sẵn. Lượt kiểm thử tiếp theo đã build lại backend và chạy lại bộ tự động, smoke, tải; hai màn hình này chưa được kiểm tay lại trên backend vừa build.
-- BUG-06, BUG-07 kiểm tay (cần trình duyệt và stack thật). Các lỗi còn lại có test.
+- NT-11 bổ sung kiểm thử tự động cho BUG-06 và BUG-07. Việc xác nhận cookie trên môi trường triển khai cần HTTPS.
 - Kiểm thử tải chạy trên một máy dev (Docker Desktop), không phản ánh môi trường thật. Dùng để so sánh trước và sau khi sửa, không dùng làm cam kết SLA.
 - Bộ quét liên hệ dựa trên mẫu email và số điện thoại Việt Nam. Số viết bằng chữ ("không chín…") không bị bắt.

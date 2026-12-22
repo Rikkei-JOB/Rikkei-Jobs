@@ -274,21 +274,20 @@ class EvaluationCreateApiTest {
     }
 
     @Test
-    void createEvaluation_contextMismatchWithTemplate_returns400() throws Exception {
+    void createEvaluation_interviewContext_returns403() throws Exception {
         String body = """
                 {
                   "templateId": "%s",
                   "userId": "%s",
                   "context": "INTERVIEW"
                 }
-                """.formatted(TEMPLATE_INTERNSHIP, UUID.randomUUID());
+                """.formatted("a1000000-0000-0000-0000-000000000002", UUID.randomUUID());
 
         mvc.perform(post("/evaluations")
                         .header("Authorization", bearer(Role.MENTOR))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+                .andExpect(status().isForbidden());
     }
 
     @Test

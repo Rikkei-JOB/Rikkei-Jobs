@@ -28,6 +28,7 @@ public class RecruitmentSecurityConfig {
             .exceptionHandling(errors -> errors.authenticationEntryPoint(entry).accessDeniedHandler(denied))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/recruitment/jobs/*/apply").hasRole("CANDIDATE")
                 .requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                 .requestMatchers(SecurityConfig.API_DOCS_PATHS).permitAll()
                 .anyRequest().authenticated());

@@ -27,7 +27,7 @@ test("HR gửi offer lương gross theo tháng từ đơn có vòng cuối PASS"
   await page.route("**/api/v1/**", route => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/offer-location")) return route.fulfill({ headers: cors, json: {workLocation: "Trụ sở — 123 Đường mới, Hà Nội", blockedReason: null} });
+    if (path.endsWith("/offer-location")) return route.fulfill({ headers: cors, json: {defaultBranchId: "main", branches: [{ id: "main", name: "Trụ sở", address: "123 Đường mới", city: "Hà Nội" }], blockedReason: null} });
     if (path.endsWith("/auth/me")) return route.fulfill({ headers: cors, json: { id: "hr-user", role: "HR", companyId } });
     if (path.endsWith(`/applications/${applicationId}/offer`) && route.request().method() === "POST") {
       sent = route.request().postDataJSON(); current = "OFFER";
@@ -49,13 +49,12 @@ test("HR gửi offer lương gross theo tháng từ đơn có vòng cuối PASS"
   await page.getByLabel("Vị trí offer").fill("Java Developer");
   await page.getByLabel("Lương gross/tháng (VND)").fill("12.000.000");
   await page.getByLabel("Ngày bắt đầu").fill("2030-02-01");
-  await expect(page.getByLabel("Địa điểm làm việc")).toHaveAttribute("readonly", "");
-  await expect(page.getByLabel("Địa điểm làm việc")).toHaveValue("Trụ sở — 123 Đường mới, Hà Nội");
+  await expect(page.getByLabel("Chi nhánh làm việc")).toHaveValue("main");
   await page.getByLabel("Hạn trả lời").fill("2030-01-03T07:00");
   await page.getByRole("button", { name: "Gửi offer" }).click();
   await expect(page.getByText(/Trạng thái: Đã gửi/)).toBeVisible();
   await page.screenshot({ path: "../docs/screenshots/UT-07/ut07-hr-offer.png", fullPage: true });
-  expect(sent).toMatchObject({ position: "Java Developer", salary: 12000000, startDate: "2030-02-01" });
+  expect(sent).toMatchObject({ position: "Java Developer", salary: 12000000, startDate: "2030-02-01", branchId: "main" });
   expect(sent).not.toHaveProperty("workLocation");
 });
 
@@ -83,9 +82,12 @@ test("HR tải lại vẫn thấy xác nhận đi làm và không xác nhận l�
   });
   await page.goto(`/hr/recruitment/${applicationId}?tab=offer`);
   await expect(page.getByText(/Đã phản hồi:/)).toBeVisible();
+  const progress = page.getByRole("region", { name: "Tiến trình tuyển dụng" });
+  await expect(progress.getByText(/Đang chờ nhà tuyển dụng xác nhận đi làm/)).toBeVisible();
   await page.getByRole("button", { name: "Xác nhận đã đi làm" }).click();
   await page.reload();
   await expect(page.getByText(/Đã xác nhận đi làm:/)).toBeVisible();
+  await expect(progress.getByText(/Nhà tuyển dụng đã xác nhận đi làm lúc/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Xác nhận đã đi làm" })).toHaveCount(0);
 });
 
@@ -114,6 +116,7 @@ test("ứng viên nhận offer và thấy kinh nghiệm trên hồ sơ", async (
   await expect(page.getByText("Đã nhận", { exact: true })).toBeVisible();
   await page.goto("/candidate/profile");
   await expect(page.getByText("Java Developer tại Công ty A")).toBeVisible();
+  await expect(page.getByText("Đã nhận offer · Chờ xác nhận đi làm", { exact: true })).toBeVisible();
   await page.screenshot({ path: "../docs/screenshots/UT-07/ut07-profile-employment.png", fullPage: true });
 });
 

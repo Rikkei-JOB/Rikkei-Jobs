@@ -34,6 +34,7 @@ public class OfferCommandService {
     private final ApplicationTransitionService transitions;
     private final Clock clock;
     private final InterviewQueryService interviewQueries;
+    private final CandidateNotificationService candidateNotifications;
     private final com.rikkei.jobs.recruitment.repository.ApplicationStatusHistoryRepository histories;
     private static final java.time.ZoneId VIETNAM = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -57,20 +58,19 @@ public class OfferCommandService {
         }
         if (request == null || request.position() == null || request.position().isBlank()
             || request.salary() == null || request.salary().signum() <= 0 || request.salary().stripTrailingZeros().scale() > 0
-            || request.salary().precision() > 18 || request.startDate() == null
+            || request.salary().precision() > 18 || request.startDate() == null || request.branchId() == null
             || request.responseDeadline() == null || !request.responseDeadline().toInstant().isAfter(clock.instant()))
             throw new BadRequestException("Thông tin offer không hợp lệ.");
         if (request.startDate().isBefore(clock.instant().atZone(VIETNAM).toLocalDate()))
             throw new BadRequestException("Ngày bắt đầu không được ở quá khứ theo giờ Việt Nam.");
         if (!request.responseDeadline().toInstant().isBefore(request.startDate().atStartOfDay(VIETNAM).toInstant()))
             throw new BadRequestException("Hạn trả lời phải trước ngày bắt đầu làm việc theo giờ Việt Nam.");
-        var location = locations.resolve(application.getJobId(), application.getCompanyId());
-        if (location.blockedReason() != null) throw new ConflictException(location.blockedReason());
+        String location = locations.resolve(application.getJobId(), application.getCompanyId(), request.branchId());
         var offer = new Offer();
         offer.setId(UUID.randomUUID()); offer.setApplicationId(applicationId);
         offer.setVersion(previous == null ? 1 : previous.getVersion() + 1);
         offer.setPosition(request.position().strip()); offer.setSalary(request.salary().longValueExact());
-        offer.setStartDate(request.startDate()); offer.setWorkLocation(location.workLocation());
+        offer.setStartDate(request.startDate()); offer.setWorkLocation(location);
         offer.setNote(request.note() == null ? null : request.note().strip());
         offer.setResponseDeadline(request.responseDeadline().toInstant());
         offer.setStatus(OfferStatus.SENT); offer.setCreatedAt(clock.instant());
@@ -145,10 +145,12 @@ public class OfferCommandService {
         var record = employmentRecords.findByApplicationId(applicationId)
             .orElseThrow(() -> new ConflictException("Chưa có bản ghi việc làm."));
         if (record.getConfirmedAt() == null) {
-            if (clock.instant().atZone(VIETNAM).toLocalDate().isBefore(offer.getStartDate()))
+            var confirmedAt = clock.instant();
+            if (confirmedAt.atZone(VIETNAM).toLocalDate().isBefore(offer.getStartDate()))
                 throw new ConflictException("Chỉ có thể xác nhận đi làm từ ngày bắt đầu theo giờ Việt Nam.");
-            record.setConfirmedAt(clock.instant());
+            record.setConfirmedAt(confirmedAt);
             employmentRecords.saveAndFlush(record);
+            candidateNotifications.onboardingConfirmed(application, confirmedAt);
         }
         return EmploymentRecordResponse.from(record, application.getCompanyName());
     }

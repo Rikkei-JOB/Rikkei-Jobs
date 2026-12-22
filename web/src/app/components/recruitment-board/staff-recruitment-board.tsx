@@ -8,7 +8,7 @@ import { staffCompanyService } from "@/services/staff-company.service";
 import { staffJobService } from "@/services/staff-job.service";
 import { SelectMenu } from "@/app/components/ui/select-menu";
 import { TaskBanner } from "@/app/components/ui/task-banner";
-import { getErrorMessage } from "@/services/api";
+import { ListLoading, ListError } from "@/app/components/ui/list-feedback";
 import { RecruitmentBoardView } from "./recruitment-board";
 export function StaffRecruitmentBoard() {
   const allowed = useAuthGuard({ roles: ["STAFF"] }),
@@ -100,8 +100,14 @@ export function StaffRecruitmentBoard() {
           Hiển thị 100 lựa chọn đầu. Nhập tên để tìm trên toàn bộ danh sách.
         </p>
       )}
-      {(companies.error || jobs.error) && (
-        <p role="alert">{getErrorMessage(companies.error || jobs.error)}</p>
+      {(companies.isPending || (companyId && jobs.isPending)) && <ListLoading />}
+      {companies.error && <ListError error={companies.error} pending={companies.isFetching} retry={() => void companies.refetch()} />}
+      {jobs.error && <ListError error={jobs.error} pending={jobs.isFetching} retry={() => void jobs.refetch()} />}
+      {companies.isSuccess && companies.data.items.length === 0 && (
+        <p className="utb-meta">Không tìm thấy công ty. Hãy đổi từ khóa hoặc kiểm tra lại danh sách công ty.</p>
+      )}
+      {companyId && jobs.isSuccess && jobs.data.items.length === 0 && (
+        <p className="utb-meta">Không tìm thấy tin tuyển dụng. Hãy đổi từ khóa hoặc chọn công ty khác.</p>
       )}
       {jobId && companyId && (
         <RecruitmentBoardView

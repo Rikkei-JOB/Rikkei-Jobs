@@ -41,8 +41,9 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     private final Clock clock;
 
     @Override
+    @Transactional
     public void requestReset(ForgotPasswordRequest request) {
-        User user = userRepository.findByEmail(request.getEmail().trim().toLowerCase()).orElse(null);
+        User user = userRepository.lockByEmail(request.getEmail().trim().toLowerCase(java.util.Locale.ROOT)).orElse(null);
         // Chỉ tài khoản có mật khẩu (HR doanh nghiệp) mới đặt lại ở đây; người dùng LMS đặt lại ở LMS.
         if (user == null || user.getPasswordHash() == null) {
             return;
@@ -51,13 +52,20 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         if (user.isLoginBlocked()) {
             return;
         }
+        Instant now = clock.instant();
+        // Khóa dòng người dùng để các yêu cầu đồng thời không vượt hạn mức.
+        if (tokenRepository.countByUserIdAndCreatedAtAfter(user.getId(), now.minus(Duration.ofMinutes(15))) >= 3) {
+            return;
+        }
+        tokenRepository.invalidateActive(user.getId(), now);
         long ttl = properties.getAuth().getResetTokenTtlMinutes();
         String rawToken = newToken();
 
         PasswordResetToken token = new PasswordResetToken();
         token.setUserId(user.getId());
         token.setTokenHash(hash(rawToken));
-        token.setExpiresAt(clock.instant().plus(Duration.ofMinutes(ttl)));
+        token.setCreatedAt(now);
+        token.setExpiresAt(now.plus(Duration.ofMinutes(ttl)));
         tokenRepository.save(token);
 
         String link = properties.getWeb().getBaseUrl() + "/reset-password/" + rawToken;
@@ -71,10 +79,14 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         PasswordResetToken token = tokenRepository.findByTokenHash(hash(request.getToken()))
                 .filter(t -> t.getUsedAt() == null && t.getExpiresAt().isAfter(now))
                 .orElseThrow(() -> new ApiException(ErrorCode.RESET_TOKEN_INVALID));
-        User user = userRepository.findById(token.getUserId())
+        User user = userRepository.lockById(token.getUserId())
                 .orElseThrow(() -> new ApiException(ErrorCode.RESET_TOKEN_INVALID));
 
-        token.setUsedAt(now);
+        if (tokenRepository.consume(token.getId(), clock.instant()) != 1) {
+            throw new ApiException(ErrorCode.RESET_TOKEN_INVALID);
+        }
+        tokenRepository.invalidateActive(user.getId(), now);
+        user.revokeSessions();
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         user.setMustChangePassword(false);
         user.setFailedLoginCount(0);

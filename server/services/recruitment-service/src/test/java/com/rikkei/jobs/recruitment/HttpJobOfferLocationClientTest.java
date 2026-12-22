@@ -20,8 +20,9 @@ class HttpJobOfferLocationClientTest {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/internal/jobs/", exchange -> {
             uri.set(exchange.getRequestURI().toString()); key.set(exchange.getRequestHeaders().getFirst("X-Internal-Key"));
-            var body = ("{\"jobId\":\"" + job + "\",\"companyId\":\"" + company + "\",\"branchId\":\"" + branch
-                + "\",\"branchName\":\"Branch\",\"address\":\"123\",\"city\":\"City\",\"branchStatus\":\"ACTIVE\"}").getBytes(StandardCharsets.UTF_8);
+            var body = ("{\"jobId\":\"" + job + "\",\"companyId\":\"" + company + "\",\"defaultBranchId\":\"" + branch
+                + "\",\"branches\":[{\"id\":\"" + branch + "\",\"name\":\"Branch\",\"address\":\"123\","
+                + "\"provinceCode\":\"HA_NOI\",\"city\":\"Hà Nội\"}]}").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(responseStatus.get(), body.length);
             exchange.getResponseBody().write(body); exchange.close();
@@ -29,13 +30,13 @@ class HttpJobOfferLocationClientTest {
         server.start();
         try {
             var client = new HttpJobOfferLocationClient(RestClient.builder(), "http://127.0.0.1:" + server.getAddress().getPort(), "test-key");
-            assertEquals(branch, client.getLocation(job, company).branchId());
-            assertEquals("/internal/jobs/" + job + "/offer-location?companyId=" + company, uri.get());
+            assertEquals(branch, client.getBranches(job, company).defaultBranchId());
+            assertEquals("/internal/jobs/" + job + "/offer-branches?companyId=" + company, uri.get());
             assertEquals("test-key", key.get());
             responseStatus.set(503);
-            assertEquals(503, assertThrows(RecruitmentDependencyException.class, () -> client.getLocation(job, company)).getStatus());
+            assertEquals(503, assertThrows(RecruitmentDependencyException.class, () -> client.getBranches(job, company)).getStatus());
             var unconfigured = new HttpJobOfferLocationClient(RestClient.builder(), "http://127.0.0.1:" + server.getAddress().getPort(), "");
-            assertEquals("DEPENDENCY_NOT_CONFIGURED", assertThrows(RecruitmentDependencyException.class, () -> unconfigured.getLocation(job, company)).getCode());
+            assertEquals("DEPENDENCY_NOT_CONFIGURED", assertThrows(RecruitmentDependencyException.class, () -> unconfigured.getBranches(job, company)).getCode());
         } finally { server.stop(0); }
     }
 }

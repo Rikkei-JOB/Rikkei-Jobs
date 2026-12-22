@@ -11,6 +11,7 @@ import com.rikkei.jobs.identity.dto.response.InternalUserResponse;
 import com.rikkei.jobs.identity.dto.response.InternalUserStatusResponse;
 import com.rikkei.jobs.identity.dto.response.InternalLmsIdentityResponse;
 import com.rikkei.jobs.identity.entity.User;
+import com.rikkei.jobs.identity.service.GoogleHrReviews;
 import com.rikkei.jobs.identity.entity.UserStatus;
 import com.rikkei.jobs.identity.repository.UserRepository;
 import com.rikkei.jobs.identity.service.InternalUserService;
@@ -42,6 +43,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class InternalUserServiceImpl implements InternalUserService {
 
+    private final GoogleHrReviews reviews;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final MailService mailService;
@@ -109,6 +111,13 @@ public class InternalUserServiceImpl implements InternalUserService {
         user.setFullName(request.getFullName().trim());
         user.setRole(request.getRole());
         user.setCompanyId(request.getCompanyId());
+        // Applicants receive no temporary password or session before Admin approval.
+        if (request.getRole() == Role.HR && reviews.awaitingProvision(email)) {
+            user.setMustChangePassword(false);
+            user = userRepository.saveAndFlush(user);
+            return new InternalUserResponse(user.getId(), user.getEmail(), user.getFullName(), user.getRole(),
+                    user.getCompanyId());
+        }
         user.setPasswordHash(passwordEncoder.encode(tempPassword));
         user.setMustChangePassword(true);
         user = userRepository.saveAndFlush(user);
@@ -143,6 +152,7 @@ public class InternalUserServiceImpl implements InternalUserService {
         Instant now = clock.instant();
         user.setStatus(UserStatus.LOCKED);
         user.setLockedReason(reason);
+        user.revokeSessions();
         user.setLockedAt(now);
         return InternalUserStatusResponse.from(userRepository.save(user), now);
     }
@@ -169,13 +179,14 @@ public class InternalUserServiceImpl implements InternalUserService {
         Instant now = clock.instant();
         Set<UUID> distinct = new LinkedHashSet<>(ids);
         Map<UUID, User> byId = new HashMap<>();
-        userRepository.findAllById(distinct).forEach(u -> byId.put(u.getId(), u));
+        userRepository.lockAllById(distinct).forEach(u -> byId.put(u.getId(), u));
         return distinct.stream()
                 .map(byId::get)
                 .filter(u -> u != null && u.getRole() == Role.HR)
                 .map(u -> {
                     if (locked) {
                         if (u.getCompanyLockedAt() == null) {
+                            u.revokeSessions();
                             u.setCompanyLockedAt(now);
                         }
                     } else {
@@ -202,7 +213,7 @@ public class InternalUserServiceImpl implements InternalUserService {
     }
 
     private User findHr(UUID id, String notHrMessage) {
-        User user = userRepository.findById(id)
+        User user = userRepository.lockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
         if (user.getRole() != Role.HR) {
             throw new ConflictException(notHrMessage);

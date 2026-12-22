@@ -1,10 +1,12 @@
 "use client";
 
+import { ListError } from "@/app/components/ui/list-feedback";
 import { useMemo } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, Building2, CalendarClock, CalendarDays, ChevronRight, Clock, FilePlus2, FileText, Inbox, Undo2, UserSearch, Video } from "lucide-react";
 import { TaskBanner } from "@/app/components/ui/task-banner";
+import { HR_APPLICATION_LIST_PATH } from "@/app/components/recruitment/application-navigation";
 import { CompanyMark } from "@/app/components/company/company-mark";
 import { APPLICATION_STATUS } from "@/config/application-status";
 import { useAuthGuard } from "@/hooks/use-auth-guard";
@@ -77,7 +79,7 @@ export function HrDashboard() {
   const stats = [
     { label: "Tin đang tuyển", value: byStatus?.APPROVED, sub: summary.data?.expiringSoon != null ? `${summary.data.expiringSoon} tin sắp hết hạn` : "", icon: FileText, href: "/hr/jobs?status=APPROVED", tone: "green" },
     { label: "Chờ cán bộ duyệt", value: byStatus?.PENDING, sub: byStatus?.REJECTED != null ? `${byStatus.REJECTED} tin bị trả lại` : "", icon: Clock, href: "/hr/jobs?status=PENDING", tone: "amber" },
-    { label: "Hồ sơ mới", value: newApplications, sub: "Cần sàng lọc", icon: UserSearch, href: "/hr/recruitment?status=SUBMITTED", tone: "brand" },
+    { label: "Hồ sơ mới", value: newApplications, sub: "Cần sàng lọc", icon: UserSearch, href: `${HR_APPLICATION_LIST_PATH}?status=SUBMITTED`, tone: "brand" },
     { label: "Phỏng vấn sắp tới", value: interviews.data ? upcoming.length : undefined, sub: "Trong 14 ngày tới", icon: CalendarDays, href: "/hr/interviews", tone: "blue" },
   ];
   const pipelineMax = Math.max(1, ...PIPELINE.map(status => pipeline.data?.[status] ?? 0));
@@ -102,7 +104,7 @@ export function HrDashboard() {
         {PIPELINE.map((status, index) => {
           const count = pipeline.data?.[status];
           return <li key={status}>
-            <Link href={`/hr/recruitment?status=${status}`} className="hrd-step" data-status={status}>
+            <Link href={`${HR_APPLICATION_LIST_PATH}?status=${status}`} className="hrd-step" data-status={status}>
               <span className="hrd-step-index">{index + 1}</span>
               <strong>{count ?? "–"}</strong>
               <span>{APPLICATION_STATUS[status].label}</span>
@@ -119,7 +121,8 @@ export function HrDashboard() {
       <section className="hrd-panel" aria-labelledby="hrd-interviews">
         <div className="hrd-panel-head"><h2 id="hrd-interviews"><CalendarClock aria-hidden="true" />Phỏng vấn sắp tới</h2><Link href="/hr/interviews" className="hrd-link">Lịch tuần<ArrowRight aria-hidden="true" /></Link></div>
         <div className="hrd-panel-body">
-          {interviews.isPending ? <div className="h-40 rounded-xl bg-muted motion-safe:animate-pulse" />
+          {interviews.isPending ? <div className="h-40 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />
+            : interviews.error ? <ListError error={interviews.error} pending={interviews.isFetching} retry={() => void interviews.refetch()} />
             : !upcoming.length ? <p className="hrd-empty"><Inbox aria-hidden="true" />Chưa có buổi phỏng vấn nào trong 14 ngày tới.</p>
             : <ul className="hrd-list">{upcoming.slice(0, 5).map(item => <li key={item.schedule.id} className="hrd-interview">
                 <span className="hrd-date" data-today={todayKey(now) === new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(new Date(item.schedule.startAt)) || undefined}>
@@ -135,7 +138,8 @@ export function HrDashboard() {
       <section className="hrd-panel" aria-labelledby="hrd-attention">
         <div className="hrd-panel-head"><h2 id="hrd-attention"><AlertTriangle aria-hidden="true" />Tin cần chú ý</h2><Link href="/hr/jobs" className="hrd-link">Tất cả tin<ArrowRight aria-hidden="true" /></Link></div>
         <div className="hrd-panel-body">
-          {rejected.isPending || openJobs.isPending ? <div className="h-40 rounded-xl bg-muted motion-safe:animate-pulse" />
+          {rejected.isPending || openJobs.isPending ? <div className="h-40 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />
+            : rejected.error || openJobs.error ? <ListError error={rejected.error || openJobs.error} pending={rejected.isFetching || openJobs.isFetching} retry={() => { if (rejected.error) void rejected.refetch(); if (openJobs.error) void openJobs.refetch(); }} />
             : !attention.length ? <p className="hrd-empty"><Inbox aria-hidden="true" />Không có tin nào bị trả lại hoặc sắp hết hạn.</p>
             : <ul className="hrd-list">{attention.map(item => <li key={`${item.kind}-${item.id}`}><Link href={`/hr/jobs/${item.id}`} className="hrd-attention" data-kind={item.kind}>
                 <span className="hrd-icon">{item.kind === "rejected" ? <Undo2 aria-hidden="true" /> : <Clock aria-hidden="true" />}</span>

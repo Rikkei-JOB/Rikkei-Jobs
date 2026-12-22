@@ -43,6 +43,7 @@
 .apply-cv-actions { display: flex; gap: 16px; flex-wrap: wrap; padding: 0 8px; }
 .apply-cv-actions button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--career-primary); font-weight: 500; font-size: 12px; }
 .apply-cv-actions svg { width: 16px; height: 16px; }
+.apply-cv-preview:not(:empty) { width: 100%; display: grid; gap: 8px; overflow: hidden; border: 1px solid var(--career-border); border-radius: 8px; background: var(--career-background); }
 .apply-delete-confirm, .apply-upload-uncertain { padding: 12px; font-size: 12px; background: #fffbeb; color: #92400e; border-radius: 8px; }
 .apply-cv-empty { display: flex; gap: 12px; align-items: flex-start; padding: 20px; background: var(--career-background); border: 1px solid var(--career-border); border-radius: 12px; }
 .apply-cv-empty > svg { color: var(--career-muted); margin-top: 2px; }

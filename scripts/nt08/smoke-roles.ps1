@@ -23,6 +23,8 @@ function Call([string]$method, [string]$path, [string]$token = '', $body = $null
     $h = @{} + $headers
     if ($token) { $h.Authorization = "Bearer $token" }
     $p = @{ Method = $method; Uri = "$BaseUrl$path"; Headers = $h; UseBasicParsing = $true }
+    # PowerShell 7 returns HttpResponseMessage on error. Keep the response body for status and privacy checks.
+    if ($PSVersionTable.PSVersion.Major -ge 7) { $p.SkipHttpErrorCheck = $true }
     if ($null -ne $body) { $p.ContentType = 'application/json; charset=utf-8'; $p.Body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Depth 10 -InputObject $body)) }
     try { $r = Invoke-WebRequest @p; return [pscustomobject]@{ Status = [int]$r.StatusCode; Body = $r.Content; Headers = $r.Headers; Raw = $r } }
     catch {
@@ -73,7 +75,10 @@ if ($Phase -ne 'Extended') {
     if ($export.Raw) {
         $ctype = [string]$export.Raw.Headers['Content-Type']
         Check ($ctype -like '*spreadsheetml*') 'H4 file đúng định dạng .xlsx'
-        Check ([int]$export.Raw.Headers['X-Export-Rows'] -eq [Math]::Min($found.total, 1000)) "H4 số dòng = số ứng viên tìm được ($($export.Raw.Headers['X-Export-Rows']))"
+        # Windows PowerShell trả chuỗi, PowerShell 7 có thể trả mảng chuỗi.
+        $rowHeader = @($export.Raw.Headers['X-Export-Rows'])[0]
+        $exported = 0
+        Check ([int]::TryParse($rowHeader, [ref]$exported) -and $exported -eq [Math]::Min([int]$found.total, 1000)) "H4 số dòng = số ứng viên tìm được ($rowHeader)"
         if ($OutDir) { [IO.File]::WriteAllBytes((Join-Path $OutDir 'ung-vien-nt16-job-1.xlsx'), $export.Raw.RawContentStream.ToArray()) }
     }
     Check ((Call GET "/jobs/$job/candidates/export" $hr2).Status -eq 404) 'H7 HR công ty B xuất Excel JD của công ty A → 404'

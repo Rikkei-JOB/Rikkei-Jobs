@@ -3,7 +3,9 @@ package com.rikkei.jobs.learning;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -24,6 +26,7 @@ import com.rikkei.jobs.learning.exception.LearningException;
 import com.rikkei.jobs.learning.repository.EnrollmentRepository;
 import com.rikkei.jobs.learning.repository.SkillCourseMappingRepository;
 import com.rikkei.jobs.learning.service.EnrollmentService;
+import com.rikkei.jobs.learning.service.LearningPathReconciler;
 import com.rikkei.jobs.learning.service.impl.EnrollmentRefreshServiceImpl;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -57,6 +60,7 @@ class EnrollmentRefreshServiceTest {
     @Mock LmsCourseClient lmsCourseClient;
     @Mock ProfileEvidenceClient profileEvidenceClient;
     @Mock EnrollmentService enrollmentService;
+    @Mock LearningPathReconciler learningPathReconciler;
 
     private EnrollmentRefreshServiceImpl service;
     private final UUID userId = UUID.randomUUID();
@@ -64,7 +68,7 @@ class EnrollmentRefreshServiceTest {
     @BeforeEach
     void setUp() {
         service = new EnrollmentRefreshServiceImpl(enrollmentRepository, mappingRepository, identityClient,
-                lmsCourseClient, profileEvidenceClient, enrollmentService);
+                lmsCourseClient, profileEvidenceClient, enrollmentService, learningPathReconciler);
         when(identityClient.lmsUserId(userId)).thenReturn(LMS_USER);
         when(enrollmentRepository.save(any(Enrollment.class))).thenAnswer(inv -> inv.getArgument(0));
         SkillCourseMapping mapping = new SkillCourseMapping();
@@ -347,6 +351,45 @@ class EnrollmentRefreshServiceTest {
         ArgumentCaptor<CourseEvidence> captor = ArgumentCaptor.forClass(CourseEvidence.class);
         verify(profileEvidenceClient).write(org.mockito.ArgumentMatchers.eq(userId), captor.capture());
         assertThat(captor.getValue().title()).isEqualTo("Khoá LMS: " + SPRING);
+    }
+
+    // ---- móc lộ trình học (DT-03) ----
+
+    @Test
+    void reconcileCalledOnceAfterSync() {
+        Enrollment a = enrollment(SPRING, EnrollmentStatus.ENROLLED, 0, null);
+        Enrollment b = enrollment(JAVA, EnrollmentStatus.ENROLLED, 0, null);
+        open(a, b);
+        remote(remote(SPRING, "IN_PROGRESS", 10, null), remote(JAVA, "IN_PROGRESS", 20, null));
+
+        service.sync(userId);
+
+        InOrder order = inOrder(enrollmentRepository, learningPathReconciler);
+        order.verify(enrollmentRepository, times(2)).save(any(Enrollment.class));
+        order.verify(learningPathReconciler, times(1)).reconcile(userId);
+        verify(learningPathReconciler, times(1)).reconcile(userId);
+    }
+
+    @Test
+    void reconcileFailureDoesNotBreakSync() {
+        Enrollment e = enrollment(SPRING, EnrollmentStatus.ENROLLED, 0, null);
+        open(e);
+        remote(remote(SPRING, "IN_PROGRESS", 40, null));
+        doThrow(new IllegalStateException("reconcile lỗi")).when(learningPathReconciler).reconcile(userId);
+
+        service.sync(userId);
+
+        assertThat(e.getProgress()).isEqualTo(40);
+        verify(learningPathReconciler).reconcile(userId);
+    }
+
+    @Test
+    void noReconcileWhenNoOpenEnrollments() {
+        when(enrollmentRepository.findOpenByUserId(userId)).thenReturn(List.of());
+
+        service.sync(userId);
+
+        verifyNoInteractions(learningPathReconciler);
     }
 
     // ---- refresh ----

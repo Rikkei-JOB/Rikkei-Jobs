@@ -29,7 +29,17 @@ const load = () => {
 };
 load();
 
+function issueTicket(lmsUserId) {
+  const ticket = crypto.randomBytes(16).toString('hex');
+  const issuedAt = new Date().toISOString();
+  tickets.set(ticket, { lmsUserId, issuedAt });
+  // Allow identity-service to enforce expiry and detect replay, then reclaim old tickets.
+  setTimeout(() => tickets.delete(ticket), 5 * 60_000).unref();
+  return { ticket, issuedAt };
+}
+
 const app = express();
+const resetPortal = require('./lms-portal').mountPortal(app, () => db.users || [], issueTicket);
 app.use(express.json());
 
 // Ghi nhật ký mọi request (trừ công cụ /mock/*)
@@ -40,7 +50,7 @@ app.use((req, res, next) => {
       method: req.method,
       path: req.originalUrl,
       hasKey: req.get('X-Service-Key') === SERVICE_KEY,
-      body: req.body,
+      body: req.path === '/lms/sso/verify' ? { ticket: '[redacted]' } : req.body,
     });
     requestLog.length = Math.min(requestLog.length, 100);
   }
@@ -90,12 +100,10 @@ const isIsoDate = (v) => isNonEmptyString(v) && !Number.isNaN(Date.parse(v));
 
 // 1. Cấp vé (giả lập bấm nút từ LMS)
 app.post('/lms/sso/tickets', (req, res) => {
+  if (process.env.LMS_PORTAL_ORIGIN) return res.sendStatus(404);
   const user = findUser((req.body || {}).lmsUserId);
   if (!user) return notFound(res, 'lmsUserId');
-  const ticket = crypto.randomBytes(16).toString('hex');
-  const issuedAt = new Date().toISOString();
-  tickets.set(ticket, { lmsUserId: user.lmsUserId, issuedAt });
-  res.status(201).json({ ticket, issuedAt });
+  res.status(201).json(issueTicket(user.lmsUserId));
 });
 
 // 2. Đổi vé lấy thông tin. KHÔNG chặn vé cũ/đã dùng: backend phải tự chặn.
@@ -242,6 +250,7 @@ app.patch('/mock/enrollments', (req, res) => {
 // Xoá vé, ghi danh, thành viên đợt, phòng họp và nhật ký request trong bộ nhớ
 app.post('/mock/reset', (req, res) => {
   tickets.clear();
+  resetPortal();
   enrollments.length = 0;
   batchMembers.length = 0;
   meetRooms.length = 0;

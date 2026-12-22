@@ -17,6 +17,7 @@ export const ENTITY_LABEL: Record<ChangeEntity, string> = {
   PROFILE: "Hồ sơ",
   EVIDENCE: "Bằng chứng",
   DATA_REPORT: "Báo sai",
+  SCORE_ADJUSTMENT: "Điểm chỉnh tay",
 };
 
 export const CONTEXT_LABEL: Record<EvaluationContext, string> = {

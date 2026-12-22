@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { gapKeys } from "@/hooks/use-gap-analysis";
 import { useAuthStore } from "@/hooks/use-auth-store";
+import { pathKeys } from "@/hooks/use-learning-path";
 import type { EnrollmentRecord } from "@/interface/course-suggestions";
 import { ApiError, getErrorMessage } from "@/services/api";
 import { courseSuggestionsService } from "@/services/course-suggestions.service";
@@ -45,11 +46,13 @@ export function useEnroll() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: courseKeys.all(viewerId) });
       void queryClient.invalidateQueries({ queryKey: gapKeys.analysisAll(viewerId) });
+      void queryClient.invalidateQueries({ queryKey: pathKeys.all(viewerId) });
     },
     onError: (error) => {
       // 409: đã ghi danh từ trước, dữ liệu trên màn hình đã cũ nên tải lại.
       if (error instanceof ApiError && error.status === 409) {
         void queryClient.invalidateQueries({ queryKey: courseKeys.all(viewerId) });
+        void queryClient.invalidateQueries({ queryKey: pathKeys.all(viewerId) });
       }
     },
   });
@@ -65,6 +68,7 @@ export function useRefreshEnrollments() {
       queryClient.setQueryData(courseKeys.enrollments(viewerId), data);
       void queryClient.invalidateQueries({ queryKey: courseKeys.all(viewerId) });
       void queryClient.invalidateQueries({ queryKey: gapKeys.analysisAll(viewerId) });
+      void queryClient.invalidateQueries({ queryKey: pathKeys.all(viewerId) });
     },
   });
 }

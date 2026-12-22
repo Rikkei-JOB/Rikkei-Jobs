@@ -6,6 +6,7 @@ import { BadgeCheck, Lock } from "lucide-react";
 import { cvService } from "@/services/cv.service";
 import { ApiError } from "@/services/api";
 import { IocInternshipCards } from "@/app/components/internships/ioc-internship-cards";
+import { BadgeStrip } from "@/app/components/skills/badge-strip";
 import type { PublicProfile } from "@/interface/cv";
 import { BADGE, CHIP, META, TONE } from "@/app/components/profile/display";
 
@@ -42,6 +43,9 @@ export default function PublicCvProfilePage() {
               <span className={`${BADGE} ${TONE.success}`}>{Number(s.verifiedScore)} điểm{s.level ? ` · ${s.level}` : ""}</span>
             </li>)}
           </ul>}
+        </section>
+        <section className="rounded-2xl border bg-white p-6">
+          <BadgeStrip badges={data.badges ?? []} empty="Chưa có huy hiệu nào." />
         </section>
         <section aria-label="Thực tập IOC" className="rounded-xl border border-border bg-card p-4 md:p-6">
           <h2 className="mb-4 text-xl font-semibold text-heading">Thực tập IOC</h2>

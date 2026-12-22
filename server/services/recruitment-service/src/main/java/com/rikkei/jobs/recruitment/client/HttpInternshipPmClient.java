@@ -15,7 +15,7 @@ public class HttpInternshipPmClient implements InternshipPmClient {
     private final RestClient client;
     public HttpInternshipPmClient(RestClient.Builder builder,
         @Value("${app.recruitment.pm-base-url:http://localhost:9000}") String baseUrl,
-        @Value("${app.recruitment.pm-service-key:dev-key}") String key) {
+        @Value("${app.recruitment.pm-service-key:}") String key) {
         var factory=new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
         factory.setReadTimeout(Duration.ofSeconds(5));
         client=builder.baseUrl(baseUrl).requestFactory(factory).defaultHeader("X-Service-Key",key).build();

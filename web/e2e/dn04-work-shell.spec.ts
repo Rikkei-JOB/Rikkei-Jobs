@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import type { UpskillingSummary } from "../src/interface/upskilling";
 
 type TestRole = "STAFF" | "MENTOR" | "ADMIN" | "HR";
 
@@ -43,6 +44,12 @@ async function signIn(page: Page, role: TestRole) {
         json: { total: 0, expiringSoon: 0, byStatus: { DRAFT: 0, PENDING: 0, APPROVED: 0, REJECTED: 0, CLOSED: 0 } },
       });
     }
+    if (path.endsWith("/staff/upskilling/summary")) {
+      return route.fulfill({
+        headers: cors,
+        json: { learningCount: 0, completedCount: 0, topMissingSkills: [] } satisfies UpskillingSummary,
+      });
+    }
     if (path.endsWith("/admin/users/summary")) {
       return route.fulfill({
         headers: cors,
@@ -56,7 +63,7 @@ async function signIn(page: Page, role: TestRole) {
   });
 }
 
-test("staff desktop menu has direct links and two dropdown groups", async ({ page }) => {
+test("staff desktop menu has direct links and three dropdown groups", async ({ page }) => {
   await signIn(page, "STAFF");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/staff");
@@ -64,11 +71,14 @@ test("staff desktop menu has direct links and two dropdown groups", async ({ pag
   const nav = page.getByRole("navigation", { name: "Menu cán bộ", exact: true });
   await expect(nav).toBeVisible();
 
-  for (const label of ["Tổng quan", "Đơn ứng tuyển", "Doanh nghiệp", "Ghép thực tập"]) {
+  for (const label of ["Tổng quan", "Đơn ứng tuyển", "Doanh nghiệp"]) {
     await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole("button", { name: "Duyệt", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Thực tập & đào tạo", exact: true })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Hệ thống", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button")).toHaveCount(3);
+  await expect(nav.getByRole("link", { name: "Ghép thực tập", exact: true })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Tổng quan", exact: true })).toHaveAttribute("aria-current", "page");
 
   // Không còn thanh bên quản trị hay các nhóm rail cũ của cán bộ.
@@ -93,6 +103,15 @@ test("staff dropdown opens, navigates and marks the group current", async ({ pag
   await expect(page).toHaveURL(/\/staff\/jobs$/);
   await expect(reviewButton).toHaveAttribute("data-current", "");
 
+  // Nhóm "Thực tập & đào tạo": mở, đi tới Đào tạo bổ sung và nhóm được đánh dấu đang chọn.
+  const trainingButton = nav.getByRole("button", { name: "Thực tập & đào tạo", exact: true });
+  await trainingButton.click();
+  await expect(page.getByRole("menuitem", { name: "Ghép thực tập", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Đào tạo bổ sung", exact: true }).click();
+  await expect(page).toHaveURL(/\/staff\/upskilling$/);
+  await expect(page.getByRole("group", { name: "Đang học: 0 ứng viên" })).toBeVisible();
+  await expect(trainingButton).toHaveAttribute("data-current", "");
+
   // Mở nhóm "Hệ thống" rồi bấm Escape phải đóng menu thả xuống.
   await nav.getByRole("button", { name: "Hệ thống", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Báo cáo", exact: true })).toBeVisible();
@@ -113,18 +132,20 @@ test("staff account menu has profile link and no change-password", async ({ page
   await expect(page.getByText("Đổi mật khẩu")).toHaveCount(0);
 });
 
-test("mentor desktop menu shows three links", async ({ page }) => {
+test("mentor desktop menu links to internship evaluations", async ({ page }) => {
   await signIn(page, "MENTOR");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/mentor");
 
   const nav = page.getByRole("navigation", { name: "Menu Mentor", exact: true });
   await expect(nav.getByRole("link", { name: "Tổng quan", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(nav.getByRole("link", { name: "Lịch phỏng vấn", exact: true })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Đánh giá", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Lịch phỏng vấn", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Đánh giá", exact: true })).toHaveCount(0);
 
-  await nav.getByRole("link", { name: "Đánh giá", exact: true }).click();
-  await expect(page).toHaveURL(/\/mentor\/reviews$/);
+  const evaluations = nav.getByRole("link", { name: "Phiếu đánh giá", exact: true });
+  await evaluations.click();
+  await expect(page).toHaveURL(/\/mentor\/evaluations$/);
+  await expect(evaluations).toHaveAttribute("aria-current", "page");
 
   await page.getByRole("button", { name: "Tài khoản Mentor" }).click();
   const profileItem = page.getByRole("menuitem", { name: "Hồ sơ cá nhân" });
@@ -153,6 +174,7 @@ test("staff mobile menu lists every item with group headings", async ({ page }) 
     "Đơn ứng tuyển",
     "Doanh nghiệp",
     "Ghép thực tập",
+    "Đào tạo bổ sung",
     "Báo cáo tuyển dụng",
     "Đồng bộ dữ liệu",
     "Báo cáo",
@@ -163,6 +185,7 @@ test("staff mobile menu lists every item with group headings", async ({ page }) 
     await expect(mobileNav.getByRole("link", { name: label, exact: true })).toBeVisible();
   }
   await expect(mobileNav.getByText("Duyệt", { exact: true })).toBeVisible();
+  await expect(mobileNav.getByText("Thực tập & đào tạo", { exact: true })).toBeVisible();
   await expect(mobileNav.getByText("Hệ thống", { exact: true })).toBeVisible();
 
   await expect(mobileNav.getByRole("link", { name: "Báo cáo tuyển dụng", exact: true }))

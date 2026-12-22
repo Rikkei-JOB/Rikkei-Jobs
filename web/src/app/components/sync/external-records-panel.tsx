@@ -1,5 +1,6 @@
 "use client";
 
+import { ListError, ListLoading } from "@/app/components/ui/list-feedback";
 import * as React from "react";
 import { Pencil } from "lucide-react";
 import { Alert } from "@/app/components/ui/alert";
@@ -17,7 +18,8 @@ const FIELD_LABEL: Record<OverrideField, string> = { score: "Điểm", title: "T
 
 /** Bản ghi nguồn của một ứng viên; cán bộ sửa tay điểm hoặc tiêu đề kèm lý do. */
 export function ExternalRecordsPanel({ candidate }: { candidate: { userId: string; fullName: string } }) {
-  const { data: records, error, isPending } = useExternalRecords(candidate.userId);
+  const { data: records, error, isPending, refetch, isFetching } = useExternalRecords(candidate.userId);
+  const [saved, setSaved] = React.useState(false);
   const [editing, setEditing] = React.useState<string | null>(null);
 
   return (
@@ -29,9 +31,10 @@ export function ExternalRecordsPanel({ candidate }: { candidate: { userId: strin
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {error ? <Alert variant="destructive">{getErrorMessage(error)}</Alert> : null}
-        {isPending ? <p className="text-xs text-muted-foreground">Đang tải...</p> : null}
-        {records && records.length === 0 ? (
+        {saved && <p role="status" className="text-sm">Đã lưu giá trị điều chỉnh.</p>}
+        {error ? <ListError error={error} pending={isFetching} retry={() => void refetch()} /> : null}
+        {isPending ? <ListLoading /> : null}
+        {!error && records && records.length === 0 ? (
           <p className="text-xs text-muted-foreground">Chưa có bản ghi. Bấm &quot;Đồng bộ lại&quot; để lấy dữ liệu.</p>
         ) : null}
 
@@ -71,7 +74,7 @@ export function ExternalRecordsPanel({ candidate }: { candidate: { userId: strin
                         variant="ghost"
                         size="sm"
                         aria-expanded={editing === record.id}
-                        onClick={() => setEditing(editing === record.id ? null : record.id)}
+                        onClick={() => { setSaved(false); setEditing(editing === record.id ? null : record.id); }}
                       >
                         <Pencil />
                         Sửa tay
@@ -81,7 +84,7 @@ export function ExternalRecordsPanel({ candidate }: { candidate: { userId: strin
                   {editing === record.id ? (
                     <tr className="border-b border-border/60">
                       <td colSpan={8} className="bg-muted/30 p-3">
-                        <OverrideForm record={record} userId={candidate.userId} onDone={() => setEditing(null)} />
+                        <OverrideForm record={record} userId={candidate.userId} onDone={(success) => { setSaved(success); setEditing(null); }} />
                       </td>
                     </tr>
                   ) : null}
@@ -110,7 +113,7 @@ function sourceValue(record: ExternalRecord): string {
   return score === undefined || score === null ? "—" : `Điểm ${String(score)}`;
 }
 
-function OverrideForm({ record, userId, onDone }: { record: ExternalRecord; userId: string; onDone: () => void }) {
+function OverrideForm({ record, userId, onDone }: { record: ExternalRecord; userId: string; onDone: (success: boolean) => void }) {
   const override = useOverrideRecord(userId);
   const [field, setField] = React.useState<OverrideField>("score");
   const [value, setValue] = React.useState(String(record.score));
@@ -124,7 +127,8 @@ function OverrideForm({ record, userId, onDone }: { record: ExternalRecord; user
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    override.mutate({ recordId: record.id, payload: { field, value, reason } }, { onSuccess: onDone });
+    if (override.isPending || !value.trim() || !reason.trim()) return;
+    override.mutate({ recordId: record.id, payload: { field, value, reason } }, { onSuccess: () => onDone(true) });
   }
 
   return (
@@ -148,8 +152,11 @@ function OverrideForm({ record, userId, onDone }: { record: ExternalRecord; user
             onChange={(e) => setValue(e.target.value)}
             inputMode={field === "score" ? "decimal" : undefined}
             aria-invalid={Boolean(fieldErrors?.value)}
+            aria-describedby={fieldErrors?.value ? `value-error-${record.id}` : undefined}
+            disabled={override.isPending}
             required
           />
+          {fieldErrors?.value && <p id={`value-error-${record.id}`} role="alert" className="text-xs text-destructive">{fieldErrors.value}</p>}
         </div>
         <div className="space-y-1">
           <Label htmlFor={`reason-${record.id}`}>Lý do</Label>
@@ -160,20 +167,23 @@ function OverrideForm({ record, userId, onDone }: { record: ExternalRecord; user
             placeholder="Ví dụ: điểm phúc khảo theo quyết định số 12"
             maxLength={500}
             aria-invalid={Boolean(fieldErrors?.reason)}
+            aria-describedby={fieldErrors?.reason ? `reason-error-${record.id}` : undefined}
+            disabled={override.isPending}
             required
           />
+          {fieldErrors?.reason && <p id={`reason-error-${record.id}`} role="alert" className="text-xs text-destructive">{fieldErrors.reason}</p>}
         </div>
         <div className="flex gap-2">
           <Button type="submit" size="sm" disabled={override.isPending || !reason.trim() || !value.trim()}>
             {override.isPending ? "Đang lưu..." : "Lưu"}
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={onDone}>
+          <Button type="button" variant="outline" size="sm" disabled={override.isPending} onClick={() => onDone(false)}>
             Huỷ
           </Button>
         </div>
       </form>
 
-      {override.error ? (
+      {override.error && !fieldErrors?.value && !fieldErrors?.reason ? (
         <Alert variant="destructive">
           {fieldErrors ? Object.values(fieldErrors).join(". ") : getErrorMessage(override.error)}
         </Alert>

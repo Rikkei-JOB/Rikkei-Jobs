@@ -7,6 +7,7 @@ import { chooseOption } from "./select-menu";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" };
 const baseOffer: Offer = { id: "offer-a", applicationId, position: "Frontend Developer", salary: 18000000, startDate: "2030-02-01", workLocation: "Hà Nội · Văn phòng Rikkei", note: "Tham gia xây dựng sản phẩm công nghệ cùng đội ngũ phát triển.\nThời gian làm việc: Thứ Hai – Thứ Sáu.", responseDeadline: "2030-01-10T02:00:00Z", status: "SENT", respondedAt: null, declineReason: null, createdAt: "2026-11-25T01:00:00Z" };
 const slot = { id: "slot-a", roundId: "round-a", proposalId: "p1", startAt: "2030-01-05T02:00:00Z", endAt: "2030-01-05T03:00:00Z", status: "OPEN" };
+const schedule = { ...slot, id: "schedule-a", slotId: slot.id, status: "SCHEDULED", meetUrl: "https://meet.example/room" };
 const invite = { roundId: "round-a", roundName: "Phỏng vấn chuyên môn", jobTitle: "Frontend Developer", companyName: "Rikkei Software", interviewerEmail: "recruitment@rikkei.example", slots: [slot], schedule: null };
 
 async function setup(page: Page, options: { mutation?: "error" | "network" | "conflict"; deadline?: string } = {}) {
@@ -23,9 +24,9 @@ async function setup(page: Page, options: { mutation?: "error" | "network" | "co
     if (path.endsWith("/notifications")) return json({ items: [], total: 0, page: 1, size: 10 });
     if (path.endsWith(`/me/applications/${applicationId}`)) return json({ ...application, status: "INTERVIEW", jobTitle: "Frontend Developer" });
     if (path.endsWith("/me/applications")) return json({ items: [{ ...application, status: url.searchParams.get("status") ?? "INTERVIEW", jobTitle: "Frontend Developer" }], total: 24, page: Number(url.searchParams.get("page") ?? 1), size: 20 });
-    if (path.endsWith("/pick")) { picked = true; return json({}); }
+    if (path.endsWith("/pick")) { picked = true; return json(schedule); }
     if (path.endsWith("/me/interviews")) return json({ items: [
-      { ...invite, slots: picked ? [] : [slot], schedule: picked ? { ...slot, id: "schedule-a", slotId: slot.id, status: "SCHEDULED", meetUrl: "https://meet.example/room" } : null },
+      { ...invite, slots: picked ? [] : [slot], schedule: picked ? schedule : null },
       { ...invite, roundId: "round-b", roundName: "Trao đổi văn hoá", slots: [], schedule: { ...slot, status: "SCHEDULED", meetUrl: "https://meet.example/culture" } },
       { ...invite, roundId: "round-c", roundName: "Lịch cũ", slots: [], schedule: { ...slot, startAt: "2020-01-01T02:00:00Z", endAt: "2020-01-01T03:00:00Z", status: "SCHEDULED", meetUrl: "https://meet.example/old" } },
     ], total: 3, page: 1, size: 100 });
@@ -55,16 +56,16 @@ test("application detail returns to filtered page and rejects external returnTo"
   await expect(page.getByRole("link", { name: "Ứng tuyển của tôi", exact: true })).toHaveAttribute("href", "/candidate/applications");
 });
 
-test("interviews distinguish upcoming, past appointment and picking without switching tab", async ({ page }) => {
+test("interviews open and focus the confirmed appointment in upcoming schedules", async ({ page }) => {
   await setup(page);
   await page.goto("/candidate/interviews");
   await expect(page.getByRole("tab", { name: /Cần xử lý/ })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("radio").check();
   await page.getByRole("button", { name: "Xác nhận khung giờ" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Đã xác nhận khung giờ" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Xem lịch sắp diễn ra" })).toBeFocused();
-  await expect(page.getByRole("tab", { name: /Cần xử lý/ })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("tab", { name: /Sắp diễn ra/ }).click();
+  await expect(page.getByRole("tab", { name: /Sắp diễn ra/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/view=upcoming&roundId=round-a$/);
+  await expect(page.getByRole("heading", { name: "Phỏng vấn chuyên môn", exact: true })).toBeFocused();
   await expect(page.getByRole("link", { name: "Vào phòng phỏng vấn" })).toHaveCount(2);
   await page.getByRole("tab", { name: /Lịch sử/ }).click();
   await expect(page.getByText("Đã qua giờ hẹn")).toBeVisible();
@@ -77,6 +78,7 @@ test("offer needs confirmation and returns focus to result after accepting", asy
   await page.getByRole("button", { name: "Nhận offer", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Xác nhận nhận offer" })).toBeVisible();
+  await expect(dialog.getByText(`Địa điểm làm việc: ${baseOffer.workLocation}`, { exact: true })).toBeVisible();
   expect(state.posts()).toBe(0);
   await dialog.getByRole("button", { name: "Xác nhận nhận offer", exact: true }).click();
   await expect(dialog).toHaveCount(0);

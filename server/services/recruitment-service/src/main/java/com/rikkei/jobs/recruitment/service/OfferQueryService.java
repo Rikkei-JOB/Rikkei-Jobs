@@ -1,5 +1,7 @@
 package com.rikkei.jobs.recruitment.service;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.recruitment.dto.response.OfferLocationResponse;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Role;
@@ -30,13 +32,13 @@ public class OfferQueryService {
         var application = applications.findById(applicationId)
             .filter(a -> a.getCompanyId().equals(actor.getCompanyId()))
             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển."));
-        return locations.resolve(application.getJobId(), application.getCompanyId());
+        return locations.options(application.getJobId(), application.getCompanyId());
     }
 
     @Transactional(readOnly = true)
     public PageResponse<OfferResponse> listOwn(UUID userId, int page, int size) {
         if (page < 1 || size < 1 || size > 100) throw new BadRequestException("page/size không hợp lệ.");
-        var result = offers.findByOwner(userId, PageRequest.of(page - 1, size,
+        var result = offers.findByOwner(userId, PageRequest.of(PageBounds.index(page, size), size,
             Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
         return PageResponse.of(result, result.getContent().stream().map(OfferResponse::from).toList());
     }

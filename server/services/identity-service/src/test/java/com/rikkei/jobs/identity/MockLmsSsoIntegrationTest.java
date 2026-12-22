@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -108,6 +109,8 @@ class MockLmsSsoIntegrationTest {
             startFakeLms();
         }
         registry.add("app.lms.base-url", () -> "http://localhost:" + lms.getAddress().getPort());
+        registry.add("app.lms.demo.admin-hash", () -> new BCryptPasswordEncoder(4).encode("admin-only"));
+        registry.add("app.lms.demo.hash", () -> new BCryptPasswordEncoder(4).encode("fixture-only"));
     }
 
     private static boolean keyOk(com.sun.net.httpserver.HttpExchange ex) {
@@ -143,6 +146,35 @@ class MockLmsSsoIntegrationTest {
         return mvc.perform(post("/auth/sso")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ticket\":\"" + ticket + "\"}"));
+    }
+
+    @Test
+    void protectedDemoRequiresPasswordAndOnlyAllowsFixtures() throws Exception {
+        mvc.perform(post("/auth/demo/sso").header("X-Web-Session", "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(Map.of("lmsUserId", "lms-ad-001", "password", "admin-only"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.role").value("ADMIN"))
+                .andExpect(jsonPath("$.accessToken").value(org.hamcrest.Matchers.startsWith("web-")))
+                .andExpect(result -> assertThat(result.getResponse().getHeader("Set-Cookie"))
+                        .contains("__Host-rikkei=web-", "Secure", "HttpOnly", "SameSite=Lax", "Path=/"));
+        int before = SEQ.get();
+        mvc.perform(post("/auth/demo/sso").contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(Map.of("lmsUserId", "lms-sv-001"))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/auth/demo/sso").contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(Map.of("lmsUserId", "lms-ad-001", "password", "fixture-only"))))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/demo/sso").contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(Map.of("lmsUserId", "other", "password", "fixture-only"))))
+                .andExpect(status().isBadRequest());
+        assertThat(SEQ.get()).isEqualTo(before);
+        mvc.perform(post("/auth/demo/sso").contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(Map.of("lmsUserId", "lms-sv-001", "password", "fixture-only"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.ticket").doesNotExist())
+                .andExpect(jsonPath("$.user.role").value("CANDIDATE"));
     }
 
     @Test

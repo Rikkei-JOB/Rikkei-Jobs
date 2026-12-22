@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  BookOpenCheck,
   Bot,
   Briefcase,
   Building2,
@@ -56,7 +57,7 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Luyện phỏng vấn", href: "/candidate/interview-practice", icon: MessageSquareText },
     { label: "Tự đánh giá", href: "/candidate/self-assessment", icon: ClipboardCheck },
     { label: "So sánh năng lực", href: "/candidate/skill-comparison", icon: Scale },
-    { label: "Lộ trình", href: "/candidate/roadmap", icon: Map },
+    { label: "Lộ trình của tôi", href: "/candidate/learning-path", icon: Map },
     { label: "Trợ lý AI", href: "/candidate/assistant", icon: Bot },
   ],
   HR: [
@@ -70,8 +71,6 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
   ],
   MENTOR: [
     { label: "Tổng quan", href: "/mentor", icon: LayoutDashboard },
-    { label: "Lịch phỏng vấn", href: "/mentor/schedule", icon: CalendarDays },
-    { label: "Đánh giá", href: "/mentor/reviews", icon: ClipboardCheck },
     { label: "Phiếu đánh giá", href: "/mentor/evaluations", icon: ClipboardList },
   ],
   STAFF: [
@@ -85,6 +84,7 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Bảng tuyển dụng", href: "/staff/recruitment-board", icon: Briefcase },
     { label: "Doanh nghiệp", href: "/staff/companies", icon: Building2 },
     { label: "Ghép thực tập", href: "/staff/internship-placements", icon: Handshake },
+    { label: "Đào tạo bổ sung", href: "/staff/upskilling", icon: BookOpenCheck },
     { label: "Đồng bộ dữ liệu", href: "/staff/sync", icon: RefreshCw },
     { label: "Báo cáo", href: "/staff/reports", icon: BarChart3 },
     { label: "Báo cáo tuyển dụng", href: "/staff/recruitment-report", icon: BarChart3 },
@@ -92,6 +92,7 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
   ADMIN: [
     { label: "Tổng quan", href: "/admin", icon: LayoutDashboard },
     { label: "Tài khoản", href: "/admin/users", icon: Users },
+    { label: "Duyệt doanh nghiệp", href: "/admin/employers", icon: FileCheck2 },
     { label: "Duyệt JD", href: "/admin/jobs", icon: FileCheck2 },
     { label: "Đơn ứng tuyển", href: "/admin/applications", icon: UserSearch },
     { label: "Kỹ năng", href: "/admin/skills", icon: Sparkles },
@@ -123,17 +124,18 @@ export const ROLE_NAV_GROUPS: Partial<Record<Role, NavGroup[]>> = {
   STAFF: [
     { label: "Tổng quan", items: pick("STAFF", "/staff") },
     { label: "Duyệt", items: pick("STAFF", "/staff/profile-reviews", "/staff/jobs", "/staff/contact-requests") },
-    ...pick("STAFF", "/staff/recruitment-board", "/staff/applications", "/staff/companies", "/staff/internship-placements", "/staff/recruitment-report").map((item) => ({
+    ...pick("STAFF", "/staff/recruitment-board", "/staff/applications", "/staff/companies", "/staff/recruitment-report").map((item) => ({
       label: item.label,
       items: [item],
     })),
+    { label: "Thực tập & đào tạo", items: pick("STAFF", "/staff/internship-placements", "/staff/upskilling") },
     { label: "Hệ thống", items: pick("STAFF", "/staff/sync", "/staff/reports", "/staff/contact-access-logs") },
   ],
   // Nhóm mục ở sidebar quản trị (AdminShell).
   ADMIN: [
     { label: "Tổng quan", items: pick("ADMIN", "/admin") },
     { label: "Người dùng", items: pick("ADMIN", "/admin/users") },
-    { label: "Kiểm duyệt", items: pick("ADMIN", "/admin/jobs", "/admin/applications") },
+    { label: "Kiểm duyệt", items: pick("ADMIN", "/admin/employers", "/admin/jobs", "/admin/applications") },
     { label: "Danh mục", items: pick("ADMIN", "/admin/skills", "/admin/score-weights", "/admin/evaluation-templates") },
     { label: "Dữ liệu", items: pick("ADMIN", "/admin/data-reports", "/admin/change-logs") },
     { label: "Tích hợp", items: pick("ADMIN", "/admin/google-oauth") },

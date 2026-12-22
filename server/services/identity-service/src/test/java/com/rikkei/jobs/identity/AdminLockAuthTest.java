@@ -122,6 +122,13 @@ class AdminLockAuthTest {
         User u = hr(false);
         String body = login(PASSWORD).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String token = json.readTree(body).get("accessToken").asText();
+        mvc.perform(get("/auth/session/status").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        User current = users.findById(u.getId()).orElseThrow();
+        current.revokeSessions();
+        users.save(current);
+        mvc.perform(get("/auth/session/status").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
         adminLock(users.findById(u.getId()).orElseThrow());
 
         mvc.perform(get("/auth/me").header("Authorization", "Bearer " + token))

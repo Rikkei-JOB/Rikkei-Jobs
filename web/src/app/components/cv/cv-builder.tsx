@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, Download, ExternalLink, FileText, Plus, RefreshCw, RotateCcw, Save, Sparkles, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/app/components/ui/card";
 import { Button } from "@/app/components/ui/button";
@@ -14,7 +15,9 @@ import { TaskBanner } from "@/app/components/ui/task-banner";
 import { ADD_TILE, BADGE, ICON_ACTION, ICON_DANGER, ITEM_CARD, META, PRIMARY_CTA, SECONDARY_CTA, SECTION_TITLE, TONE } from "@/app/components/profile/display";
 import { cvService } from "@/services/cv.service";
 import { ApiError, getErrorMessage } from "@/services/api";
+import { renderCvPdf } from "@/lib/render-cv-pdf";
 import type { CvAiDraft, CvDetail, CvSection, CvSectionPayload, CvSummary } from "@/interface/cv";
+import { applicationAwaitingCv, finishApplicationCv, useApplicationAwaitingCv } from "@/app/components/applications/application-cv-return";
 
 const MAX_CVS = 5;
 
@@ -27,6 +30,9 @@ function toDraft(cv: CvDetail): Draft[] {
 }
 
 export function CvBuilder() {
+  const fromApplication = useSearchParams().get("fromApplication");
+  const router = useRouter();
+  const applicationDraft = useApplicationAwaitingCv(fromApplication);
   const [cvs, setCvs] = React.useState<CvSummary[] | null>(null);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -44,20 +50,37 @@ export function CvBuilder() {
   }, [reload]);
 
   const full = (cvs?.length ?? 0) >= MAX_CVS;
+  function cancelCreation() {
+    setCreating(false);
+    if (applicationDraft) router.replace(applicationDraft.returnTo);
+  }
+
   return <div className="space-y-6">
     <TaskBanner eyebrow="Hồ sơ ứng tuyển" title="CV của tôi" illustration="applications"
       description={`Tạo CV riêng cho từng vị trí IT. Mỗi CV lấy dữ liệu trực tiếp từ hồ sơ, sửa hồ sơ thì CV đổi theo. Tối đa ${MAX_CVS} CV.`}>
       <Button data-primary onClick={() => setCreating(true)} disabled={cvs === null || full}
         title={full ? `Đã đủ ${MAX_CVS} CV, xoá bớt để tạo mới` : undefined}><Plus aria-hidden className="size-4" />Tạo CV mới</Button>
       <Link href="/candidate/profile" className="underline">Cập nhật hồ sơ</Link>
+      {applicationDraft && <Link href={applicationDraft.returnTo} replace className="underline">Quay lại ứng tuyển</Link>}
     </TaskBanner>
     {error ? <div className="space-y-2"><Alert variant="destructive">{error}</Alert>
       {cvs === null ? <Button onClick={() => { setError(null); setReload(v => v + 1); }}>Thử lại</Button> : null}</div> : null}
     {cvs === null && !error ? <p role="status">Đang tải CV...</p> : null}
-    {creating ? <FormDialog title="Tạo CV mới" onClose={() => setCreating(false)}>
-      <CvForm submitLabel="Tạo CV" onCancel={() => setCreating(false)} onSubmit={async body => {
+    {creating ? <FormDialog title="Tạo CV mới" onClose={cancelCreation}>
+      <CvForm submitLabel="Tạo CV" onCancel={cancelCreation} onSubmit={async body => {
+        const draft = applicationAwaitingCv(fromApplication);
+        const sourceUrl = window.location.href;
         const cv = await cvService.create(body);
-        setCreating(false); setSelectedId(cv.id); setReload(v => v + 1);
+        setCreating(false);
+        setReload(v => v + 1);
+        if (draft && window.location.href === sourceUrl) {
+          const returnTo = finishApplicationCv(draft, cv.id);
+          if (returnTo) {
+            router.replace(returnTo);
+            return;
+          }
+        }
+        setSelectedId(cv.id);
       }} />
     </FormDialog> : null}
     {cvs?.length === 0 ? <button type="button" onClick={() => setCreating(true)} className={ADD_TILE}>
@@ -274,7 +297,7 @@ function PdfPreview({ id, version, sections }: { id: string; version: number; se
     const timer = setTimeout(async () => {
       try {
         const blob = await (body ? cvService.preview(id, JSON.parse(body) as CvSectionPayload[]) : cvService.pdf(id, true));
-        const canvases = await renderPdf(blob, box.current?.clientWidth || 600, () => ignore);
+        const canvases = await renderCvPdf(blob, box.current?.clientWidth || 600, () => ignore);
         if (ignore || !canvases || !box.current) return;
         box.current.replaceChildren(...canvases); setReady(true); setError(null);
       } catch (err) { if (!ignore) setError(await pdfError(err)); }
@@ -289,30 +312,6 @@ function PdfPreview({ id, version, sections }: { id: string; version: number; se
       {!ready && !error ? <div role="status" className="absolute inset-0 flex items-center justify-center bg-white text-sm text-[#64748B]">Đang dựng bản xem trước...</div> : null}
     </div>
   </div>;
-}
-
-/** Vẽ từng trang PDF ra canvas rộng `width` px (nét theo devicePixelRatio). Trả null nếu bị huỷ giữa chừng. */
-async function renderPdf(blob: Blob, width: number, cancelled: () => boolean) {
-  const pdfjs = await import("pdfjs-dist");
-  if (!pdfjs.GlobalWorkerOptions.workerPort) {
-    pdfjs.GlobalWorkerOptions.workerPort = new Worker(new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url), { type: "module" });
-  }
-  const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) });
-  try {
-    const doc = await task.promise;
-    const canvases: HTMLCanvasElement[] = [];
-    for (let n = 1; n <= doc.numPages; n++) {
-      if (cancelled()) return null;
-      const page = await doc.getPage(n);
-      const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width * window.devicePixelRatio });
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height);
-      canvas.className = "block h-auto w-full bg-white";
-      await page.render({ canvas, viewport }).promise;
-      canvases.push(canvas);
-    }
-    return canvases;
-  } finally { void task.destroy(); }
 }
 
 function CvForm({ initial, submitLabel, onSubmit, onCancel }: {

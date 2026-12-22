@@ -1,5 +1,7 @@
 package com.rikkei.jobs.recruitment.service.impl;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.*;
 import com.rikkei.jobs.common.config.security.principle.*;
 import com.rikkei.jobs.common.dto.response.PageResponse;
@@ -31,6 +33,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     private final ApplicationWriteService writer;
     private final ApplicationTransitionService transitions;
     private final ApplicationMapper mapper;
+    private final EmploymentRecordReadService employmentRecords;
     private final Clock clock;
 
     @Override
@@ -88,16 +91,17 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override @Transactional(readOnly=true)
     public PageResponse<ApplicationSummaryResponse> listOwn(UUID userId, ApplicationStatus status, int page, int size) {
         if (page < 1 || size < 1 || size > 100) throw new BadRequestException("Phân trang không hợp lệ.");
-        var pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var pageable = PageRequest.of(PageBounds.index(page, size), size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         var result = status == null ? applications.findByUserId(userId, pageable) : applications.findByUserIdAndStatus(userId, status, pageable);
-        return PageResponse.of(result, result.stream().map(mapper::summary).toList());
+        var confirmed = employmentRecords.confirmedAtByApplication(result.getContent());
+        return PageResponse.of(result, result.stream().map(a -> mapper.summary(a, confirmed.get(a.getId()))).toList());
     }
 
     @Override @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public ApplicationDetailResponse getOwn(UUID userId, UUID id) {
         var a = get(id);
-        if (!a.getUserId().equals(userId)) throw new ForbiddenException("Bạn không có quyền xem đơn này.");
-        return mapper.detail(a, histories.findByApplicationIdOrderByCreatedAtAscIdAsc(id));
+        if (!a.getUserId().equals(userId)) throw new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển.");
+        return mapper.detail(a, histories.findByApplicationIdOrderByCreatedAtAscIdAsc(id), employmentRecords.confirmedAt(a));
     }
 
     @Override
@@ -113,7 +117,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         boolean owner = actor.getRole() == Role.CANDIDATE && a.getUserId().equals(actor.getUserId());
         boolean hr = actor.getRole() == Role.HR && a.getCompanyId().equals(actor.getCompanyId());
         boolean staff = actor.getRole() == Role.STAFF || actor.getRole() == Role.ADMIN;
-        if (actor.getRole() == Role.HR && !hr) throw new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển.");
+        if ((actor.getRole() == Role.HR && !hr) || (actor.getRole() == Role.CANDIDATE && !owner)) throw new ResourceNotFoundException("Không tìm thấy đơn ứng tuyển.");
         if (!owner && !hr && !staff) throw new ForbiddenException("Bạn không có quyền xem CV của đơn này.");
         return snapshots.read(id);
     }

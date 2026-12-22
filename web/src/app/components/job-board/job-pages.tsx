@@ -54,7 +54,7 @@ export function JobDetailPage({ jobId, basePath }: { jobId: string; basePath: st
               <CompanySummary company={job.company} />
             </aside>
           </div>
-          <div className="jb-mobile-apply"><JobApplyAction job={job} /><SaveJobButton jobId={job.id} jobTitle={job.title} large /></div>
+          <div className="jb-mobile-apply"><JobApplyAction job={job} mobile /><SaveJobButton jobId={job.id} jobTitle={job.title} large /></div>
         </>}
     </div>
   </div>;
@@ -70,8 +70,8 @@ export function CompanyDirectory() {
     </div></section>
     <div className="jb-container jb-section">
       {error ? <Failure error={error} onRetry={() => refetch()} />
-        : isPending ? <div className="jb-grid jb-grid-3">{[0, 1, 2].map(i => <div key={i} className="jb-skeleton" />)}</div>
-        : data.length === 0 ? <div className="jb-empty"><Building2 aria-hidden="true" /><h3>Chưa có công ty</h3><p>Công ty sẽ xuất hiện khi cán bộ tạo hồ sơ doanh nghiệp.</p></div>
+        : isPending ? <div className="jb-grid jb-grid-3" role="status" aria-label="Đang tải">{[0, 1, 2].map(i => <div key={i} className="jb-skeleton" />)}</div>
+        : data.length === 0 ? <div className="jb-empty"><Building2 aria-hidden="true" /><h3>Chưa có công ty</h3><p>Công ty sẽ xuất hiện khi cán bộ tạo hồ sơ doanh nghiệp.</p><Link className="jb-link" href="/jobs">Xem việc làm</Link></div>
         : <CompanyGrid entries={data} />}
     </div>
   </div>;

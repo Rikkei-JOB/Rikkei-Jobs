@@ -1,3 +1,6 @@
+JWT_SECRET: local_development_only_please_change_32_bytes
+INTERNAL_SERVICE_KEY: dev-internal-key
+LMS_SERVICE_KEY: dev-key
 # Chỉ dùng khi phát triển / demo. Bật bằng SPRING_PROFILES_ACTIVE=dev
 # hoặc (sau khi `mvn -pl services/company-service -am install -DskipTests` từ server/):
 #   mvn -f services/company-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"

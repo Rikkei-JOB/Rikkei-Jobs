@@ -42,6 +42,11 @@ public class CourseSuggestionServiceImpl implements CourseSuggestionService {
     @Override
     public CourseSuggestionResponse suggestions(UUID userId, String authorization) {
         GapAnalysisResponse gap = gapAnalysisService.analyze(userId, authorization, null);
+        return suggestionsFor(userId, gap);
+    }
+
+    @Override
+    public CourseSuggestionResponse suggestionsFor(UUID userId, GapAnalysisResponse gap) {
         List<GapItemResponse> gapItems = gap.items();
         if (gapItems.isEmpty()) {
             return mapper.response(gap.target(), List.of());

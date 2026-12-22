@@ -42,8 +42,10 @@ export function AdminChangeLogs() {
 
     {logs.error ? <div role="alert" className="adm-panel adm-panel-body"><p>{dateError ?? errorText(logs.error)}</p>
       {!dateError && <Button variant="outline" className="mt-3" onClick={() => logs.refetch()}>Thử lại</Button>}</div>
-      : logs.isPending ? <div className="h-64 rounded-xl bg-muted motion-safe:animate-pulse" role="status" aria-label="Đang tải" />
-      : logs.data.items.length === 0 ? <p className="adm-empty adm-panel px-5"><Inbox aria-hidden="true" />{filtered ? "Không có thay đổi khớp bộ lọc." : "Chưa có thay đổi nào."}</p>
+      : logs.isPending ? <div className="h-64 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" role="status" aria-label="Đang tải" />
+      : logs.data.items.length === 0 ? <p className="adm-empty flex-wrap adm-panel px-5"><Inbox aria-hidden="true" />{filtered ? "Không có thay đổi khớp bộ lọc." : "Chưa có thay đổi nào."}{" "}
+          <Button variant="link" onClick={() => void logs.refetch()}>Làm mới</Button>
+        </p>
       : <>
         <div className="adm-table-wrap" data-cards aria-busy={logs.isFetching}>
           <table className="adm-table">

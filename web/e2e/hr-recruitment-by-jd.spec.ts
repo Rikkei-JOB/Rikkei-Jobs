@@ -140,3 +140,118 @@ test("searches JD and candidate names and preserves search across detail navigat
   await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
   await expect(page).toHaveURL(/status=APPROVED$/);
 });
+
+test("dashboard opens only new applications across JDs and detail returns to the filtered list", async ({ page }) => {
+  await fixtures(page);
+  const submitted = [
+    { id: "app-a", candidateName: "Nguyễn Văn An", jobTitle: "Java Developer", status: "SUBMITTED" },
+    { id: "app-b", candidateName: "Trần Thị Bình", jobTitle: "Frontend Developer", status: "SUBMITTED" },
+  ];
+  const screening = { id: "app-c", candidateName: "Lê Minh Châu", jobTitle: "Java Developer", status: "SCREENING" };
+  await page.route("**/api/v1/recruitment/hr/applications?**", async route => {
+    if (route.request().method() === "OPTIONS") return route.fallback();
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.has("jobId")).toBe(false);
+    const matches = [...submitted, screening].filter(item => !params.has("status") || params.get("status") === item.status);
+    const size = Number(params.get("size"));
+    const items = matches.slice(0, size).map(item => ({ ...item, createdAt: "2026-12-01T00:00:00Z" }));
+    return route.fulfill({ headers: cors, json: { items, total: matches.length, page: 1, size } });
+  });
+
+  await page.goto("/hr");
+  await page.getByRole("link", { name: /2 Hồ sơ mới Cần sàng lọc/ }).click();
+  const listUrl = /\/hr\/recruitment\/applications\?status=SUBMITTED$/;
+  await expect(page).toHaveURL(listUrl);
+  await expect(page.getByText("Đang lọc: Đã gửi")).toBeVisible();
+  const list = page.getByRole("table", { name: "Danh sách hồ sơ ứng tuyển" });
+  await expect(list.getByRole("row")).toHaveCount(3);
+  await expect(list.getByRole("cell", { name: "Java Developer", exact: true })).toBeVisible();
+  await expect(list.getByRole("cell", { name: "Frontend Developer", exact: true })).toBeVisible();
+  await expect(list.getByText("Lê Minh Châu")).toHaveCount(0);
+  await list.getByRole("link", { name: "Xem hồ sơ Nguyễn Văn An" }).click();
+  await page.getByRole("link", { name: "Danh sách đơn ứng tuyển" }).click();
+  await expect(page).toHaveURL(listUrl);
+  await expect(page.getByText("Đang lọc: Đã gửi")).toBeVisible();
+  await page.getByRole("button", { name: "Xoá bộ lọc" }).click();
+  await expect(list.getByText("Lê Minh Châu")).toBeVisible();
+});
+
+test("company search and onboarding filters work together and survive returning from detail", async ({ page }) => {
+  await fixtures(page);
+  const applications = [
+    { id: "app-a", candidateName: "Nguyễn Văn An", jobTitle: "Java Developer", onboardConfirmedAt: null },
+    { id: "app-b", candidateName: "Nguyễn Thị Bình", jobTitle: "Frontend Developer", onboardConfirmedAt: "2026-12-10T00:00:00Z" },
+    { id: "app-c", candidateName: "Lê Minh Châu", jobTitle: "Frontend Developer", onboardConfirmedAt: null },
+  ];
+  await page.route("**/api/v1/recruitment/hr/applications?**", route => {
+    if (route.request().method() === "OPTIONS") return route.fallback();
+    const filters = new URL(route.request().url()).searchParams;
+    expect(filters.has("jobId")).toBe(false);
+    const q = filters.get("q") ?? "";
+    const selected = filters.get("onboarding");
+    if (selected) expect(filters.get("status")).toBe("HIRED");
+    const items = applications.filter(item => item.candidateName.includes(q)
+      && (!selected || Boolean(item.onboardConfirmedAt) === (selected === "CONFIRMED")))
+      .map(item => ({ ...item, status: "HIRED", createdAt: "2026-12-01T00:00:00Z" }));
+    return route.fulfill({ headers: cors, json: { items, total: items.length, page: 1, size: 20 } });
+  });
+
+  await page.goto("/hr/recruitment/applications");
+  const name = page.getByRole("searchbox", { name: "Tìm kiếm ứng viên" });
+  await name.fill("Nguyễn");
+  await name.press("Enter");
+  const table = page.getByRole("table", { name: "Danh sách hồ sơ ứng tuyển" });
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(table.getByText("Lê Minh Châu")).toHaveCount(0);
+  await chooseOption(page.locator("#hr-status-filter"), "PENDING");
+  await expect(table.getByText("Nguyễn Văn An")).toBeVisible();
+  await expect(table.getByText("Nguyễn Thị Bình")).toHaveCount(0);
+  const beforeDetail = page.url();
+  await table.getByRole("link", { name: "Xem hồ sơ Nguyễn Văn An" }).click();
+  await page.getByRole("link", { name: "Danh sách đơn ứng tuyển" }).click();
+  await expect(page).toHaveURL(beforeDetail);
+  await chooseOption(page.locator("#hr-status-filter"), "CONFIRMED");
+  await expect(table.getByText("Nguyễn Thị Bình")).toBeVisible();
+  await expect(table.getByText("Nguyễn Văn An")).toHaveCount(0);
+  await expect(name).toHaveValue("Nguyễn");
+});
+
+test("submitted CV previews inline on request without opening contact and remains downloadable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setContent("<p>CV ứng viên thử nghiệm</p>");
+  const pdf = await page.pdf();
+  await fixtures(page);
+  let cvRequests = 0;
+  let contactViews = 0;
+  await page.route("**/api/v1/candidates/candidate/contact", route => {
+    if (route.request().method() !== "OPTIONS") contactViews++;
+    return route.fallback();
+  });
+  await page.route("**/api/v1/recruitment/applications/app-a/cv", route => {
+    if (route.request().method() === "OPTIONS") return route.fallback();
+    expect(route.request().headers().authorization).toBe("Bearer test-token");
+    if (++cvRequests === 1) return route.fulfill({ headers: cors, status: 503, json: { message: "Chưa tải được CV." } });
+    return route.fulfill({ headers: cors, contentType: "application/pdf", body: pdf });
+  });
+
+  await page.goto("/hr/recruitment/app-a");
+  const preview = page.getByRole("button", { name: "Xem trước CV", exact: true });
+  await expect(preview).toBeVisible();
+  await expect(page.getByText(/CV có thể chứa thông tin liên hệ do ứng viên cung cấp/)).toBeVisible();
+  expect(cvRequests).toBe(0);
+  await preview.click();
+  await page.getByRole("button", { name: "Thử tải lại bản xem trước" }).click();
+  const documentPreview = page.getByRole("img", { name: "Bản xem trước PDF của CV đã nộp" });
+  const canvas = documentPreview.locator("canvas");
+  await expect(canvas).toBeVisible();
+  const bounds = (await canvas.boundingBox())!;
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  await expect(page.getByRole("heading", { name: "Thư giới thiệu", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ẩn bản xem trước" }).click();
+  await expect(documentPreview).toHaveCount(0);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Tải CV đã nộp" }).click();
+  expect((await download).suggestedFilename()).toBe("cv-da-nop-app-a.pdf");
+  expect(cvRequests).toBe(3);
+  expect(contactViews).toBe(0);
+});

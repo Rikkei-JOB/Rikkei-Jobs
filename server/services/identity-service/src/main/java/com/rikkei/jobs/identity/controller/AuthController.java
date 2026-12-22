@@ -59,6 +59,13 @@ public class AuthController {
         return new MessageResponse("Đặt lại mật khẩu thành công");
     }
 
+    @GetMapping("/session/status")
+    @PreAuthorize("isAuthenticated()")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void sessionStatus() {
+        // IdentityJwtAuthenticationFilter already checked this user and session version.
+    }
+
     @GetMapping("/me")
     @PreAuthorize("isAuthenticated()")
     public UserResponse getCurrentUser(@AuthenticationPrincipal AuthPrincipal principal) {

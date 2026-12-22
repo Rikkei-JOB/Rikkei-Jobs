@@ -84,7 +84,7 @@ function AdminUsersContent() {
 
     <div className="adm-toolbar">
       <label className="adm-search"><Search aria-hidden="true" /><span className="sr-only">Tìm tài khoản</span>
-        <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Tìm theo họ tên, email hoặc mã LMS" /></label>
+        <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Tìm tên, email hoặc mã LMS" /></label>
       <SelectMenu aria-label="Lọc theo trạng thái" value={status ?? ""} className="ui-select-trigger w-auto min-w-44"
         onValueChange={value => navigate({ status: value || null, page: 1 })}
         options={[{ value: "", label: "Mọi trạng thái" }, { value: "ACTIVE", label: "Đang hoạt động" }, { value: "LOCKED", label: "Đang khoá" }]} />
@@ -92,8 +92,12 @@ function AdminUsersContent() {
     </div>
 
     {list.error ? <div role="alert" className="adm-panel adm-panel-body"><p>{getErrorMessage(list.error)}</p><Button variant="outline" className="mt-3" onClick={() => list.refetch()}>Thử lại</Button></div>
-      : list.isPending ? <div className="space-y-3" role="status" aria-label="Đang tải">{[0, 1, 2, 3].map(i => <div key={i} className="h-14 rounded-xl bg-muted motion-safe:animate-pulse" />)}</div>
-      : list.data.items.length === 0 ? <p className="adm-panel adm-empty justify-center py-10"><Users aria-hidden="true" />Không có tài khoản khớp bộ lọc.</p>
+      : list.isPending ? <div className="space-y-3" role="status" aria-label="Đang tải">{[0, 1, 2, 3].map(i => <div key={i} className="h-14 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />)}</div>
+      : list.data.items.length === 0 ? <p className="adm-panel adm-empty flex-wrap justify-center py-10"><Users aria-hidden="true" />Không có tài khoản khớp bộ lọc.{" "}
+          {q || role || status || page > 1 ? (
+            <Button variant="link" onClick={() => { setSearch(""); navigate({ role: null, status: null, q: "" }); }}>Xóa bộ lọc</Button>
+          ) : <Button variant="link" onClick={() => void list.refetch()}>Làm mới</Button>}
+        </p>
       : <>
         <div className="adm-table-wrap" data-cards aria-busy={list.isPlaceholderData}>
           <table className="adm-table">

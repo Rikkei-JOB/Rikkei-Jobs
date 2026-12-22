@@ -1,5 +1,7 @@
 package com.rikkei.jobs.company.service.impl;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.dto.response.PageResponse;
@@ -53,7 +55,7 @@ public class StaffCompanyServiceImpl implements StaffCompanyService {
         }
         String pattern = "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
         Sort sort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
-        PageRequest pageable = PageRequest.of(page - 1, size, sort);
+        PageRequest pageable = PageRequest.of(PageBounds.index(page, size), size, sort);
         Page<Company> result = status == null
                 ? companyRepository.search(pattern, pageable)
                 : companyRepository.searchByStatus(pattern, status, pageable);

@@ -18,10 +18,10 @@ async function fixture(page: Page, status = "INTERVIEW", result = "PASS", confir
     const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/offer-location")) return route.fulfill({ headers, json: { workLocation: "Trụ sở — 123 Đường mới, Hà Nội", blockedReason: null } });
+    if (path.endsWith("/offer-location")) return route.fulfill({ headers, json: { defaultBranchId: "main", branches: [{ id: "main", name: "Trụ sở", address: "123 Đường mới", city: "Hà Nội" }], blockedReason: null } });
     let json: unknown = {};
     if (path.endsWith("/auth/me")) json = user;
-    if (path.endsWith("/mentor/rounds")) json = { items: [{ jobTitle: "Java Developer", companyName: "Rikkei", applicationStatus: status, round }], total: 1, page: 1, size: 100 };
+    if (path.endsWith("/companies/me/interviewers")) json = [];
     if (path.endsWith("/applications/app")) json = { id: "app", jobId: "job", jobTitle: "Java Developer", companyId: "company", companyName: "Rikkei", candidate: { userId: "candidate", fullName: "Ứng viên" }, status, rounds: [round], roundRevisions: [], history: [], offerHistory: [...history].reverse(), offer, allowedTransitions: [], matchStatus: "UNAVAILABLE", createdAt: time };
     if (path.endsWith("/offer/revoke")) {
       const body = route.request().postDataJSON(); writes.push(body);
@@ -39,7 +39,7 @@ async function fixture(page: Page, status = "INTERVIEW", result = "PASS", confir
 async function terms(page: Page) {
   await page.getByLabel("Lương gross/tháng (VND)").fill("15000000");
   await page.getByLabel("Ngày bắt đầu", { exact: true }).fill("2030-01-03");
-  await expect(page.getByLabel("Địa điểm làm việc")).toHaveValue("Trụ sở — 123 Đường mới, Hà Nội");
+  await expect(page.getByLabel("Chi nhánh làm việc")).toHaveValue("main");
   await page.getByLabel("Hạn trả lời", { exact: true }).fill("2030-01-02T16:00");
 }
 async function capture(page: Page, name: string) {
@@ -134,18 +134,17 @@ test("legacy result can be reset with a reason before arranging a valid schedule
   expect(writes[0]).toMatchObject({ result: "PENDING", reason: "Đặt lịch đánh giá lại" });
 });
 
-test("mentor must explain corrections and can record no-show distinctly", async ({ page }) => {
-  const writes = await fixture(page, "INTERVIEW", "PASS", true, "MENTOR");
-  await page.goto("/mentor/reviews?tab=all");
-  await page.getByRole("button", { name: "Sửa đánh giá", exact: true }).click();
-  await page.getByText("Không tham dự", { exact: true }).click();
-  await page.getByLabel(/Nhận xét chuyên môn/).fill("Ứng viên không tham dự");
-  await page.getByRole("button", { name: "Lưu đánh giá", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Nhập lý do chỉnh sửa" })).toBeVisible();
+test("HR must explain corrections and can record no-show distinctly", async ({ page }) => {
+  const writes = await fixture(page, "INTERVIEW", "PASS", true);
+  await page.goto("/hr/recruitment/app?tab=interviews");
+  await page.getByRole("button", { name: "Sửa kết quả", exact: true }).click();
+  await chooseOption(page.getByLabel("Kết quả vòng 1"), "NO_SHOW");
+  await page.getByRole("textbox", { name: "Ghi chú vòng 1" }).fill("Ứng viên không tham dự");
+  await page.getByRole("button", { name: "Lưu kết quả", exact: true }).click();
+  await expect(page.getByLabel("Lý do chỉnh sửa vòng 1")).toHaveAttribute("required", "");
   expect(writes).toHaveLength(0);
   await page.getByLabel("Lý do chỉnh sửa vòng 1").fill("Đối chiếu lại lịch tham dự");
-  await capture(page, "mentor-no-show");
-  await page.getByRole("button", { name: "Lưu đánh giá", exact: true }).click();
+  await page.getByRole("button", { name: "Lưu kết quả", exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toMatchObject({ result: "NO_SHOW", reason: "Đối chiếu lại lịch tham dự" });
 });

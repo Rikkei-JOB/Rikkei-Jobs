@@ -54,6 +54,13 @@ mock/node_modules/
 .env.development.local
 .env.test.local
 .env.production.local
+# NT-09: mọi file .env.* (kể cả .env.production trên server) đều chứa khoá thật; chỉ commit file mẫu.
+.env.*
+!.env.example
+!.env.production.example
+# Khoá SSH, chứng chỉ.
+*.pem
+*.key
 
 # IDEs
 .idea/
@@ -89,3 +96,8 @@ resource
 
 # NT-08: kết quả k6 chạy tại máy (chép số cần giữ vào docs/api/NT-08/)
 scripts/nt08/load-summary.json
+
+# Local agent instructions and tool outputs
+/AGENTS.md
+graphify-out/
+.playwright-mcp/

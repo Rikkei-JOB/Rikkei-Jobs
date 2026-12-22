@@ -43,6 +43,7 @@ public class CompanySecurityConfig {
                         .accessDeniedHandler(accessDeniedExceptionHandler))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/jobs").hasRole("HR")
                         .requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.GET, "/companies/logos/**").permitAll()
                         // Bảng việc làm công khai (PublicJobController): khách chưa đăng nhập cũng xem được.

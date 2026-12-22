@@ -14,7 +14,7 @@ const cors = {
 type Score = { criterionId: string; score: number | null; comment: string | null };
 
 /** Máy chủ giả giữ trạng thái phiếu để tải lại trang vẫn đọc được bản nháp đã lưu. */
-async function fixtures(page: Page) {
+async function fixtures(page: Page, needsTemplate = false) {
   const state = {
     status: null as null | "DRAFT" | "SUBMITTED",
     scores: [] as Score[],
@@ -32,7 +32,7 @@ async function fixtures(page: Page) {
   });
   const intern = (userId: string, candidateName: string, batchId: string, title: string, status: string, evaluationId: string | null) => ({
     context: "INTERNSHIP", userId, candidateName, batchId, interviewRoundId: null, title, detail: "Cổng tuyển dụng nội bộ",
-    dueAt: batchId === "IOC-12" ? "2099-12-30T16:59:59Z" : "2026-10-30T16:59:59Z", status, evaluationId, templateId: template,
+    dueAt: batchId === "IOC-12" ? "2099-12-30T16:59:59Z" : "2026-10-30T16:59:59Z", status, evaluationId, templateId: needsTemplate ? null : template,
   });
 
   await page.addInitScript((user) => localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { token: "test-token", user }, version: 0 })),
@@ -45,7 +45,7 @@ async function fixtures(page: Page) {
     if (method === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     if (url.pathname.endsWith("/auth/me")) return respond({ id: "mentor-user", fullName: "Mentor Một", role: "MENTOR" });
     if (url.pathname.endsWith("/skills")) return respond([{ code: "JAVA", name: "Lập trình Java" }, { code: "SQL", name: "Cơ sở dữ liệu SQL" }]);
-    if (url.pathname.endsWith("/evaluation-templates")) return respond([{ id: template, name: "Phiếu phỏng vấn Backend", position: "Backend" }]);
+    if (url.pathname.endsWith("/evaluation-templates")) return respond([{ id: template, name: "Phiếu thực tập Backend", position: "Backend" }]);
     if (url.pathname.endsWith("/mentor/evaluation-tasks")) {
       if (method === "POST") {
         state.opened = request.postDataJSON();
@@ -100,7 +100,7 @@ const score = (page: Page, name: string) => page.getByRole("spinbutton", { name:
 const comment = (page: Page, name: string) => page.getByRole("textbox", { name: `Nhận xét ${name}` });
 const openComment = (page: Page, name: string) => page.getByRole("button", { name: `Thêm nhận xét ${name}` }).click();
 
-test("danh sách: tab, lọc theo đợt giữ khi tải lại, số phiếu còn lại", async ({ page }) => {
+test("danh sách: lọc theo đợt giữ khi tải lại, số phiếu còn lại", async ({ page }) => {
   await fixtures(page);
   await page.goto("/mentor/evaluations");
   const table = page.getByRole("region", { name: "Danh sách cần đánh giá" });
@@ -127,9 +127,7 @@ test("danh sách: tab, lọc theo đợt giữ khi tải lại, số phiếu cò
   await page.getByRole("button", { name: "Đã gửi (0)" }).click();
   await expect(page.getByText("Chưa có phiếu nào đã gửi.")).toBeVisible();
 
-  await page.getByRole("tab", { name: /Phỏng vấn/ }).click();
-  await expect(table.getByText("Lê Hải Yến")).toBeVisible();
-  await expect(table.getByText("21/12/2026")).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Phỏng vấn/ })).toHaveCount(0);
 });
 
 test("phiếu đã gửi: mới nhất lên đầu, mỗi lần hiện 20 phiếu", async ({ page }) => {
@@ -152,17 +150,17 @@ test("phiếu đã gửi: mới nhất lên đầu, mỗi lần hiện 20 phiế
   await expect(rows).toHaveCount(26);
 });
 
-test("vòng chưa có mẫu: mentor chọn mẫu rồi mới mở phiếu", async ({ page }) => {
-  const state = await fixtures(page);
-  await page.goto("/mentor/evaluations?tab=interview");
-  await page.getByRole("button", { name: /Bắt đầu: Lê Hải Yến/ }).click();
+test("đợt chưa có mẫu: mentor chọn mẫu rồi mới mở phiếu", async ({ page }) => {
+  const state = await fixtures(page, true);
+  await page.goto("/mentor/evaluations");
+  await page.getByRole("button", { name: /Bắt đầu: Nguyễn Minh An/ }).click();
   const start = page.getByRole("button", { name: "Bắt đầu đánh giá" });
   await expect(start).toBeDisabled();
   await page.getByRole("combobox", { name: "Mẫu phiếu" }).click();
-  await page.getByRole("option", { name: "Phiếu phỏng vấn Backend" }).click();
+  await page.getByRole("option", { name: "Phiếu thực tập Backend" }).click();
   await start.click();
   await expect(page).toHaveURL(`/mentor/evaluations/${formA}`);
-  expect(state.opened).toMatchObject({ context: "INTERVIEW", interviewRoundId: round, templateId: template });
+  expect(state.opened).toMatchObject({ context: "INTERNSHIP", userId: "u1", batchId: "IOC-09", templateId: template });
 });
 
 test("nhập dở rồi tải lại vẫn còn nháp, kể cả nhận xét chưa có điểm", async ({ page }) => {
@@ -282,4 +280,23 @@ test("từ 1440 xuống 360 px không tràn ngang, nút hành động luôn th�
     await expect(page.getByText("API quản lý tin tuyển dụng")).toBeVisible();
     expect(await overflow()).toBe(0);
   }
+});
+
+test("Mentor only sees internship tasks from old interview links", async ({ page }) => {
+  await fixtures(page);
+  const interviewRequests: string[] = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/mentor/rounds") || url.searchParams.get("context") === "INTERVIEW") {
+      interviewRequests.push(url.pathname);
+    }
+  });
+  await page.goto("/mentor");
+  await expect(page.getByRole("link", { name: "Lịch phỏng vấn" })).toHaveCount(0);
+  await page.goto("/mentor/schedule");
+  await expect(page).toHaveURL("/mentor/evaluations");
+  await page.goto("/mentor/reviews?round=previous-round");
+  await expect(page).toHaveURL("/mentor/evaluations");
+  await expect(page.getByRole("button", { name: /Bắt đầu: Nguyễn Minh An/ })).toBeVisible();
+  expect(interviewRequests).toEqual([]);
 });

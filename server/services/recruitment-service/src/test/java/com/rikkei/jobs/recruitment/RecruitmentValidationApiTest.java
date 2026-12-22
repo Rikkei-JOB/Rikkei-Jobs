@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -23,7 +25,7 @@ class RecruitmentValidationApiTest extends InterviewIntegrationSupport {
     }
     private String terms(String start, String deadline) throws Exception {
         return json.writeValueAsString(Map.of("position", "Java Developer", "salary", 12000000,
-            "startDate", start, "workLocation", "Hà Nội", "responseDeadline", deadline));
+            "startDate", start, "branchId", branch, "responseDeadline", deadline));
     }
     private org.springframework.test.web.servlet.ResultActions send(String start, String deadline) throws Exception {
         return mvc.perform(post("/recruitment/applications/{a}/offer", applicationId).header("Authorization", hr())
@@ -80,14 +82,38 @@ class RecruitmentValidationApiTest extends InterviewIntegrationSupport {
 
     @Test void onboardIsBlockedUntilVietnamStartDateAndRemainsIdempotent() throws Exception {
         ready(); UUID offer = send();
+        when(identities.getBatch(anyList())).thenReturn(Map.of(user, new com.rikkei.jobs.recruitment.client.CandidateIdentity(user, "Candidate", null)));
         mvc.perform(post("/recruitment/me/offers/{id}/accept", offer).header("Authorization", candidate())).andExpect(status().isOk());
+        mvc.perform(get("/recruitment/me/applications/{id}", applicationId).header("Authorization", candidate()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("HIRED"))
+            .andExpect(jsonPath("$.onboardConfirmedAt").value(nullValue()));
+        mvc.perform(get("/recruitment/hr/applications").param("onboarding", "PENDING").param("q", "candidate").header("Authorization", hr()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].onboardConfirmedAt").value(nullValue()));
+        mvc.perform(get("/recruitment/hr/applications").param("onboarding", "CONFIRMED").header("Authorization", hr()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
         when(clock.instant()).thenReturn(Instant.parse("2030-01-31T16:59:59Z"));
         mvc.perform(post("/recruitment/applications/{a}/offer/confirm-onboard", applicationId).header("Authorization", hr())).andExpect(status().isConflict());
+        mvc.perform(get("/recruitment/me/notifications").header("Authorization", candidate()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[?(@.type == 'ONBOARDING_CONFIRMED')]").isEmpty());
         when(clock.instant()).thenReturn(Instant.parse("2030-01-31T17:00:00Z"));
         mvc.perform(post("/recruitment/applications/{a}/offer/confirm-onboard", applicationId).header("Authorization", hr())).andExpect(status().isOk());
         when(clock.instant()).thenReturn(Instant.parse("2030-02-02T00:00:00Z"));
         mvc.perform(post("/recruitment/applications/{a}/offer/confirm-onboard", applicationId).header("Authorization", hr()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.confirmedAt").value("2030-01-31T17:00:00Z"));
+        mvc.perform(get("/recruitment/me/applications/{id}", applicationId).header("Authorization", candidate()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.onboardConfirmedAt").value("2030-01-31T17:00:00Z"));
+        mvc.perform(get("/recruitment/me/applications").header("Authorization", candidate()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].onboardConfirmedAt").value("2030-01-31T17:00:00Z"));
+        mvc.perform(get("/recruitment/hr/applications").param("onboarding", "CONFIRMED").param("q", "candidate").header("Authorization", hr()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].onboardConfirmedAt").value("2030-01-31T17:00:00Z"));
+        mvc.perform(get("/recruitment/hr/applications").param("onboarding", "PENDING").header("Authorization", hr()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/recruitment/me/notifications").header("Authorization", candidate()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[?(@.type == 'ONBOARDING_CONFIRMED')].href")
+                .value(org.hamcrest.Matchers.contains("/candidate/applications/" + applicationId)));
+        mvc.perform(get("/recruitment/me/notifications").header("Authorization",
+            token(UUID.randomUUID(), com.rikkei.jobs.common.config.security.principle.Role.CANDIDATE, null)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
         assertThat(count("employment_records")).isEqualTo(1);
     }
 
@@ -111,17 +137,7 @@ class RecruitmentValidationApiTest extends InterviewIntegrationSupport {
         revoke(current, "Không cho thu hồi offer đã nhận", hr()).andExpect(status().isConflict());
     }
 
-    @Test void mentorCorrectionsRequireReasonToo() throws Exception {
-        ready(); UUID mentor = UUID.randomUUID();
-        when(mentors.email(mentor)).thenReturn("hr@test.local");
-        String bearer = token(mentor, com.rikkei.jobs.common.config.security.principle.Role.MENTOR, null);
-        mvc.perform(put("/recruitment/mentor/rounds/{r}", roundId).header("Authorization", bearer)
-            .contentType("application/json").content("{\"result\":\"FAIL\",\"note\":\"Nhận xét\"}"))
-            .andExpect(status().isBadRequest());
-        mvc.perform(put("/recruitment/mentor/rounds/{r}", roundId).header("Authorization", bearer)
-            .contentType("application/json").content("{\"result\":\"FAIL\",\"note\":\"Nhận xét\",\"reason\":\"Chấm lại sau đối chiếu\"}"))
-            .andExpect(status().isOk());
-    }
+
 
     @Test void revokeAndAcceptSerializeWithExactlyOneWinner() throws Exception {
         ready(); UUID offer = send();

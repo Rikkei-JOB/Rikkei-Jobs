@@ -1,3 +1,6 @@
+JWT_SECRET: local_development_only_please_change_32_bytes
+INTERNAL_SERVICE_KEY: dev-internal-key
+LMS_SERVICE_KEY: dev-key
 # Chi dung khi phat trien / demo. Bat bang SPRING_PROFILES_ACTIVE=dev.
 # Khong bat profile nay tren moi truong dung chung hoac production.
 spring:

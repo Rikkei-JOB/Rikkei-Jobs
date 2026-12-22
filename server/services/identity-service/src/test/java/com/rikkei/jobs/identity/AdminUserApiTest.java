@@ -69,7 +69,7 @@ class AdminUserApiTest {
         return users.save(u);
     }
 
-    private String bearer(User u) { return "Bearer " + jwt.generateJwtToken(u.getId(), u.getRole(), null); }
+    private String bearer(User u) { return "Bearer " + jwt.generateJwtToken(u.getId(), u.getRole(), u.getCompanyId(), false, u.getSessionVersion()); }
 
     private ResultActions lock(User actor, User target, String reason) throws Exception {
         return mvc.perform(patch("/admin/users/" + target.getId() + "/lock").header("Authorization", bearer(actor))
@@ -96,18 +96,22 @@ class AdminUserApiTest {
 
     @Test
     void lockBlocksImmediatelyAndUnlockRestores() throws Exception {
+        String original = bearer(mentor);
         lock(admin, mentor, "Vi phạm quy chế đánh giá").andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("LOCKED"))
                 .andExpect(jsonPath("$.lockedReason").value("Vi phạm quy chế đánh giá"));
         // Token đã cấp của tài khoản bị khoá không dùng được nữa (401 ACCOUNT_DISABLED, giống AdminLockAuthTest).
-        mvc.perform(get("/auth/me").header("Authorization", bearer(mentor))).andExpect(status().isUnauthorized())
+        mvc.perform(get("/auth/me").header("Authorization", original)).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
         mvc.perform(get("/admin/users").param("status", "LOCKED").header("Authorization", bearer(admin)))
                 .andExpect(jsonPath("$.items[*].email", contains("mentor@test")));
         mvc.perform(patch("/admin/users/" + mentor.getId() + "/unlock").header("Authorization", bearer(admin)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
         assertThat(users.findById(mentor.getId()).orElseThrow().getLockedReason()).isNull();
-        mvc.perform(get("/auth/me").header("Authorization", bearer(mentor))).andExpect(status().isOk());
+        mvc.perform(get("/auth/me").header("Authorization", original)).andExpect(status().isUnauthorized());
+        User fresh = users.findById(mentor.getId()).orElseThrow();
+        assertThat(fresh.getSessionVersion()).isGreaterThan(mentor.getSessionVersion());
+        mvc.perform(get("/auth/me").header("Authorization", bearer(fresh))).andExpect(status().isOk());
     }
 
     @Test

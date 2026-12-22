@@ -11,6 +11,54 @@ Hợp đồng API đầy đủ (body, kết quả, mã lỗi): [docs/mock-contra
 
 - Node.js 18 trở lên; dùng Node.js 24.x nếu chạy cùng môi trường frontend theo [README gốc](../README.md#1-chuẩn-bị-môi-trường).
 
+## Đăng nhập qua Campus LMS mô phỏng
+
+Máy chủ dùng Nginx có [hướng dẫn triển khai và cấu hình Google cho HR](../docs/lms-google-production.md).
+
+Chế độ này dùng dữ liệu mẫu trên máy phát triển. Không nhập mật khẩu LMS thật, không đưa file Compose này lên máy chủ công khai. Không cần sửa `.env` hay chạy thêm một bản mock bằng npm.
+
+Trong PowerShell tại thư mục gốc, bật Docker Desktop và chạy các lệnh sau. Nếu chưa cài thư viện web, chạy `npm.cmd --prefix web ci` trước.
+
+```powershell
+$env:WEB_BASE_URL = 'http://127.0.0.1:3000'
+$env:NEXT_PUBLIC_API_URL = 'http://127.0.0.1:8080/api/v1'
+$env:NEXT_PUBLIC_LMS_MOCK = 'portal'
+$env:NEXT_PUBLIC_LMS_LOGIN_URL = 'http://127.0.0.1:9000'
+docker compose -f compose.yaml -f compose.lms-demo.yaml up -d --build --wait --wait-timeout 900 api-gateway redis rabbitmq
+npm.cmd --prefix web run dev -- --hostname 127.0.0.1 --port 3000
+```
+
+Mở [Rikkei Jobs](http://127.0.0.1:3000/login) bằng đúng địa chỉ đã đặt ở `WEB_BASE_URL`. Chọn **Qua LMS → Đăng nhập bằng LMS**. Trên Campus LMS, nhập mã hoặc email mẫu bên dưới và mật khẩu thử nghiệm `DemoCampus!2026`. Chọn **Đăng nhập và tiếp tục**.
+
+| Tài khoản | Email mẫu | Trang mặc định |
+| --- | --- | --- |
+| `lms-sv-001` | `candidate1@rikkeijobs.test` | Trang chủ tìm việc |
+| `lms-mt-001` | `mentor1@rikkeijobs.test` | `/mentor` |
+| `lms-st-001` | `staff1@rikkeijobs.test` | `/staff` |
+
+Hai ứng viên `lms-sv-002`, `lms-sv-003` cũng dùng được. Admin mặc định bị tắt. Muốn thử Admin, đặt `LMS_PORTAL_ADMIN_HASH` trong môi trường của Compose bằng hash bcrypt riêng (cost 10–14) cho mật khẩu mẫu khác. Không đưa hash vào biến `NEXT_PUBLIC_*`. Doanh nghiệp vẫn dùng tab **Doanh nghiệp**.
+
+### Cách hoạt động
+
+- Rikkei Jobs lưu mã ngẫu nhiên `state` trong tab hiện tại tối đa 10 phút. Phải bắt đầu tại Jobs và quay lại cùng địa chỉ, kể cả tên máy và cổng. Đừng đổi giữa `localhost` và `127.0.0.1`.
+- Campus LMS kiểm tra mật khẩu và cấp vé. Trang chỉ chuyển về `/sso-callback` trên địa chỉ Jobs đã cấu hình. Jobs kiểm tra `state`, xóa phần sau dấu `#` và đổi vé qua `POST /api/v1/auth/sso`. Vé chỉ dùng được một lần trong 60 giây. Jobs quay lại trang trước đó nếu vai trò cho phép.
+- **Giữ phiên LMS** lưu cookie HttpOnly trong 15 phút. Đăng xuất Jobs vẫn giữ phiên LMS đã chọn. Vào lại qua Jobs rồi chọn **Đăng xuất LMS và đổi tài khoản** khi cần. Trên máy dùng chung, bỏ chọn giữ phiên.
+- Cổng chỉ bật khi mock có `LMS_PORTAL_ORIGIN` và `LMS_PORTAL_HASH`. File cấu hình bổ sung giới hạn mock ở loopback và tắt cấp vé dev. Không công khai các API quản lý `/mock/*`. Sau khi thử, dừng web bằng Ctrl+C và chạy `docker compose -f compose.yaml -f compose.lms-demo.yaml stop` nếu muốn dừng bộ dịch vụ local. Chạy lại bộ Compose gốc và mở terminal mới để dùng cấu hình thường.
+
+### Kiểm thử trình duyệt
+
+Dừng web trước khi chạy để Playwright tự mở Next.js. Dùng lại cùng cửa sổ PowerShell và cấu hình ở trên, giữ backend đang chạy. Cần Google Chrome đã cài sẵn.
+
+```powershell
+$env:PLAYWRIGHT_PORT = '3000'
+$env:UT01_BROWSER_CHANNEL = 'chrome'
+$env:LMS_LOCAL_E2E = '1'
+Set-Location web
+npx.cmd playwright test lms-portal.spec.ts --workers=1
+```
+
+Bài kiểm thử dùng gateway và identity-service thật trên máy local, kiểm tra sai mật khẩu, chuyển vai trò, dùng lại vé, callback không hợp lệ và chụp ảnh ở 1366 px và 375 px. Chạy riêng `npm.cmd --prefix mock test` từ thư mục gốc để kiểm tra API mock sau khi đã cài thư viện của mock.
+
 ## Cách chạy
 
 Mở terminal riêng cho mock, từ gốc repo:

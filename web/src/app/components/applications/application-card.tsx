@@ -12,7 +12,7 @@ export function ApplicationCard({ application: a, returnTo }: { application: App
         <Link href={href} className="journey-card-title inline-flex items-center gap-2">{a.jobTitle}<ArrowUpRight className="h-4 w-4 shrink-0" /></Link>
         <p className="journey-company"><Building2 aria-hidden="true" />{a.companyName}</p>
       </div>
-      <ApplicationStatusBadge status={a.status} />
+      <ApplicationStatusBadge status={a.status} onboardConfirmedAt={a.onboardConfirmedAt} />
     </div>
     <div className="journey-card-footer"><p className="journey-small journey-muted flex items-center gap-2"><CalendarDays className="h-4 w-4" aria-hidden="true" />Ngày nộp: {formatApplicationDate(a.createdAt)}</p><Link href={href} className="journey-link">Xem tiến trình <ArrowUpRight aria-hidden="true" /></Link></div>
   </article>;

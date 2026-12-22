@@ -19,7 +19,7 @@ public class PmEvaluationAssignmentClient {
 
     public PmEvaluationAssignmentClient(
             @Value("${app.evaluation.pm-base-url:${LMS_BASE_URL:http://localhost:9000}}") String url,
-            @Value("${app.evaluation.pm-service-key:${LMS_SERVICE_KEY:dev-key}}") String serviceKey) {
+            @Value("${app.evaluation.pm-service-key:${LMS_SERVICE_KEY:}}") String serviceKey) {
         var requests = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
         requests.setReadTimeout(Duration.ofSeconds(5));

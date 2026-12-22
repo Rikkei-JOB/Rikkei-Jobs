@@ -18,6 +18,8 @@ import { ArrowLeft, GripVertical } from "lucide-react";
 import { Button, buttonVariants } from "@/app/components/ui/button";
 import { SelectMenu } from "@/app/components/ui/select-menu";
 import { TaskBanner } from "@/app/components/ui/task-banner";
+import { ApplicationStatusBadge } from "@/app/components/applications/application-status-badge";
+import { parseOnboardingFilter } from "@/app/components/recruitment/application-navigation";
 import {
   APPLICATION_STATUS,
   formatApplicationDate,
@@ -111,6 +113,7 @@ function ApplicantCard({
           Phỏng vấn {formatApplicationDate(item.nextInterviewAt)}
         </p>
       )}
+      {status === "HIRED" && <p><ApplicationStatusBadge status={status} onboardConfirmedAt={item.onboardConfirmedAt} /></p>}
       {busy ? (
         <p role="status">Đang xử lý / kiểm tra…</p>
       ) : (
@@ -181,9 +184,12 @@ function BoardSession({
     router = useRouter(),
     pathname = usePathname();
   const rawStatus = embedded ? search.get("status") : null;
-  const statusFilter = isApplicationStatus(rawStatus) ? rawStatus : undefined;
+  const onboarding = embedded && (!rawStatus || rawStatus === "HIRED")
+    ? parseOnboardingFilter(search.get("onboarding")) : undefined;
+  const statusFilter = onboarding ? "HIRED" : isApplicationStatus(rawStatus) ? rawStatus : undefined;
   const filters = {
     status: statusFilter,
+    onboarding,
     q: search.get("q") || undefined,
     minScore: search.get("minScore") || undefined,
     maxScore: search.get("maxScore") || undefined,

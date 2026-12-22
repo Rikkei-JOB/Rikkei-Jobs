@@ -59,7 +59,9 @@ export function OfferResponseDialog({ offer, now, disabled, onUpdated, refresh }
         return trigger && !trigger.disabled ? trigger : heading.current;
       }}>
         <div className="journey-dialog-header"><Dialog.Title className="text-xl font-semibold">{title}</Dialog.Title><Dialog.Description>{action === "decline" ? "Chia sẻ lý do để nhà tuyển dụng nhận được phản hồi của bạn." : "Vui lòng kiểm tra thông tin trước khi nhận thư mời này."}</Dialog.Description></div>
-        <form onSubmit={submit} className="flex min-h-0 flex-col"><div className="journey-dialog-body"><div className="rounded-lg bg-slate-50 p-4"><h3>{offer.position}</h3><p className="mt-2">{formatOfferSalary(offer.salary)}</p><p className="journey-small journey-muted">Ngày bắt đầu: {offer.startDate}</p></div>
+        <form onSubmit={submit} className="flex min-h-0 flex-col"><div className="journey-dialog-body"><div className="rounded-lg bg-slate-50 p-4"><h3>{offer.position}</h3><p className="mt-2">{formatOfferSalary(offer.salary)}</p><p className="journey-small journey-muted">Ngày bắt đầu: {offer.startDate}</p>
+          {action === "accept" && <p className="journey-small journey-muted mt-2 break-words">Địa điểm làm việc: {offer.workLocation || "Chưa cập nhật"}</p>}
+        </div>
           {action === "decline" && <div><label htmlFor="offer-decline-reason">Lý do từ chối</label><textarea id="offer-decline-reason" required maxLength={1000} rows={4} value={reason} onChange={e => setReason(e.target.value)} disabled={busy} aria-describedby="offer-reason-help" /><p id="offer-reason-help" className="journey-small journey-muted text-right">{reason.length}/1.000 ký tự · Bắt buộc</p></div>}
           {!canRespond && <p className="journey-warning">Đã hết hạn trả lời hoặc offer không còn chờ phản hồi.</p>}
           {error && <p role="alert" className="journey-error">{error}</p>}

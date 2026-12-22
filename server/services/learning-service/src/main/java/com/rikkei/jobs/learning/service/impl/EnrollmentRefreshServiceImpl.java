@@ -13,6 +13,7 @@ import com.rikkei.jobs.learning.repository.EnrollmentRepository;
 import com.rikkei.jobs.learning.repository.SkillCourseMappingRepository;
 import com.rikkei.jobs.learning.service.EnrollmentRefreshService;
 import com.rikkei.jobs.learning.service.EnrollmentService;
+import com.rikkei.jobs.learning.service.LearningPathReconciler;
 import com.rikkei.jobs.learning.util.CourseScore;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -44,6 +45,7 @@ public class EnrollmentRefreshServiceImpl implements EnrollmentRefreshService {
     private final LmsCourseClient lmsCourseClient;
     private final ProfileEvidenceClient profileEvidenceClient;
     private final EnrollmentService enrollmentService;
+    private final LearningPathReconciler learningPathReconciler;
 
     @Override
     public void sync(UUID userId) {
@@ -65,12 +67,23 @@ public class EnrollmentRefreshServiceImpl implements EnrollmentRefreshService {
                 log.warn("Bỏ qua ghi danh {} do lỗi dữ liệu khi đồng bộ: {}", enrollment.getId(), ex.toString());
             }
         }
+        // Một lần sau cả mẻ: cập nhật trạng thái bước lộ trình theo ghi danh vừa đồng bộ.
+        notifyLearningPath(userId);
     }
 
     @Override
     public List<EnrollmentResponse> refresh(UUID userId) {
         sync(userId);
         return enrollmentService.list(userId);
+    }
+
+    /** Cập nhật lộ trình học; lỗi chỉ log WARN, không bao giờ làm hỏng luồng đồng bộ ghi danh. */
+    private void notifyLearningPath(UUID userId) {
+        try {
+            learningPathReconciler.reconcile(userId);
+        } catch (RuntimeException ex) {
+            log.warn("Không cập nhật được lộ trình học của người dùng {} sau khi đồng bộ: {}", userId, ex.toString());
+        }
     }
 
     private void syncOne(UUID userId, Enrollment enrollment, LmsEnrollment remote) {

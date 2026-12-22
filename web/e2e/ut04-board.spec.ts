@@ -47,7 +47,7 @@ async function fixture(page: Page, role = "HR", scenario = "normal") {
       route.fulfill({ json, status, headers: cors });
     if (request.method() === "OPTIONS")
       return route.fulfill({ status: 204, headers: cors });
-    if (path.endsWith("/offer-location")) return reply({ workLocation: "Trụ sở — 123 Đường mới, Hà Nội", blockedReason: null });
+    if (path.endsWith("/offer-location")) return reply({ defaultBranchId: "main", branches: [{ id: "main", name: "Trụ sở", address: "123 Đường mới", city: "Hà Nội" }], blockedReason: null });
     if (path.endsWith("/auth/me"))
       return reply({ id: "hr", role, companyId: "company" });
     if (path.endsWith("/transition")) {
@@ -270,7 +270,7 @@ test("offer drawer stays on board, cancellation keeps column and send uses UT07"
   await page.getByRole("option", { name: "Offer", exact: true }).click();
   await page.getByLabel("Lương gross/tháng (VND)").fill("15000000");
   await page.getByLabel("Ngày bắt đầu").fill("2027-01-10");
-  await expect(page.getByLabel("Địa điểm làm việc")).toHaveValue("Trụ sở — 123 Đường mới, Hà Nội");
+  await expect(page.getByLabel("Chi nhánh làm việc")).toHaveValue("main");
   await page.getByLabel("Hạn trả lời").fill("2027-01-05T12:00");
   await page.getByRole("button", { name: "Gửi offer", exact: true }).click();
   await expect(page.getByText("15.000.000", { exact: false })).toBeVisible();
@@ -281,7 +281,7 @@ test("offer drawer stays on board, cancellation keeps column and send uses UT07"
       .getByText("Nguyễn An", { exact: true }),
   ).toBeVisible();
   await page.getByLabel("Chuyển bước Nguyễn An").click();
-  await page.getByRole("option", { name: "Nhận việc", exact: true }).click();
+  await page.getByRole("option", { name: "Đã nhận offer", exact: true }).click();
   await expect(page.locator(".utb-error[role=alert]")).toContainText(
     "Ứng viên chấp nhận",
   );

@@ -1,6 +1,9 @@
 "use client"
 
 import * as React from "react"
+import { EmployerRegistration } from "./employer-registration"
+import { Button } from "@/app/components/ui/button"
+import { GoogleHrLogin } from "@/app/components/auth/google-hr-login"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
@@ -18,6 +21,7 @@ import { authService } from "@/services/auth.service"
 
 /** Đăng nhập HR doanh nghiệp bằng email + mật khẩu do cán bộ cấp. */
 export function HrLoginForm() {
+  const [registering, setRegistering] = React.useState(false)
   const router = useRouter()
   const setSession = useAuthStore((s) => s.setSession)
   const [serverError, setServerError] = React.useState<string | null>(null)
@@ -43,7 +47,8 @@ export function HrLoginForm() {
   })
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-3">
+    <div className="space-y-4">
+    <form aria-busy={isSubmitting} onSubmit={onSubmit} noValidate className="space-y-3">
       {serverError ? <Alert variant="destructive">{serverError}</Alert> : null}
       <FormField label="Email" htmlFor="hr-email" error={errors.email?.message}>
         <Input
@@ -52,6 +57,8 @@ export function HrLoginForm() {
           autoComplete="username"
           placeholder="hr@congty.com"
           aria-invalid={errors.email ? true : undefined}
+          aria-describedby={errors.email ? "hr-email-error" : undefined}
+          disabled={isSubmitting}
           {...register("email")}
         />
       </FormField>
@@ -60,6 +67,8 @@ export function HrLoginForm() {
           id="hr-password"
           autoComplete="current-password"
           aria-invalid={errors.password ? true : undefined}
+          aria-describedby={errors.password ? "hr-password-error" : undefined}
+          disabled={isSubmitting}
           {...register("password")}
         />
       </FormField>
@@ -68,7 +77,14 @@ export function HrLoginForm() {
           Quên mật khẩu?
         </Link>
       </div>
-      <SubmitButton loading={isSubmitting}>Đăng nhập</SubmitButton>
+      <div className="grid grid-cols-2 gap-3">
+        <SubmitButton loading={isSubmitting}>Đăng nhập</SubmitButton>
+        <Button type="button" size="lg" variant="outline" className="border-primary text-primary" disabled={isSubmitting}
+          onClick={() => setRegistering(true)}>Đăng ký</Button>
+      </div>
     </form>
+    <GoogleHrLogin />
+    {registering ? <EmployerRegistration onClose={() => setRegistering(false)} /> : null}
+    </div>
   )
 }

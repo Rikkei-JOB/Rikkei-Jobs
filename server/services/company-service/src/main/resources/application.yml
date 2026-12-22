@@ -39,7 +39,7 @@ app:
   recruitment:
     base-url: ${RECRUITMENT_SERVICE_URL:http://localhost:8083}
   internal:
-    service-key: ${INTERNAL_SERVICE_KEY:dev-internal-key}
+    service-key: ${INTERNAL_SERVICE_KEY}
   upload:
     dir: ${COMPANY_UPLOAD_DIR:./data/uploads}
   dev-data:
@@ -49,7 +49,7 @@ app:
       enabled: ${JOB_AUTO_CLOSE_ENABLED:true}
   jwt:
     # Must equal identity-service's JWT_SECRET: tokens are issued there and only verified here.
-    secret: ${JWT_SECRET:your_super_secret_jwt_key_at_least_256_bits_long_rikkei_jobs}
+    secret: ${JWT_SECRET}
 
   # DN-03: company chan som nhung gi no biet. Phai khop voi app.invite.* cua recruitment-service.
   invite:

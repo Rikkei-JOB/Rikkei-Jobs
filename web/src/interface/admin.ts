@@ -131,7 +131,7 @@ export interface DataReport {
   evidence: AdminEvidence | null;
 }
 
-export type ChangeEntity = "SKILL" | "SCORE_WEIGHT" | "EVALUATION_TEMPLATE" | "PROFILE" | "EVIDENCE" | "DATA_REPORT";
+export type ChangeEntity = "SKILL" | "SCORE_WEIGHT" | "EVALUATION_TEMPLATE" | "PROFILE" | "EVIDENCE" | "DATA_REPORT" | "SCORE_ADJUSTMENT";
 
 export interface ChangeLog {
   id: string;

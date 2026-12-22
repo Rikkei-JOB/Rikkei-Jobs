@@ -1,7 +1,9 @@
 package com.rikkei.jobs.profile.controller;
 
+import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Roles;
+import com.rikkei.jobs.profile.dto.BadgeView;
 import com.rikkei.jobs.profile.dto.CandidateProfileResponse;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.AdminProfileRequest;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.ChangeLogView;
@@ -11,7 +13,9 @@ import com.rikkei.jobs.profile.dto.admin.AdminDtos.DeleteSkillResult;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.EvidenceAdminView;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.EvidenceUpdateRequest;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.ResolveDataReportRequest;
+import com.rikkei.jobs.profile.dto.admin.AdminDtos.ScoreAdjustmentView;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.ScoreWeightsView;
+import com.rikkei.jobs.profile.dto.admin.AdminDtos.SetScoreAdjustmentRequest;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.SkillAdminView;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.UpdateScoreWeightsRequest;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.UpdateSkillRequest;
@@ -23,7 +27,11 @@ import com.rikkei.jobs.profile.service.admin.AdminRecordService;
 import com.rikkei.jobs.profile.service.admin.AdminSkillService;
 import com.rikkei.jobs.profile.service.admin.ChangeLogService;
 import com.rikkei.jobs.profile.service.admin.DataReportService;
+import com.rikkei.jobs.profile.service.admin.ScoreAdjustmentService;
+import com.rikkei.jobs.profile.service.admin.ScoreWeightApplyService;
 import com.rikkei.jobs.profile.service.admin.ScoreWeightService;
+import com.rikkei.jobs.profile.service.badge.BadgeService;
+import com.rikkei.jobs.profile.service.sync.CandidateDirectory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -58,7 +66,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminController {
     private final AdminSkillService skills;
     private final ScoreWeightService weights;
+    private final ScoreWeightApplyService applyService;
     private final AdminRecordService records;
+    private final ScoreAdjustmentService scoreAdjustments;
+    private final BadgeService badgeService;
+    private final CandidateDirectory candidates;
     private final DataReportService reports;
     private final ChangeLogService changeLogs;
 
@@ -106,7 +118,7 @@ public class AdminController {
     @PutMapping("/score-weights")
     public ScoreWeightsView updateWeights(@Valid @RequestBody UpdateScoreWeightsRequest request,
                                           @AuthenticationPrincipal AuthPrincipal principal) {
-        return weights.update(request, principal.getUserId());
+        return applyService.updateAndRecompute(request, principal.getUserId());
     }
 
     // ---------- Hồ sơ, bằng chứng ----------
@@ -136,6 +148,49 @@ public class AdminController {
     public EvidenceAdminView updateEvidence(@PathVariable UUID id, @Valid @RequestBody EvidenceUpdateRequest request,
                                             @AuthenticationPrincipal AuthPrincipal principal) {
         return records.updateEvidence(id, request, principal.getUserId());
+    }
+
+    // ---------- Điểm chỉnh tay ----------
+
+    // DG-03 M2: ghi đè trực tiếp điểm xác thực của kỹ năng (không sửa bằng chứng gốc), lưu lịch sử và change_logs.
+
+    @Operation(summary = "Đặt điểm chỉnh tay cho kỹ năng",
+            description = "Bắt buộc reason; điểm thay verified_score cho tới khi bỏ")
+    @PutMapping("/users/{userId}/skills/{skillId}/score")
+    public ScoreAdjustmentView setScoreAdjustment(@PathVariable UUID userId,
+                                                  @PathVariable UUID skillId,
+                                                  @Valid @RequestBody SetScoreAdjustmentRequest request,
+                                                  @AuthenticationPrincipal AuthPrincipal principal) {
+        return scoreAdjustments.set(userId, skillId, request, principal.getUserId());
+    }
+
+    @Operation(summary = "Bỏ điểm chỉnh tay của kỹ năng",
+            description = "Bỏ điểm chỉnh tay; trả dòng vừa đóng; 404 nếu không có")
+    @DeleteMapping("/users/{userId}/skills/{skillId}/score")
+    public ScoreAdjustmentView removeScoreAdjustment(@PathVariable UUID userId,
+                                                     @PathVariable UUID skillId,
+                                                     @AuthenticationPrincipal AuthPrincipal principal) {
+        return scoreAdjustments.remove(userId, skillId, principal.getUserId());
+    }
+
+    @Operation(summary = "Lịch sử điểm chỉnh tay của kỹ năng",
+            description = "Lịch sử, mới nhất trước")
+    @GetMapping("/users/{userId}/skills/{skillId}/score/history")
+    public List<ScoreAdjustmentView> getScoreAdjustmentHistory(@PathVariable UUID userId,
+                                                               @PathVariable UUID skillId) {
+        return scoreAdjustments.history(userId, skillId);
+    }
+
+    // ---------- Huy hiệu ----------
+
+    @Operation(summary = "Huy hiệu của một ứng viên", description = "includeRevoked=true: kèm huy hiệu đã thu hồi.")
+    @GetMapping("/users/{userId}/badges")
+    public List<BadgeView> listUserBadges(@PathVariable UUID userId,
+                                          @RequestParam(defaultValue = "false") boolean includeRevoked) {
+        if (candidates.find(userId).isEmpty()) {
+            throw new ResourceNotFoundException("Không tìm thấy ứng viên");
+        }
+        return badgeService.list(userId, includeRevoked);
     }
 
     // ---------- Báo dữ liệu sai ----------

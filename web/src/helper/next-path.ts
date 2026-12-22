@@ -9,15 +9,19 @@ const KEY = "rikkei-jobs-next-path";
 
 const isPublicJobPath = (path: string) => /^\/jobs\/[^/]+$/.test(path);
 
-/** Only canonical role-owned paths or public JD details; never a URL, query or encoded separator. */
+/** Only canonical role-owned paths or public job routes. Query strings are allowed on job boards. */
 function safeNextPath(path: string): boolean {
-  if (!path.startsWith("/") || /[\\?#\s\u0000-\u001f]/.test(path) || /%2f|%5c/i.test(path)) return false;
+  if (!path.startsWith("/") || /[\\#\s\u0000-\u001f]/.test(path)) return false;
   try {
-    const decoded = decodeURIComponent(path);
+    const [pathname] = path.split("?", 1);
+    if (/%2f|%5c/i.test(pathname)) return false;
+    const decoded = decodeURIComponent(pathname);
     if (/[\\%?#\s\u0000-\u001f]/.test(decoded) || decoded.includes("//")) return false;
     const url = new URL(path, "https://local.invalid");
-    return url.origin === "https://local.invalid" && url.pathname === path
-      && (isPublicJobPath(path) || Object.values(ROLE_HOME).some(home => path === home || path.startsWith(`${home}/`)));
+    if (url.origin !== "https://local.invalid" || url.pathname !== pathname) return false;
+    if (pathname === "/jobs" || pathname === "/candidate/jobs") return true;
+    return path === pathname && (isPublicJobPath(pathname)
+      || Object.values(ROLE_HOME).some(home => pathname === home || pathname.startsWith(`${home}/`)));
   } catch { return false; }
 }
 
@@ -40,5 +44,10 @@ export function pathAfterLogin(role: Role): string {
     saved = null;
   }
   const home = ROLE_HOME[role];
-  return saved && safeNextPath(saved) && (saved === home || saved.startsWith(`${home}/`) || (role === "CANDIDATE" && isPublicJobPath(saved))) ? saved : ROLE_LANDING[role];
+  if (!saved || !safeNextPath(saved)) return ROLE_LANDING[role];
+  const [pathname] = saved.split("?", 1);
+  return pathname === home || pathname.startsWith(`${home}/`)
+    || (role === "CANDIDATE" && (pathname === "/jobs" || isPublicJobPath(pathname)))
+    ? saved
+    : ROLE_LANDING[role];
 }

@@ -22,9 +22,6 @@
         <mapstruct.version>1.5.5.Final</mapstruct.version>
         <!-- 2.6.x is the springdoc line for Spring Boot 3.3 -->
         <springdoc.version>2.6.0</springdoc.version>
-        <!-- NT-08: test tái hiện lỗi đã biết (docs/bugs.md) không chạy mặc định để CI xanh.
-             Chạy riêng: mvn test -Dgroups=nt08-bug -DexcludedGroups=none -->
-        <excludedGroups>nt08-bug</excludedGroups>
     </properties>
 
     <modules>
@@ -102,6 +99,13 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.2.5</version>
+                    <configuration>
+                        <environmentVariables>
+                            <JWT_SECRET>test_secret_test_secret_test_secret_test_secret</JWT_SECRET>
+                            <INTERNAL_SERVICE_KEY>dev-internal-key</INTERNAL_SERVICE_KEY>
+                            <LMS_SERVICE_KEY>dev-key</LMS_SERVICE_KEY>
+                        </environmentVariables>
+                    </configuration>
                 </plugin>
                 <plugin>
                     <!-- Bản mặc định của Maven 3.9.9; ghim để common-core xuất test-jar (NT-08) không bị cảnh báo. -->

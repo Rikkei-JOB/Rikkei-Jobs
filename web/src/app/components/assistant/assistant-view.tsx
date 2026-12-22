@@ -10,7 +10,7 @@ import { PracticeJobForm } from "@/app/components/interview-practice/practice-jo
 import { ITEM_CARD, META, SECTION_TITLE } from "@/app/components/profile/display";
 import { useAiStatus } from "@/hooks/use-ai";
 import { useConversations, useCreateConversation } from "@/hooks/use-chat";
-import { getErrorMessage } from "@/services/api";
+import { ListLoading, ListError } from "@/app/components/ui/list-feedback";
 import type { ChatMode } from "@/services/chat.service";
 
 const dateTime = (iso: string) => new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
@@ -60,9 +60,9 @@ export function AssistantView() {
           className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-dashed border-[#64748B] bg-white px-4 text-sm font-medium text-[#334155] hover:border-[#B4232D] hover:text-[#B4232D]">
           <Plus aria-hidden="true" className="size-4" />{mode === "CAREER" ? "Cuộc trò chuyện mới" : "Buổi luyện mới"}
         </Link>
-        {conversations.isPending && <p role="status" className={META}>Đang tải…</p>}
-        {conversations.isError && <Alert variant="destructive">{getErrorMessage(conversations.error, "Không tải được danh sách hội thoại.")}</Alert>}
-        {conversations.data && items.length === 0 && <p className={META}>Chưa có hội thoại nào.</p>}
+        {conversations.isPending && <ListLoading />}
+        {conversations.isError && <ListError error={conversations.error} pending={conversations.isFetching} retry={() => void conversations.refetch()} />}
+        {conversations.isSuccess && items.length === 0 && <p className={META}>Chưa có hội thoại nào. Hãy bắt đầu bằng nút phía trên.</p>}
         <ul className="max-h-40 space-y-1 overflow-y-auto lg:max-h-[calc(100dvh-20rem)]">
           {items.map(c => <li key={c.id}>
             <Link href={assistantHref(c.mode, c.id)} aria-current={c.id === chatId ? "page" : undefined}

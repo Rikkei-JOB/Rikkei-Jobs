@@ -1,5 +1,7 @@
 package com.rikkei.jobs.identity.service;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ConflictException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
@@ -55,7 +57,7 @@ public class AdminUserService {
             if ("ACTIVE".equals(status)) all.add(cb.isNull(root.get("lockedAt")));
             return cb.and(all.toArray(Predicate[]::new));
         };
-        Page<User> result = users.findAll(spec, PageRequest.of(page - 1, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("email"))));
+        Page<User> result = users.findAll(spec, PageRequest.of(PageBounds.index(page, size), size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("email"))));
         return PageResponse.of(result, result.getContent().stream().map(AdminUserItem::from).toList());
     }
 
@@ -80,6 +82,7 @@ public class AdminUserService {
         Instant now = clock.instant();
         user.setStatus(UserStatus.LOCKED);
         user.setLockedReason(reason);
+        user.revokeSessions();
         user.setLockedAt(now);
         return AdminUserItem.from(users.save(user));
     }
@@ -99,6 +102,6 @@ public class AdminUserService {
     }
 
     private User find(UUID id) {
-        return users.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản."));
+        return users.lockById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản."));
     }
 }

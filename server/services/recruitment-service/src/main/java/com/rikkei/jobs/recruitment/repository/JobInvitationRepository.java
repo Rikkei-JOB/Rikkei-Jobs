@@ -15,6 +15,23 @@ import org.springframework.data.repository.query.Param;
 public interface JobInvitationRepository extends JpaRepository<JobInvitation, UUID> {
 
     /** Hạn mức mỗi JD đếm theo lời mời đang chờ; lời mời bị từ chối không chiếm chỗ. */
+    interface UserSummary {
+        UUID getUserId();
+        long getPending();
+        java.time.Instant getLastInvite();
+    }
+
+    @Query("""
+        select i.userId as userId,
+               sum(case when i.jobDeadline is null or i.jobDeadline >= :today then 1 else 0 end) as pending,
+               max(case when i.companyId = :company then i.createdAt else null end) as lastInvite
+        from JobInvitation i
+        where i.status = :status and i.userId in :users
+        group by i.userId
+        """)
+    List<UserSummary> summarize(@Param("users") Collection<UUID> users, @Param("company") UUID company,
+                                @Param("status") InvitationStatus status, @Param("today") java.time.LocalDate today);
+
     long countByJobIdAndStatus(UUID jobId, InvitationStatus status);
 
     /** Trần "hộp lời mời" của ứng viên. */

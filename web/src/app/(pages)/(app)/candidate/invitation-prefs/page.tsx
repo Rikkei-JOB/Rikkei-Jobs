@@ -1,5 +1,6 @@
 "use client";
 
+import { ListError, ListLoading } from "@/app/components/ui/list-feedback";
 import Link from "next/link";
 import * as React from "react";
 import { Alert } from "@/app/components/ui/alert";
@@ -57,6 +58,11 @@ export default function InvitationPrefsPage() {
     } catch (cause) {
       setError(getErrorMessage(cause));
     }
+  }
+
+  if (prefs.isPending) return <ListLoading />;
+  if (prefs.isError && !prefs.data) {
+    return <ListError error={prefs.error} pending={prefs.isFetching} retry={() => void prefs.refetch()} />;
   }
 
   return (
@@ -143,8 +149,13 @@ export default function InvitationPrefsPage() {
 
       <section className="mt-4 rounded-xl border bg-background p-4">
         <h2 className="font-semibold">Công ty đã chặn</h2>
+        {unblock.isError && <Alert variant="destructive">{getErrorMessage(unblock.error)}</Alert>}
+        {unblock.isSuccess && <p role="status">Đã bỏ chặn công ty.</p>}
         {(prefs.data?.blockedCompanies ?? []).length === 0 ? (
-          <p className="mt-1 text-xs text-muted-foreground">Bạn chưa chặn công ty nào.</p>
+          <div className="mt-2 space-y-2 text-sm">
+            <p>Bạn chưa chặn công ty nào.</p>
+            <Link className="font-semibold text-primary underline" href="/candidate/invitations">Quản lý lời mời</Link>
+          </div>
         ) : (
           <ul className="mt-3 space-y-2">
             {(prefs.data?.blockedCompanies ?? []).map((company) => (
@@ -156,7 +167,7 @@ export default function InvitationPrefsPage() {
                   size="sm"
                   data-testid={`unblock-${company.companyId}`}
                   disabled={unblock.isPending}
-                  onClick={() => void unblock.mutateAsync(company.companyId)}
+                  onClick={() => unblock.mutate(company.companyId)}
                 >
                   Bỏ chặn
                 </Button>

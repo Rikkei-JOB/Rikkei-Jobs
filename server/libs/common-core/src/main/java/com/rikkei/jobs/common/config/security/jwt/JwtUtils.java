@@ -23,7 +23,18 @@ public class JwtUtils {
     private final SecretKey key;
     private final long jwtExpirationMs;
 
+    private final SessionVerifier sessions;
+
+    public int sessionStatus(String token) {
+        return sessions.status(token);
+    }
+
     public JwtUtils(JwtProperties properties) {
+        this(properties, token -> 204);
+    }
+
+    public JwtUtils(JwtProperties properties, SessionVerifier sessions) {
+        this.sessions = sessions;
         if (properties.getSecret() == null
                 || properties.getSecret().getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException("app.jwt.secret (JWT_SECRET) phải được cấu hình và dài ít nhất 32 byte");
@@ -43,10 +54,15 @@ public class JwtUtils {
      * và trả 403 MUST_CHANGE_PASSWORD. Đổi mật khẩu xong, identity-service cấp token mới không có claim.
      */
     public String generateJwtToken(UUID userId, Role role, UUID companyId, boolean mustChangePassword) {
+        return generateJwtToken(userId, role, companyId, mustChangePassword, 0);
+    }
+
+    public String generateJwtToken(UUID userId, Role role, UUID companyId, boolean mustChangePassword, long version) {
         Date now = new Date();
         var builder = Jwts.builder()
                 .subject(userId.toString())
                 .claim("role", role.name())
+                .claim("sessionVersion", version)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + jwtExpirationMs));
         if (companyId != null) {
@@ -74,25 +90,29 @@ public class JwtUtils {
             Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(authToken).getPayload();
             Role.valueOf(claims.get("role", String.class));
             UUID.fromString(claims.getSubject());
+            if (claims.get("companyId") != null) UUID.fromString(claims.get("companyId", String.class));
+            claims.get(MUST_CHANGE_PASSWORD_CLAIM, Boolean.class);
+            Long version = claims.get("sessionVersion", Long.class);
+            request.setAttribute("sessionVersion", version == null ? 0L : version);
             return true;
         } catch (ExpiredJwtException e) {
             request.setAttribute("jwt_error", "Token đã hết hạn");
-            log.warn("JWT token is expired: {}", e.getMessage());
+            log.debug("JWT token is expired");
         } catch (SignatureException e) {
             request.setAttribute("jwt_error", "Chữ ký token không hợp lệ");
-            log.warn("Invalid JWT signature: {}", e.getMessage());
+            log.debug("Invalid JWT signature");
         } catch (MalformedJwtException e) {
             request.setAttribute("jwt_error", "Token không đúng định dạng");
-            log.warn("Invalid JWT token: {}", e.getMessage());
+            log.debug("Invalid JWT token");
         } catch (UnsupportedJwtException e) {
             request.setAttribute("jwt_error", "Token không được hỗ trợ");
-            log.warn("JWT token is unsupported: {}", e.getMessage());
+            log.debug("JWT token is unsupported");
         } catch (IllegalArgumentException | NullPointerException e) {
             request.setAttribute("jwt_error", "Token không hợp lệ");
-            log.warn("JWT claims are invalid: {}", e.getMessage());
+            log.debug("JWT claims are invalid");
         } catch (JwtException e) {
             request.setAttribute("jwt_error", "Token hết hạn hoặc không hợp lệ");
-            log.warn("JWT error: {}", e.getMessage());
+            log.debug("JWT error");
         }
         return false;
     }

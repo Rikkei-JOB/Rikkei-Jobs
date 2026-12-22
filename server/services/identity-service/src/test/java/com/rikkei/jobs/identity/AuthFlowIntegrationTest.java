@@ -66,8 +66,158 @@ class AuthFlowIntegrationTest {
 
     @BeforeEach
     void clean() {
+        db.update("delete from google_hr_requests");
         resetTokens.deleteAll();
         users.deleteAll();
+    }
+
+    @MockBean com.rikkei.jobs.identity.service.GoogleIdentity google;
+
+    @Autowired org.springframework.jdbc.core.JdbcTemplate db;
+    @Autowired com.rikkei.jobs.identity.service.InternalUserService internalUsers;
+
+    private Map<String,String> profile() {
+        return Map.of("fullName","Mai Anh","gender","NU","companyName","Rikkei","companyEmail","contact@company.test",
+                "recruiterPhone","0912345678","companyPhone","0987654321","industry","CNTT",
+                "companyType","TNHH","address","Ha Noi","website","https://company.test");
+    }
+
+    @Test
+    void registrationNeedsCompleteProfileAndAdminApproval() throws Exception {
+        String email = "signup@example.test";
+        var body = Map.of("email",email,"password",PASSWORD,"confirmPassword",PASSWORD,"profile",profile());
+        String path = "/auth/register-hr";
+        postJson(path, Map.of("email",email,"password",PASSWORD,"confirmPassword",PASSWORD),null)
+                .andExpect(status().isBadRequest());
+        postJson(path,Map.of("email",email,"password",PASSWORD,"confirmPassword","Different1","profile",profile()),null)
+                .andExpect(status().isBadRequest());
+        postJson(path,body,null).andExpect(status().isAccepted());
+        postJson(path,body,null).andExpect(status().isConflict());
+        assertThat(db.queryForObject("select password_hash from google_hr_requests",String.class)).isNotEqualTo(PASSWORD);
+        var login = Map.of("email",email,"password",PASSWORD);
+        postJson("/auth/login",login,null).andExpect(status().isUnauthorized());
+        var admin = adminToken();
+        var review = pendingRequest(admin);
+        var staff = new User();
+        staff.setEmail("staff-denied@example.test");
+        staff.setRole(Role.STAFF);
+        staff.setFullName("Staff");
+        users.saveAndFlush(staff);
+        var staffToken = jwtUtils.generateJwtToken(staff.getId(),Role.STAFF,null,false,staff.getSessionVersion());
+        postJson(review,Map.of("approve",false),staffToken).andExpect(status().isForbidden());
+        var req = new com.rikkei.jobs.identity.dto.request.InternalCreateUserRequest();
+        var company = UUID.randomUUID();
+        req.setCompanyId(company);
+        req.setRole(Role.HR);
+        req.setFullName("Mai Anh");
+        req.setEmail(email);
+        internalUsers.createUser(req);
+        postJson("/auth/login",login,null).andExpect(status().isUnauthorized());
+        postJson(review,Map.of("approve",true,"companyId",company),admin).andExpect(status().isNoContent());
+        postJson("/auth/login",login,null).andExpect(status().isOk()).andExpect(jsonPath("$.user.role").value("HR"));
+        assertThat(db.queryForObject("select password_hash from google_hr_requests",String.class)).isNull();
+    }
+
+    private String adminToken() {
+        var staff = new User();
+        staff.setEmail("reviewer@staff.test");
+        staff.setRole(Role.ADMIN);
+        staff.setFullName("Reviewer");
+        users.saveAndFlush(staff);
+        return jwtUtils.generateJwtToken(staff.getId(), Role.ADMIN, null, false, staff.getSessionVersion());
+    }
+
+    private ResultActions googleRequest(String nonce, Map<String,?> payload) throws Exception {
+        return mvc.perform(post("/auth/google").cookie(new jakarta.servlet.http.Cookie("__Host-rj-google", nonce))
+                .contentType(MediaType.APPLICATION_JSON).header("X-Web-Session","1")
+                .content(json.writeValueAsString(payload)));
+    }
+
+    private String pendingRequest(String token) throws Exception {
+        var result = mvc.perform(get("/auth/hr-requests").header("Authorization","Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andReturn();
+        return "/auth/hr-requests/" + json.readTree(result.getResponse().getContentAsString()).get(0).get("id").asText();
+    }
+
+    @Test
+    void googleRequiresAdminAndRejectsPasswordAndOldSessionsWhilePending() throws Exception {
+        var user = hrUser("linked@example.test", false);
+        var old = loginToken(user.getEmail());
+        var other = loginToken(hrUser("other@example.test", false).getEmail());
+        var account = new com.rikkei.jobs.identity.service.GoogleIdentity.Account(user.getEmail(), "sub-one");
+        when(google.verify(eq("sample"), anyString())).thenReturn(account);
+        var basic = Map.of("credential","sample");
+        googleRequest("first", basic).andExpect(status().isConflict());
+        googleRequest("first", Map.of("credential","sample","password","wrong","profile",profile())).andExpect(status().isUnauthorized());
+        googleRequest("first", Map.of("credential","sample","password",PASSWORD,"profile",profile())).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("GOOGLE_PENDING")).andExpect(jsonPath("$.accessToken").doesNotExist());
+        googleRequest("again", basic).andExpect(status().isForbidden());
+        postJson("/auth/login", Map.of("email",user.getEmail(),"password",PASSWORD), null).andExpect(status().isForbidden());
+        mvc.perform(get("/auth/me").header("Authorization","Bearer " + old)).andExpect(status().isUnauthorized());
+        var token = adminToken();
+        var path = pendingRequest(token);
+        var decision = Map.of("approve",true,"companyId",user.getCompanyId());
+        postJson(path,decision,other).andExpect(status().isForbidden());
+        postJson(path,Map.of("approve",true,"companyId",UUID.randomUUID()),token).andExpect(status().isConflict());
+        postJson(path,decision,token).andExpect(status().isNoContent());
+        postJson(path,decision,token).andExpect(status().isConflict());
+        googleRequest("second",basic).andExpect(status().isOk()).andExpect(jsonPath("$.user.role").value("HR"))
+                .andExpect(jsonPath("$.accessToken").value(org.hamcrest.Matchers.startsWith("web-")));
+        googleRequest("second",basic).andExpect(status().isUnauthorized());
+        when(google.verify("sample","third")).thenReturn(
+                new com.rikkei.jobs.identity.service.GoogleIdentity.Account(user.getEmail(),"another"));
+        googleRequest("third",basic).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void newGoogleAccountNeedsCompanyProvisionAndExplicitApproval() throws Exception {
+        var account = new com.rikkei.jobs.identity.service.GoogleIdentity.Account("newhr@example.test", "new-hr");
+        when(google.verify(eq("novel"),anyString())).thenReturn(account);
+        var basic = Map.of("credential","novel");
+        googleRequest("new-1",basic).andExpect(status().isConflict());
+        googleRequest("new-1",Map.of("credential","novel","profile",profile()))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("GOOGLE_PENDING"));
+        assertThat(users.findByEmail(account.email())).isEmpty();
+        var staff = adminToken();
+        var path = pendingRequest(staff);
+        var company = UUID.randomUUID();
+        var approve = Map.of("approve",true,"companyId",company);
+        postJson(path,approve,staff).andExpect(status().isConflict());
+        var req = new com.rikkei.jobs.identity.dto.request.InternalCreateUserRequest();
+        req.setCompanyId(company);
+        req.setRole(Role.HR);
+        req.setFullName("New HR");
+        req.setEmail(account.email());
+        internalUsers.createUser(req);
+        googleRequest("new-2",basic).andExpect(status().isForbidden());
+        postJson(path,approve,staff).andExpect(status().isNoContent());
+        googleRequest("new-3",basic).andExpect(status().isOk()).andExpect(jsonPath("$.user.companyId").value(company.toString()));
+    }
+
+    @Test
+    void adminRejectionNeverGrantsAccess() throws Exception {
+        when(google.verify(eq("rejected"), anyString())).thenReturn(
+            new com.rikkei.jobs.identity.service.GoogleIdentity.Account("refused@example.test","reject-sub"));
+        googleRequest("reject1", Map.of("credential","rejected","profile",profile()))
+                .andExpect(status().isForbidden());
+        var staff = adminToken();
+        postJson(pendingRequest(staff),Map.of("approve",false),staff).andExpect(status().isNoContent());
+        googleRequest("reject2",Map.of("credential","rejected")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("GOOGLE_REJECTED"));
+    }
+
+    @Test
+    void googleRefusesOtherRolesAndLockedCompanies() throws Exception {
+        var user = hrUser("blocked@example.test", false);
+        when(google.verify(eq("sample"), org.mockito.ArgumentMatchers.isNull())).thenReturn(
+                new com.rikkei.jobs.identity.service.GoogleIdentity.Account(user.getEmail(), "sub-blocked"));
+        user.setCompanyLockedAt(Instant.now());
+        users.save(user);
+        postJson("/auth/google", Map.of("credential", "sample"), null).andExpect(status().isUnauthorized());
+        user.setCompanyLockedAt(null);
+        user.setRole(Role.ADMIN);
+        users.save(user);
+        postJson("/auth/google", Map.of("credential", "sample"), null).andExpect(status().isUnauthorized());
     }
 
     // ---------- helpers ----------
@@ -209,9 +359,12 @@ class AuthFlowIntegrationTest {
         assertThat(jwtUtils.getPrincipalFromJwtToken(json.readTree(changed).get("accessToken").asText())
                 .isMustChangePassword()).isFalse();
 
-        // Same token works for other APIs now (404 = got past the filter, route does not exist).
-        mvc.perform(get("/api/anything").header("Authorization", "Bearer " + token))
-                .andExpect(status().isNotFound());
+        // A password change revokes the old session across services.
+        mvc.perform(get("/auth/session/status").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+        String replacement = json.readTree(changed).get("accessToken").asText();
+        mvc.perform(get("/auth/session/status").header("Authorization", "Bearer " + replacement))
+                .andExpect(status().isNoContent());
         assertThat(users.findByEmail("hr1@acme.test").orElseThrow().getMustChangePassword()).isFalse();
     }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { ListError } from "@/app/components/ui/list-feedback";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, FileCheck2, FileWarning, GraduationCap, Inbox, Lock, ShieldCheck, Sparkles, UserCog, UserSearch, Users } from "lucide-react";
@@ -69,7 +70,8 @@ export function AdminOverview() {
       <section className="adm-panel" aria-label="Tài khoản đang khoá">
         <div className="adm-panel-head"><h2><Lock aria-hidden="true" />Tài khoản đang khoá</h2><Link href="/admin/users?status=LOCKED" className="adm-link">Tất cả<ArrowRight aria-hidden="true" /></Link></div>
         <div className="adm-panel-body">
-          {locked.isPending ? <div className="h-28 rounded-xl bg-muted motion-safe:animate-pulse" />
+          {locked.isPending ? <div className="h-28 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />
+            : locked.error ? <ListError error={locked.error} pending={locked.isFetching} retry={() => void locked.refetch()} />
             : !locked.data?.items.length ? <p className="adm-empty"><Inbox aria-hidden="true" />Không có tài khoản nào đang bị khoá.</p>
             : <ul className="adm-list">{locked.data.items.map(item => <li key={item.id} className="adm-list-row">
                 <div className="min-w-0 flex-1"><strong className="block text-sm text-[var(--heading)]">{item.fullName}</strong>
@@ -84,7 +86,8 @@ export function AdminOverview() {
       <div className="adm-panel-head"><h2><FileWarning aria-hidden="true" />Báo dữ liệu sai đang chờ{reports.data ? ` · ${reports.data.total}` : ""}</h2>
         <Link href="/admin/data-reports" className="adm-link">Xử lý<ArrowRight aria-hidden="true" /></Link></div>
       <div className="adm-panel-body">
-        {reports.isPending ? <div className="h-24 rounded-xl bg-muted motion-safe:animate-pulse" />
+        {reports.isPending ? <div className="h-24 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />
+            : reports.error ? <ListError error={reports.error} pending={reports.isFetching} retry={() => void reports.refetch()} />
           : !reports.data?.items.length ? <p className="adm-empty"><Inbox aria-hidden="true" />Không có báo cáo nào đang chờ xử lý.</p>
           : <ul className="adm-list">{reports.data.items.map(item => <li key={item.id} className="adm-list-row">
               <div className="min-w-0 flex-1"><strong className="block text-sm text-[var(--heading)]">{item.candidateName ?? item.candidateEmail}</strong>

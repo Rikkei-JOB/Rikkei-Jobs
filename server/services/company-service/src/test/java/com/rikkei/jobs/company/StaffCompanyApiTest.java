@@ -34,6 +34,19 @@ class StaffCompanyApiTest extends CompanyApiTestSupport {
     }
 
     @Test
+    void onlyAdminManagesOnboardingCompanies() throws Exception {
+        var path = "/companies/hr-onboarding";
+        mvc.perform(post(path).header("Authorization", "Bearer " + token(Role.STAFF))
+                .contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body("0101234567"))))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).header("Authorization", "Bearer " + token(Role.ADMIN))
+                .contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body("0101234567"))))
+                .andExpect(status().isOk());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
+                .header("Authorization", "Bearer " + token(Role.ADMIN))).andExpect(status().isOk());
+    }
+
+    @Test
     void staffCreatesCompany() throws Exception {
         UUID staff = UUID.randomUUID();
         Map<String, Object> body = Map.of(

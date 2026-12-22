@@ -1,5 +1,7 @@
 package com.rikkei.jobs.recruitment.service.impl;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.recruitment.config.InvitationException;
@@ -32,6 +34,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -112,6 +116,17 @@ public class InvitationServiceImpl implements InvitationService {
         boolean quotaFull = invitations.countByJobIdAndStatus(request.jobId(), InvitationStatus.SENT)
             >= properties.getPerJobQuota();
         Instant now = clock.instant();
+        // Số truy vấn cố định cho cả trang. Giữ nguyên thứ tự và quy tắc của InvitationGate.
+        Map<UUID, JobInvitationRepository.UserSummary> summary = new HashMap<>();
+        invitations.summarize(userIds, request.companyId(), InvitationStatus.SENT, today())
+            .forEach(row -> summary.put(row.getUserId(), row));
+        Set<UUID> blocked = new HashSet<>();
+        blocks.findByCompanyIdAndUserIdIn(request.companyId(), userIds).forEach(b -> blocked.add(b.getUserId()));
+        Map<UUID, Instant> pauses = new HashMap<>();
+        prefs.findAllById(userIds).forEach(row -> pauses.put(row.getUserId(), row.getPausedUntil()));
+        Map<UUID, Set<String>> levels = new HashMap<>();
+        prefLevels.findByUserIdIn(userIds).forEach(row ->
+            levels.computeIfAbsent(row.getUserId(), ignored -> new HashSet<>()).add(row.getLevel()));
         List<InvitabilityResponse.Item> items = userIds.stream().distinct().map(userId -> {
             boolean hasApplied = applied.contains(userId);
             if (hasApplied) {
@@ -121,11 +136,12 @@ public class InvitationServiceImpl implements InvitationService {
                 return new InvitabilityResponse.Item(userId, false, "ALREADY_INVITED", false);
             }
             // Chỉ hỏi về phía ứng viên: điểm khớp, hạn mức JD và lời nhắn là việc của company-service.
+            var counts = summary.get(userId);
             boolean accepting = gate.accepting(InvitationGate.Input.builder()
-                .matchScore(0).jobPending(0).candidatePending(pendingFor(userId))
-                .blocked(blocks.existsByUserIdAndCompanyId(userId, request.companyId()))
-                .pausedUntil(pausedUntil(userId)).allowedLevels(allowedLevels(userId))
-                .jobLevel(request.jobLevel()).lastCompanyInviteAt(lastCompanyInvite(request.companyId(), userId))
+                .matchScore(0).jobPending(0).candidatePending(counts == null ? 0L : counts.getPending())
+                .blocked(blocked.contains(userId))
+                .pausedUntil(pauses.get(userId)).allowedLevels(levels.getOrDefault(userId, Set.of()))
+                .jobLevel(request.jobLevel()).lastCompanyInviteAt(Optional.ofNullable(counts == null ? null : counts.getLastInvite()))
                 .existing(Optional.empty()).message(null).now(now)
                 .build());
             return new InvitabilityResponse.Item(userId, accepting, accepting ? null : "NOT_ACCEPTING", false);
@@ -139,7 +155,7 @@ public class InvitationServiceImpl implements InvitationService {
         if (page < 1 || size < 1 || size > 100) {
             throw new BadRequestException("page phải từ 1, size từ 1 đến 100.");
         }
-        var pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var pageable = PageRequest.of(PageBounds.index(page, size), size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         Page<JobInvitation> found = status == null || status.isBlank()
             ? invitations.findByUserId(userId, pageable)
             : invitations.findByUserIdAndStatus(userId, parseStatus(status), pageable);

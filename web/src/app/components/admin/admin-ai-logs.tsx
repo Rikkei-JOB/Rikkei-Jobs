@@ -86,14 +86,16 @@ function AdminAiLogsContent() {
         {summary.data && <span className="adm-muted">{formatDay(summary.data.from)} – {formatDay(summary.data.to)}{from || to ? "" : " (14 ngày gần nhất)"}</span>}</div>
       <div className="adm-panel-body">
         {summary.error ? <p role="alert">{getErrorMessage(summary.error)}</p>
-          : !summary.data ? <div className="h-56 rounded-xl bg-muted motion-safe:animate-pulse" role="status" aria-label="Đang tải" />
+          : !summary.data ? <div className="h-56 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" role="status" aria-label="Đang tải" />
           : <UsageOverview data={summary.data} />}
       </div>
     </section>
 
     {list.error ? <div role="alert" className="adm-panel adm-panel-body"><p>{getErrorMessage(list.error)}</p><Button variant="outline" className="mt-3" onClick={() => list.refetch()}>Thử lại</Button></div>
-      : list.isPending ? <div className="space-y-3" role="status" aria-label="Đang tải">{[0, 1, 2, 3].map(i => <div key={i} className="h-12 rounded-xl bg-muted motion-safe:animate-pulse" />)}</div>
-      : list.data.items.length === 0 ? <p className="adm-panel adm-empty justify-center py-10"><ScrollText aria-hidden="true" />Không có lần gọi nào khớp bộ lọc.</p>
+      : list.isPending ? <div className="space-y-3" role="status" aria-label="Đang tải">{[0, 1, 2, 3].map(i => <div key={i} className="h-12 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />)}</div>
+      : list.data.items.length === 0 ? <p className="adm-panel adm-empty flex-wrap justify-center py-10"><ScrollText aria-hidden="true" />Không có lần gọi nào khớp bộ lọc.{" "}
+          <Button variant="link" onClick={() => void list.refetch()}>Làm mới</Button>
+        </p>
       : <>
         <div className="adm-table-wrap" aria-busy={list.isPlaceholderData}>
           <table className="adm-table">

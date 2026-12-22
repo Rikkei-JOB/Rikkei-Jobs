@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { FileCheck2, Send, BriefcaseBusiness, X } from "lucide-react";
@@ -8,6 +9,7 @@ import { Button } from "@/app/components/ui/button";
 import type { ApplicationDetail } from "@/interface/application";
 import { applicationService } from "@/services/application.service";
 import { ApplicationCvPicker } from "./application-cv-picker";
+import { applicationCvsHref, rememberApplication, type ApplicationSource } from "./application-cv-return";
 import { useAuthStore } from "@/hooks/use-auth-store";
 import { ApiError, getErrorMessage } from "@/services/api";
 import "./career.css";
@@ -16,23 +18,31 @@ import "./apply-dialog.css";
 interface Props {
   jobId: string; open: boolean; onOpenChange(open: boolean): void; onApplied(application: ApplicationDetail): void;
   jobTitle?: string; companyName?: string; returnFocus?: RefObject<HTMLElement | null>;
+  source: ApplicationSource;
+  cvReturn?: { coverLetter: string; selectedCvId: string; createdCvId?: string } | null;
 }
 export function ApplyDialog(props: Props) {
   const token = useAuthStore(state => state.token);
-  return <ApplyDialogSession key={`${token}:${props.jobId}`} {...props} />;
+  return <ApplyDialogSession key={`${token}:${props.jobId}:${props.cvReturn?.createdCvId ?? (props.cvReturn ? "draft" : "")}`} {...props} />;
 }
-function ApplyDialogSession({ jobId, open, onOpenChange, onApplied, jobTitle, companyName, returnFocus }: Props) {
+function ApplyDialogSession({ jobId, open, onOpenChange, onApplied, jobTitle, companyName, returnFocus, source, cvReturn }: Props) {
   const [cvBusy, setCvBusy] = useState(false);
   const [token] = useState(() => useAuthStore.getState().token);
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const current = () => mounted.current && token === useAuthStore.getState().token;
   const [cvId, setCvId] = useState("");
-  const [coverLetter, setCoverLetter] = useState("");
+  const [coverLetter, setCoverLetter] = useState(cvReturn?.coverLetter ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const submitting = useRef(false);
+  const client = useQueryClient();
+
+  function applied(application: ApplicationDetail) {
+    void client.invalidateQueries({ queryKey: ["candidate-applications"] });
+    onApplied(application);
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -40,7 +50,7 @@ function ApplyDialogSession({ jobId, open, onOpenChange, onApplied, jobTitle, co
     submitting.current = true; setBusy(true); setError("");
     try {
       const result = await applicationService.apply(jobId, { cvId, coverLetter });
-      if (current()) onApplied(result);
+      if (current()) applied(result);
     } catch (err) {
       if (!current()) return;
       setError(getErrorMessage(err, "Không gửi được đơn. Vui lòng thử lại."));
@@ -56,7 +66,7 @@ function ApplyDialogSession({ jobId, open, onOpenChange, onApplied, jobTitle, co
         const result = await applicationService.list({ page, size: 100 });
         if (!current()) return;
         const existing = result.items.find(a => a.jobId === jobId && a.status !== "REJECTED" && a.status !== "WITHDRAWN");
-        if (existing) { const detail = await applicationService.detail(existing.id); if (current()) onApplied(detail); return; }
+        if (existing) { const detail = await applicationService.detail(existing.id); if (current()) applied(detail); return; }
         if (page * 100 >= result.total) break;
         page++;
       }
@@ -85,7 +95,9 @@ function ApplyDialogSession({ jobId, open, onOpenChange, onApplied, jobTitle, co
         </div>
         <form onSubmit={submit}>
           <div className="career-dialog-body">
-          {open && <ApplicationCvPicker value={cvId} onChange={setCvId} disabled={busy || uncertain} onBusyChange={setCvBusy} />}
+          {open && <ApplicationCvPicker value={cvId} onChange={setCvId} disabled={busy || uncertain} onBusyChange={setCvBusy}
+            initialSystemCvId={cvReturn?.createdCvId ?? cvReturn?.selectedCvId} systemCvsHref={applicationCvsHref(jobId)}
+            onVisitSystemCvs={() => rememberApplication(jobId, source, coverLetter, cvId)} />}
           <div><label htmlFor="application-letter">Thư giới thiệu</label>
             <textarea id="application-letter" rows={5} maxLength={5000} value={coverLetter} onChange={e => setCoverLetter(e.target.value)} disabled={busy || cvBusy} aria-describedby="application-letter-help" placeholder="Giới thiệu ngắn về bạn và lý do phù hợp với vị trí…" />
             <p id="application-letter-help" className="career-field-help text-right">{coverLetter.length}/5.000 ký tự · Không bắt buộc</p>

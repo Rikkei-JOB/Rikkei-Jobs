@@ -76,6 +76,16 @@ test("HR mobile navigation dismisses on route change and fits 360px", async ({ p
   await page.getByRole("navigation", { name: "Menu HR di động" }).getByRole("link", { name: "Tin tuyển dụng" }).click();
   await expect(page).toHaveURL(/\/hr\/jobs/);
   await expect(page.getByRole("navigation", { name: "Menu HR di động" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Frontend Developer", exact: true })).toBeVisible();
+  const list = page.getByRole("region", { name: "Danh sách tin tuyển dụng" });
+  for (const width of [375, 360]) {
+    await page.setViewportSize({ width, height: 812 });
+    expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (process.env.NT11_EVIDENCE === "1") {
+      await page.screenshot({ path: `../docs/api/screenshots/NT-11/hr-data-${width}.jpg`, fullPage: true, animations: "disabled", quality: 84 });
+    }
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 

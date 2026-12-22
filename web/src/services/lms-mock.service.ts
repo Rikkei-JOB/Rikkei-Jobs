@@ -1,5 +1,5 @@
 import { api } from "@/services/api";
-import type { MockLmsUser } from "@/interface/auth";
+import type { MockLmsUser, SsoResult } from "@/interface/auth";
 
 /**
  * Chỉ dùng khi phát triển (NEXT_PUBLIC_LMS_MOCK=true). Danh sách khớp mock/data.json; vé được backend xin từ mock
@@ -15,6 +15,8 @@ export const MOCK_LMS_USERS: MockLmsUser[] = [
 ];
 
 export const lmsMockService = {
+  signIn: async (lmsUserId: string, password: string) =>
+    (await api.post<SsoResult>("/auth/demo/sso", { lmsUserId, password })).data,
   issueTicket: async (lmsUserId: string) =>
     (await api.post<{ ticket: string; issuedAt: string }>("/auth/dev/sso-ticket", { lmsUserId })).data.ticket,
 };

@@ -44,7 +44,7 @@ public class LoginServiceImpl implements LoginService {
     @Transactional(noRollbackFor = ApiException.class)
     public User authenticate(String email, String password) {
         Instant now = clock.instant();
-        User user = userRepository.findByEmail(email.trim().toLowerCase()).orElse(null);
+        User user = userRepository.lockByEmail(email.trim().toLowerCase(java.util.Locale.ROOT)).orElse(null);
 
         if (user == null || user.getPasswordHash() == null) {
             passwordEncoder.matches(password, dummyHash);
@@ -53,6 +53,9 @@ public class LoginServiceImpl implements LoginService {
 
         // Đang bị khoá: từ chối cả khi nhập đúng mật khẩu.
         if (user.isLockedAt(now)) {
+            if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+                throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
+            }
             throw locked(user, now);
         }
         // Hết thời gian khoá: đếm lại từ 0.

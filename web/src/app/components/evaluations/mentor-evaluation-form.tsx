@@ -7,7 +7,7 @@ import { ArrowLeft, CalendarClock, ChevronDown, GraduationCap } from "lucide-rea
 import { cn } from "cn";
 import { EvaluationForm, EvaluationStatusBadge, type EvaluationFormSource } from "@/app/components/evaluations/evaluation-form";
 import { PersonAvatar, TaskDue } from "@/app/components/evaluations/evaluation-task-parts";
-import { LEVEL_CONFIG } from "@/app/components/skills/skill-profile";
+import { LEVEL_CONFIG } from "@/app/components/skills/level-config";
 import { Button } from "@/app/components/ui/button";
 import { levelOfScore } from "@/config/course-level";
 import { getErrorMessage } from "@/services/api";
@@ -20,9 +20,8 @@ export function MentorEvaluationForm({ evaluationId }: { evaluationId: string })
   const client = useQueryClient();
   const candidate = useEvaluationCandidate(evaluationId);
   const internships = useEvaluationTasks("INTERNSHIP");
-  const interviews = useEvaluationTasks("INTERVIEW");
-  const task = [...(internships.data?.items ?? []), ...(interviews.data?.items ?? [])]
-    .find((item) => item.evaluationId === evaluationId);
+  const task = internships.data?.items
+    ?.find((item) => item.evaluationId === evaluationId);
   const name = candidate.data?.candidateName ?? task?.candidateName;
   const source = useMemo<EvaluationFormSource>(() => ({
     load: (signal) => evaluationService.get(evaluationId, signal),

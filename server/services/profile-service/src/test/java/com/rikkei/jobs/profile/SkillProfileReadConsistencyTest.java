@@ -3,7 +3,6 @@ package com.rikkei.jobs.profile;
 import com.rikkei.jobs.profile.dto.VerifiedSkillRecord;
 import com.rikkei.jobs.profile.entity.MappingSource;
 import com.rikkei.jobs.profile.repository.SkillScoreRepository;
-import com.rikkei.jobs.profile.service.SkillProfileAccessService;
 import com.rikkei.jobs.profile.service.SkillProfileService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -35,7 +34,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import(SkillProfileReadConsistencyTest.ScoreQueryPauseConfiguration.class)
 class SkillProfileReadConsistencyTest {
     @Autowired SkillProfileService core;
-    @Autowired SkillProfileAccessService access;
     @Autowired ScoreQueryPause pause;
 
     @Test
@@ -46,7 +44,7 @@ class SkillProfileReadConsistencyTest {
 
         ExecutorService reader = Executors.newSingleThreadExecutor(r -> new Thread(r, "hs01-snapshot-reader"));
         try {
-            var pending = reader.submit(() -> access.getSkills(user, user));
+            var pending = reader.submit(() -> core.getSkills(user));
             if (!pause.scoreRead.await(10, TimeUnit.SECONDS)) {
                 pending.get(1, TimeUnit.SECONDS);
                 throw new IllegalStateException("Reader did not reach the score query");

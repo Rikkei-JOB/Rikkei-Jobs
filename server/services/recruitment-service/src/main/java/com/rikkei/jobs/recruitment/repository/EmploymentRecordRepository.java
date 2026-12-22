@@ -8,5 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface EmploymentRecordRepository extends JpaRepository<EmploymentRecord, UUID> {
     Optional<EmploymentRecord> findByApplicationId(UUID applicationId);
+    List<EmploymentRecord> findByApplicationIdInAndConfirmedAtIsNotNull(List<UUID> applicationIds);
     List<EmploymentRecord> findByUserIdOrderByStartDateDesc(UUID userId);
 }

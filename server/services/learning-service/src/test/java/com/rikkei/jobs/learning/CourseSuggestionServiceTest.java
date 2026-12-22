@@ -323,6 +323,37 @@ class CourseSuggestionServiceTest {
         verify(gapService).analyze(userId, AUTH, null);
     }
 
+    // ---- suggestionsFor (DT-03 dùng lại kết quả phân tích đã có) ----
+
+    @Test
+    void suggestionsForDoesNotCallGapAnalysis() {
+        GapAnalysisResponse gap = new GapAnalysisResponse(target, 0, List.of(gapItem(SKILL_X, "A", "10")));
+        when(mappingRepo.findBySkillIdIn(anyCollection()))
+                .thenReturn(List.of(mapping(SKILL_X, "C1", SkillLevel.BASIC, SkillLevel.GOOD)));
+        when(lmsClient.courses()).thenReturn(List.of(lmsCourse("C1", "Một")));
+
+        CourseSuggestionResponse response = service.suggestionsFor(userId, gap);
+
+        assertThat(response.items()).hasSize(1);
+        verifyNoInteractions(gapService);
+    }
+
+    @Test
+    void suggestionsForMatchesSuggestionsForSameGap() {
+        GapAnalysisResponse gap = new GapAnalysisResponse(
+                target, 0, List.of(gapItem(SKILL_X, "A", "10"), gapItem(SKILL_Y, "B", "50")));
+        when(gapService.analyze(userId, AUTH, null)).thenReturn(gap);
+        when(mappingRepo.findBySkillIdIn(anyCollection())).thenReturn(List.of(
+                mapping(SKILL_X, "C1", SkillLevel.BASIC, SkillLevel.GOOD),
+                mapping(SKILL_Y, "C2", SkillLevel.BASIC, SkillLevel.GOOD)));
+        when(lmsClient.courses()).thenReturn(List.of(lmsCourse("C1", "Một"), lmsCourse("C2", "Hai")));
+
+        CourseSuggestionResponse viaSuggestions = service.suggestions(userId, AUTH);
+        CourseSuggestionResponse viaSuggestionsFor = service.suggestionsFor(userId, gap);
+
+        assertThat(viaSuggestionsFor).isEqualTo(viaSuggestions);
+    }
+
     // ---- Lỗi ----
 
     @Test

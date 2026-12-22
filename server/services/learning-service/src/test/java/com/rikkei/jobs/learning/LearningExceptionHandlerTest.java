@@ -49,6 +49,27 @@ class LearningExceptionHandlerTest {
                 .andExpect(jsonPath("$.message").value("Bạn đã ghi danh khoá học này"));
     }
 
+    @Test
+    void returns409WhenLearningPathActiveThrown() throws Exception {
+        mvc.perform(get("/path-active"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("LEARNING_PATH_ACTIVE"));
+    }
+
+    @Test
+    void returns409WhenNoLearningStepsThrown() throws Exception {
+        mvc.perform(get("/no-steps"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NO_LEARNING_STEPS"));
+    }
+
+    @Test
+    void returns404WhenLearningPathNotFoundThrown() throws Exception {
+        mvc.perform(get("/path-not-found"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("LEARNING_PATH_NOT_FOUND"));
+    }
+
     @RestController
     static class ThrowingController {
 
@@ -66,6 +87,21 @@ class LearningExceptionHandlerTest {
         @GetMapping("/already-enrolled")
         String alreadyEnrolled() {
             throw new LearningException(LearningErrorCode.ALREADY_ENROLLED);
+        }
+
+        @GetMapping("/path-active")
+        String pathActive() {
+            throw new LearningException(LearningErrorCode.LEARNING_PATH_ACTIVE);
+        }
+
+        @GetMapping("/no-steps")
+        String noSteps() {
+            throw new LearningException(LearningErrorCode.NO_LEARNING_STEPS);
+        }
+
+        @GetMapping("/path-not-found")
+        String pathNotFound() {
+            throw new LearningException(LearningErrorCode.LEARNING_PATH_NOT_FOUND);
         }
     }
 }
