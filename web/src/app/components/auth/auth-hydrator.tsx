@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import { useAuthStore } from "@/hooks/use-auth-store"
+import { storedReference, useAuthStore } from "@/hooks/use-auth-store"
 import { useQueryClient } from "@tanstack/react-query"
 
 /** Nạp phiên đăng nhập từ localStorage sau khi trang đã mount (đặt một lần trong root layout). */
@@ -10,11 +10,13 @@ export function AuthHydrator() {
   useEffect(() => {
     useAuthStore.persist.rehydrate()
     function syncSession() {
-      let saved: { token?: string | null; user?: unknown } | null
+      let saved: Parameters<typeof storedReference>[0]
       try { saved = JSON.parse(localStorage.getItem("rikkei-jobs-auth") ?? "null")?.state ?? null }
       catch { saved = null }
       const current = useAuthStore.getState()
-      if ((saved?.token ?? null) === current.token && JSON.stringify(saved?.user ?? null) === JSON.stringify(current.user)) return
+      const reference = storedReference(saved)
+      if (current.token && !current.token.startsWith("web-") && !reference && !storedReference(current)) return
+      if (reference === current.token && JSON.stringify(saved?.user ?? null) === JSON.stringify(current.user)) return
       // Drop account-bound reads before mounting UI for the new persisted session.
       client.clear()
       if (saved) useAuthStore.persist.rehydrate()

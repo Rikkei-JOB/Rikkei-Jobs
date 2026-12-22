@@ -1,5 +1,7 @@
 package com.rikkei.jobs.profile.service.admin;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.profile.config.SyncProperties;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.ChangeLogView;
 import com.rikkei.jobs.profile.dto.admin.AdminDtos.ExternalChange;
@@ -99,7 +101,7 @@ public class ChangeLogService {
         Instant start = from == null ? null : from.atStartOfDay(zone).toInstant();
         Instant end = to == null ? null : to.plusDays(1).atStartOfDay(zone).toInstant();
         String key = entityId == null || entityId.isBlank() ? null : entityId.strip();
-        Page<ChangeLog> result = logs.search(entity, key, start, end, PageRequest.of(page - 1, size,
+        Page<ChangeLog> result = logs.search(entity, key, start, end, PageRequest.of(PageBounds.index(page, size), size,
                 org.springframework.data.domain.Sort.by("createdAt").descending().and(
                         org.springframework.data.domain.Sort.by("id"))));
         return new PageView<>(result.getContent().stream().map(ChangeLogService::view).toList(),

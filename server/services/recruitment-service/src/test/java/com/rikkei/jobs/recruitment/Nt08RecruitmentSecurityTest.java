@@ -91,7 +91,6 @@ class Nt08RecruitmentSecurityTest extends ContactIntegrationSupport {
     @Test
     void othersCannotReachAnApplication() throws Exception {
         UUID id = apply();
-        // Ứng viên khác xem đơn đang nhận 403 thay vì 404: BUG-02, tái hiện ở Nt08RecruitmentKnownBugsTest.
         String otherHr = token(UUID.randomUUID(), Role.HR, UUID.randomUUID());
         mvc.perform(get("/recruitment/applications/" + id).header("Authorization", otherHr))
             .andExpect(status().isNotFound());

@@ -1,5 +1,7 @@
 package com.rikkei.jobs.company.service.impl;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.dto.response.PageResponse;
 import com.rikkei.jobs.company.config.exception.CompanyErrorCode;
@@ -60,7 +62,7 @@ public class ShortlistServiceImpl implements ShortlistService {
     public PageResponse<ShortlistEntryResponse> list(UUID hrUserId, UUID jobId, int page, int size) {
         UUID ownJob = ownJob(companies.findMine(hrUserId), jobId);
         Page<Shortlist> found = shortlists.findByJobId(ownJob,
-            PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
+            PageRequest.of(PageBounds.index(page, size), size, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
         List<ShortlistEntryResponse> items = found.getContent().stream()
             .map(s -> new ShortlistEntryResponse(s.getUserId(), s.getNote(), s.getCreatedAt()))
             .toList();

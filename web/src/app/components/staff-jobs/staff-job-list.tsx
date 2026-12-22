@@ -60,7 +60,7 @@ function StaffJobListContent() {
   const summary = useStaffJobSummary();
   const list = useStaffJobs({ status: tab === "ALL" ? undefined : tab, q, page, size: PAGE_SIZE });
   const lastPage = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.size)) : 1;
-  const count = (key: StaffJobStatus | "ALL") => summary.data ? (key === "ALL" ? summary.data.total : summary.data.byStatus[key]) : undefined;
+  const count = (key: StaffJobStatus | "ALL") => summary.data ? (key === "ALL" ? summary.data.total : summary.data.byStatus?.[key]) : undefined;
 
   return <div className="sjr space-y-5">
     <TaskBanner eyebrow="Kiểm duyệt nội dung" title="Duyệt JD" illustration="applications" compact
@@ -75,16 +75,20 @@ function StaffJobListContent() {
 
     <div className="sjr-toolbar">
       <label className="sjr-search"><Search aria-hidden="true" /><span className="sr-only">Tìm JD</span>
-        <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Tìm theo tiêu đề, vị trí hoặc tên công ty" /></label>
+        <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Tìm tiêu đề, vị trí, công ty" /></label>
       {tab === "PENDING" && <p className="sjr-note">Xếp theo thời gian gửi, JD gửi sớm nhất ở trên cùng.</p>}
     </div>
 
     {list.error ? <div role="alert" className="sjr-empty"><AlertCircle aria-hidden="true" /><p>{getErrorMessage(list.error)}</p>
         <Button variant="outline" onClick={() => list.refetch()}>Thử lại</Button></div>
-      : list.isPending ? <div className="space-y-3" role="status" aria-label="Đang tải">{[0, 1, 2].map(i => <div key={i} className="h-20 rounded-xl bg-muted motion-safe:animate-pulse" />)}</div>
+      : list.isPending ? <div className="space-y-3" role="status" aria-label="Đang tải">{[0, 1, 2].map(i => <div key={i} className="h-20 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />)}</div>
       : list.data.items.length === 0 ? <div className="sjr-empty"><ClipboardCheck aria-hidden="true" />
           <h2>{q ? "Không có JD khớp từ khoá" : tab === "PENDING" ? "Không còn JD chờ duyệt" : "Chưa có JD ở trạng thái này"}</h2>
-          <p>{tab === "PENDING" && !q ? "Khi doanh nghiệp gửi JD mới, JD sẽ xuất hiện tại đây." : "Thử đổi bộ lọc hoặc từ khoá."}</p></div>
+          <p>{tab === "PENDING" && !q ? "Khi doanh nghiệp gửi JD mới, JD sẽ xuất hiện tại đây." : "Thử đổi bộ lọc hoặc từ khoá."}</p>
+          {q || tab !== "ALL" ? (
+            <Button variant="outline" onClick={() => { setSearch(""); navigate({ status: "ALL", page: 1, q: "" }); }}>Xem tất cả tin</Button>
+          ) : <Button variant="outline" onClick={() => void list.refetch()}>Làm mới</Button>}
+        </div>
       : <>
         <div className="sjr-table-wrap" aria-busy={list.isPlaceholderData}>
           <table className="sjr-table">

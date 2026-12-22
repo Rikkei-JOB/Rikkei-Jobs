@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.rikkei.jobs.identity.config.DevDataSeeder;
 import com.rikkei.jobs.identity.controller.DevSsoController;
+import com.rikkei.jobs.identity.controller.DemoSsoController;
 import com.rikkei.jobs.identity.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,7 @@ class DevFeaturesDefaultOffTest {
     @Test
     void devTicketEndpointIsNotRegisteredByDefault() throws Exception {
         assertThat(context.getBeansOfType(DevSsoController.class)).isEmpty();
+        assertThat(context.getBeansOfType(DemoSsoController.class)).isEmpty();
         mvc.perform(post("/auth/dev/sso-ticket")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"lmsUserId\":\"lms-sv-001\"}"))

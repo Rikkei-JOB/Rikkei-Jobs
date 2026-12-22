@@ -1,5 +1,7 @@
 package com.rikkei.jobs.company.service.impl;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.dto.response.PageResponse;
@@ -49,7 +51,7 @@ public class CompanyHistoryServiceImpl implements CompanyHistoryService {
             throw new ResourceNotFoundException("Không tìm thấy công ty");
         }
         Sort sort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
-        Page<CompanyAction> result = actionRepository.findByCompanyId(companyId, PageRequest.of(page - 1, size, sort));
+        Page<CompanyAction> result = actionRepository.findByCompanyId(companyId, PageRequest.of(PageBounds.index(page, size), size, sort));
 
         List<UUID> jobIds = result.getContent().stream().map(CompanyAction::getTargetId)
                 .filter(Objects::nonNull).distinct().toList();

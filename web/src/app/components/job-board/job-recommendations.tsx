@@ -30,7 +30,10 @@ export function JobRecommendations() {
       {query.isPending ? (
         <div className="jb-grid jb-grid-3" role="status" aria-label="Đang tải gợi ý">{[0, 1, 2].map((i) => <div key={i} className="jb-skeleton" />)}</div>
       ) : query.error || refresh.error ? (
-        <p className="jb-empty" role="alert">Chưa thể tải gợi ý việc làm. Vui lòng thử lại sau.</p>
+        <p className="jb-empty" role="alert">Chưa thể tải gợi ý việc làm.{" "}
+          <button type="button" className="jb-link" disabled={busy}
+            onClick={() => refresh.error ? refresh.mutate() : void query.refetch()}>Thử lại</button>
+        </p>
       ) : items.length === 0 ? (
         <p className="jb-empty">Chưa có việc làm phù hợp. Hãy <Link href="/candidate/profile" className="jb-link">bổ sung hồ sơ năng lực</Link> để nhận gợi ý.</p>
       ) : (

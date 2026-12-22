@@ -1,5 +1,7 @@
 package com.rikkei.jobs.profile.service.admin;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.common.config.exception.BadRequestException;
 import com.rikkei.jobs.common.config.exception.ConflictException;
 import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
@@ -94,7 +96,7 @@ public class DataReportService {
         if (size < 1 || size > 100) {
             throw new FieldValidationException("size", "size phải từ 1 đến 100");
         }
-        PageRequest pageable = PageRequest.of(page - 1, size, Sort.by("createdAt").descending().and(Sort.by("id")));
+        PageRequest pageable = PageRequest.of(PageBounds.index(page, size), size, Sort.by("createdAt").descending().and(Sort.by("id")));
         Page<DataReport> result = status == null ? reports.findAll(pageable) : reports.findAllByStatus(status, pageable);
         return new PageView<>(views(result.getContent(), true), result.getTotalElements(), page, size);
     }

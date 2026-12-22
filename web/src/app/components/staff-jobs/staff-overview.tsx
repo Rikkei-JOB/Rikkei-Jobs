@@ -1,5 +1,6 @@
 "use client";
 
+import { ListError } from "@/app/components/ui/list-feedback";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Building2, CheckCircle2, ClipboardList, FileCheck2, Inbox, RefreshCw, UserSearch, Users, XCircle } from "lucide-react";
@@ -74,7 +75,8 @@ export function StaffOverview() {
     <div className="sov-columns">
       <section className="sjr-panel" aria-label="JD chờ duyệt">
         <div className="sov-panel-head"><h2>JD chờ duyệt</h2><Link href="/staff/jobs" className="sjr-open">Tất cả<ArrowRight aria-hidden="true" /></Link></div>
-        {pendingJobs.isPending ? <div className="h-40 rounded-xl bg-muted motion-safe:animate-pulse" />
+        {pendingJobs.isPending ? <div className="h-40 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />
+            : pendingJobs.error ? <ListError error={pendingJobs.error} pending={pendingJobs.isFetching} retry={() => void pendingJobs.refetch()} />
           : !pendingJobs.data?.items.length ? <p className="sov-empty"><Inbox aria-hidden="true" />Không có JD nào đang chờ duyệt.</p>
           : <ul className="sov-list">{pendingJobs.data.items.map(job => {
               const deadline = deadlineText(job.deadline, now);
@@ -87,8 +89,8 @@ export function StaffOverview() {
 
       <section className="sjr-panel" aria-label="Hồ sơ chờ duyệt">
         <div className="sov-panel-head"><h2>Hồ sơ chờ duyệt</h2><Link href="/staff/profile-reviews" className="sjr-open">Tất cả<ArrowRight aria-hidden="true" /></Link></div>
-        {reviews.isPending ? <div className="h-40 rounded-xl bg-muted motion-safe:animate-pulse" />
-          : reviews.error ? <p className="sov-empty">Chưa tải được hàng chờ hồ sơ.</p>
+        {reviews.isPending ? <div className="h-40 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />
+            : reviews.error ? <ListError error={reviews.error} pending={reviews.isFetching} retry={() => void reviews.refetch()} />
           : !reviews.data?.items.length ? <p className="sov-empty"><Inbox aria-hidden="true" />Không có hồ sơ nào đang chờ duyệt.</p>
           : <ul className="sov-list">{reviews.data.items.slice(0, 5).map(row => <li key={row.userId}><Link href={`/staff/profile-reviews/${row.userId}`}>
               <span className="min-w-0"><strong>{row.fullName}</strong><small>{[row.classCode, row.courseName].filter(Boolean).join(" · ")}</small></span>

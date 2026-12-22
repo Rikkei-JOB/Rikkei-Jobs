@@ -65,7 +65,7 @@ public class IdentitySecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/auth/sso", "/auth/login", "/auth/forgot-password", "/auth/reset-password",
-                                "/auth/dev/sso-ticket").permitAll()
+                                "/auth/dev/sso-ticket", "/auth/demo/sso").permitAll()
                         // /internal/** không dùng JWT: InternalKeyFilter kiểm tra X-Internal-Key.
                         .requestMatchers(InternalKeyFilter.INTERNAL_PATTERN).permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()

@@ -15,8 +15,54 @@ tags:
   - name: internal
     description: API nội bộ cho company-service (DN-01, DN-05, DN-07 khoá theo công ty). Không đi qua gateway - gọi thẳng http://localhost:8081, bảo vệ bằng header X-Internal-Key.
 paths:
+  /auth/session/status:
+    get:
+      tags: [auth]
+      summary: Check the current account and token revocation version
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Current session }
+        '401': { description: Missing, expired or revoked token }
+        '403': { description: Account cannot access this resource }
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Clear the secure browser cookie at the gateway
+      description: Requires the web reference in Authorization and its matching __Host-rikkei cookie.
+      security: [{ bearerAuth: [], browserSession: [] }]
+      responses:
+        '204': { description: Browser cookie expired }
+        '401': { description: Missing or invalid browser session }
+  /auth/demo/sso:
+    post:
+      tags: [auth]
+      summary: Sign in with a configured demo account
+      description: Available only when the demo password hash is configured. The administrator uses a separate password.
+      parameters:
+        - $ref: '#/components/parameters/WebSession'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lmsUserId, password]
+              properties:
+                lmsUserId: { type: string, example: lms-sv-001 }
+                password: { type: string, format: password, maxLength: 72, writeOnly: true }
+      responses:
+        '200':
+          description: Session returned. In web mode accessToken contains a reference paired with an HttpOnly cookie.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SsoResponse' }
+        '400': { description: Invalid demo account or request }
+        '401': { description: Invalid credentials }
+        '404': { description: Demo disabled }
   /auth/sso:
     post:
+      parameters:
+        - $ref: '#/components/parameters/WebSession'
       tags: [auth]
       summary: Exchange an LMS SSO ticket for an access token
       description: Ticket is single-use and valid 60 seconds from its issuedAt. Creates the user on first login.
@@ -43,6 +89,8 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
   /auth/login:
     post:
+      parameters:
+        - $ref: '#/components/parameters/WebSession'
       tags: [auth]
       summary: HR sign-in
       requestBody:
@@ -73,6 +121,8 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
   /auth/change-password:
     post:
+      parameters:
+        - $ref: '#/components/parameters/WebSession'
       tags: [auth]
       summary: Change password (clears must_change_password)
       security: [{ bearerAuth: [] }]
@@ -490,7 +540,17 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 components:
+  parameters:
+    WebSession:
+      name: X-Web-Session
+      in: header
+      description: Set to 1 for a same-origin HTTPS session. Use the returned reference as bearer with the Secure HttpOnly cookie.
+      schema: { type: string, enum: ['1'] }
   securitySchemes:
+    browserSession:
+      type: apiKey
+      in: cookie
+      name: __Host-rikkei
     internalKey:
       type: apiKey
       in: header

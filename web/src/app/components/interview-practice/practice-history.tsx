@@ -1,13 +1,12 @@
 "use client";
 
+import { ListEmpty, ListError, ListLoading } from "@/app/components/ui/list-feedback";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
-import { Alert } from "@/app/components/ui/alert";
 import { PracticeJobForm } from "@/app/components/interview-practice/practice-job-form";
 import { BADGE, ITEM_CARD, META, SECTION_TITLE, TONE } from "@/app/components/profile/display";
 import { usePracticeHistory, useStartPractice } from "@/hooks/use-interview-practice";
-import { getErrorMessage } from "@/services/api";
 
 export const PRACTICE_STATUS = {
   IN_PROGRESS: { label: "Đang luyện", tone: TONE.warning },
@@ -37,9 +36,12 @@ export function PracticeHistory() {
 
     <section aria-labelledby="practice-history" className="space-y-3">
       <h2 id="practice-history" className={SECTION_TITLE}>Lịch sử luyện</h2>
-      {history.isPending && <p role="status" className={META}>Đang tải…</p>}
-      {history.isError && <Alert variant="destructive">{getErrorMessage(history.error, "Không tải được lịch sử.")}</Alert>}
-      {history.data?.length === 0 && <p className={META}>Bạn chưa luyện buổi nào.</p>}
+      {history.isPending ? <ListLoading /> : history.isError ? (
+        <ListError error={history.error} pending={history.isFetching} retry={() => void history.refetch()} />
+      ) : history.data.length === 0 ? (
+        <ListEmpty action={<a href="#practice-start" className="font-semibold text-primary underline">Chọn tin để bắt đầu luyện</a>}>Bạn chưa luyện buổi nào.</ListEmpty>
+      ) : null}
+
       <ul className="space-y-2">
         {history.data?.map(p => <li key={p.id}>
           <Link href={`/candidate/interview-practice/${p.id}`} className={`${ITEM_CARD} flex items-center justify-between gap-3 p-4`}>

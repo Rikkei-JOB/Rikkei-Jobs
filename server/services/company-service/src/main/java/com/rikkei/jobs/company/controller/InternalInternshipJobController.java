@@ -1,5 +1,7 @@
 package com.rikkei.jobs.company.controller;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.company.entity.*;
 import com.rikkei.jobs.company.repository.*;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
@@ -45,7 +47,7 @@ public class InternalInternshipJobController {
             companyIds.select(company.get("id")).where(cb.like(cb.lower(company.get("name")),pattern,'!'));
             return cb.and(eligible,cb.or(cb.like(cb.lower(root.get("title")),pattern,'!'),root.get("companyId").in(companyIds)));
         },
-            PageRequest.of(page - 1, size, Sort.by("title", "id")));
+            PageRequest.of(PageBounds.index(page, size), size, Sort.by("title", "id")));
         return new ContextPage(contexts(result.getContent()), result.getTotalElements(), page, size);
     }
 

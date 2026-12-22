@@ -98,13 +98,14 @@ function EvaluationTaskListContent() {
         </div>
       ) : isPending ? (
         <div role="status" aria-label="Đang tải" className="space-y-3">
-          {[0, 1, 2].map((row) => <div key={row} className="h-16 rounded-xl bg-muted motion-safe:animate-pulse" />)}
+          {[0, 1, 2].map((row) => <div key={row} className="h-16 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />)}
         </div>
       ) : all.length === 0 ? (
         <div className="hr-surface py-12 text-center">
           <ClipboardCheck className="mx-auto mb-4 size-9 text-[var(--brand)]" aria-hidden="true" />
           <h2 className="text-lg font-semibold">Bạn chưa phụ trách thực tập sinh nào.</h2>
           <p className="hr-description">Khi bạn được phân công, người cần đánh giá sẽ xuất hiện tại đây.</p>
+          <Button variant="outline" className="mt-3" onClick={() => void refetch()}>Kiểm tra phân công</Button>
         </div>
       ) : (
         <>

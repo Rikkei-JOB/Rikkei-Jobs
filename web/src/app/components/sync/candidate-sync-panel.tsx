@@ -1,5 +1,6 @@
 "use client";
 
+import { ListError, ListLoading } from "@/app/components/ui/list-feedback";
 import * as React from "react";
 import { RefreshCw, Search } from "lucide-react";
 import { Alert } from "@/app/components/ui/alert";
@@ -31,7 +32,7 @@ export function CandidateSyncPanel({
 }) {
   const [query, setQuery] = React.useState("");
   const debounced = useDebounced(query.trim(), 300);
-  const { data: candidates, error, isPending } = useSyncCandidates(debounced);
+  const { data: candidates, error, isPending, refetch, isFetching } = useSyncCandidates(debounced);
   const syncUser = useSyncUser();
   const [results, setResults] = React.useState<Record<string, SyncRun | { failure: string }>>({});
 
@@ -60,16 +61,18 @@ export function CandidateSyncPanel({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ví dụ: Nguyễn Văn An, candidate1@..., lms-sv-001"
+            placeholder="Tên, email hoặc mã LMS"
             aria-label="Tìm ứng viên"
-            className="pl-7"
+            className="pl-8!"
           />
         </div>
 
-        {error ? <Alert variant="destructive">{getErrorMessage(error)}</Alert> : null}
-        {isPending ? <p className="text-xs text-muted-foreground">Đang tải...</p> : null}
-        {candidates && candidates.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Không tìm thấy ứng viên.</p>
+        {error ? <ListError error={error} pending={isFetching} retry={() => void refetch()} /> : null}
+        {isPending ? <ListLoading /> : null}
+        {!error && candidates && candidates.length === 0 ? (
+          <p className="text-xs text-muted-foreground">Không tìm thấy ứng viên.{" "}
+            {query ? <Button type="button" variant="link" onClick={() => setQuery("")}>Xóa tìm kiếm</Button> : "Thử tìm theo email hoặc mã LMS."}
+          </p>
         ) : null}
 
         <ul className="divide-y divide-border/60">

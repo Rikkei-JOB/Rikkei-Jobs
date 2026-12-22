@@ -83,8 +83,11 @@ export function AdminTemplates() {
     </div>
 
     {templates.error ? <div role="alert" className="adm-panel adm-panel-body"><p>{errorText(templates.error)}</p><Button variant="outline" className="mt-3" onClick={() => templates.refetch()}>Thử lại</Button></div>
-      : templates.isPending ? <div className="h-64 rounded-xl bg-muted motion-safe:animate-pulse" role="status" aria-label="Đang tải" />
-      : visible.length === 0 ? <p className="adm-empty adm-panel px-5"><Inbox aria-hidden="true" />Chưa có mẫu phiếu nào.</p>
+      : templates.isPending ? <div className="h-64 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" role="status" aria-label="Đang tải" />
+      : visible.length === 0 ? <p className="adm-empty flex-wrap adm-panel px-5"><Inbox aria-hidden="true" />Chưa có mẫu phiếu nào.{" "}
+          {context ? <Button variant="link" onClick={() => setContext("")}>Xem tất cả</Button>
+          : <Button variant="link" onClick={() => open({ mode: "create" })}>Tạo mẫu đầu tiên</Button>}
+        </p>
       : <div className="adm-templates">{visible.map(template => <TemplateCard key={template.id} template={template} skillByCode={skillByCode}
           onEdit={() => open({ mode: "edit", template })} onCopy={() => open({ mode: "copy", template })} onDone={done} />)}</div>}
   </div>;

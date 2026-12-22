@@ -1,5 +1,7 @@
 package com.rikkei.jobs.ai.service;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import com.rikkei.jobs.ai.config.AiProperties;
 import com.rikkei.jobs.ai.config.AiProvider;
 import com.rikkei.jobs.ai.dto.response.AiConfigResponse;
@@ -98,7 +100,7 @@ public class AiAdminService {
             spec = spec.and((root, query, cb) -> cb.lessThan(root.get("createdAt"), end));
         }
         Page<AiLog> result = logs.findAll(spec,
-                PageRequest.of(page - 1, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
+                PageRequest.of(PageBounds.index(page, size), size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
         return PageResponse.of(result, result.getContent().stream().map(AiLogResponse::of).toList());
     }
 

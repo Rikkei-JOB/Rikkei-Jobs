@@ -43,7 +43,7 @@ export function HrLoginForm() {
   })
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-3">
+    <form aria-busy={isSubmitting} onSubmit={onSubmit} noValidate className="space-y-3">
       {serverError ? <Alert variant="destructive">{serverError}</Alert> : null}
       <FormField label="Email" htmlFor="hr-email" error={errors.email?.message}>
         <Input
@@ -52,6 +52,8 @@ export function HrLoginForm() {
           autoComplete="username"
           placeholder="hr@congty.com"
           aria-invalid={errors.email ? true : undefined}
+          aria-describedby={errors.email ? "hr-email-error" : undefined}
+          disabled={isSubmitting}
           {...register("email")}
         />
       </FormField>
@@ -60,6 +62,8 @@ export function HrLoginForm() {
           id="hr-password"
           autoComplete="current-password"
           aria-invalid={errors.password ? true : undefined}
+          aria-describedby={errors.password ? "hr-password-error" : undefined}
+          disabled={isSubmitting}
           {...register("password")}
         />
       </FormField>

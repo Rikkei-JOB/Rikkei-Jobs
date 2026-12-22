@@ -1,4 +1,6 @@
 package com.rikkei.jobs.recruitment.service;
+
+import com.rikkei.jobs.common.pagination.PageBounds;
 import com.rikkei.jobs.recruitment.client.*;
 import com.rikkei.jobs.recruitment.config.ContactException;
 import com.rikkei.jobs.recruitment.dto.contact.ContactDtos.*;
@@ -63,7 +65,7 @@ public class ContactRequestService {
     @Transactional(readOnly=true)
     public PageResponse<ContactRequestView> list(ContactRequestStatus status,int page,int size) {
         InterviewQueryService.page(page,size);
-        var result=requests.findFiltered(status,PageRequest.of(page-1,size,Sort.by(Sort.Order.desc("createdAt"),Sort.Order.desc("id"))));
+        var result=requests.findFiltered(status,PageRequest.of(PageBounds.index(page, size), size,Sort.by(Sort.Order.desc("createdAt"),Sort.Order.desc("id"))));
         if(result.isEmpty())return PageResponse.of(result,List.of());
         var companies=new HashSet<UUID>();var users=new ArrayList<UUID>();
         result.forEach(r->{companies.add(r.getCompanyId());if(!users.contains(r.getUserId()))users.add(r.getUserId());});

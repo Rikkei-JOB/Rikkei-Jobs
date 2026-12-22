@@ -1,5 +1,6 @@
 "use client";
 
+import { ListError } from "@/app/components/ui/list-feedback";
 import { useMemo } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -120,7 +121,8 @@ export function HrDashboard() {
       <section className="hrd-panel" aria-labelledby="hrd-interviews">
         <div className="hrd-panel-head"><h2 id="hrd-interviews"><CalendarClock aria-hidden="true" />Phỏng vấn sắp tới</h2><Link href="/hr/interviews" className="hrd-link">Lịch tuần<ArrowRight aria-hidden="true" /></Link></div>
         <div className="hrd-panel-body">
-          {interviews.isPending ? <div className="h-40 rounded-xl bg-muted motion-safe:animate-pulse" />
+          {interviews.isPending ? <div className="h-40 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />
+            : interviews.error ? <ListError error={interviews.error} pending={interviews.isFetching} retry={() => void interviews.refetch()} />
             : !upcoming.length ? <p className="hrd-empty"><Inbox aria-hidden="true" />Chưa có buổi phỏng vấn nào trong 14 ngày tới.</p>
             : <ul className="hrd-list">{upcoming.slice(0, 5).map(item => <li key={item.schedule.id} className="hrd-interview">
                 <span className="hrd-date" data-today={todayKey(now) === new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(new Date(item.schedule.startAt)) || undefined}>
@@ -136,7 +138,8 @@ export function HrDashboard() {
       <section className="hrd-panel" aria-labelledby="hrd-attention">
         <div className="hrd-panel-head"><h2 id="hrd-attention"><AlertTriangle aria-hidden="true" />Tin cần chú ý</h2><Link href="/hr/jobs" className="hrd-link">Tất cả tin<ArrowRight aria-hidden="true" /></Link></div>
         <div className="hrd-panel-body">
-          {rejected.isPending || openJobs.isPending ? <div className="h-40 rounded-xl bg-muted motion-safe:animate-pulse" />
+          {rejected.isPending || openJobs.isPending ? <div className="h-40 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" />
+            : rejected.error || openJobs.error ? <ListError error={rejected.error || openJobs.error} pending={rejected.isFetching || openJobs.isFetching} retry={() => { if (rejected.error) void rejected.refetch(); if (openJobs.error) void openJobs.refetch(); }} />
             : !attention.length ? <p className="hrd-empty"><Inbox aria-hidden="true" />Không có tin nào bị trả lại hoặc sắp hết hạn.</p>
             : <ul className="hrd-list">{attention.map(item => <li key={`${item.kind}-${item.id}`}><Link href={`/hr/jobs/${item.id}`} className="hrd-attention" data-kind={item.kind}>
                 <span className="hrd-icon">{item.kind === "rejected" ? <Undo2 aria-hidden="true" /> : <Clock aria-hidden="true" />}</span>

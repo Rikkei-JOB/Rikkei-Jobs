@@ -1,5 +1,7 @@
 package com.rikkei.jobs.company.service.impl;
 
+import com.rikkei.jobs.common.pagination.PageBounds;
+
 import static com.rikkei.jobs.company.mapper.CompanyMapper.blankToNull;
 
 import com.rikkei.jobs.common.config.exception.BadRequestException;
@@ -181,7 +183,7 @@ public class JobServiceImpl implements JobService {
             throw new BadRequestException("Phân trang không hợp lệ.");
         }
         Company company = companyService.findMine(hrUserId);
-        PageRequest pageable = PageRequest.of(page - 1, size,
+        PageRequest pageable = PageRequest.of(PageBounds.index(page, size), size,
                 Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
         Page<Job> result;
         if (query.isEmpty()) {

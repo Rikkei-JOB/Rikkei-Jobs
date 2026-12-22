@@ -14,7 +14,7 @@ interface JobStatsProps {
 export function JobStats({ summary, active, onSelect }: JobStatsProps) {
   const cards: { status: JobStatus | undefined; label: string; count: number | undefined }[] = [
     { status: undefined, label: "Tất cả", count: summary?.total },
-    ...STATUS_ORDER.map((s) => ({ status: s, label: STATUS_LABEL[s], count: summary?.byStatus[s] })),
+    ...STATUS_ORDER.map((s) => ({ status: s, label: STATUS_LABEL[s], count: summary?.byStatus?.[s] })),
   ]
   return (
     <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">

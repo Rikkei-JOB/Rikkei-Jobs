@@ -3,6 +3,7 @@ import { expect, test, type BrowserContext } from "@playwright/test";
 const first = "96b58c28-a5a7-42da-82ec-2e32ad221473";
 const second = "8942f341-e11c-4ad9-8530-8ec8e279aa75";
 const criterionId = "24d14e1f-aaeb-4d33-aaaa-cf1103aa9ab8";
+const otherReference = "web-00000000-0000-4000-8000-000000000004";
 const tokenA = "a".repeat(43);
 const tokenB = "b".repeat(43);
 const expired = "c".repeat(43);
@@ -23,7 +24,7 @@ async function fixtures(context: BrowserContext, sent = new Set<string>()) {
       const { token } = request.postDataJSON();
       if (token === expired) return respond({ code: "EVALUATION_LINK_EXPIRED" }, 410);
       if (token !== tokenA && token !== tokenB) return respond({ code: "EVALUATION_LINK_INVALID" }, 404);
-      if (request.headers().authorization === "Bearer other-account") {
+      if (request.headers().authorization === "Bearer " + otherReference) {
         return respond({ code: "EVALUATION_ACCOUNT_MISMATCH" }, 409);
       }
       const evaluationId = token === tokenA ? first : second;
@@ -98,11 +99,12 @@ test("gửi rồi mở lại cùng link trong trình duyệt mới ở chế đ�
 
 test("tài khoản khác thấy lỗi và giữ nguyên phiên đăng nhập", async ({ page, context }) => {
   await fixtures(context);
-  await page.addInitScript(() => {
-    localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { token: "other-account", user: null } }));
-  });
+  await page.addInitScript((reference) => {
+    const user = { id: "other-account", role: "MENTOR", fullName: "Mentor khác", email: "mentor@example.test" };
+    localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { reference, user }, version: 0 }));
+  }, otherReference);
   await page.goto("/evaluate/" + tokenA);
   await expect(page.getByRole("main").getByRole("alert")).toContainText("đang đăng nhập bằng tài khoản khác");
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("rikkei-jobs-auth")!).state.token))
-    .toBe("other-account");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("rikkei-jobs-auth")!).state))
+    .toEqual(expect.objectContaining({ reference: otherReference, user: expect.objectContaining({ id: "other-account" }) }));
 });

@@ -1,5 +1,7 @@
 package com.rikkei.jobs.profile.repository;
 
+import static com.rikkei.jobs.profile.util.PublicContactRedactor.redact;
+
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -62,8 +64,8 @@ public class PublicCandidateQueryRepository {
         args.add(limit + 1);
 
         List<PublicCandidate> rows = jdbc.query(sql.toString(), (rs, i) -> new PublicCandidate(
-            rs.getObject("user_id", UUID.class), rs.getString("full_name"), rs.getString("avatar_url"),
-            rs.getString("headline"), rs.getString("program"), rs.getString("class_code"), List.of()),
+            rs.getObject("user_id", UUID.class), redact(rs.getString("full_name")), rs.getString("avatar_url"),
+            redact(rs.getString("headline")), rs.getString("program"), rs.getString("class_code"), List.of()),
             args.toArray());
 
         boolean truncated = rows.size() > limit;
@@ -116,8 +118,8 @@ public class PublicCandidateQueryRepository {
             limit ?
             """;
         List<Change> rows = jdbc.query(sql, (rs, i) -> new Change(rs.getObject("user_id", UUID.class),
-                rs.getTimestamp("changed_at").toInstant(), rs.getBoolean("public_candidate"), rs.getString("full_name"),
-                rs.getString("avatar_url"), rs.getString("headline"), rs.getString("program"), rs.getString("class_code"),
+                rs.getTimestamp("changed_at").toInstant(), rs.getBoolean("public_candidate"), redact(rs.getString("full_name")),
+                rs.getString("avatar_url"), redact(rs.getString("headline")), rs.getString("program"), rs.getString("class_code"),
                 List.of()),
             from, from, from, from, after, limit + 1);
         boolean hasMore = rows.size() > limit;

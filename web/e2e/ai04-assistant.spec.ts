@@ -183,8 +183,13 @@ for (const width of [360, 834, 1440]) {
     await expect(log(page).locator("pre")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     // Trang có thể cắt phần tràn nên đo thêm chính khung chat.
-    const box = (await log(page).boundingBox())!;
-    expect(box.x + box.width).toBeLessThanOrEqual(width);
-    expect(await log(page).evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+    // Khi chuyển từ bản xem trước sang hội thoại đã lưu, vùng log có thể được mount lại.
+    const bounds = await log(page).evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return { width: rect.width, right: rect.right, overflow: element.scrollWidth - element.clientWidth };
+    });
+    expect(bounds.width).toBeGreaterThan(0);
+    expect(bounds.right).toBeLessThanOrEqual(width);
+    expect(bounds.overflow).toBeLessThanOrEqual(0);
   });
 }

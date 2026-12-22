@@ -8,35 +8,52 @@ Mức độ:
 - **TB**: lỗ hổng cần thêm điều kiện mới khai thác được, hoặc sai quy ước làm lộ thông tin gián tiếp.
 - **Thấp**: sai mã lỗi, lỗi 500 với input bất thường.
 
-Lỗi nào có test tự động thì test đó mang tag `nt08-bug`. Mặc định không chạy (pom cha đặt `excludedGroups=nt08-bug`) nên CI vẫn xanh. Chạy riêng:
+Nhóm hồi quy nt08-bug chạy mặc định cùng các test khác. Có thể chạy riêng nhóm này bằng lệnh sau.
 
 ```sh
 sh scripts/nt08/test-security.sh bugs          # hoặc .\scripts\nt08\test-security.ps1 -Bugs
 ```
 
-Test còn đỏ nghĩa là lỗi chưa sửa. Sửa xong lỗi nào thì bỏ `@Tag("nt08-bug")` của test đó (hoặc chuyển nó vào bộ `nt08`) và đổi trạng thái ở đây.
 
 ## Tổng hợp
 
-Xác minh lại ngày **2026-12-09** trên mã sau merge `test`, kèm sửa xung đột migration company: 11 test tái hiện BUG-01/02/03/04/05/08/09/10/11 vẫn thất bại; BUG-06 và BUG-07 tái hiện trực tiếp trên web/API local; BUG-12 đo 598 ms cho 20 người và 7.078 ms cho 1.000 người. **12 lỗi đã biết tiếp tục mở**. Bằng chứng và môi trường ở [báo cáo xác minh](api/NT-08/verification-2026-12-09.md).
+**NT-11 · [PR #89 vào test](https://github.com/Rikkei-JOB/Rikkei-Jobs/pull/89).** Nguyễn Duy Thắng theo dõi 13 lỗi đến khi nhóm duyệt. Đã có bản sửa và kiểm thử hồi quy cho 3/3 lỗi Cao, 6/6 lỗi TB và 4/4 lỗi Thấp. BUG-13 đã có trên `test` trước NT-11. BUG-10 đã có kiểm tra phân công, commit trong bảng bổ sung kiểm thử để xác nhận không ghi phiếu sai. Cột người xử lý giúp đối chiếu với chủ module khi review.
+
+Xem [kết quả chạy lại](api/NT-08/verification-2026-12-22.md) và [ảnh giao diện NT-11](api/NT-11.md). Các bước tái hiện bên dưới mô tả phiên bản trước khi sửa. Kết quả đo tải cũ chỉ dùng làm mốc so sánh.
+
+### Mốc trước khi sửa
+
+Xác minh lại ngày **2026-12-09** trên mã sau merge `test`, kèm sửa xung đột migration company: 11 test tái hiện BUG-01/02/03/04/05/08/09/10/11 vẫn thất bại; BUG-06 và BUG-07 tái hiện trực tiếp trên web/API local; BUG-12 đo 598 ms cho 20 người và 7.078 ms cho 1.000 người. Tại thời điểm đó còn 12 lỗi mở. Bằng chứng và môi trường ở [báo cáo xác minh](api/NT-08/verification-2026-12-09.md).
 
 | Mã | Tiêu đề | Module | Mức độ | Người xử lý | Test tái hiện | Trạng thái |
 |---|---|---|---|---|---|---|
-| [BUG-01](#bug-01) | Sai vai trò mà body sai nhận 400 thay vì 403 | Nền tảng (common-core), ảnh hưởng company, recruitment | Thấp | Nguyen Duy Thang | `Nt08CompanyKnownBugsTest`, `Nt08RecruitmentKnownBugsTest` | Mở |
-| [BUG-02](#bug-02) | Ứng viên mở đơn của người khác nhận 403 thay vì 404 | Ứng tuyển (recruitment) | TB | vanh251 | `Nt08RecruitmentKnownBugsTest` | Mở |
-| [BUG-03](#bug-03) | `page` rất lớn làm API trả 500 | Nền tảng, ảnh hưởng company, recruitment, identity, profile | Thấp | Nguyen Duy Thang | `Nt08CompanyKnownBugsTest`, `Nt08RecruitmentKnownBugsTest` | Mở |
-| [BUG-04](#bug-04) | Số điện thoại/email trong headline lọt tới HR | Hồ sơ (profile), ảnh hưởng tìm ứng viên, xuất Excel | Cao | TheVinh19 | `Nt08ProfileKnownBugsTest` | Mở |
-| [BUG-05](#bug-05) | JWT secret và khoá nội bộ có giá trị mặc định công khai | Nền tảng (cấu hình 8 service) | Cao | Nguyen Duy Thang | `Nt08ConfigKnownBugsTest` | Mở |
-| [BUG-06](#bug-06) | Token để trong localStorage, web không có CSP | Nền tảng (web) | TB | Nguyen Duy Thang | Thủ công | Mở |
-| [BUG-07](#bug-07) | Token cũ vẫn dùng được sau khi tài khoản bị khoá | Nền tảng (common-core), identity | TB | Nguyen Duy Thang | Thủ công | Mở |
-| [BUG-08](#bug-08) | Dò được email đã đăng ký qua thông báo khoá đăng nhập | Đăng nhập (identity) | Thấp | yuhd1907 | `Nt08IdentityKnownBugsTest` | Mở |
-| [BUG-09](#bug-09) | Quên mật khẩu không giới hạn số lần, link cũ không bị huỷ | Đăng nhập (identity) | TB | yuhd1907 | `Nt08IdentityKnownBugsTest` | Mở |
-| [BUG-10](#bug-10) | Mentor ghi phiếu đánh giá cho người bất kỳ | Đánh giá (assessment) | TB | yuhd1907 | `Nt08AssessmentKnownBugsTest` | Mở |
-| [BUG-11](#bug-11) | Recruitment chậm làm sập cả màn tìm ứng viên, báo sai "Không gửi được lời mời" | Doanh nghiệp (company, DN-03) | TB | yuhd1907 | `Nt08CompanyKnownBugsTest` | Mở |
-| [BUG-12](#bug-12) | Tra quyền mời từng ứng viên một (N+1), chậm theo số người | Ứng tuyển (recruitment, DN-03) | Thấp | yuhd1907 | Thủ công (đo trên stack) | Mở |
-| [BUG-13](#bug-13) | Trùng migration Flyway V11 sau merge, company-service không khởi động | Doanh nghiệp (company) | Cao | Người thực hiện NT-08 | Khởi động service, bộ NT-08 company | Đã sửa local ngày 2026-12-09 |
+| [BUG-01](#bug-01) | Sai vai trò mà body sai nhận 400 thay vì 403 | Nền tảng (common-core), ảnh hưởng company, recruitment | Thấp | Nguyen Duy Thang | `Nt08CompanyKnownBugsTest`, `Nt08RecruitmentKnownBugsTest` | [Đã sửa · d6a6792d](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/d6a6792d283aa6cb049b3365d607e158fce2c745) |
+| [BUG-02](#bug-02) | Ứng viên mở đơn của người khác nhận 403 thay vì 404 | Ứng tuyển (recruitment) | TB | vanh251 | `Nt08RecruitmentKnownBugsTest` | [Đã sửa · 9061a062](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/9061a0620424245e90107976f1278e9ec406c1e6) |
+| [BUG-03](#bug-03) | `page` rất lớn làm API trả 500 | Nền tảng, ảnh hưởng company, recruitment, identity, profile | Thấp | Nguyen Duy Thang | `Nt08CompanyKnownBugsTest`, `Nt08RecruitmentKnownBugsTest` | [Đã sửa · a72d9eea](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/a72d9eead58a77c2312af080fcb147b8c6fed491) |
+| [BUG-04](#bug-04) | Số điện thoại/email trong headline lọt tới HR | Hồ sơ (profile), ảnh hưởng tìm ứng viên, xuất Excel | Cao | TheVinh19 | `Nt08ProfileKnownBugsTest` | [Đã sửa · a6258d82](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/a6258d8212c00dee341d194b2fc8d512a850ca21) |
+| [BUG-05](#bug-05) | JWT secret và khoá nội bộ có giá trị mặc định công khai | Nền tảng (cấu hình 8 service) | Cao | Nguyen Duy Thang | `Nt08ConfigKnownBugsTest` | [Đã sửa · bbe58cd0](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/bbe58cd00fb1ddbeb200c376790216915445a480) |
+| [BUG-06](#bug-06) | Token để trong localStorage, web không có CSP | Nền tảng (web) | TB | Nguyen Duy Thang | Nt08BrowserSessionTest và kiểm tra trình duyệt | [Đã sửa · 40c8bf0b](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/40c8bf0bc73ef8f0cff620b96c7644e22dc25c17) |
+| [BUG-07](#bug-07) | Token cũ vẫn dùng được sau khi tài khoản bị khoá | Nền tảng (common-core), identity | TB | Nguyen Duy Thang | Nt08SessionTest, AdminUserApiTest | [Đã sửa · 2afd0d4b](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/2afd0d4b285652e5db0313cd8fc3255efb91133d) |
+| [BUG-08](#bug-08) | Dò được email đã đăng ký qua thông báo khoá đăng nhập | Đăng nhập (identity) | Thấp | yuhd1907 | `Nt08IdentityKnownBugsTest` | [Đã sửa · 4583d198](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/4583d198b8049a38e2cf594dfe04ad20a0ba5724) |
+| [BUG-09](#bug-09) | Quên mật khẩu không giới hạn số lần, link cũ không bị huỷ | Đăng nhập (identity) | TB | yuhd1907 | `Nt08IdentityKnownBugsTest` | [Đã sửa · d43ee367](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/d43ee367d03e9e62a237d0f467891809c5617bc4) |
+| [BUG-10](#bug-10) | Mentor ghi phiếu đánh giá cho người bất kỳ | Đánh giá (assessment) | TB | yuhd1907 | `Nt08AssessmentKnownBugsTest` | [Đã sửa · fd71d90f](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/fd71d90ffa05b3c2e1aa09a90f46782774da3086) |
+| [BUG-11](#bug-11) | Recruitment chậm làm sập cả màn tìm ứng viên, báo sai "Không gửi được lời mời" | Doanh nghiệp (company, DN-03) | TB | yuhd1907 | `Nt08CompanyKnownBugsTest` | [Đã sửa · a5933468](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/a5933468ea56d2a7043d200da2aec547afcb6483) |
+| [BUG-12](#bug-12) | Tra quyền mời từng ứng viên một (N+1), chậm theo số người | Ứng tuyển (recruitment, DN-03) | Thấp | yuhd1907 | InternalInvitationApiTest, 7 truy vấn cho 1.000 người | [Đã sửa · 31def553](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/31def553753366a49589758b42602609f054c2e1) |
+| [BUG-13](#bug-13) | Trùng migration Flyway V11 sau merge, company-service không khởi động | Doanh nghiệp (company) | Cao | Người thực hiện NT-08 | Khởi động service, bộ NT-08 company | [Đã sửa · ccad31c0](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/ccad31c09551af28799ef4eebf7ed7e696ca503f) |
 
 ---
+
+### Lỗi giao diện và kiểm thử phát hiện thêm trong NT-11
+
+Nhóm này theo dõi riêng, ngoài 13 lỗi của NT-08. Nguyễn Duy Thắng phụ trách kiểm tra lại.
+
+| Mã | Tái hiện | Kết quả sau sửa | Commit |
+|---|---|---|---|
+| UI-01 | Trang HR nhận thống kê thiếu `byStatus` | Hiện dấu gạch thay số liệu thiếu, vẫn thao tác được với danh sách | [e5111edf](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/e5111edf55f7434d6abab29de1bc95bc5a527abd) |
+| UI-02 | Trang chủ nhận danh sách công ty sai cấu trúc hoặc lỗi API việc làm | Hiện lỗi và nút Thử lại, có hướng dẫn khi rỗng | [fc7a7751](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/fc7a7751b73b9b1bb0b6da1d288b46d17a979d6a) |
+| UI-03 | Đo khung chat khi chuyển hội thoại làm phần tử cũ biến mất | Kiểm tra chiều rộng và độ tràn trên cùng một phần tử ở 360, 834 và 1440 px | [b1312742](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/b131274230f0590e35ff46758d05c5bc1e4b2a9e) |
+| UI-04 | Lề ngang của mục việc làm, công ty bị đặt về 0 ở 375 px | Giữ lề ngang của khung trang, chỉ điều chỉnh khoảng cách dọc | [c16b6aa1](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/c16b6aa1c42c36026dfc551d5d16e9799f5a9b1f) |
+| UI-05 | Mở Tin tuyển dụng từ menu HR khi có dữ liệu, trang rộng 902 px ở màn hình 360 px | Xếp các cột thành thẻ dưới 640 px. Kiểm tra cả trang và danh sách ở 360, 375 px | [824a24d4](https://github.com/Rikkei-JOB/Rikkei-Jobs/commit/824a24d457df738cc491bb3061809e2e57a6773a) |
 
 <a id="bug-01"></a>
 ## BUG-01 · Sai vai trò mà body sai nhận 400 thay vì 403

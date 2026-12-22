@@ -34,8 +34,11 @@ export function AdminReports() {
     </div>
 
     {reports.error ? <div role="alert" className="adm-panel adm-panel-body"><p>{errorText(reports.error)}</p><Button variant="outline" className="mt-3" onClick={() => reports.refetch()}>Thử lại</Button></div>
-      : reports.isPending ? <div className="h-64 rounded-xl bg-muted motion-safe:animate-pulse" role="status" aria-label="Đang tải" />
-      : reports.data.items.length === 0 ? <p className="adm-empty adm-panel px-5"><Inbox aria-hidden="true" />{status === "OPEN" ? "Không có báo cáo nào đang chờ xử lý." : "Không có báo cáo."}</p>
+      : reports.isPending ? <div className="h-64 rounded-xl bg-[var(--surface-border)] motion-safe:animate-pulse" role="status" aria-label="Đang tải" />
+      : reports.data.items.length === 0 ? <p className="adm-empty flex-wrap adm-panel px-5"><Inbox aria-hidden="true" />{status === "OPEN" ? "Không có báo cáo nào đang chờ xử lý." : "Không có báo cáo."}{" "}
+          {status ? <Button variant="link" onClick={() => { setStatus(""); setPage(1); }}>Xem tất cả</Button>
+          : <Button variant="link" onClick={() => void reports.refetch()}>Làm mới</Button>}
+        </p>
       : <ul className="adm-reports" aria-busy={reports.isFetching}>{reports.data.items.map(report => <ReportCard key={report.id} report={report} />)}</ul>}
 
     {pages > 1 && <div className="adm-pager">

@@ -152,7 +152,9 @@ export const jobBoardService = {
   },
 
   async companies(): Promise<BoardCompanyItem[]> {
-    return (await api.get<BoardCompanyItem[]>("/public/companies")).data;
+    const { data } = await api.get<BoardCompanyItem[]>("/public/companies");
+    if (!Array.isArray(data)) throw new Error("Không tải được danh sách công ty.");
+    return data;
   },
 
   async company(id: string): Promise<BoardCompanyDetail> {

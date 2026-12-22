@@ -1,5 +1,6 @@
 "use client";
 
+import { env } from "@/config/env";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/hooks/use-auth-store";
@@ -9,7 +10,13 @@ export function useLogout(): () => void {
   const router = useRouter();
   const queryClient = useQueryClient();
   return () => {
-    useAuthStore.getState().clear();
+    const { token, clear } = useAuthStore.getState();
+    if (token?.startsWith("web-")) {
+      void fetch(env.apiUrl + "/auth/logout", {
+        method: "POST", headers: { Authorization: "Bearer " + token }, keepalive: true,
+      }).catch(() => undefined);
+    }
+    clear();
     queryClient.clear();
     router.replace("/login");
   };
