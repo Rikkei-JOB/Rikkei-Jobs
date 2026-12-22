@@ -98,7 +98,7 @@ function AdminAiLogsContent() {
         <div className="adm-table-wrap" aria-busy={list.isPlaceholderData}>
           <table className="adm-table">
             <caption className="sr-only">Nhật ký gọi AI, bấm một dòng để xem prompt và phản hồi</caption>
-            <thead><tr><th>Thời gian</th><th>Tính năng</th><th>Tài khoản</th><th>Provider / model</th><th>Token vào / ra</th><th>Thời gian xử lý</th><th>Trạng thái</th><th><span className="sr-only">Chi tiết</span></th></tr></thead>
+            <thead><tr><th>Thời gian</th><th>Tính năng</th><th>Tài khoản</th><th>Nhà cung cấp / mô hình</th><th>Token vào / ra</th><th>Thời gian xử lý</th><th>Trạng thái</th><th><span className="sr-only">Chi tiết</span></th></tr></thead>
             <tbody>{list.data.items.map(log => <Fragment key={log.id}>
               <tr data-open={openId === log.id || undefined} className="adm-row-click" onClick={() => setOpenId(id => (id === log.id ? null : log.id))}>
                 <td className="whitespace-nowrap">{formatTime(log.createdAt)}</td>
