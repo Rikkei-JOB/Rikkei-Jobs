@@ -5,7 +5,7 @@ Bản hướng dẫn cho [Rikkei Jobs trên EC2](https://rikkei-jobs.duckdns.org
 ## 1. Kiểm tra mã nguồn
 
 - Tạo PR vào `test`. Ghi rõ commit, dịch vụ thay đổi, migration, cấu hình cần bổ sung và kết quả kiểm thử. Chờ review và kiểm tra GitHub Actions.
-- [CI](../.github/workflows/ci.yml) chạy khi push hoặc mở PR vào `test` và `main`. Các bước chính gồm test mock, Maven, kiểm tra kiểu, lint, build và Playwright. Việc đưa image lên EC2 hiện là bước thủ công. Merge PR không tự cập nhật máy chủ.
+- [CI](../.github/workflows/ci.yml) chạy khi push hoặc mở PR vào `test` và `main`. Các bước chính gồm test mock, Maven, kiểm tra kiểu, lint, build và Playwright. Sau khi cấu hình [CD trên GitHub Actions](cd-github-actions.md), push vào `test` sẽ triển khai nếu CI của commit đó thành công. Phần dưới mô tả thao tác thủ công dự phòng. Không chạy đồng thời với job CD.
 - Dùng Java 21, Maven và Node.js 24. Chạy các lệnh sau từ thư mục gốc trong Bash với môi trường kiểm thử riêng. Xem biến môi trường và dịch vụ phụ thuộc trong workflow.
 
 ```bash

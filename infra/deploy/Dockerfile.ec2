@@ -1,0 +1,13 @@
+# Shared Maven build for all Java images in a single EC2 release.
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /workspace
+COPY . .
+RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp package -DskipTests
+
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+RUN mkdir -p data/profile-files data/uploads data/cv-snapshots && chown -R 10001:10001 data
+ARG MODULE
+COPY --from=build /workspace/${MODULE}/target/*.jar app.jar
+USER 10001:10001
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

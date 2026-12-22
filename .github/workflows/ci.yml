@@ -101,3 +101,49 @@ jobs:
       - name: Candidate application browser tests
         working-directory: web
         run: npm run test:e2e
+
+  deployment-tests:
+    name: Test deployment
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check deployment gates and rollback without production credentials
+        run: python3 -m unittest discover -s scripts/deploy -p 'test_ec2.py' -v
+
+  deploy-production:
+    name: Deploy production
+    needs: [mock-contracts, backend-build, frontend-build, deployment-tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test' && github.repository == 'Rikkei-JOB/Rikkei-Jobs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: {}
+    concurrency:
+      group: rikkei-jobs-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://rikkei-jobs.duckdns.org
+    steps:
+      - name: Release the tested commit on EC2
+        shell: bash
+        env:
+          CD_HOST: ${{ secrets.RIKKEI_CD_HOST }}
+          CD_KEY: ${{ secrets.RIKKEI_CD_SSH_KEY }}
+          CD_KNOWN_HOSTS: ${{ secrets.RIKKEI_CD_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${CD_HOST:?Missing RIKKEI_CD_HOST}" "${CD_KEY:?Missing RIKKEI_CD_SSH_KEY}" "${CD_KNOWN_HOSTS:?Missing RIKKEI_CD_KNOWN_HOSTS}"
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/known_hosts"; rmdir "$dir"' EXIT
+          printf '%s\n' "$CD_KEY" > "$dir/key"
+          printf '%s\n' "$CD_KNOWN_HOSTS" > "$dir/known_hosts"
+          unset CD_KEY CD_KNOWN_HOSTS
+          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$dir/known_hosts" -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=6 \
+            -i "$dir/key" "ubuntu@$CD_HOST" "deploy $GITHUB_SHA $GITHUB_RUN_ID"
