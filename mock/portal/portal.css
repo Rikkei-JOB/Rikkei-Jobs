@@ -1,0 +1,50 @@
+* { box-sizing: border-box; }
+:root { font: 16px/1.5 "Segoe UI", Arial, sans-serif; color: #18233a; background: #f6f8fb; }
+body, h1, h2, p { margin: 0; }
+body { display: flex; min-height: 100dvh; flex-direction: column; }
+header, .brand, .remember { display: flex; align-items: center; }
+header { justify-content: space-between; padding: 16px max(20px, (100% - 1120px)/2); background: white; border-bottom: 1px solid #e2e8f0; gap: 10px; }
+.brand { gap: 10px; font-size: 21px; font-weight: 700; letter-spacing: -.6px; }
+.badge { font-size: 13px; font-weight: 600; color: #92400e; background: #fff7e5; border-radius: 24px; padding: 5px 12px; text-align: center; }
+main { flex: 1; width: min(100%, 1060px); padding: 48px 24px; margin: auto; display: grid; grid-template-columns: 1fr minmax(370px, 440px); align-items: center; gap: clamp(40px, 8vw, 110px); }
+.intro { color: #475569; line-height: 1.65; }
+.kicker, .destination strong, a, button { color: #b4232d; }
+.kicker { font-size: 13px; letter-spacing: 2px; font-weight: 700; }
+h1 { color: #18233a; font-size: clamp(32px, 3vw, 42px); letter-spacing: -1.1px; line-height: 1.2; margin: 12px 0 20px; }
+.campus { width: 100%; display: block; margin-top: 32px; }
+section { min-width: 0; background: white; border-radius: 16px; padding: 32px; border: 1px solid #dbe2ed; box-shadow: 0 10px 34px #18233a0a; }
+.destination, #cancel, #status, .identity span { font-size: 14px; color: #475569; }
+h2 { font-size: 26px; margin: 4px 0 14px; }
+.notice { font-size: 14px; padding: 12px 14px; background: #fff7e5; color: #79400d; border-radius: 8px; margin-bottom: 18px; }
+label { display: block; margin: 16px 0 6px; font-size: 14px; font-weight: 600; }
+input, button { font: inherit; }
+input:not([type=checkbox]) { width: 100%; height: 46px; border-radius: 9px; border: 1px solid #94a3b8; padding: 0 12px; color: #18233a; }
+input[aria-invalid=true]:not([type=checkbox]) { border-color: #b4232d; }
+button { cursor: pointer; font-size: 15px; font-weight: 600; min-height: 44px; border: 0; border-radius: 9px; background: white; }
+button:disabled { cursor: wait; opacity: .65; }
+:focus-visible { outline: 3px solid #b4232d; outline-offset: 3px; }
+.password { position: relative; }
+.password #password { padding-right: 74px; }
+#reveal { position: absolute; top: 1px; right: 2px; padding: 0 13px; font-size: 14px; }
+.remember { cursor: pointer; gap: 9px; font-weight: 400; color: #334155; margin-bottom: 18px; min-height: 32px; }
+#remember { width: 18px; height: 18px; margin: 0; flex-shrink: 0; accent-color: #b4232d; }
+.primary, .secondary { width: 100%; padding: 10px; }
+.primary { color: white; background: #b4232d; }
+.primary:hover { background: #941c25; }
+.secondary { margin-top: 8px; }
+.error, #error { color: #b4232d; font-size: 14px; margin-top: 6px; }
+#error { margin-bottom: 12px; }
+#status:not(:empty) { margin: 10px 0; }
+#cancel:not([hidden]) { display: block; text-align: center; text-decoration: none; padding-top: 16px; }
+#cancel:hover, .secondary:hover { text-decoration: underline; }
+.identity { display: grid; margin-bottom: 20px; overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  .intro { display: none; }
+  main { display: block; max-width: 490px; padding: 28px 16px; flex: none; margin: 0 auto; }
+  header { padding: 13px 16px; }
+  .brand { font-size: 17px; gap: 6px; }
+  .brand svg { width: 30px; }
+  .badge { font-size: 12px; padding: 4px 8px; }
+  section { padding: 22px 18px; }
+  h2 { font-size: 23px; }
+}

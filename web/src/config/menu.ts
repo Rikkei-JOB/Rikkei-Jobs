@@ -92,6 +92,7 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
   ADMIN: [
     { label: "Tổng quan", href: "/admin", icon: LayoutDashboard },
     { label: "Tài khoản", href: "/admin/users", icon: Users },
+    { label: "Duyệt doanh nghiệp", href: "/admin/employers", icon: FileCheck2 },
     { label: "Duyệt JD", href: "/admin/jobs", icon: FileCheck2 },
     { label: "Đơn ứng tuyển", href: "/admin/applications", icon: UserSearch },
     { label: "Kỹ năng", href: "/admin/skills", icon: Sparkles },
@@ -134,7 +135,7 @@ export const ROLE_NAV_GROUPS: Partial<Record<Role, NavGroup[]>> = {
   ADMIN: [
     { label: "Tổng quan", items: pick("ADMIN", "/admin") },
     { label: "Người dùng", items: pick("ADMIN", "/admin/users") },
-    { label: "Kiểm duyệt", items: pick("ADMIN", "/admin/jobs", "/admin/applications") },
+    { label: "Kiểm duyệt", items: pick("ADMIN", "/admin/employers", "/admin/jobs", "/admin/applications") },
     { label: "Danh mục", items: pick("ADMIN", "/admin/skills", "/admin/score-weights", "/admin/evaluation-templates") },
     { label: "Dữ liệu", items: pick("ADMIN", "/admin/data-reports", "/admin/change-logs") },
     { label: "Tích hợp", items: pick("ADMIN", "/admin/google-oauth") },

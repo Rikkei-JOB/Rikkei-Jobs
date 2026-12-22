@@ -20,7 +20,7 @@ export class ApiError extends Error {
 
 /** Các endpoint đăng nhập công khai: KHÔNG gắn bearer. Token cũ của tài khoản đã bị khoá (401 ACCOUNT_DISABLED)
  *  sẽ làm hỏng cả việc đăng nhập bằng tài khoản khác. */
-const NO_BEARER_PATHS = ["/auth/login", "/auth/sso", "/auth/demo/sso", "/auth/forgot-password", "/auth/reset-password"];
+const NO_BEARER_PATHS = ["/auth/register-hr", "/auth/google", "/auth/login", "/auth/sso", "/auth/demo/sso", "/auth/forgot-password", "/auth/reset-password"];
 
 /** Các endpoint tự xử lý 401 (sai mật khẩu, vé hết hạn...), không được coi là "phiên hết hạn" để đá về /login.
  *  Gồm cả endpoint đọc công khai (/public/, /profile/public/): chúng NHẬN bearer khi có để cá nhân hoá kết quả

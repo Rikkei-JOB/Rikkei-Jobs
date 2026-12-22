@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 import java.time.Clock;
 
@@ -23,7 +24,7 @@ public class SsoTicketServiceImpl implements SsoTicketService {
      * Khoá chính của bảng đảm bảo tính nguyên tử: hai request cùng mang một vé thì chỉ một INSERT thành công.
      */
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void consume(String ticket) {
         if (usedSsoTicketRepository.existsById(ticket)) {
             throw new ApiException(ErrorCode.TICKET_ALREADY_USED);

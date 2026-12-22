@@ -1,5 +1,6 @@
 package com.rikkei.jobs.identity.service.impl;
 
+import com.rikkei.jobs.identity.dto.request.EmployerProfile;
 import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
 import com.rikkei.jobs.identity.client.LmsClient;
 import com.rikkei.jobs.identity.config.AppProperties;
@@ -13,10 +14,13 @@ import com.rikkei.jobs.identity.dto.response.LoginResponse;
 import com.rikkei.jobs.identity.dto.response.SsoResponse;
 import com.rikkei.jobs.identity.dto.response.UserResponse;
 import com.rikkei.jobs.identity.entity.User;
+import com.rikkei.jobs.identity.service.GoogleHrReviews;
 import com.rikkei.jobs.identity.mapper.UserMapper;
 import com.rikkei.jobs.identity.repository.UserRepository;
 import com.rikkei.jobs.identity.repository.PasswordResetTokenRepository;
 import com.rikkei.jobs.identity.service.AuthService;
+import com.rikkei.jobs.identity.service.GoogleIdentity;
+import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.identity.service.LoginService;
 import com.rikkei.jobs.identity.service.SsoTicketService;
 import com.rikkei.jobs.identity.service.SsoUserService;
@@ -38,6 +42,7 @@ public class AuthServiceImpl implements AuthService {
     private final SsoTicketService ssoTicketService;
     private final SsoUserService ssoUserService;
     private final LoginService loginService;
+    private final GoogleHrReviews reviews;
     private final UserRepository userRepository;
     private final PasswordResetTokenRepository resetTokens;
     private final UserMapper userMapper;
@@ -80,6 +85,36 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public LoginResponse login(LoginRequest request) {
         User user = loginService.authenticate(request.getEmail(), request.getPassword());
+        reviews.checkPasswordLogin(user);
+        return loginResponse(user);
+    }
+
+    @Override
+    @Transactional(noRollbackFor = ApiException.class)
+    public LoginResponse loginGoogle(GoogleIdentity.Account account, String nonce, String password,
+                                     EmployerProfile profile) {
+        User user = userRepository.lockByEmail(account.email()).orElse(null);
+        if (user != null && (user.getRole() != Role.HR || user.getCompanyId() == null
+                || user.isLoginBlocked() || user.isLockedAt(clock.instant())
+                || (user.getGoogleSubject() != null && !account.subject().equals(user.getGoogleSubject())))) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "Không thể đăng nhập với tài khoản này.");
+        }
+        if (reviews.approved(account, user)) {
+            ssoTicketService.consume("google:" + nonce);
+            return loginResponse(user);
+        }
+        if (profile == null || (user != null && (password == null || password.isBlank()))) {
+            ErrorCode code = user == null ? ErrorCode.GOOGLE_PROFILE_REQUIRED : ErrorCode.GOOGLE_LINK_REQUIRED;
+            throw new ApiException(code, code.defaultMessage(), java.util.Map.of("email", account.email()));
+        }
+        if (user != null) loginService.authenticate(account.email(), password);
+        ssoTicketService.consume("google:" + nonce);
+        reviews.submit(account.email(), account.subject(), user, profile, null);
+        // noRollbackFor keeps the request and any session revocation, without issuing a token.
+        throw new ApiException(ErrorCode.GOOGLE_PENDING);
+    }
+
+    private LoginResponse loginResponse(User user) {
         return LoginResponse.builder()
                 .accessToken(issueToken(user))
                 .user(userMapper.toResponse(user))

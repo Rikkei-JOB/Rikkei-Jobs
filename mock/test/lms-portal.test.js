@@ -1,0 +1,111 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const bcrypt = require('bcryptjs');
+const express = require('express');
+const { mountPortal } = require('../lms-portal');
+const { users } = require('../data.json');
+
+const origin = 'https://campus.example.test';
+const jobs = 'https://jobs.example.test';
+const password = 'sample password';
+const payload = { state: 'a'.repeat(32), account: 'candidate1@rikkeijobs.test', password };
+const config = { LMS_PORTAL_ORIGIN: origin, MOCK_WEB_ORIGIN: jobs, LMS_PORTAL_HASH: bcrypt.hashSync(password, 10) };
+
+async function fixture(t, options = {}) {
+  const app = express();
+  const issued = [];
+  const reset = mountPortal(app, () => users, id => {
+    issued.push(id);
+    return { ticket: 'f'.repeat(32) };
+  }, { ...config, ...options });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const url = 'http://127.0.0.1:' + server.address().port + '/lms-demo/';
+  const post = (body, cookie = '', path = 'authorize', from = origin) => fetch(url + path, {
+    method: 'POST', headers: { origin: from, 'Content-Type': 'application/json', cookie },
+    body: JSON.stringify(body),
+  });
+  const session = async cookie => (await fetch(url + 'session', { headers: { cookie } })).json();
+  return { issued, post, session, reset };
+}
+
+test('portal is opt-in and rejects unsafe configuration', async t => {
+  const { post } = await fixture(t, { LMS_PORTAL_ORIGIN: '' });
+  assert.equal((await post(payload)).status, 404);
+  for (const extra of [{ MOCK_WEB_ORIGIN: 'http://public.test' }, { LMS_PORTAL_HASH: '' },
+    { LMS_PORTAL_ADMIN_HASH: config.LMS_PORTAL_HASH }]) {
+    assert.throws(() => mountPortal(express(), () => users, null, { ...config, ...extra }));
+  }
+});
+
+test('only sample users from this origin can receive a ticket for the configured Jobs site', async t => {
+  const { issued, post } = await fixture(t);
+  assert.equal((await post(payload, '', 'authorize', 'https://other.test')).status, 403);
+  assert.equal((await post({ ...payload, state: 'short' })).status, 400);
+  assert.equal((await post({ ...payload, password: 'wrong' })).status, 401);
+  assert.equal((await post({ ...payload, account: 'test@example.test' })).status, 401);
+  assert.equal((await post({ ...payload, account: 'lms-ad-001' })).status, 401);
+  const response = await post({ ...payload, redirect: 'https://other.test', role: 'ADMIN' });
+  assert.equal((await response.json()).callback, jobs + '/sso-callback#ticket=' + 'f'.repeat(32) + '&state=' + payload.state);
+  assert.deepEqual(issued, ['lms-sv-001']);
+});
+
+test('remembering a session requires consent and logout invalidates the cookie', async t => {
+  const { issued, post, session, reset } = await fixture(t);
+  const onceOnly = await post(payload);
+  assert.doesNotMatch(onceOnly.headers.get('set-cookie') || '', /rj-lms=[a-f0-9]{64}/);
+  issued.length = 0;
+  const result = await post({ ...payload, remember: true });
+  const header = result.headers.get('set-cookie');
+  assert.match(header, /HttpOnly/);
+  assert.match(header, /Secure/);
+  assert.match(header, /SameSite=Lax/);
+  assert.match(header, /Max-Age=900/);
+  const cookie = header.match(/__Secure-rj-lms=[a-f0-9]{64}/)[0];
+  assert.equal((await session(cookie)).account.email, payload.account);
+  const resume = { state: payload.state, resume: true };
+  assert.equal((await post(resume, cookie)).status, 200);
+  assert.equal((await post({}, cookie, 'logout')).status, 204);
+  assert.equal((await post(resume, cookie)).status, 401);
+  assert.deepEqual(issued, ['lms-sv-001', 'lms-sv-001']);
+  const second = await post({ ...payload, remember: true });
+  const other = second.headers.get('set-cookie').match(/__Secure-rj-lms=[a-f0-9]{64}/)[0];
+  reset();
+  assert.equal((await session(other)).account, null);
+});
+
+test('an expired LMS session cannot issue a second ticket', async t => {
+  const { issued, post } = await fixture(t);
+  const result = await post({ ...payload, remember: true });
+  const cookie = result.headers.get('set-cookie').split(';')[0];
+  const expired = Date.now() + 16 * 60_000;
+  t.mock.method(Date, 'now', () => expired);
+  assert.equal((await post({ state: payload.state, resume: true }, cookie)).status, 401);
+  assert.deepEqual(issued, ['lms-sv-001']);
+});
+
+test('admin requires a separate password and rate limiting also covers aliases', async t => {
+  const { issued, post } = await fixture(t, { LMS_PORTAL_ADMIN_HASH: bcrypt.hashSync('admin test', 10) });
+  const admin = { ...payload, account: 'lms-ad-001' };
+  assert.equal((await post(admin)).status, 401);
+  assert.equal((await post({ ...admin, password: 'admin test' })).status, 200);
+  for (let n = 0; n < 6; n++) assert.equal((await post({ ...payload, password: 'wrong' })).status, 401);
+  assert.equal((await post({ ...payload, account: 'lms-sv-001' })).status, 429);
+  assert.deepEqual(issued, ['lms-ad-001']);
+});
+
+test('temporary demo passwords expire, remain account specific and cannot enable disabled Admin', async t => {
+  const hash = bcrypt.hashSync('temporary fixture', 10);
+  const entry = { hash, expires: Date.now() + 60000 };
+  const { post } = await fixture(t, { LMS_PORTAL_TEMPORARY: JSON.stringify({
+    'lms-sv-001': entry, 'lms-mt-001': { hash, expires: Date.now() - 1 }, 'lms-ad-001': entry,
+  }) });
+  const send = account => post({ ...payload, account, password: 'temporary fixture' });
+  assert.equal((await send('lms-sv-001')).status, 200);
+  assert.equal((await send('lms-sv-002')).status, 401);
+  assert.equal((await send('lms-mt-001')).status, 401);
+  assert.equal((await send('lms-ad-001')).status, 401);
+  assert.equal((await post(payload)).status, 200);
+});

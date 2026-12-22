@@ -16,6 +16,12 @@ public class BrowserSessionFilter implements WebFilter {
         var auth = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         var cookie = request.getCookies().getFirst(COOKIE);
         var builder = request.mutate().headers(h -> h.remove(HttpHeaders.COOKIE));
+        if (HttpMethod.POST.equals(request.getMethod()) && "/api/v1/auth/google".equals(request.getPath().value())) {
+            var nonce = request.getCookies().getFirst("__Host-rj-google");
+            if (nonce != null && nonce.getValue().matches("[0-9a-f]{32}")) {
+                builder.headers(h -> h.set(HttpHeaders.COOKIE, "__Host-rj-google=" + nonce.getValue()));
+            }
+        }
         if (auth != null && auth.startsWith("Bearer web-")) {
             String reference = auth.substring(7);
             if (!reference.matches("web-[a-f0-9-]{36}") || cookie == null

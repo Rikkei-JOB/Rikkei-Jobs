@@ -17,7 +17,7 @@ import java.time.Duration;
 import java.util.UUID;
 
 /** Same-origin HTTPS clients receive a non-authorizing session reference, never a readable JWT. */
-@RestControllerAdvice(assignableTypes = {AuthController.class, DemoSsoController.class})
+@RestControllerAdvice(assignableTypes = {GoogleLoginController.class, AuthController.class, DemoSsoController.class})
 @RequiredArgsConstructor
 public class BrowserSessionAdvice implements ResponseBodyAdvice<Object> {
     private final JwtProperties properties;
