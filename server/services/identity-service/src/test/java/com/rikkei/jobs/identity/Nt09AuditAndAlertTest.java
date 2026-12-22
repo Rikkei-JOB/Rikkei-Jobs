@@ -115,7 +115,8 @@ class Nt09AuditAndAlertTest {
     }
 
     private String bearer(User u) {
-        return "Bearer " + jwt.generateJwtToken(u.getId(), u.getRole(), null);
+        return "Bearer " + jwt.generateJwtToken(u.getId(), u.getRole(), u.getCompanyId(),
+                Boolean.TRUE.equals(u.getMustChangePassword()), u.getSessionVersion());
     }
 
     private List<Map<String, Object>> auditRows() throws InterruptedException {
@@ -169,6 +170,7 @@ class Nt09AuditAndAlertTest {
 
     @Test
     void adminReadsAuditLogsWithFiltersOthersCannot() throws Exception {
+        String beforeLock = bearer(mentor);
         mvc.perform(patch("/admin/users/" + mentor.getId() + "/lock").header("Authorization", bearer(admin))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Khoá\"}")).andExpect(status().isOk());
         mvc.perform(patch("/admin/users/" + mentor.getId() + "/unlock").header("Authorization", bearer(admin)))
@@ -190,7 +192,11 @@ class Nt09AuditAndAlertTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/admin/audit-logs").param("size", "101").header("Authorization", bearer(admin)))
                 .andExpect(status().isBadRequest());
-        mvc.perform(get("/admin/audit-logs").header("Authorization", bearer(mentor)))
+        // Mở khóa không khôi phục phiên cũ. Phiên mới hợp lệ vẫn thiếu quyền Admin.
+        mvc.perform(get("/admin/audit-logs").header("Authorization", beforeLock))
+                .andExpect(status().isUnauthorized());
+        User unlockedMentor = users.findById(mentor.getId()).orElseThrow();
+        mvc.perform(get("/admin/audit-logs").header("Authorization", bearer(unlockedMentor)))
                 .andExpect(status().isForbidden());
     }
 
