@@ -3,6 +3,7 @@ import { signIn, userId } from "./ut01-fixtures";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Allow-Methods": "*" };
 const cvId = "a2000000-0000-0000-0000-000000000001", projectId = "a2000000-0000-0000-0000-000000000002";
+const jobId = "a2000000-0000-0000-0000-000000000003";
 const output = "Thành thạo Kubernetes, nhóm 3 người, giảm 30 phút.";
 
 async function fixtures(page: Page) {
@@ -22,7 +23,7 @@ async function fixtures(page: Page) {
     const reply = (json: unknown, code = 200) => route.fulfill({ status: code, headers: cors, json });
     if (request.method() !== "GET") calls.push(`${request.method()} ${path} ${request.postData() ?? ""}`.trim());
     if (path === "/auth/me") return reply({ id: userId, role: "CANDIDATE", fullName: "An", email: "a@example.test", companyId: null, mustChangePassword: false });
-    if (path === "/public/jobs") return reply({ items: [], total: 0, page: 1, size: 50 });
+    if (path === "/public/jobs") return reply({ items: [{ id: jobId, title: "Backend Java", skills: [], company: { id: "c1", name: "Công ty A" } }], total: 1, page: 1, size: 50 });
     if (path === `/profile/cvs/${cvId}`) return reply(cv());
     if (path === `/profile/cvs/${cvId}/pdf`) return reply({ message: "Không dựng PDF trong test" }, 409);
     if (path === "/profile/cvs") return reply([cv()]);
@@ -78,4 +79,18 @@ test("each project asks for its own text without the tech line", async ({ page }
   await expect(dialog.getByRole("region", { name: "Hiện tại" }).locator("p")).toHaveText("Mô tả gốc");
   await dialog.getByRole("button", { name: "Viết", exact: true }).click();
   await expect.poll(() => calls).toContain(`POST /cvs/${cvId}/ai-write ${JSON.stringify({ section: "PROJECT", projectId, jobId: null })}`);
+});
+
+test("the target job is picked once per CV, used by every section and kept after reload", async ({ page }) => {
+  const calls = await fixtures(page);
+  const picker = page.getByLabel("Nhắm tới tin tuyển dụng");
+  await picker.click();
+  await page.getByRole("option", { name: "Backend Java · Công ty A" }).click();
+  await expect((await write(page)).getByText("Backend Java · Công ty A")).toBeVisible();
+  await expect.poll(() => calls).toContain(`POST /cvs/${cvId}/ai-write ${JSON.stringify({ section: "SUMMARY", projectId: null, jobId })}`);
+  await page.reload();
+  await expect(picker).toContainText("Backend Java · Công ty A");
+  await page.getByRole("button", { name: "AI viết giúp: Shop" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Viết", exact: true }).click();
+  await expect.poll(() => calls).toContain(`POST /cvs/${cvId}/ai-write ${JSON.stringify({ section: "PROJECT", projectId, jobId })}`);
 });
