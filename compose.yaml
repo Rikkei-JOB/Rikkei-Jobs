@@ -108,6 +108,7 @@ services:
       MAIL_ENABLED: ${MAIL_ENABLED:-true}
       LMS_BASE_URL: http://mock:9000
       LMS_SERVICE_KEY: ${LMS_SERVICE_KEY:-dev-key}
+      GOOGLE_LOGIN_CLIENT_ID: ${GOOGLE_LOGIN_CLIENT_ID:-}
       LMS_DEV_TICKETS_ENABLED: ${LMS_DEV_TICKETS_ENABLED:-true}
     depends_on:
       postgres:

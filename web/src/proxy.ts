@@ -8,10 +8,11 @@ export function proxy(request: NextRequest) {
   const policy = [
     "default-src 'self'",
     "script-src 'self' 'nonce-" + nonce + "' 'strict-dynamic'" + (dev ? " 'unsafe-eval'" : ""),
-    "style-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+    "frame-src 'self' https://accounts.google.com/gsi/",
     "img-src 'self' blob: data: https:" + api,
     "font-src 'self' data:",
-    "connect-src 'self'" + api + (dev ? " ws: wss:" : ""),
+    "connect-src 'self' https://accounts.google.com/gsi/" + api + (dev ? " ws: wss:" : ""),
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

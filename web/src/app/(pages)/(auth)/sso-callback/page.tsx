@@ -7,6 +7,8 @@ import { Loader2 } from "lucide-react"
 import { AuthCard } from "@/app/components/auth/auth-card"
 import { Alert } from "@/app/components/ui/alert"
 import { Button } from "@/app/components/ui/button"
+import { env } from "@/config/env"
+import { takePortalTicket } from "@/helper/lms-portal"
 import { pathAfterLogin } from "@/helper/next-path"
 import { useAuthStore } from "@/hooks/use-auth-store"
 import { getErrorMessage } from "@/services/api"
@@ -16,15 +18,20 @@ function SsoCallback() {
   const router = useRouter()
   const ticket = useSearchParams().get("ticket")
   const setSession = useAuthStore((s) => s.setSession)
-  const [error, setError] = React.useState<string | null>(ticket ? null : "Thiếu vé đăng nhập từ LMS.")
+  const [error, setError] = React.useState<string | null>(ticket || env.lmsPortal ? null : "Thiếu vé đăng nhập từ LMS.")
   // Vé SSO chỉ dùng được một lần: chặn việc gọi hai lần (React Strict Mode chạy effect hai lần khi dev).
   const started = React.useRef(false)
 
   React.useEffect(() => {
-    if (!ticket || started.current) return
+    if ((!ticket && !env.lmsPortal) || started.current) return
     started.current = true
+    const value = env.lmsPortal ? takePortalTicket() : ticket
+    if (!value) {
+      queueMicrotask(() => setError("Phiên đăng nhập LMS không khớp hoặc đã hết hạn."))
+      return
+    }
     authService
-      .sso(ticket)
+      .sso(value)
       .then((result) => {
         setSession(result.accessToken, result.user)
         router.replace(result.user.mustChangePassword ? "/change-password" : pathAfterLogin(result.user.role))

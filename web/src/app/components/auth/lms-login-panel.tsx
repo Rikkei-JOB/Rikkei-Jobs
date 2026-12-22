@@ -7,6 +7,7 @@ import { Alert } from "@/app/components/ui/alert"
 import { Button } from "@/app/components/ui/button"
 import { FormField } from "@/app/components/auth/form-field"
 import { PasswordInput } from "@/app/components/auth/password-input"
+import { startPortal } from "@/helper/lms-portal"
 import { pathAfterLogin } from "@/helper/next-path"
 import { useAuthStore } from "@/hooks/use-auth-store"
 import { ROLE_LABEL } from "@/config/roles"
@@ -21,6 +22,27 @@ import { lmsMockService, MOCK_LMS_USERS } from "@/services/lms-mock.service"
  * nếu chưa cấu hình cổng LMS thật thì danh sách này là lối đăng nhập chính (không hiện nút bị vô hiệu).
  */
 export function LmsLoginPanel() {
+  const [portalError, setPortalError] = React.useState(false)
+  if (env.lmsPortal) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Bạn sẽ chuyển sang Campus LMS để xác thực, sau đó tự động quay lại Rikkei Jobs.
+        </p>
+        <Button type="button" size="lg" className="w-full" onClick={() => {
+          try { startPortal() } catch { setPortalError(true) }
+        }}>
+          <GraduationCap aria-hidden="true" />
+          Đăng nhập bằng LMS
+        </Button>
+        {portalError ? <Alert variant="destructive">Không mở được cổng LMS. Hãy kiểm tra cấu hình và cho phép lưu phiên trên trình duyệt.</Alert> : null}
+        <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+          <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          Cổng mô phỏng chỉ dành cho tài khoản mẫu. Không nhập mật khẩu LMS thật.
+        </p>
+      </div>
+    )
+  }
   const hasLms = Boolean(env.lmsLoginUrl)
   return (
     <div className="space-y-4">

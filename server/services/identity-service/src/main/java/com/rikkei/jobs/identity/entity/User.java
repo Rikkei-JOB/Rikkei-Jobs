@@ -27,6 +27,9 @@ public class User {
     @Column(name = "email", length = 255, unique = true, nullable = false)
     private String email;
 
+    @Column(name = "google_subject", unique = true)
+    private String googleSubject;
+
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
