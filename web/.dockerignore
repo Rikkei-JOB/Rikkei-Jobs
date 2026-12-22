@@ -1,0 +1,11 @@
+# NT-09: không đưa vào image build.
+node_modules
+.next
+.next-playwright
+test-results
+playwright-report
+e2e
+.husky
+*.tsbuildinfo
+.env*
+!.env.example

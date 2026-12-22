@@ -54,6 +54,13 @@ mock/node_modules/
 .env.development.local
 .env.test.local
 .env.production.local
+# NT-09: mọi file .env.* (kể cả .env.production trên server) đều chứa khoá thật; chỉ commit file mẫu.
+.env.*
+!.env.example
+!.env.production.example
+# Khoá SSH, chứng chỉ.
+*.pem
+*.key
 
 # IDEs
 .idea/

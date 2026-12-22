@@ -1,6 +1,7 @@
 import axios, { type AxiosResponse } from "axios";
 import { env } from "@/config/env";
 import { useAuthStore } from "@/hooks/use-auth-store";
+import { isProxyUnavailable, useApiConnection } from "@/hooks/use-api-connection";
 import type { ApiErrorBody } from "@/interface/auth";
 import { rememberNextPath } from "@/helper/next-path";
 
@@ -69,18 +70,31 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    useApiConnection.getState().markReachable();
+    return response;
+  },
   (error) => {
     if (!axios.isAxiosError(error)) {
       return Promise.reject(error);
     }
     if (!error.response) {
+      // NT-09: báo cho thanh "Mất kết nối" (ApiConnectionBanner). Request bị huỷ (đổi trang, gõ tìm kiếm)
+      // không nói gì về kết nối nên bỏ qua.
+      if (!axios.isCancel(error)) {
+        useApiConnection.getState().markUnreachable();
+      }
       return Promise.reject(
         new ApiError(0, "NETWORK_ERROR", NETWORK_MESSAGE),
       );
     }
 
     const { status, data } = error.response as AxiosResponse<ApiErrorBody | undefined>;
+    if (isProxyUnavailable(status)) {
+      useApiConnection.getState().markUnreachable();
+    } else {
+      useApiConnection.getState().markReachable();
+    }
     const apiError = new ApiError(status, data?.code, data?.message ?? "Đã có lỗi xảy ra. Vui lòng thử lại.", data?.errors);
     const url = error.config?.url ?? "";
     const isSelfHandled401 = SELF_HANDLED_401_PATHS.some((path) => url.startsWith(path));
