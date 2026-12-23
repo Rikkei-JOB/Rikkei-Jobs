@@ -1,18 +1,17 @@
 "use client";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { InternshipDetail } from "@/app/components/internships/internship-detail";
 export function HrInternDetail({ userId }: { userId: string }) {
   return (
     <div className="hr-page min-w-0 space-y-6">
       <Link
         href="/hr/interns"
-        className="text-sm font-medium text-primary hover:underline"
+        className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline"
       >
-        ← Danh sách thực tập sinh
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Danh sách thực tập sinh
       </Link>
-      <h1 className="text-2xl font-bold text-heading md:text-3xl">
-        Chi tiết thực tập sinh
-      </h1>
       <InternshipDetail key={userId} source={{ kind: "company", userId }} />
     </div>
   );

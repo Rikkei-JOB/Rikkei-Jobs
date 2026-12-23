@@ -17,6 +17,7 @@ const card = {
 };
 const detail = {
   ...card,
+  status: "IN_PROGRESS",
   summary: { acceptedTaskCount: 3, provisionalScore: 8.5 },
   weeklyAcceptedTasks: [
     { weekStart: "2026-09-07", acceptedTaskCount: 0 },
@@ -51,6 +52,7 @@ async function setup(
   kind: "profile" | "public" | "company",
   feedback = "AVAILABLE",
   progress = "AVAILABLE",
+  hasAcceptedTasks = true,
 ) {
   if (kind === "profile") await signIn(page);
   const user = {
@@ -117,7 +119,12 @@ async function setup(
       const pageNumber = Number(url.searchParams.get("page") || 1);
       const current = {
         ...detail,
-        tasks: {
+        summary: hasAcceptedTasks ? detail.summary : { acceptedTaskCount: 0, provisionalScore: null },
+        weeklyAcceptedTasks: hasAcceptedTasks ? detail.weeklyAcceptedTasks : detail.weeklyAcceptedTasks.map((week) => ({
+          ...week,
+          acceptedTaskCount: 0,
+        })),
+        tasks: hasAcceptedTasks ? {
           ...detail.tasks,
           page: pageNumber,
           items:
@@ -131,7 +138,7 @@ async function setup(
                     acceptedAt: "2026-09-16T01:00:00Z",
                   },
                 ],
-        },
+        } : { items: [], total: 0, page: 1, size: 20 },
         mentorFeedback: {
           ...detail.mentorFeedback,
           status: feedback,
@@ -189,11 +196,24 @@ test("HR sees weekly chart including zero and submitted mentor feedback", async 
 }) => {
   await setup(page, "company");
   await page.goto("/hr/interns/" + userId);
+  await expect(page.getByRole("heading", { name: "Nguyễn Văn An", level: 1 })).toBeVisible();
+  await expect(page.getByText("Mentor · Nguyễn Minh", { exact: true })).toBeVisible();
+  await expect(page.getByText("Chưa có điểm", { exact: true })).toBeVisible();
   await expect(page.getByText("API đặt phòng", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("img", { name: "Task nghiệm thu theo tuần" }),
-  ).toBeVisible();
+  const chart = page.getByRole("img", { name: "Task nghiệm thu theo tuần" });
+  await expect(chart.getByText("Sprint 1", { exact: true })).toBeVisible();
+  await expect(chart.getByText("Sprint 2", { exact: true })).toBeVisible();
+  await expect(chart).toHaveAttribute("height", "144");
+  await expect(chart.locator("rect")).toHaveCount(2);
+  await expect(chart.locator("rect").last()).toHaveAttribute("width", "36");
+  const offsetFromCenter = await chart.evaluate((svg) => {
+    const chartBounds = svg.getBoundingClientRect();
+    const containerBounds = svg.parentElement!.getBoundingClientRect();
+    return Math.abs(chartBounds.left + chartBounds.width / 2 - containerBounds.left - containerBounds.width / 2);
+  });
+  expect(offsetFromCenter).toBeLessThan(1);
   await page.getByText("Xem số liệu theo tuần", { exact: true }).click();
+  await expect(page.getByRole("row", { name: /Sprint 1/ })).toContainText("07/09/2026");
   await expect(
     page.getByRole("cell", { name: "0", exact: true }),
   ).toBeVisible();
@@ -204,6 +224,16 @@ test("HR sees weekly chart including zero and submitted mentor feedback", async 
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+});
+test("HR thấy thông báo và bảng chi tiết khi mọi sprint đều có 0 task", async ({ page }) => {
+  await setup(page, "company", "AVAILABLE", "AVAILABLE", false);
+  await page.goto("/hr/interns/" + userId);
+  const section = page.getByRole("region", { name: "Thống kê task nghiệm thu theo tuần" });
+  await expect(section.getByText("Chưa có task được nghiệm thu trong các sprint này.")).toBeVisible();
+  await expect(section.getByRole("img")).toHaveCount(0);
+  const table = section.getByRole("table");
+  await expect(table.getByRole("row", { name: /Sprint 1/ })).toContainText("07/09/2026");
+  await expect(table.getByRole("cell", { name: "0", exact: true })).toHaveCount(2);
 });
 for (const status of ["UNLINKED", "UNAVAILABLE"])
   test("mentor " + status + " stays distinct from empty", async ({ page }) => {
@@ -221,6 +251,8 @@ test("HR not synced is distinct from source unavailable", async ({ page }) => {
   await setup(page, "company", "AVAILABLE", "NOT_SYNCED");
   await page.goto("/hr/interns/" + userId);
   await expect(page.getByText("Chưa đồng bộ tiến độ")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nguyễn Văn An", level: 1 })).toBeVisible();
+  await expect(page.getByText("Điểm cuối kỳ")).toHaveCount(0);
 });
 test("public detail rechecks authorization when opened again", async ({
   page,
