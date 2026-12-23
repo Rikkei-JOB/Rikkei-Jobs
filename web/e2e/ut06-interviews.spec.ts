@@ -61,6 +61,61 @@ test("HR đề xuất 1–5 khung, validation và gửi giờ +07", async ({ pag
   await expect.poll(() => sent.length).toBe(1); expect(new Date(sent[0].startAt).toISOString()).toBe("2030-01-01T02:00:00.000Z");
   await page.screenshot({ path: "../docs/screenshots/UT-06/ut06-hr-slots.png", fullPage: true });
 });
+test("HR được phân công thấy nút vào phòng sau khi lịch được xác nhận", async ({ page }, testInfo) => {
+  await auth(page, "HR");
+  let confirmed = false;
+  await page.route("**/api/v1/**", route => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/companies/me/interviews")) {
+      const start = Date.parse(url.searchParams.get("from")!) + 9 * 3600000;
+      const items = [
+        { name: "Khác người phỏng vấn", email: "other@test.local", status: "SCHEDULED", meetUrl: schedule.meetUrl },
+        { name: "Lịch đã hoàn thành", email: "a@test.local", status: "DONE", meetUrl: schedule.meetUrl },
+        { name: "Lịch đã huỷ", email: "a@test.local", status: "CANCELLED", meetUrl: schedule.meetUrl },
+        { name: "Lịch có link không hợp lệ", email: "a@test.local", status: "SCHEDULED", meetUrl: "javascript:void(0)" },
+      ];
+      if (confirmed) items.push({ name: "Lịch của HR", email: "A@TEST.LOCAL", status: "SCHEDULED", meetUrl: schedule.meetUrl });
+      const calendarItems = items.map(({ name, email, status, meetUrl }, index) => ({
+        candidateId: `candidate-${index}`,
+        candidateName: name,
+        interviewerEmail: email,
+        jobTitle: "Java Developer",
+        roundName: "Phỏng vấn kỹ thuật",
+        schedule: { ...schedule, id: `schedule-${index}`, status, meetUrl, startAt: new Date(start).toISOString(), endAt: new Date(start + 1800000).toISOString() },
+      }));
+      return route.fulfill({ headers: cors, json: { items: calendarItems, total: calendarItems.length, page: 1, size: 100 } });
+    }
+    return url.pathname.endsWith("/auth/me") ? route.fallback() : route.fulfill({ headers: cors, json: {} });
+  });
+
+  await page.goto("/hr/interviews");
+  const join = page.getByRole("link", { name: "Vào phòng phỏng vấn" });
+  await expect(page.getByText("Khác người phỏng vấn")).toBeVisible();
+  await expect(join).toHaveCount(0);
+
+  confirmed = true;
+  await page.reload();
+  const assignedCard = page.getByRole("article").filter({ hasText: "Lịch của HR" });
+  await expect(assignedCard.getByRole("link", { name: "Vào phòng phỏng vấn" })).toHaveAttribute("href", schedule.meetUrl);
+  await expect(join).toHaveCount(1);
+  await expect(join).toHaveAttribute("target", "_blank");
+  await page.setViewportSize({ width: 1100, height: 844 });
+  await expect(join).toHaveCSS("white-space", "normal");
+  expect(await join.evaluate(link => {
+    const bounds = link.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(link);
+    return Array.from(text.getClientRects()).every(rect =>
+      rect.left >= bounds.left && rect.right <= bounds.right);
+  })).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("hr-interview-join.png") });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Danh sách", exact: true }).click();
+  await expect(join).toBeVisible();
+});
+
 test("HR calendar ignores delayed old week and fetches all pages", async ({ page }) => {
   await auth(page, "HR");
   let firstWeek: string | undefined;
