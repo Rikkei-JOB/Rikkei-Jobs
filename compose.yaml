@@ -87,6 +87,8 @@ services:
       RECRUITMENT_COMPANY_SERVICE_KEY: ${RECRUITMENT_COMPANY_SERVICE_KEY:-${INTERNAL_SERVICE_KEY:-dev-internal-key}}
       MOCK_WEB_ORIGIN: ${WEB_BASE_URL:-http://localhost:3000}
       MOCK_CV_OWNER_ID: ${MOCK_CV_OWNER_ID:-}
+      # DT-04: để trống thì trang chấm của giảng viên LMS giả lập tắt.
+      LMS_GRADING_KEY: ${LMS_GRADING_KEY:-}
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:9000/mock/requests').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
