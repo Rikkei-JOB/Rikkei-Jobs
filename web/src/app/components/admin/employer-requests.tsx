@@ -22,7 +22,7 @@ const path = "/auth/hr-requests"
 const companiesPath = "/companies/hr-onboarding"
 
 export function EmployerRequests() {
-  const allowed = useAuthGuard({ roles: ["ADMIN"] })
+  const allowed = useAuthGuard({ roles: ["ADMIN", "STAFF"] })
   const userId = useAuthStore(s => s.user?.id)
   const client = useQueryClient()
   const [selected, select] = React.useState("")

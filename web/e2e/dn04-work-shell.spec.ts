@@ -170,6 +170,7 @@ test("staff mobile menu lists every item with group headings", async ({ page }) 
     "Duyệt hồ sơ",
     "Duyệt JD",
     "Mở liên hệ",
+    "Duyệt doanh nghiệp",
     "Bảng tuyển dụng",
     "Đơn ứng tuyển",
     "Doanh nghiệp",

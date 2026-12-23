@@ -29,6 +29,9 @@ spring:
     port: ${MAIL_PORT:1025}
     username: ${MAIL_USER:}
     password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:false}
 
 app:
   jwt:
@@ -44,6 +47,10 @@ app:
   mail:
     enabled: ${MAIL_ENABLED:true}
     from: ${MAIL_FROM:no-reply@rikkei-jobs.local}
+    # Email ảo để demo (ví dụ rikkeisoft.com): thư tới các miền này vào MailHog, không ra SMTP thật.
+    demo-domains: ${MAIL_DEMO_DOMAINS:}
+    demo-host: ${MAIL_DEMO_HOST:mailhog}
+    demo-port: ${MAIL_DEMO_PORT:1025}
   lms:
     # identity-service calls the external LMS (mock/ on port 9000 in dev) with the X-Service-Key header.
     base-url: ${LMS_BASE_URL:http://localhost:9000}

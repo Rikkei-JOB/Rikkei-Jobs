@@ -83,6 +83,7 @@ export const ROLE_MENU: Record<Role, MenuItem[]> = {
     { label: "Đơn ứng tuyển", href: "/staff/applications", icon: UserSearch },
     { label: "Bảng tuyển dụng", href: "/staff/recruitment-board", icon: Briefcase },
     { label: "Doanh nghiệp", href: "/staff/companies", icon: Building2 },
+    { label: "Duyệt doanh nghiệp", href: "/staff/employers", icon: FileCheck2 },
     { label: "Ghép thực tập", href: "/staff/internship-placements", icon: Handshake },
     { label: "Đào tạo bổ sung", href: "/staff/upskilling", icon: BookOpenCheck },
     { label: "Đồng bộ dữ liệu", href: "/staff/sync", icon: RefreshCw },
@@ -123,7 +124,7 @@ const pick = (role: Role, ...hrefs: string[]): MenuItem[] =>
 export const ROLE_NAV_GROUPS: Partial<Record<Role, NavGroup[]>> = {
   STAFF: [
     { label: "Tổng quan", items: pick("STAFF", "/staff") },
-    { label: "Duyệt", items: pick("STAFF", "/staff/profile-reviews", "/staff/jobs", "/staff/contact-requests") },
+    { label: "Duyệt", items: pick("STAFF", "/staff/profile-reviews", "/staff/jobs", "/staff/contact-requests", "/staff/employers") },
     ...pick("STAFF", "/staff/recruitment-board", "/staff/applications", "/staff/companies", "/staff/recruitment-report").map((item) => ({
       label: item.label,
       items: [item],

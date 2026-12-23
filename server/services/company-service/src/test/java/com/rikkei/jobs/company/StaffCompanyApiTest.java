@@ -34,11 +34,13 @@ class StaffCompanyApiTest extends CompanyApiTestSupport {
     }
 
     @Test
-    void onlyAdminManagesOnboardingCompanies() throws Exception {
+    void onlyStaffAndAdminManageOnboardingCompanies() throws Exception {
         var path = "/companies/hr-onboarding";
-        mvc.perform(post(path).header("Authorization", "Bearer " + token(Role.STAFF))
+        mvc.perform(post(path).header("Authorization", "Bearer " + token(Role.HR))
                 .contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body("0101234567"))))
                 .andExpect(status().isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)
+                .header("Authorization", "Bearer " + token(Role.STAFF))).andExpect(status().isOk());
         mvc.perform(post(path).header("Authorization", "Bearer " + token(Role.ADMIN))
                 .contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body("0101234567"))))
                 .andExpect(status().isOk());

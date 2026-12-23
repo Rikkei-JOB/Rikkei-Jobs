@@ -98,13 +98,24 @@ class AuthFlowIntegrationTest {
         postJson("/auth/login",login,null).andExpect(status().isUnauthorized());
         var admin = adminToken();
         var review = pendingRequest(admin);
+        var candidate = new User();
+        candidate.setEmail("candidate-denied@example.test");
+        candidate.setRole(Role.CANDIDATE);
+        candidate.setFullName("Candidate");
+        users.saveAndFlush(candidate);
+        var candidateToken = jwtUtils.generateJwtToken(candidate.getId(),Role.CANDIDATE,null,false,candidate.getSessionVersion());
+        postJson(review,Map.of("approve",false),candidateToken).andExpect(status().isForbidden());
+        mvc.perform(get("/auth/hr-requests").header("Authorization","Bearer " + candidateToken))
+                .andExpect(status().isForbidden());
+        // STAFF cũng được xem hàng chờ duyệt (không đổi trạng thái yêu cầu).
         var staff = new User();
-        staff.setEmail("staff-denied@example.test");
+        staff.setEmail("staff-reviewer@example.test");
         staff.setRole(Role.STAFF);
         staff.setFullName("Staff");
         users.saveAndFlush(staff);
         var staffToken = jwtUtils.generateJwtToken(staff.getId(),Role.STAFF,null,false,staff.getSessionVersion());
-        postJson(review,Map.of("approve",false),staffToken).andExpect(status().isForbidden());
+        mvc.perform(get("/auth/hr-requests").header("Authorization","Bearer " + staffToken))
+                .andExpect(status().isOk());
         var req = new com.rikkei.jobs.identity.dto.request.InternalCreateUserRequest();
         var company = UUID.randomUUID();
         req.setCompanyId(company);

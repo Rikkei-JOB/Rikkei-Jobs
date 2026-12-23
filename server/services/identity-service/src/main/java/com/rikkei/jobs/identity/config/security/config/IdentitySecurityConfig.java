@@ -64,7 +64,7 @@ public class IdentitySecurityConfig {
                         .accessDeniedHandler(accessDeniedExceptionHandler))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/auth/hr-requests", "/auth/hr-requests/**").hasRole("ADMIN")
+                        .requestMatchers("/auth/hr-requests", "/auth/hr-requests/**").hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers("/auth/register-hr", "/auth/google", "/auth/google/config", "/auth/sso", "/auth/login", "/auth/forgot-password", "/auth/reset-password",
                                 "/auth/dev/sso-ticket", "/auth/demo/sso").permitAll()
                         // /internal/** không dùng JWT: InternalKeyFilter kiểm tra X-Internal-Key.

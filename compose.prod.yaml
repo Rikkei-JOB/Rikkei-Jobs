@@ -58,6 +58,16 @@ services:
     environment:
       <<: *prod-env
       LMS_SERVICE_KEY: ${LMS_SERVICE_KEY:?Đặt LMS_SERVICE_KEY trong .env.production}
+      # Mail: SMTP thật cho email thật; email thuộc MAIL_DEMO_DOMAINS đi vào MailHog để demo.
+      MAIL_ENABLED: ${MAIL_ENABLED:-true}
+      MAIL_HOST: ${MAIL_HOST:-mailhog}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@rikkei-jobs.local}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
+      MAIL_DEMO_DOMAINS: ${MAIL_DEMO_DOMAINS:-}
 
   profile-service:
     ports: !reset []

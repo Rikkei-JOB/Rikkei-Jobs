@@ -42,6 +42,10 @@ public class AppProperties {
     public static class Mail {
         private boolean enabled = true;
         private String from = "no-reply@rikkei-jobs.local";
+        /** Tên miền email ảo (demo): thư tới các miền này đi vào hộp thư giả (MailHog) thay vì SMTP thật. */
+        private java.util.List<String> demoDomains = new java.util.ArrayList<>();
+        private String demoHost = "mailhog";
+        private int demoPort = 1025;
     }
 
     @Getter
