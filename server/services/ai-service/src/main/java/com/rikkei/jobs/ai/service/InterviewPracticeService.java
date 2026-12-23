@@ -41,6 +41,7 @@ public class InterviewPracticeService {
 
     static final String BAD_FORMAT_MESSAGE = "AI trả kết quả không đúng định dạng, vui lòng thử lại.";
     private static final String ALREADY_GRADED = "Câu hỏi này đã được chấm.";
+    private static final String ALREADY_DONE = "Phiên luyện phỏng vấn đã kết thúc.";
 
     private final CompanyMatchClient company;
     private final AiService aiService;
@@ -56,9 +57,7 @@ public class InterviewPracticeService {
             return detail(open.get());
         }
         JobInfo job = company.job(jobId);
-        List<SkillMatch> skills = company.skillMatches(jobId, authorization);
-        List<PracticeText.Generated> generated = askJson(userId, PracticeText.questionsPrompt(job, skills),
-                PracticeText::parseQuestions);
+        List<PracticeText.Generated> generated = generate(userId, job, authorization);
 
         return tx.execute(status -> {
             InterviewPractice p = new InterviewPractice();
@@ -68,18 +67,40 @@ public class InterviewPracticeService {
             p.setStatus(Status.IN_PROGRESS);
             p.setCreatedAt(Instant.now(clock));
             practices.save(p);
-            List<PracticeQuestion> rows = new ArrayList<>();
-            for (int i = 0; i < generated.size(); i++) {
-                PracticeQuestion q = new PracticeQuestion();
-                q.setPracticeId(p.getId());
-                q.setOrder(i + 1);
-                q.setType(generated.get(i).type());
-                q.setQuestion(generated.get(i).question());
-                rows.add(q);
-            }
-            questions.saveAll(rows);
-            return PracticeResponse.of(p, rows.stream().map(PracticeQuestionResponse::of).toList());
+            return PracticeResponse.of(p, saveQuestions(p.getId(), generated).stream().map(PracticeQuestionResponse::of).toList());
         });
+    }
+
+    /** Bỏ 5 câu cũ của phiên đang dở và hỏi 5 câu mới. Sinh câu mới xong mới xoá, nên AI lỗi hay hết lượt thì phiên giữ nguyên. */
+    public void restart(UUID userId, UUID practiceId, String authorization) {
+        InterviewPractice p = openPractice(userId, practiceId);
+        List<PracticeText.Generated> generated = generate(userId, company.job(p.getJobId()), authorization);
+        tx.executeWithoutResult(status -> {
+            // Update trước để khoá dòng phiên: hai lần bấm cùng lúc chạy lần lượt.
+            if (practices.restart(practiceId, Instant.now(clock)) == 0) {
+                throw new ConflictException(ALREADY_DONE);
+            }
+            questions.deleteByPractice(practiceId);
+            saveQuestions(practiceId, generated);
+        });
+    }
+
+    private List<PracticeText.Generated> generate(UUID userId, JobInfo job, String authorization) {
+        List<SkillMatch> skills = company.skillMatches(job.id(), authorization);
+        return askJson(userId, PracticeText.questionsPrompt(job, skills), PracticeText::parseQuestions);
+    }
+
+    private List<PracticeQuestion> saveQuestions(UUID practiceId, List<PracticeText.Generated> generated) {
+        List<PracticeQuestion> rows = new ArrayList<>();
+        for (int i = 0; i < generated.size(); i++) {
+            PracticeQuestion q = new PracticeQuestion();
+            q.setPracticeId(practiceId);
+            q.setOrder(i + 1);
+            q.setType(generated.get(i).type());
+            q.setQuestion(generated.get(i).question());
+            rows.add(q);
+        }
+        return questions.saveAll(rows);
     }
 
     /** Mỗi câu chấm một lần: đã có điểm thì 409, để không tốn lượt AI chấm lại. */
@@ -151,7 +172,7 @@ public class InterviewPracticeService {
     private InterviewPractice openPractice(UUID userId, UUID practiceId) {
         InterviewPractice p = owned(userId, practiceId);
         if (p.getStatus() == Status.DONE) {
-            throw new ConflictException("Phiên luyện phỏng vấn đã kết thúc.");
+            throw new ConflictException(ALREADY_DONE);
         }
         return p;
     }

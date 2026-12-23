@@ -10,7 +10,7 @@ import { Alert } from "@/app/components/ui/alert";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { FormDialog } from "@/app/components/profile/form-dialog";
-import { AiDraftHistory, AiWriteDialog, aiTarget, type AiTarget } from "@/app/components/cv/cv-ai-writer";
+import { AiDraftHistory, AiWriteDialog, TargetJobSelect, aiTarget, useTargetJob, type AiTarget } from "@/app/components/cv/cv-ai-writer";
 import { TaskBanner } from "@/app/components/ui/task-banner";
 import { ADD_TILE, BADGE, ICON_ACTION, ICON_DANGER, ITEM_CARD, META, PRIMARY_CTA, SECONDARY_CTA, SECTION_TITLE, TONE } from "@/app/components/profile/display";
 import { cvService } from "@/services/cv.service";
@@ -108,6 +108,7 @@ function CvEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [editingInfo, setEditingInfo] = React.useState(false);
   const [previewVersion, setPreviewVersion] = React.useState(0);
   const [ai, setAi] = React.useState<{ target: AiTarget; draft: CvAiDraft | null } | null>(null);
+  const [targetJob, setTargetJob] = useTargetJob(id);
   const [historyVersion, setHistoryVersion] = React.useState(0);
 
   React.useEffect(() => {
@@ -185,11 +186,12 @@ function CvEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
             setCv(data); setEditingInfo(false); setPreviewVersion(v => v + 1); onChanged();
           }} />
         </FormDialog> : null}
+        <TargetJobSelect job={targetJob} onChange={setTargetJob} />
         <p className={META}>Bật/tắt từng phần, chọn mục đưa vào CV, đổi thứ tự bằng mũi tên. Bản xem trước cập nhật ngay; bấm Lưu để giữ thay đổi.</p>
         {draft.map((d, index) => <SectionEditor key={d.section} draft={d} source={byType.get(d.section)} first={index === 0} last={index === draft.length - 1}
           onChange={patch => change(index, patch)} onMove={delta => move(index, delta)} busy={busy}
           onAi={projectId => setAi({ target: aiTarget(cv, projectId), draft: null })} onReset={projectId => void resetText(projectId)} />)}
-        {ai ? <AiWriteDialog cv={cv} target={ai.target} initialDraft={ai.draft} unsaved={dirty} onClose={() => setAi(null)}
+        {ai ? <AiWriteDialog cv={cv} target={ai.target} job={targetJob} initialDraft={ai.draft} unsaved={dirty} onClose={() => setAi(null)}
           onDraftChange={() => setHistoryVersion(v => v + 1)} onAccepted={showContent} /> : null}
         <AiDraftHistory cv={cv} version={historyVersion} onOpen={item => setAi({ target: aiTarget(cv, item.projectId), draft: item })} />
         {error ? <Alert variant="destructive">{error}</Alert> : null}

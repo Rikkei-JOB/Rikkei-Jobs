@@ -2,14 +2,15 @@
 
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Flag, Send, Square } from "lucide-react";
+import { Flag, RotateCcw, Send, Square } from "lucide-react";
 import { Alert } from "@/app/components/ui/alert";
 import { Button } from "@/app/components/ui/button";
 import { Textarea } from "@/app/components/ui/textarea";
 import { ChatMarkdown } from "@/app/components/assistant/markdown";
+import { ConfirmDialog } from "@/app/components/job/confirm-dialog";
 import { META, PRIMARY_CTA, SECONDARY_CTA } from "@/app/components/profile/display";
 import { useAuthStore } from "@/hooks/use-auth-store";
-import { chatKey, chatMessagesKey, useChatMessages, useCreateConversation } from "@/hooks/use-chat";
+import { chatKey, chatMessagesKey, useChatMessages, useCreateConversation, useRestartInterview } from "@/hooks/use-chat";
 import { useFinishPractice, usePractice } from "@/hooks/use-interview-practice";
 import { getErrorMessage } from "@/services/api";
 import { chatService, type ChatMessage, type ChatMode } from "@/services/chat.service";
@@ -118,6 +119,7 @@ export function ChatPane({ chatId, mode, practiceId, disabled, onCreated }: Prop
 
   return <section aria-label="Nội dung trò chuyện"
     className="flex h-[calc(100dvh-16rem)] min-h-[480px] flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-[0_2px_8px_rgb(15_23_42/0.04)]">
+    {mode === "INTERVIEW" && chatId && practiceId && <RestartInterview chatId={chatId} practiceId={practiceId} disabled={busy || disabled} onRestarted={() => { setText(""); setError(null); }} />}
     <div ref={log} role="log" aria-label="Tin nhắn" aria-busy={busy} tabIndex={0} className="flex-1 space-y-4 overflow-y-auto p-4"
       onScroll={event => {
         const box = event.currentTarget;
@@ -170,6 +172,25 @@ function Bubble({ role, content }: Pick<ChatMessage, "role" | "content">) {
       <span className="sr-only">{mine ? "Bạn: " : "Trợ lý: "}</span>
       {mine ? <p className="whitespace-pre-line [overflow-wrap:anywhere]">{content}</p> : <ChatMarkdown>{content}</ChatMarkdown>}
     </div>
+  </div>;
+}
+
+/** Buổi chưa kết thúc: bỏ các câu đã trả lời, AI hỏi 5 câu mới. */
+function RestartInterview({ chatId, practiceId, disabled, onRestarted }: { chatId: string; practiceId: string; disabled: boolean; onRestarted: () => void }) {
+  const practice = usePractice(practiceId);
+  const restart = useRestartInterview(chatId);
+  const [confirming, setConfirming] = React.useState(false);
+  if (practice.data?.status !== "IN_PROGRESS") return null;
+  return <div className="space-y-2 border-b border-[#E2E8F0] px-3 py-2">
+    <div className="flex justify-end">
+      <Button type="button" variant="outline" className={SECONDARY_CTA} disabled={disabled || restart.isPending} onClick={() => setConfirming(true)}>
+        <RotateCcw aria-hidden="true" />Luyện lại từ đầu</Button>
+    </div>
+    {restart.isError && <Alert variant="destructive">{getErrorMessage(restart.error, "Chưa luyện lại được. Vui lòng thử lại.")}</Alert>}
+    {confirming && <ConfirmDialog destructive title="Luyện lại từ đầu?" confirmLabel="Luyện lại" pending={restart.isPending}
+      description="Câu trả lời và điểm của buổi đang dở sẽ bị xoá, không khôi phục được. AI sẽ hỏi 5 câu mới, tốn 1 lượt AI."
+      onCancel={() => setConfirming(false)}
+      onConfirm={() => restart.mutate(undefined, { onSuccess: onRestarted, onSettled: () => setConfirming(false) })} />}
   </div>;
 }
 

@@ -23,4 +23,8 @@ public interface PracticeQuestionRepository extends JpaRepository<PracticeQuesti
             + "q.suggestion = :suggestion where q.id = :id and q.score is null")
     int grade(@Param("id") UUID id, @Param("answer") String answer, @Param("score") int score,
             @Param("feedback") String feedback, @Param("suggestion") String suggestion);
+
+    @Modifying
+    @Query("delete from PracticeQuestion q where q.practiceId = :practiceId")
+    void deleteByPractice(@Param("practiceId") UUID practiceId);
 }

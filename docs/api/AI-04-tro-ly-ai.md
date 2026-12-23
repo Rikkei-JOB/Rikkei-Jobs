@@ -22,6 +22,7 @@
 | Ngữ cảnh gửi mô hình | Quy tắc hệ thống, tên kỹ năng + điểm (`GET /profiles/me/skills`), 10 tin gần nhất, câu hỏi mới. Không có tên, email, điện thoại; `PiiMasker` che thêm | Theo đề |
 | Chống viết đè quy tắc | Quy tắc gửi ở vai `system` riêng của từng hãng, không ghép chung với lời người dùng | Người dùng không tự xưng là hệ thống được |
 | Luyện phỏng vấn | Hội thoại INTERVIEW gắn một phiên AI-03 (`practice_id`); tin nhắn dựng lại từ `practice_questions`, không lưu hai nơi | Phiên luyện cũng mở được ở trang Luyện phỏng vấn, điểm không lệch |
+| Luyện lại từ đầu | Chỉ buổi chưa kết thúc: giữ hội thoại, sinh 5 câu mới xong mới xoá câu, câu trả lời và điểm cũ. Có hỏi xác nhận | AI lỗi hoặc hết lượt thì không mất bài cũ; buổi đã xong vẫn là lịch sử |
 | Gửi trùng câu trả lời | Client gửi `questionId` của câu đang trả lời; không khớp → 409 | Gửi lại do mất mạng không bị chấm nhầm cho câu sau |
 | Tổng kết lỗi hoặc hết lượt | Điểm câu 5 vẫn lưu; giao diện hiện nút "Xem tổng kết", gọi `POST /me/interview-practices/{id}/finish` | Không mất công người luyện |
 | Markdown | `react-markdown`, không chạy HTML thô, bỏ ảnh, liên kết mở tab mới | Nội dung do mô hình viết là dữ liệu không tin cậy |
@@ -36,6 +37,7 @@
 | Method | Đường dẫn (qua gateway `/api/v1`) | Ghi chú |
 | --- | --- | --- |
 | POST | `/me/conversations` | `{mode, jobId?}` → 201. INTERVIEW bắt buộc `jobId`, tốn 1 lượt sinh câu hỏi; đang luyện dở JD đó thì trả hội thoại cũ |
+| POST | `/me/conversations/{id}/restart` | Luyện lại buổi INTERVIEW chưa kết thúc, tốn 1 lượt. CAREER → 400, đã kết thúc → 409 |
 | GET | `/me/conversations` | Mới nhất trước |
 | GET | `/me/conversations/{id}/messages` | Cũ trước |
 | POST | `/me/conversations/{id}/messages` | `{content ≤ 4000 ký tự, questionId?}` → `text/event-stream` |

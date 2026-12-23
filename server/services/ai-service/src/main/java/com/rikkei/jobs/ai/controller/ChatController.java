@@ -60,6 +60,23 @@ public class ChatController {
         return service.create(principal.getUserId(), request.mode(), request.jobId(), authorization);
     }
 
+    @Operation(summary = "Luyện lại từ đầu",
+            description = "Vai trò: CANDIDATE. Chỉ buổi INTERVIEW chưa kết thúc: xoá câu hỏi, câu trả lời, điểm cũ và hỏi 5 câu mới "
+                    + "(tốn 1 lượt AI). Lỗi thì buổi cũ giữ nguyên.")
+    @ApiResponse(responseCode = "200", description = "Hội thoại, id không đổi")
+    @ApiResponse(responseCode = "400", description = "Hội thoại CAREER")
+    @ApiResponse(responseCode = "404", description = "NOT_FOUND: không có hội thoại, hoặc JD không còn tuyển")
+    @ApiResponse(responseCode = "409", description = "CONFLICT: buổi luyện đã kết thúc")
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED: hết lượt AI trong ngày; errors.resetAt là lúc có lượt mới")
+    @ApiResponse(responseCode = "503", description = "AI_DISABLED, AI_UNAVAILABLE hoặc AI_BAD_FORMAT")
+    @PostMapping("/{id}/restart")
+    public ConversationResponse restart(
+            @PathVariable UUID id,
+            @Parameter(hidden = true) @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return service.restart(principal.getUserId(), id, authorization);
+    }
+
     @Operation(summary = "Danh sách hội thoại của tôi", description = "Vai trò: CANDIDATE. Mới nhất trước.")
     @GetMapping
     public List<ConversationResponse> list(@AuthenticationPrincipal AuthPrincipal principal) {

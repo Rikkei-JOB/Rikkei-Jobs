@@ -15,12 +15,12 @@ const formatTime = (iso: string) => new Intl.DateTimeFormat("vi-VN", { timeZone:
 const toInput = ({ provider, model, temperature, maxTokens, dailyLimitPerUser, enabled }: AiConfig): AiConfigInput =>
   ({ provider, model, temperature, maxTokens, dailyLimitPerUser, enabled });
 
-/** AI-05: màn "Cấu hình AI" - provider/model, nhiệt độ, max token, hạn mức, bật/tắt; thử prompt với cấu hình đã lưu. */
+/** AI-05: màn "Cấu hình AI" - provider/model, max token, hạn mức, bật/tắt; thử prompt với cấu hình đã lưu. */
 export function AdminAiConfig() {
   const config = useAiConfig();
   return <div className="adm">
     <TaskBanner eyebrow="Trợ lý AI" title="Cấu hình AI" illustration="dashboard" compact
-      description="Đổi provider, model, nhiệt độ, hạn mức hoặc tắt AI. Có hiệu lực ngay cho lần gọi tiếp theo, không cần triển khai lại." />
+      description="Đổi nhà cung cấp, mô hình, hạn mức hoặc tắt AI. Có hiệu lực ngay cho lần gọi tiếp theo, không cần triển khai lại." />
     {config.error ? <div role="alert" className="adm-panel adm-panel-body"><p>{getErrorMessage(config.error)}</p></div>
       : config.isPending ? <div className="h-80 rounded-2xl bg-muted motion-safe:animate-pulse" role="status" aria-label="Đang tải" />
       : <div className="adm-columns">
@@ -51,23 +51,17 @@ function ConfigForm({ config }: { config: AiConfig }) {
       </label>
 
       <div className="adm-form-2">
-        <div className="adm-label"><span>Provider</span>
-          <SelectMenu aria-label="Provider" value={form.provider} onValueChange={value => set("provider", value as AiProvider)}
+        <div className="adm-label"><span>Nhà cung cấp AI</span>
+          <SelectMenu aria-label="Nhà cung cấp AI" value={form.provider} onValueChange={value => set("provider", value as AiProvider)}
             options={config.providers.map(p => ({ value: p.provider, label: PROVIDER_LABEL[p.provider] }))} />
           {option && !option.keyConfigured && <small className="adm-warn"><KeyRound aria-hidden="true" />Chưa có API key cho {PROVIDER_LABEL[form.provider]} trong biến môi trường: mọi lần gọi sẽ lỗi và dùng câu mặc định.</small>}
         </div>
-        <label className="adm-label">Model
+        <label className="adm-label">Mô hình AI
           <input className="adm-input" value={form.model} maxLength={100} onChange={event => set("model", event.target.value)} placeholder={option?.defaultModel} aria-describedby="ai-model-hint" />
           <small id="ai-model-hint" className="adm-muted">Để trống thì dùng {option?.defaultModel}.</small>
           {fieldErrors.model && <small className="adm-error">{fieldErrors.model}</small>}
         </label>
       </div>
-
-      <label className="adm-label">Nhiệt độ: {form.temperature.toFixed(2)}
-        <input type="range" min={0} max={2} step={0.05} value={form.temperature} onChange={event => set("temperature", Number(event.target.value))} aria-describedby="ai-temp-hint" />
-        <small id="ai-temp-hint" className="adm-muted">Thấp: trả lời ổn định, sát dữ liệu. Cao: đa dạng hơn. Claude chỉ nhận tối đa 1.</small>
-        {fieldErrors.temperature && <small className="adm-error">{fieldErrors.temperature}</small>}
-      </label>
 
       <div className="adm-form-2">
         <label className="adm-label">Số token tối đa mỗi câu trả lời

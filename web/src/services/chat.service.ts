@@ -32,6 +32,8 @@ export const chatService = {
   list: async () => (await api.get<Conversation[]>(BASE)).data,
   // Chế độ INTERVIEW chờ AI soạn câu hỏi, có thể hỏi lại một lần nên lâu hơn 15 giây mặc định.
   create: async (body: { mode: ChatMode; jobId?: string }) => (await api.post<Conversation>(BASE, body, { timeout: 60_000 })).data,
+  /** Bỏ các câu đã trả lời của buổi đang dở, AI hỏi 5 câu mới. */
+  restart: async (id: string) => (await api.post<Conversation>(`${BASE}/${id}/restart`, undefined, { timeout: 60_000 })).data,
   messages: async (id: string) => (await api.get<ChatMessage[]>(`${BASE}/${id}/messages`)).data,
 
   /**

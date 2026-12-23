@@ -55,6 +55,12 @@ async function fixtures(page: Page, options: Options = {}) {
       return reply(created, 201);
     }
     if (path === "/me/conversations") return reply(conversations);
+    const restarted = path.match(/^\/me\/conversations\/(\w+)\/restart$/)?.[1];
+    if (restarted) {
+      if (state.send === "quota") return reply({ code: "RATE_LIMITED", message: "Bạn đã dùng hết 30 lượt AI hôm nay." }, 429);
+      messages[restarted] = [message("ASSISTANT", "Câu hỏi mới?", "q2")];
+      return reply(conversations.find(c => c.id === restarted));
+    }
     const id = path.match(/^\/me\/conversations\/(\w+)\/messages$/)?.[1];
     if (!id) return reply([]);
     if (!messages[id]) return reply({ code: "NOT_FOUND", message: "Không tìm thấy hội thoại." }, 404);
@@ -171,6 +177,33 @@ test("interview: picks a job, answers in the chat, then asks for the summary", a
   await page.getByRole("button", { name: "Xem tổng kết" }).click();
   await expect(log(page).getByText("Điểm trung bình: 7/10")).toBeVisible();
   await expect(page.getByRole("button", { name: "Xem tổng kết" })).toHaveCount(0);
+});
+
+test("interview: restarting asks first, then replaces the unfinished session", async ({ page }) => {
+  const { state } = await fixtures(page);
+  await page.goto("/candidate/assistant?tab=interview");
+  await page.getByRole("combobox", { name: "Tin tuyển dụng" }).click();
+  await page.getByRole("option", { name: /Backend Java Developer/ }).click();
+  await page.getByRole("button", { name: "Bắt đầu luyện" }).click();
+  await expect(log(page).getByText("Câu hỏi 1?")).toBeVisible();
+
+  const restart = page.getByRole("button", { name: "Luyện lại từ đầu" });
+  await restart.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Huỷ" }).click();
+  await expect(log(page).getByText("Câu hỏi 1?")).toBeVisible();
+
+  state.send = "quota";
+  await restart.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Luyện lại" }).click();
+  await expect(page.locator("[data-slot=alert]")).toContainText("Bạn đã dùng hết 30 lượt");
+  await expect(log(page).getByText("Câu hỏi 1?")).toBeVisible();
+
+  state.send = "ok";
+  await restart.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Luyện lại" }).click();
+  await expect(log(page).getByText("Câu hỏi mới?")).toBeVisible();
+  await expect(log(page).getByText("Câu hỏi 1?")).toHaveCount(0);
+  await expect(page).toHaveURL(/chat=c1/);
 });
 
 for (const width of [360, 834, 1440]) {

@@ -35,3 +35,17 @@ export function useCreateConversation() {
     },
   });
 }
+
+export function useRestartInterview(id: string) {
+  const client = useQueryClient();
+  const userId = useAuthStore(state => state.user?.id);
+  return useMutation({
+    mutationFn: () => chatService.restart(id),
+    // Cả khi lỗi: máy chủ có thể đã làm xong dù mất kết nối.
+    onSettled: () => {
+      client.invalidateQueries({ queryKey: ["ai", userId ?? null, "status"] });
+      client.invalidateQueries({ queryKey: ["interview-practice", userId ?? null] });
+      return client.invalidateQueries({ queryKey: chatKey(userId) });
+    },
+  });
+}

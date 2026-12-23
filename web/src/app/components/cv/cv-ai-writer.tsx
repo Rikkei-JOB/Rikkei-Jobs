@@ -29,17 +29,30 @@ export function aiTarget(cv: CvDetail, projectId: string | null): AiTarget {
   return { projectId, title: item?.title ?? "Dự án đã xoá", current: item?.detail?.replace(/^Công nghệ: .*\n?/, "") || null };
 }
 
-/** Hộp so sánh 2 cột: nội dung CV hiện tại và bản AI đề xuất. */
-export function AiWriteDialog({ cv, target, initialDraft, unsaved, onClose, onDraftChange, onAccepted }: {
-  cv: CvDetail; target: AiTarget; initialDraft: CvAiDraft | null; unsaved: boolean;
-  onClose: () => void; onDraftChange: () => void; onAccepted: (cv: CvDetail) => void;
-}) {
-  const [draft, setDraft] = React.useState(initialDraft);
-  const [jobId, setJobId] = React.useState(initialDraft?.jobId ?? "");
-  const [jobs, setJobs] = React.useState<SelectOption[]>([]);
-  const [busy, setBusy] = React.useState<"write" | "accept" | "discard" | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+const NO_JOB: SelectOption = { value: "", label: "Không nhắm tin cụ thể" };
+const jobKey = (cvId: string) => `rikkei-jobs-cv-target-job:${cvId}`;
 
+/** Tin tuyển dụng mà mọi lần "AI viết giúp" của CV này nhắm tới. shortcut: chỉ nhớ trên trình duyệt này, cần đồng bộ nhiều máy thì lưu vào bảng cvs. */
+export function useTargetJob(cvId: string) {
+  const [job, setJob] = React.useState<SelectOption>(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(jobKey(cvId)) ?? "null") as SelectOption | null;
+      return saved?.value && saved.label ? { value: saved.value, label: saved.label } : NO_JOB;
+    } catch { return NO_JOB; }
+  });
+  function save(next: SelectOption) {
+    setJob(next);
+    try {
+      if (next.value) window.localStorage.setItem(jobKey(cvId), JSON.stringify({ value: next.value, label: next.label }));
+      else window.localStorage.removeItem(jobKey(cvId));
+    } catch { /* chế độ riêng tư: chỉ nhớ trong phiên */ }
+  }
+  return [job, save] as const;
+}
+
+/** Ô chọn tin ở đầu CV, chọn một lần cho phần Giới thiệu và mọi dự án. */
+export function TargetJobSelect({ job, onChange }: { job: SelectOption; onChange: (job: SelectOption) => void }) {
+  const [jobs, setJobs] = React.useState<SelectOption[]>([]);
   React.useEffect(() => {
     let ignore = false;
     // Không tải được tin thì vẫn viết được, chỉ thiếu phần nhắm JD.
@@ -48,6 +61,23 @@ export function AiWriteDialog({ cv, target, initialDraft, unsaved, onClose, onDr
     }).catch(() => {});
     return () => { ignore = true; };
   }, []);
+  const options = [NO_JOB, ...jobs];
+  if (!options.some(o => o.value === job.value)) options.push(job);
+  return <div className="space-y-1.5">
+    <Label htmlFor="cv-target-job">Nhắm tới tin tuyển dụng (không bắt buộc)</Label>
+    <SelectMenu id="cv-target-job" value={job.value} onValueChange={value => onChange(options.find(o => o.value === value) ?? NO_JOB)} options={options} />
+    <p className={META}>Chọn một lần, mọi nút AI viết giúp của CV này sẽ nhấn vào kỹ năng tin đó cần mà bạn đã có.</p>
+  </div>;
+}
+
+/** Hộp so sánh 2 cột: nội dung CV hiện tại và bản AI đề xuất. */
+export function AiWriteDialog({ cv, target, job, initialDraft, unsaved, onClose, onDraftChange, onAccepted }: {
+  cv: CvDetail; target: AiTarget; job: SelectOption; initialDraft: CvAiDraft | null; unsaved: boolean;
+  onClose: () => void; onDraftChange: () => void; onAccepted: (cv: CvDetail) => void;
+}) {
+  const [draft, setDraft] = React.useState(initialDraft);
+  const [busy, setBusy] = React.useState<"write" | "accept" | "discard" | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
 
   async function run(kind: "write" | "accept" | "discard", action: () => Promise<void>) {
     setBusy(kind); setError(null);
@@ -55,7 +85,7 @@ export function AiWriteDialog({ cv, target, initialDraft, unsaved, onClose, onDr
     catch (err) { setError(getErrorMessage(err, "Không thực hiện được. Vui lòng thử lại.")); setBusy(null); }
   }
   const write = () => run("write", async () => {
-    setDraft(await cvService.aiWrite(cv.id, { section: target.projectId ? "PROJECT" : "SUMMARY", projectId: target.projectId, jobId: jobId || null }));
+    setDraft(await cvService.aiWrite(cv.id, { section: target.projectId ? "PROJECT" : "SUMMARY", projectId: target.projectId, jobId: job.value || null }));
     onDraftChange(); setBusy(null);
   });
   const accept = (id: string) => run("accept", async () => {
@@ -65,14 +95,11 @@ export function AiWriteDialog({ cv, target, initialDraft, unsaved, onClose, onDr
   const discard = (id: string) => run("discard", async () => { await cvService.discardDraft(id); onDraftChange(); onClose(); });
 
   const open = draft?.status === "DRAFT";
-  const jobOptions = [{ value: "", label: "Không nhắm tin cụ thể" }, ...jobs];
-  if (jobId && !jobs.some(j => j.value === jobId)) jobOptions.push({ value: jobId, label: "Tin đã chọn trước đó" });
   return <FormDialog wide title={`AI viết giúp: ${target.title}`} onClose={() => { if (!busy) onClose(); }}>
     <div className="space-y-4">
       <div className="space-y-1.5">
-        <Label htmlFor="ai-write-job">Nhắm tới tin tuyển dụng (không bắt buộc)</Label>
-        <SelectMenu id="ai-write-job" value={jobId} onValueChange={setJobId} options={jobOptions} disabled={busy !== null} />
-        <p className={META}>AI chỉ dùng dữ liệu trong hồ sơ của bạn. Chọn tin thì AI nhấn vào kỹ năng tin đó cần mà bạn đã có.
+        <p className="break-words text-sm text-[#334155]">{draft ? "Viết lại sẽ nhắm tới" : "Nhắm tới"}: <span className="font-medium">{job.label}</span></p>
+        <p className={META}>AI chỉ dùng dữ liệu trong hồ sơ của bạn. Muốn đổi tin, chọn lại ở đầu CV.
           {unsaved ? " CV đang có thay đổi chưa lưu, AI sẽ đọc theo bản đã lưu." : ""}</p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">

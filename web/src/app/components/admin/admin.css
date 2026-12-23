@@ -176,7 +176,6 @@ textarea.adm-input { min-height: 72px; resize: vertical; }
 .adm-form-2 { display: grid; gap: 16px; }
 @media (min-width: 640px) { .adm-form-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 .adm-label small { font-weight: 400; }
-.adm-label input[type="range"] { accent-color: var(--brand); }
 .adm-warn { display: flex; align-items: flex-start; gap: 6px; color: #92400e; font-size: 12px; font-weight: 500; }
 .adm-warn svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 2px; }
 .adm-ok { display: flex; align-items: center; gap: 6px; color: #15803d; font-size: 13px; font-weight: 600; }

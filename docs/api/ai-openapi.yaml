@@ -330,6 +330,27 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
               example: { code: RATE_LIMITED, message: 'Bạn đã dùng hết 30 lượt AI hôm nay. Lượt mới có từ 00:00 ngày 18/12/2026.', errors: { resetAt: '2026-12-17T17:00:00Z' } }
         '503': { description: 'AI_BAD_FORMAT, AI_DISABLED, AI_UNAVAILABLE hoặc EXTERNAL_UNAVAILABLE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /me/conversations/{id}/restart:
+    post:
+      tags: [assistant]
+      summary: Luyện lại từ đầu
+      description: |
+        Vai trò CANDIDATE. Chỉ buổi INTERVIEW chưa kết thúc - xoá câu hỏi, câu trả lời, điểm cũ và hỏi 5 câu mới (tốn 1 lượt AI).
+        Lỗi thì buổi cũ giữ nguyên.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Hội thoại, id không đổi
+          content: { application/json: { schema: { $ref: '#/components/schemas/Conversation' } } }
+        '400': { description: 'Hội thoại CAREER', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'FORBIDDEN - không phải CANDIDATE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: 'NOT_FOUND - không có hội thoại, hoặc JD không còn tuyển', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: 'CONFLICT - buổi luyện đã kết thúc', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: 'RATE_LIMITED - hết lượt AI trong ngày', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: 'AI_BAD_FORMAT, AI_DISABLED, AI_UNAVAILABLE hoặc EXTERNAL_UNAVAILABLE', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /me/conversations/{id}/messages:
     get:
       tags: [assistant]
