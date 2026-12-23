@@ -75,7 +75,7 @@ async function authorize(resume) {
       await start();
       showError('Phiên LMS đã hết hạn. Vui lòng đăng nhập lại.');
     } else if (error.message === '401') {
-      showError('Tài khoản hoặc mật khẩu mô phỏng chưa đúng.');
+      showError('Tài khoản hoặc mật khẩu chưa đúng.');
       password.focus();
     } else if (error.message === '429') {
       showError('Bạn đã thử quá nhiều lần. Vui lòng đợi một phút.');
@@ -86,9 +86,9 @@ async function authorize(resume) {
 form.addEventListener('submit', event => {
   event.preventDefault();
   const id = account.value.trim();
-  validate(account, !id ? 'Nhập email hoặc mã LMS mẫu.' :
-    !/^(lms-[a-z]{2}-\d{3}|[a-z0-9._-]+@rikkeijobs\.test)$/i.test(id) ? 'Chỉ dùng mã LMS mẫu hoặc email @rikkeijobs.test.' : '');
-  validate(password, !password.value ? 'Nhập mật khẩu mô phỏng.' :
+  validate(account, !id ? 'Nhập email hoặc mã LMS.' :
+    !/^(lms-[a-z]{2}-\d{3}|[a-z0-9._-]+@rikkeijobs\.test)$/i.test(id) ? 'Nhập mã LMS được cấp hoặc email có đuôi @rikkeijobs.test.' : '');
+  validate(password, !password.value ? 'Nhập mật khẩu.' :
     new TextEncoder().encode(password.value).length > 72 ? 'Mật khẩu quá dài.' : '');
   const invalid = form.querySelector('[aria-invalid=true]');
   if (invalid) return invalid.focus();

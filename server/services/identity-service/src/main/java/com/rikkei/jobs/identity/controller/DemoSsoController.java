@@ -53,7 +53,7 @@ public class DemoSsoController {
     public SsoResponse login(@Valid @RequestBody DemoLogin request) {
         String requiredHash = "lms-ad-001".equals(request.getLmsUserId()) ? adminHash : passwordHash;
         if (requiredHash.isBlank() || !encoder.matches(request.getPassword(), requiredHash)) {
-            throw new ApiException(ErrorCode.INVALID_CREDENTIALS, "Mật khẩu demo không đúng.");
+            throw new ApiException(ErrorCode.INVALID_CREDENTIALS, "Mật khẩu không đúng.");
         }
         // Đổi vé ngay tại backend để vé không xuất hiện trong URL hoặc lịch sử trình duyệt.
         SsoRequest exchange = new SsoRequest();
