@@ -55,15 +55,24 @@ try {
     try {
         $book = Read-XmlEntry $zip 'xl/workbook.xml'
         Assert-Equal ($book.workbook.sheets.sheet.name -join '|') 'Tổng quan|Theo JD|Theo doanh nghiệp' 'Workbook sheets'
+        $labels = (Read-XmlEntry $zip 'xl/sharedStrings.xml').sst.si.t
+        Assert-Equal ($labels -contains 'Đơn trên 100 lượt xem') $false 'HR workbook excludes view conversion'
         $overview = Read-XmlEntry $zip 'xl/worksheets/sheet1.xml'
         $jobs = Read-XmlEntry $zip 'xl/worksheets/sheet2.xml'
         $companies = Read-XmlEntry $zip 'xl/worksheets/sheet3.xml'
         Assert-Equal ([int] ($overview.worksheet.sheetData.row.c | Where-Object r -eq 'B7').v) $report.totals.views 'Workbook overview views'
-        Assert-Equal ([decimal] ($overview.worksheet.sheetData.row.c | Where-Object r -eq 'D15').v) $report.conversions[2].rate 'Workbook conversion'
+        Assert-Equal ([decimal] ($overview.worksheet.sheetData.row.c | Where-Object r -eq 'D14').v) $report.conversions[2].rate 'Workbook conversion'
         Assert-Equal ([int] ($jobs.worksheet.sheetData.row.c | Where-Object r -eq 'C2').v) $report.byJob[0].counts.views 'Workbook JD views'
         Assert-Equal $jobs.worksheet.sheetData.row.Count 2 'Workbook one JD'
         Assert-Equal ([int] ($companies.worksheet.sheetData.row.c | Where-Object r -eq 'B2').v) $report.byCompany[0].counts.views 'Workbook company views'
         Assert-Equal $companies.worksheet.sheetData.row.Count 2 'Workbook one company'
+    } finally { $zip.Dispose() }
+
+    Invoke-WebRequest "$Api/reports/recruitment/export?$period&jobId=$jobA" -Headers @{ Authorization = "Bearer $($staff.accessToken)" } -OutFile $file
+    $zip = [IO.Compression.ZipFile]::OpenRead($file)
+    try {
+        $labels = (Read-XmlEntry $zip 'xl/sharedStrings.xml').sst.si.t
+        Assert-Equal ($labels -contains 'Đơn trên 100 lượt xem') $true 'Staff workbook includes view conversion'
     } finally { $zip.Dispose() }
 
     Invoke-WebRequest "$Api/reports/recruitment/export?$period&jobId=$jobB" -Headers @{ Authorization = "Bearer $($hr.accessToken)" } -OutFile $file
