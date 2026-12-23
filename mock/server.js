@@ -11,7 +11,8 @@ const DATA_FILE = process.env.MOCK_DATA_FILE || path.join(__dirname, 'data.json'
 
 let db = {};                  // dữ liệu cố định từ data.json
 const tickets = new Map();    // ticket -> { lmsUserId, issuedAt }
-const enrollments = [];       // { lmsUserId, courseId, progress, score, status, enrolledAt }
+const store = require('./lms-state')(process.env.LMS_STATE_FILE);
+const enrollments = store.rows;       // { lmsUserId, courseId, progress, score, status, enrolledAt }
 const batchMembers = [];      // { batchId, lmsUserId, addedAt }
 const meetRooms = [];         // { roomId, roomUrl, title, startAt, endAt }
 const requestLog = [];        // 100 request gần nhất
@@ -153,7 +154,7 @@ app.post('/lms/enrollments', (req, res) => {
     return conflict(res, 'ALREADY_ENROLLED', 'Học viên đã ghi danh khoá học này');
   }
   const enrollment = { lmsUserId, courseId, progress: 0, score: null, status: 'ENROLLED', enrolledAt: new Date().toISOString() };
-  enrollments.push(enrollment);
+  store.insert(enrollment);
   res.status(201).json(enrollment);
 });
 
@@ -251,8 +252,12 @@ function applyEnrollmentUpdate(body = {}) {
   if (body.status !== undefined && !ENROLLMENT_STATUSES.includes(body.status)) {
     return fail(400, 'VALIDATION_ERROR', `status phải là một trong: ${ENROLLMENT_STATUSES.join(', ')}`);
   }
-  ['progress', 'score', 'status'].forEach((f) => { if (body[f] !== undefined) e[f] = body[f]; });
-  return { enrollment: e };
+  const updated = { ...e };
+  for (const field of ['progress', 'score', 'status']) {
+    if (body[field] !== undefined) updated[field] = body[field];
+  }
+  store.replace(e, updated);
+  return { enrollment: updated };
 }
 
 // Sửa progress / score / status của một lượt ghi danh: {lmsUserId, courseId, progress?, score?, status?}
@@ -266,7 +271,7 @@ app.patch('/mock/enrollments', (req, res) => {
 app.post('/mock/reset', (req, res) => {
   tickets.clear();
   resetPortal();
-  enrollments.length = 0;
+  store.clear();
   batchMembers.length = 0;
   meetRooms.length = 0;
   meetRoomKeys.reset();
