@@ -73,6 +73,16 @@ function mountGrading(app, deps, config = process.env) {
     }
     const update = {};
     for (const f of fields) if (body[f] !== undefined) update[f] = body[f];
+    // Khóa COMPLETED mà không có điểm hợp lệ thì Jobs không ghi bằng chứng kỹ năng, nên bắt buộc có điểm.
+    const current = deps.enrollments().find(e => e.lmsUserId === update.lmsUserId && e.courseId === update.courseId);
+    const status = update.status ?? current?.status;
+    const score = update.score !== undefined ? update.score : current?.score;
+    if (current && status === 'COMPLETED' && (score === null || score === undefined)) {
+      return res.status(400).json({
+        code: 'VALIDATION_ERROR',
+        message: 'Nhập điểm từ 0 đến 10 trước khi đánh dấu hoàn thành, nếu không Rikkei Jobs không ghi nhận kỹ năng',
+      });
+    }
     const result = deps.update(update);
     if (result.error) return res.status(result.error.status).json({ code: result.error.code, message: result.error.message });
     res.json(row(result.enrollment));

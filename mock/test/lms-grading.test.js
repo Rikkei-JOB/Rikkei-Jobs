@@ -107,10 +107,24 @@ test('chấm thành công trả bản ghi mới và chuyển lỗi của luật 
   assert.equal((await post('x'.repeat(20), id)).status, 404);
 });
 
+test('đánh dấu hoàn thành bắt buộc có điểm, vì thiếu điểm thì Jobs không ghi nhận kỹ năng', async t => {
+  const { post, enrollments } = await fixture(t);
+  const id = { lmsUserId: 'lms-sv-001', courseId: courses[0].courseId };
+  const noScore = await post(key, { ...id, status: 'COMPLETED' });
+  assert.equal(noScore.status, 400);
+  assert.match((await noScore.json()).message, /điểm/);
+  assert.equal((await post(key, { ...id, status: 'COMPLETED', score: null })).status, 400);
+  assert.equal(enrollments[0].status, 'IN_PROGRESS');
+  assert.equal((await post(key, { ...id, status: 'COMPLETED', score: 7 })).status, 200);
+  // Đã có điểm sẵn thì đổi trạng thái không cần gửi lại điểm; nhưng không được xóa điểm của khóa đã hoàn thành.
+  assert.equal((await post(key, { ...id, score: null })).status, 400);
+  assert.equal(enrollments[0].score, 7);
+});
+
 test('chỉ chuyển các trường được phép, bỏ qua trường lạ', async t => {
   const { post, calls } = await fixture(t);
-  await post(key, { lmsUserId: 'lms-sv-001', courseId: courses[0].courseId, status: 'COMPLETED', enrolledAt: 'x', role: 'ADMIN' });
-  assert.deepEqual(Object.keys(calls[0]).sort(), ['courseId', 'lmsUserId', 'status']);
+  await post(key, { lmsUserId: 'lms-sv-001', courseId: courses[0].courseId, status: 'COMPLETED', score: 5, enrolledAt: 'x', role: 'ADMIN' });
+  assert.deepEqual(Object.keys(calls[0]).sort(), ['courseId', 'lmsUserId', 'score', 'status']);
 });
 
 // ---------- Tích hợp với mock thật ----------
@@ -168,7 +182,9 @@ test('mock thật: chấm xong thì LMS trả COMPLETED, khóa không vào nhậ
     method: 'POST', headers: { origin: base, 'Content-Type': 'application/json' },
     body: JSON.stringify({ lmsUserId: 'lms-sv-001', courseId: course, score: null }),
   });
-  assert.equal(nulled.status, 200);
+  assert.equal(nulled.status, 400, 'khóa đã hoàn thành không được xóa điểm');
+  const kept = await (await fetch(`${base}/lms/enrollments/lms-sv-001`, { headers: lms })).json();
+  assert.equal(kept[0].score, 9);
 
   const log = JSON.stringify(await (await fetch(`${base}/mock/requests`)).json());
   assert.ok(!log.includes(key), 'khóa chấm không được vào /mock/requests');
