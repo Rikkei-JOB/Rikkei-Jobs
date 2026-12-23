@@ -15,7 +15,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/auth/hr-requests")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('STAFF','ADMIN')")
 @RequiredArgsConstructor
 public class GoogleHrReviewController {
     private final GoogleHrReviews reviews;

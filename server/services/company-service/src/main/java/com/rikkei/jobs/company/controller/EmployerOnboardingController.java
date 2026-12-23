@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/companies/hr-onboarding")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('STAFF','ADMIN')")
 @RequiredArgsConstructor
 public class EmployerOnboardingController {
     private final CompanyService companies;
