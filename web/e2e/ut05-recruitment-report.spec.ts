@@ -7,6 +7,7 @@ test.use({ locale: "vi-VN" });
 
 const company = "00000000-0000-0000-0000-0000000000a1";
 const job = "05000000-0000-0000-0000-000000000001";
+const secondJob = "05000000-0000-0000-0000-000000000002";
 const otherCompany = "00000000-0000-0000-0000-0000000000b2";
 const totals = { views: 10, applications: 5, interviews: 3, offers: 1, hires: 0 };
 const zero = { views: 0, applications: 0, interviews: 0, offers: 0, hires: 0 };
@@ -24,9 +25,16 @@ const fixture: RecruitmentReport = {
     { step: "HIRED", count: 0, rate: 0 },
   ],
   conversions,
-  byJob: [{ jobId: job, jobTitle: "UT-05 Java Developer", companyId: company, companyName: "UT-05 Công ty A", counts: totals }],
+  byJob: [
+    { jobId: job, jobTitle: "UT-05 Java Developer", companyId: company, companyName: "UT-05 Công ty A", counts: totals },
+    { jobId: secondJob, jobTitle: "UT-05 Frontend Developer", companyId: company, companyName: "UT-05 Công ty A", counts: zero },
+  ],
   byCompany: [{ companyId: company, companyName: "UT-05 Công ty A", counts: totals }],
-  byDay: [{ day: "2026-12-04", counts: totals }],
+  byDay: [
+    { day: "2026-12-04", counts: { ...totals, applications: 2 } },
+    { day: "2026-12-06", counts: { ...zero, applications: 3 } },
+    { day: "2026-12-07", counts: zero },
+  ],
 };
 
 async function seedBrowserAuth(page: Page, auth: { accessToken: string; user: unknown }) {
@@ -109,6 +117,48 @@ test("HR xem kỳ trống và phân biệt lỗi tải", async ({ page }) => {
   await page.getByRole("button", { name: "Áp dụng" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Không tải được báo cáo" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Xuất Excel" })).toBeDisabled();
+});
+
+test("HR xem kỳ đã áp dụng, sắp xếp JD và nhóm biểu đồ theo tuần", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-15T17:30:00Z"));
+  await mockApi(page, "HR");
+  await page.goto("/hr/recruitment-report");
+  await expect(page.getByText("60% (3/5)", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Đơn ứng tuyển trên lượt xem|Đơn trên 100 lượt xem|50 đơn \/ 100 lượt xem/i)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "7 ngày", exact: true }).click();
+  await expect(page.getByLabel("Từ ngày")).toHaveValue("2026-12-10");
+  await expect(page.getByText("17/11/2026 – 16/12/2026")).toBeVisible();
+  await page.getByRole("button", { name: "Tháng này", exact: true }).click();
+  await expect(page.getByLabel("Từ ngày")).toHaveValue("2026-12-01");
+  await page.getByRole("combobox", { name: "JD", exact: true }).selectOption(job);
+  await page.getByRole("button", { name: "Áp dụng" }).click();
+  await expect(page.getByText("1/12/2026 – 16/12/2026")).toBeVisible();
+  const exported = page.waitForRequest("**/reports/recruitment/export?**");
+  await page.getByRole("button", { name: "Xuất Excel" }).click();
+  const params = new URL((await exported).url()).searchParams;
+  expect(params.get("from")).toBe("2026-12-01");
+  expect(params.get("jobId")).toBe(job);
+
+  const table = page.getByRole("table");
+  const header = table.getByRole("columnheader", { name: "Ứng tuyển" });
+  const sort = header.getByRole("button");
+  await sort.click();
+  await expect(header).toHaveAttribute("aria-sort", "descending");
+  await expect(table.getByRole("row").nth(1)).toContainText("Java Developer");
+  await sort.click();
+  await expect(header).toHaveAttribute("aria-sort", "ascending");
+  await expect(table.getByRole("row").nth(1)).toContainText("Frontend Developer");
+
+  await page.getByRole("combobox", { name: "Nhóm thời gian" }).selectOption("week");
+  const chart = page.getByRole("region", { name: "Hoạt động theo tuần (biểu đồ)" });
+  await expect(chart.getByRole("listitem")).toHaveCount(2);
+  await expect(chart.getByRole("listitem").first()).toContainText("5");
+
+  for (const width of [768, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
 });
 
 test("ảnh nghiệm thu từ API và seed thật", async ({ page, request }) => {

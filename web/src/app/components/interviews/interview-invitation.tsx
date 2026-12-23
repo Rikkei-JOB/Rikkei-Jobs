@@ -6,14 +6,11 @@ import { Button } from "@/app/components/ui/button";
 import type { InterviewInvitation, InterviewSchedule } from "@/interface/interview";
 import { ApiError, getErrorMessage } from "@/services/api";
 import { interviewService } from "@/services/interview.service";
+import { safeMeetUrl } from "./interview-url";
 
 const date = (value: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", ...options }).format(new Date(value));
 const time = (value: string) => date(value, { hour: "2-digit", minute: "2-digit" });
 const duration = (start: string, end: string) => Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60000);
-function safeMeetUrl(value: string | null) {
-  try { const url = new URL(value ?? ""); return ["http:", "https:"].includes(url.protocol) ? url.href : null; } catch { return null; }
-}
-
 export function InterviewInvitationCard({ item, refresh, now, onConfirmed, onUnavailable }: {
   item: InterviewInvitation; refresh(): Promise<unknown>; now: number;
   onConfirmed(schedule: InterviewSchedule): Promise<void>; onUnavailable(): void;

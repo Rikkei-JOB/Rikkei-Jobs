@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Download } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import type { PageResult } from "@/interface/company";
 import type { RecruitmentCounts, RecruitmentFilters, RecruitmentReport, RecruitmentStep } from "@/interface/recruitment-report";
@@ -22,11 +22,14 @@ const numbers = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 const format = (value: number) => numbers.format(value);
 const control = "h-10 min-w-0 w-full rounded-lg border border-[var(--control-border)] bg-card px-3 text-base sm:text-sm";
 const panel = "min-w-0 rounded-xl border border-border bg-card p-4 sm:p-6";
+const periods = [[7, "7 ngày"], [30, "30 ngày"], ["month", "Tháng này"]] as const;
+const reportDate = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", year: "numeric", timeZone: "UTC" });
 
-function initialFilters(): RecruitmentFilters {
+function dateRange(period: (typeof periods)[number][0] = 30) {
   const to = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+  if (period === "month") return { from: to.slice(0, 7) + "-01", to };
   const start = new Date(to + "T00:00:00Z");
-  start.setUTCDate(start.getUTCDate() - 29);
+  start.setUTCDate(start.getUTCDate() - period + 1);
   return { from: start.toISOString().slice(0, 10), to };
 }
 
@@ -40,26 +43,48 @@ async function allOptions<T>(fetchPage: (page: number) => Promise<PageResult<T>>
   return items;
 }
 
-function DailyChart({ days }: { days: RecruitmentReport["byDay"] }) {
+function ActivityChart({ days, staff }: { days: RecruitmentReport["byDay"]; staff: boolean }) {
   const [metric, setMetric] = useState<keyof RecruitmentCounts>("applications");
-  const max = days.reduce((peak, row) => Math.max(peak, row.counts[metric]), 1);
+  const [weekly, setWeekly] = useState(false);
+  const buckets = new Map<string, number>();
+  for (const { day, counts } of days) {
+    let key = day;
+    if (weekly) {
+      const monday = new Date(day + "T00:00:00Z");
+      monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+      key = monday.toISOString().slice(0, 10);
+    }
+    buckets.set(key, (buckets.get(key) ?? 0) + counts[metric]);
+  }
+  const max = Math.max(1, ...buckets.values());
+  const heading = weekly ? "Hoạt động theo tuần" : "Hoạt động theo ngày";
   return (
     <section className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-heading">Hoạt động theo ngày</h2>
-        <select aria-label="Chỉ số biểu đồ" value={metric} onChange={(event) => setMetric(event.target.value as keyof RecruitmentCounts)}
-          className={control + " sm:!w-44"}>
-          {metrics.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
+        <h2 className="text-lg font-semibold text-heading">{heading}</h2>
+        <div className="flex flex-wrap gap-3">
+          {!staff && (
+            <select aria-label="Nhóm thời gian" value={weekly ? "week" : "day"}
+              onChange={(event) => setWeekly(event.target.value === "week")} className={control + " sm:w-auto"}>
+              <option value="day">Theo ngày</option>
+              <option value="week">Theo tuần</option>
+            </select>
+          )}
+          <select aria-label="Chỉ số biểu đồ" value={metric} onChange={(event) => setMetric(event.target.value as keyof RecruitmentCounts)}
+            className={control + " sm:w-auto"}>
+            {metrics.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </div>
       </div>
-      <div className="mt-5 overflow-x-auto pb-2" tabIndex={0} aria-label="Biểu đồ hoạt động theo ngày">
-        <ul className="flex min-w-full gap-2" style={{ width: Math.max(1, days.length) * 42 }}>
-          {days.map(({ day, counts }) => (
+      {weekly && <p className="mt-2 text-xs text-muted-foreground">Tuần bắt đầu vào thứ Hai. Chỉ cộng các ngày trong kỳ đã chọn.</p>}
+      <div role="region" className="mt-5 overflow-x-auto pb-2" tabIndex={0} aria-label={heading + " (biểu đồ)"}>
+        <ul className="flex min-w-full gap-2" style={{ width: Math.max(1, buckets.size) * 48 }}>
+          {Array.from(buckets, ([day, count]) => (
             <li key={day} className="flex min-w-8 flex-1 flex-col items-center gap-1 text-xs text-muted-foreground"
-              aria-label={day + " · " + format(counts[metric])}>
+              aria-label={(weekly ? "Tuần bắt đầu " : "") + reportDate.format(new Date(day)) + " · " + format(count)}>
               <div className="flex h-36 w-full flex-col items-center justify-end gap-1 border-b border-border">
-                <span>{format(counts[metric])}</span>
-                <div className="w-4 rounded-t bg-[var(--brand)]" style={{ height: (counts[metric] / max) * 100 }}
+                <span>{format(count)}</span>
+                <div className="w-4 rounded-t bg-[var(--brand)]" style={{ height: (count / max) * 100 }}
                   aria-hidden="true" />
               </div>
               <span>{day.slice(8)}/{day.slice(5, 7)}</span>
@@ -72,6 +97,11 @@ function DailyChart({ days }: { days: RecruitmentReport["byDay"] }) {
 }
 
 function ReportData({ report, staff }: { report: RecruitmentReport; staff: boolean }) {
+  const [sort, setSort] = useState<{ key: keyof RecruitmentCounts; direction: "ascending" | "descending" } | null>(null);
+  const jobs = sort ? [...report.byJob].sort((a, b) => {
+    const difference = a.counts[sort.key] - b.counts[sort.key];
+    return sort.direction === "ascending" ? difference : -difference;
+  }) : report.byJob;
   const peak = report.funnel.reduce((max, step) => Math.max(max, step.count), 1);
   return (
     <>
@@ -85,7 +115,7 @@ function ReportData({ report, staff }: { report: RecruitmentReport; staff: boole
       </dl>
       <div className="grid gap-4 xl:grid-cols-2">
         <section className={panel}>
-          <h2 className="text-lg font-semibold text-heading">Phễu theo số phát sinh</h2>
+          <h2 className="text-lg font-semibold text-heading">{staff ? "Phễu theo số phát sinh" : "Hoạt động phát sinh trong kỳ"}</h2>
           <dl className="mt-4 space-y-3">
             {report.funnel.map(({ step, count }) => (
               <div key={step} className="grid grid-cols-[7rem_1fr_auto] items-center gap-3 text-sm">
@@ -102,11 +132,13 @@ function ReportData({ report, staff }: { report: RecruitmentReport; staff: boole
           <h2 className="text-lg font-semibold text-heading">Tỷ lệ theo từng cặp bước</h2>
           <p className="mt-1 text-xs text-muted-foreground">Kết quả chuyển đổi hồ sơ tính đến hết ngày kết thúc.</p>
           <dl className="mt-4 divide-y divide-border">
-            {report.conversions.map((item) => {
+            {report.conversions.filter((item) => staff || item.unit === "PERCENT").map((item) => {
               const isPercent = item.unit === "PERCENT";
               return (
-                <div key={item.toStep} className="flex flex-wrap justify-between gap-x-2 py-2 text-sm">
-                  <dt>{isPercent ? steps[item.fromStep] + " → " + steps[item.toStep] : "Đơn trên 100 lượt xem"}</dt>
+                <div key={item.toStep} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-3 text-sm">
+                  <dt>
+                    {isPercent ? steps[item.fromStep] + " → " + steps[item.toStep] : "Đơn trên 100 lượt xem"}
+                  </dt>
                   <dd className="font-medium tabular-nums">
                     {item.rate === null ? "—" : format(item.rate) + (isPercent ? "%" : "")}
                     {" (" + format(item.numerator) + "/" + format(item.denominator) + ")"}
@@ -117,9 +149,9 @@ function ReportData({ report, staff }: { report: RecruitmentReport; staff: boole
           </dl>
         </section>
       </div>
-      <DailyChart days={report.byDay} />
+      <ActivityChart days={report.byDay} staff={staff} />
       <section className={panel}>
-        <h2 className="text-lg font-semibold text-heading">Theo JD</h2>
+        <h2 className="text-lg font-semibold text-heading">{staff ? "Theo JD" : "Kết quả theo vị trí tuyển dụng"}</h2>
         {report.byJob.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Không có dữ liệu trong kỳ đã chọn.</p> : (
           <div className="mt-3 overflow-x-auto" tabIndex={0} aria-label="Bảng theo JD">
             <table className="w-full min-w-[40rem] text-sm">
@@ -127,11 +159,24 @@ function ReportData({ report, staff }: { report: RecruitmentReport; staff: boole
                 <tr>
                   <th scope="col" className="p-2 text-left">JD</th>
                   {staff && <th scope="col" className="p-2 text-left">Doanh nghiệp</th>}
-                  {metrics.map(([key, label]) => <th scope="col" className="p-2 text-right" key={key}>{label}</th>)}
+                  {metrics.map(([key, label]) => {
+                    const direction = sort?.key === key ? sort.direction : undefined;
+                    const Icon = direction === "ascending" ? ArrowUp : direction === "descending" ? ArrowDown : ArrowUpDown;
+                    return (
+                      <th scope="col" aria-sort={direction} className="p-2 text-right" key={key}>
+                        {staff ? label : (
+                          <Button variant="ghost" size="sm" className="min-h-11 px-2"
+                            onClick={() => setSort({ key, direction: direction === "descending" ? "ascending" : "descending" })}>
+                            {label} <Icon aria-hidden="true" />
+                          </Button>
+                        )}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {report.byJob.map((row) => (
+                {jobs.map((row) => (
                   <tr key={row.jobId}>
                     <th scope="row" className="p-2 text-left font-medium">{row.jobTitle}</th>
                     {staff && <td className="p-2">{row.companyName}</td>}
@@ -148,7 +193,7 @@ function ReportData({ report, staff }: { report: RecruitmentReport; staff: boole
 }
 
 export function RecruitmentReportPage({ staff }: { staff: boolean }) {
-  const [draft, setDraft] = useState(initialFilters);
+  const [draft, setDraft] = useState<RecruitmentFilters>(dateRange);
   const [applied, setApplied] = useState(draft);
   const [report, setReport] = useState<RecruitmentReport | null>(null);
   const [error, setError] = useState("");
@@ -157,6 +202,8 @@ export function RecruitmentReportPage({ staff }: { staff: boolean }) {
   const [companies, setCompanies] = useState<{ id: string; name: string }[]>([]);
   const [jobs, setJobs] = useState<{ id: string; title: string }[]>([]);
   const [filterError, setFilterError] = useState("");
+  const appliedJobTitle = jobs.find(({ id }) => id === applied.jobId)?.title
+    || report?.byJob.find(({ jobId }) => jobId === applied.jobId)?.jobTitle;
 
   useEffect(() => {
     const request = new AbortController();
@@ -220,6 +267,20 @@ export function RecruitmentReportPage({ staff }: { staff: boolean }) {
       </header>
       {exportError && <p role="alert" className="text-sm text-destructive">{exportError}</p>}
       <form onSubmit={submit} className={panel + " grid items-end gap-4 sm:grid-cols-3 " + (staff ? "xl:grid-cols-6" : "xl:grid-cols-4")}>
+        {!staff && (
+          <div role="group" aria-label="Chọn nhanh khoảng ngày" className="col-span-full flex flex-wrap items-center gap-2">
+            {periods.map(([period, label]) => {
+              const range = dateRange(period);
+              const selected = draft.from === range.from && draft.to === range.to;
+              return (
+                <Button key={period} type="button" size="sm" variant={selected ? "secondary" : "outline"}
+                  className="min-h-11" aria-pressed={selected} onClick={() => setDraft({ ...draft, ...range })}>
+                  {label}
+                </Button>
+              );
+            })}
+          </div>
+        )}
         <label className="min-w-0 space-y-2 text-sm font-medium">
           <span>Từ ngày</span>
           <input className={control} type="date" required max={draft.to} value={draft.from}
@@ -257,9 +318,25 @@ export function RecruitmentReportPage({ staff }: { staff: boolean }) {
               onChange={(event) => setDraft({ ...draft, courseName: event.target.value })} />
           </label>
         )}
-        <Button type="submit" variant="outline" className="h-10">Áp dụng</Button>
+        <Button type="submit" variant={staff ? "outline" : "default"} className="min-h-11">Áp dụng</Button>
         {filterError && <p role="alert" className="text-sm text-destructive sm:col-span-3">{filterError}</p>}
       </form>
+      {!staff && (
+        <dl className={panel + " grid gap-4 text-sm sm:grid-cols-2"}>
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Kỳ báo cáo đang áp dụng</dt>
+            <dd className="mt-1 font-semibold text-heading">
+              {reportDate.format(new Date(applied.from))} – {reportDate.format(new Date(applied.to))}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Vị trí tuyển dụng</dt>
+            <dd className="mt-1 font-semibold text-heading wrap-anywhere">
+              {applied.jobId ? appliedJobTitle || "Vị trí đã chọn" : "Tất cả vị trí"}
+            </dd>
+          </div>
+        </dl>
+      )}
       {error ? <p role="alert" className={panel + " text-destructive"}>{error}</p>
         : report ? <ReportData report={report} staff={staff} />
           : <p role="status" className={panel}>Đang tải báo cáo…</p>}
