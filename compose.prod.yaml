@@ -50,6 +50,8 @@ services:
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Đặt INTERNAL_SERVICE_KEY trong .env.production}
       RECRUITMENT_COMPANY_SERVICE_KEY: ${INTERNAL_SERVICE_KEY}
       MOCK_WEB_ORIGIN: https://${DOMAIN}
+      # DT-04: để trống thì trang chấm của giảng viên LMS giả lập tắt (mock trả 404).
+      LMS_GRADING_KEY: ${LMS_GRADING_KEY:-}
 
   identity-service:
     ports: !reset []

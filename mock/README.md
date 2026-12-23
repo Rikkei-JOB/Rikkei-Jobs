@@ -59,6 +59,20 @@ npx.cmd playwright test lms-portal.spec.ts --workers=1
 
 Bài kiểm thử dùng gateway và identity-service thật trên máy local, kiểm tra sai mật khẩu, chuyển vai trò, dùng lại vé, callback không hợp lệ và chụp ảnh ở 1366 px và 375 px. Chạy riêng `npm.cmd --prefix mock test` từ thư mục gốc để kiểm tra API mock sau khi đã cài thư viện của mock.
 
+## Trang chấm khóa học của giảng viên (DT-04)
+
+Ở LMS thật, giảng viên chấm khóa học bổ sung kỹ năng. Mock có một trang web thay cho lệnh SQL hoặc `PATCH /mock/enrollments`: xem các lượt ghi danh, đặt tiến độ, điểm, trạng thái hoặc bấm **Hoàn thành**.
+
+- **Bật:** đặt `LMS_GRADING_KEY` (ví dụ `openssl rand -hex 16`) rồi khởi động mock. Không đặt biến thì mọi đường dẫn chấm trả 404.
+- **Mở:** `http://localhost:9000/lms-demo/grading/<LMS_GRADING_KEY>`. Trang không có đăng nhập, khoá bí mật nằm trong link, nên chỉ gửi link cho người chấm. Lộ link thì đổi khoá và khởi động lại mock.
+- **Trang này không phụ thuộc cổng đăng nhập LMS** (`LMS_PORTAL_ORIGIN`) và không dùng `X-Service-Key`; khoá không được ghi vào `/mock/requests`.
+- **Điểm bắt buộc khi Hoàn thành.** Learning-service chỉ ghi bằng chứng kỹ năng khi khoá học `COMPLETED` có điểm LMS hợp lệ từ 0 đến 10, nên trang từ chối `COMPLETED` thiếu điểm và không cho xoá điểm của khoá đã hoàn thành.
+- **Thấy kết quả bên Jobs:** sinh viên bấm **Làm mới** (`POST /me/enrollments/refresh`) hoặc chờ cron `LEARNING_REFRESH_CRON` (mặc định 2 giờ sáng).
+- Dữ liệu nằm trong bộ nhớ như mọi ghi danh của mock: `POST /mock/reset` hoặc khởi động lại mock sẽ xoá danh sách.
+- Luật kiểm tra giá trị dùng chung với `PATCH /mock/enrollments` (hàm `applyEnrollmentUpdate` trong `server.js`). Không đổi hợp đồng 11 endpoint trong `docs/mock-contract.md`.
+
+Triển khai: `infra/deploy/Caddyfile` (bản NT-09) và `infra/deploy/portal-server.conf` (Nginx) chỉ mở đúng tiền tố `/lms-demo/grading/` tới mock, không ghi access log cho tiền tố này.
+
 ## Cách chạy
 
 Mở terminal riêng cho mock, từ gốc repo:
@@ -89,6 +103,7 @@ PowerShell có thể dùng `npm.cmd` nếu `npm.ps1` bị chặn. Mock dùng bi�
 | `RECRUITMENT_COMPANY_SERVICE_KEY` | fallback `INTERNAL_SERVICE_KEY`, rồi `dev-internal-key` | Giá trị `X-Internal-Key` của mock JD; tách biệt `SERVICE_KEY` |
 | `JWT_SECRET` | không có | Khoá HMAC giống identity-service, ít nhất 32 byte; thiếu/sai cấu hình thì API CV trả 503 |
 | `MOCK_WEB_ORIGIN` | `WEB_BASE_URL`, rồi `http://localhost:3000` | Origin frontend được phép gọi CV qua CORS, không có dấu `/` cuối |
+| `LMS_GRADING_KEY` | không có (tắt) | Khoá trong link trang chấm của giảng viên (DT-04): a-z, A-Z, 0-9, `_` hoặc `-`, từ 16 ký tự; sai định dạng hoặc thiếu thì trang tắt |
 | `MOCK_CV_OWNER_ID` | không có | UUID ứng viên thật sở hữu hai CV chính khi chạy local; dữ liệu fixture trên đĩa giữ UUID mẫu |
 
 Ví dụ đổi cổng:

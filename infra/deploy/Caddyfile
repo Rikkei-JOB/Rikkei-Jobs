@@ -16,6 +16,21 @@
 		-Server
 	}
 
+	# DT-04: trang chấm khóa học của giảng viên LMS giả lập. Khoá bí mật nằm trong đường dẫn nên không ghi
+	# access log. Mock tự trả 404 cho mọi đường dẫn này khi chưa đặt LMS_GRADING_KEY. Chỉ mở đúng tiền tố này,
+	# không mở /lms-demo/ khác và /mock/*.
+	log_skip /lms-demo/grading/*
+	handle /lms-demo/grading/* {
+		request_body {
+			max_size 2KB
+		}
+		reverse_proxy mock:9000 {
+			header_up -Cookie
+			header_up -Authorization
+			header_up -X-Service-Key
+		}
+	}
+
 	# API: chỉ /api/v1/** và Swagger /api/docs đi tới gateway; actuator và /internal không mở ra ngoài.
 	handle /api/* {
 		request_body {
