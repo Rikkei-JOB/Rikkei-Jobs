@@ -63,6 +63,9 @@ test('trang HTML phục vụ khi đúng khóa và không bị cache hay nhúng k
   const response = await fetch(base(key));
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /text\/html/);
+  const html = await response.text();
+  assert.match(html, /Chấm khóa học – Campus LMS/);
+  assert.doesNotMatch(html, /mô phỏng|môi trường phát triển/i);
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('x-frame-options'), 'DENY');
   assert.equal(response.headers.get('referrer-policy'), 'no-referrer');

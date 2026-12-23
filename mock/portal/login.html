@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>Đăng nhập LMS mô phỏng – Rikkei Jobs</title>
+  <title>Đăng nhập – Campus LMS</title>
   <link href="/lms-demo/portal.css" rel="stylesheet">
   <script defer src="/lms-demo/portal.js"></script>
 </head>
@@ -15,12 +15,13 @@
       <path d="m5 14 13-6 13 6-13 6zM10 17v7q8 6 16 0v-7m4-2v8" stroke="white" stroke-width="2" stroke-linejoin="round"/>
     </svg>
     <span>Campus LMS</span>
-  </div><span class="badge">Môi trường mô phỏng</span></header>
+  </div>
+  </header>
   <main>
     <div class="intro">
       <p class="kicker">CỔNG HỌC TẬP</p>
       <h1>Một lần đăng nhập,<br>kết nối hai hệ thống.</h1>
-      <p>Đăng nhập bằng tài khoản LMS mẫu để tiếp tục đến Rikkei Jobs. Bạn sẽ quay lại trang đang xem nếu tài khoản có quyền truy cập.</p>
+      <p>Sau khi xác thực, bạn sẽ tự động quay lại Rikkei Jobs để tiếp tục công việc.</p>
       <svg class="campus" aria-hidden="true" viewBox="0 0 430 168" fill="none" stroke-linejoin="round" stroke-linecap="round">
         <circle cx="230" cy="108" r="103" fill="#FCE7E9"/>
         <path d="M27 156H407" stroke="#CBD5E1" stroke-width="2"/>
@@ -40,16 +41,16 @@
     <section aria-labelledby="title">
       <p class="destination">Tiếp tục đến <strong>Rikkei Jobs</strong></p>
       <h2 id="title">Đăng nhập LMS</h2>
-      <p class="notice">Chỉ dùng tài khoản và mật khẩu mô phỏng. Không nhập mật khẩu LMS thật.</p>
+      <p class="account-help" id="account-help">Dùng tài khoản riêng do Rikkei Jobs cấp cho Campus LMS. Không nhập mật khẩu LMS của trường.</p>
       <p id="status" role="status">Đang kiểm tra phiên…</p>
       <div id="error" role="alert" hidden></div>
       <form id="login" method="post" autocomplete="off" novalidate hidden>
-        <label for="account">Email hoặc mã LMS mẫu</label>
-        <input id="account" autocapitalize="none" spellcheck="false" placeholder="Ví dụ: lms-sv-001" maxlength="100" required aria-describedby="account-error">
+        <label for="account">Email hoặc mã LMS</label>
+        <input id="account" autocapitalize="none" spellcheck="false" placeholder="Nhập email hoặc mã LMS" maxlength="100" required aria-describedby="account-error">
         <p class="error" id="account-error" hidden></p>
-        <label for="password">Mật khẩu mô phỏng</label>
+        <label for="password">Mật khẩu</label>
         <div class="password">
-          <input id="password" type="password" autocomplete="off" maxlength="72" required aria-describedby="password-error">
+          <input id="password" type="password" autocomplete="off" maxlength="72" required aria-describedby="account-help password-error">
           <button type="button" id="reveal" aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button>
         </div>
         <p class="error" id="password-error" hidden></p>

@@ -28,8 +28,18 @@ async function fixture(t, options = {}) {
     body: JSON.stringify(body),
   });
   const session = async cookie => (await fetch(url + 'session', { headers: { cookie } })).json();
-  return { issued, post, session, reset };
+  return { url, issued, post, session, reset };
 }
+
+test('Campus LMS uses clear labels and explains which password to use', async t => {
+  const { url } = await fixture(t);
+  const login = await fetch(url + 'login');
+  assert.equal(login.status, 200);
+  const html = await login.text();
+  assert.match(html, /Email hoặc mã LMS<\/label>/);
+  assert.match(html, /Không nhập mật khẩu LMS của trường/);
+  assert.doesNotMatch(html, /mô phỏng|mẫu|môi trường phát triển/i);
+});
 
 test('portal is opt-in and rejects unsafe configuration', async t => {
   const { post } = await fixture(t, { LMS_PORTAL_ORIGIN: '' });
