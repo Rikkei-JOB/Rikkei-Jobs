@@ -101,3 +101,70 @@ jobs:
       - name: Candidate application browser tests
         working-directory: web
         run: npm run test:e2e
+
+  deployment-tests:
+    name: Test deployment
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts/deploy -p 'test_ec2.py' -v
+
+  deploy-production:
+    name: Deploy production
+    needs: [mock-contracts, backend-build, frontend-build, deployment-tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test' && github.repository == 'Rikkei-JOB/Rikkei-Jobs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    concurrency:
+      group: rikkei-jobs-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://rikkei-jobs.duckdns.org
+    steps:
+      # EC2 independently verifies this running job and all four checks with the GitHub API.
+      - name: Wait for EC2 rollout and verify live Campus LMS
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          site=https://rikkei-jobs.duckdns.org
+          release="$GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT"
+          for i in {1..170}; do
+            if (( i % 3 == 1 )); then
+              head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test" --jq '.object.sha')
+              if [[ "$head" != "$GITHUB_SHA" ]]; then
+                echo "::error::A newer commit is on test. Wait for its deployment."
+                exit 1
+              fi
+            fi
+            result=$(curl -fsS --max-time 8 "$site/.well-known/rikkei-release" || true)
+            case "$result" in
+              "success $release")
+                curl -fsS --retry 3 "$site/login" -o /dev/null
+                curl -fsS --retry 3 "$site/api/v1/public/jobs" -o /dev/null
+                curl -fsS --retry 3 "$site/lms-demo/session" -o /dev/null
+                for asset in login portal.js portal.css; do
+                  file=$asset
+                  if [[ "$asset" == login ]]; then file=login.html; fi
+                  curl -fsS --retry 3 "$site/lms-demo/$asset" -o "$RUNNER_TEMP/live"
+                  curl -fsS --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/mock/portal/$file" -o "$RUNNER_TEMP/source"
+                  cmp "$RUNNER_TEMP/source" "$RUNNER_TEMP/live"
+                done
+                echo "Production verified for $GITHUB_SHA"
+                exit 0 ;;
+              "failed $release")
+                echo "::error::EC2 release failed. See journalctl -u rikkei-deploy.service"
+                exit 1 ;;
+            esac
+            sleep 20
+          done
+          echo "::error::No confirmation for the tested commit from EC2"
+          exit 1

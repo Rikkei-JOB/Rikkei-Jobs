@@ -1,3 +1,5 @@
 web/.husky/commit-msg text eol=lf
 web/.husky/pre-push text eol=lf
 scripts/check-feature-branch.sh text eol=lf
+scripts/deploy/*.sh text eol=lf
+infra/deploy/rikkei-deploy.* text eol=lf

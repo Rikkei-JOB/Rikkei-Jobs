@@ -1,5 +1,7 @@
 # Quy trình triển khai Rikkei Jobs
 
+> EC2 hiện tại tự triển khai sau khi merge vào `test` và CI đạt. Xem [CI/CD cho web, backend và Campus LMS](cd-github-actions.md) trước khi thao tác thủ công.
+
 Bản hướng dẫn cho [Rikkei Jobs trên EC2](https://rikkei-jobs.duckdns.org/) ngày 22/12/2026. Thư mục chạy Docker Compose và thư mục chứa mã nguồn để build là hai thư mục riêng.
 
 ## 1. Kiểm tra mã nguồn

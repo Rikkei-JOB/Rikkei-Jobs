@@ -1,0 +1,10 @@
+[Unit]
+Description=Check GitHub for Rikkei Jobs production releases
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=210s
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
