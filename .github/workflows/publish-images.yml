@@ -124,7 +124,7 @@ jobs:
           bash scripts/deploy/release-manifest.sh assemble fragments > release.json
           {
             printf '### EC2 release %s-%s\n\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
-            printf 'Commit `%s`\n\n' "$GITHUB_SHA"
+            printf 'Commit %s\n\n' "$GITHUB_SHA"
             printf '| Service | Build and push (s) |\n| --- | ---: |\n'
             jq -sr 'sort_by(.service)[] | "| \(.service) | \(.build_seconds) |"' fragments/*.json
           } >> "$GITHUB_STEP_SUMMARY"
