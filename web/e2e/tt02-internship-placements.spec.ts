@@ -26,7 +26,11 @@ async function setup(page:Page, role:'STAFF'|'HR') {
       const item={id:'p-history',userId:'user-1',jobId:'job-1',fullName:'Nguyễn Văn An',jobTitle:'Thực tập Java',companyName:'Công ty A',batchName:'IOC tháng 12',batchId:'IOC-12',status:settings.cancelled?'CANCELLED':'PLACED',placedAt:'2026-12-08T01:00:00Z'};
       const items=status&&status!==item.status?[]:[item];json={items,total:items.length,page:1,size:20};
     }
-    else if(path.endsWith('/companies/me/interns'))json={items:[{id:'p1',fullName:'Trần Thị Bình',batchId:'IOC-12',batchName:'IOC tháng 12',mentorEmail:'mentor1@rikkeijobs.test',acceptedTaskCount:3,provisionalScore:8.5,progressStatus:'AVAILABLE'}],total:1,page:1,size:20};
+    else if(path.endsWith('/companies/me/interns'))json={items:[
+      {id:'p1',userId:'user-2',fullName:'Trần Thị Bình',jobTitle:'Thực tập Java',batchId:'IOC-12',batchName:'IOC tháng 12',mentorEmail:'mentor1@rikkeijobs.test',acceptedTaskCount:3,provisionalScore:8.5,progressStatus:'AVAILABLE'},
+      {id:'p2',userId:'user-3',fullName:'Lê Minh Châu',jobTitle:'Thực tập Frontend',batchId:'IOC-12',acceptedTaskCount:0,provisionalScore:null,progressStatus:'AVAILABLE'},
+      {id:'p3',userId:'user-4',fullName:'Phạm Văn Hoa',jobTitle:'Thực tập Kiểm thử',batchId:'IOC-12',acceptedTaskCount:null,provisionalScore:null,progressStatus:'NOT_SYNCED'},
+    ],total:3,page:1,size:20};
     return route.fulfill({headers,json});
   });
   return settings;
@@ -49,8 +53,18 @@ test('HR sees placement progress instead of recruitment pipeline',async({page})=
   await expect(page.getByRole('heading',{name:'Thực tập sinh của tôi'})).toBeVisible();
   await expect(page.getByText('Trần Thị Bình').filter({visible:true})).toBeVisible();
   await expect(page.getByText('8,50').filter({visible:true})).toBeVisible();
-  await page.setViewportSize({width:360,height:1000});
-  await expect(page.getByText('8,50').filter({visible:true})).toBeInViewport({ratio:1});
+  await expect(page.getByText('Trang 1 / 1')).toBeVisible();
+  await expect(page.getByText('3 thực tập sinh',{exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Xem chi tiết Trần Thị Bình'})).toHaveAttribute('href','/hr/interns/user-2');
+  for (const width of [768,360]) {
+    await page.setViewportSize({width,height:1000});
+    await expect(page.getByText('8,50').filter({visible:true})).toBeVisible();
+    await expect(page.getByText('0 task đã nghiệm thu').filter({visible:true})).toBeVisible();
+    await expect(page.getByText('Chưa có điểm',{exact:true}).filter({visible:true})).toBeVisible();
+    await expect(page.getByText('Chưa đồng bộ tiến độ').filter({visible:true})).toBeVisible();
+    await expect(page.getByRole('link',{name:'Xem chi tiết Trần Thị Bình'})).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
   await screenshots(page,'hr');
 });
 
