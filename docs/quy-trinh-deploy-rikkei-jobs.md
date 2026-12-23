@@ -43,8 +43,14 @@ NGINX_SERVICE=nginx
 MIN_FREE_MIB=2048
 ```
 
-4. Chạy `sudo /opt/rikkei-release/ec2-release.sh baseline [SHA]` trước lần deploy đầu. Chỉ truyền SHA khi biết chính xác bản đang chạy và bản đó nằm trong lịch sử `main`. Nếu bỏ SHA, đợt deploy đầu sẽ sao lưu DB dù chưa xác định được thay đổi migration. Lệnh baseline gắn tag cục bộ cho image hiện tại. Lệnh `sudo /opt/rikkei-release/ec2-release.sh status` xác nhận baseline.
+4. Nếu host đã có luồng deploy cũ, thực hiện bước chuyển giao bên dưới trước khi ghi baseline. Chạy `sudo /opt/rikkei-release/ec2-release.sh baseline [SHA]` trước lần deploy đầu. Chỉ truyền SHA khi biết chính xác bản đang chạy và bản đó nằm trong lịch sử `main`. Nếu bỏ SHA, đợt deploy đầu sẽ sao lưu DB dù chưa xác định được thay đổi migration. Lệnh baseline gắn tag cục bộ cho image hiện tại. Lệnh `sudo /opt/rikkei-release/ec2-release.sh status` xác nhận baseline.
 5. Sau khi đối chiếu digest, kiểm tra SSH và tập rollback trên dữ liệu tách biệt, đặt repository variable `CD_EC2_ENABLED=true`. Lần push kế tiếp lên `main` sẽ deploy. Kiểm tra Actions summary, thời gian build/deploy, số container tạo lại và bốn smoke checks qua HTTPS.
+
+### Chuyển giao trên EC2 hiện tại
+
+- Đặt `CD_IMAGE_PLATFORM=linux/amd64` cho host `x86_64`. Dùng project `rikkei` và hai file Compose trong `/home/ubuntu/rikkei/releases/nt08-20261220` ở ví dụ trên. Đã xác nhận bộ file này khai báo đủ 11 service phát hành và `docker compose ps` tìm được container Postgres đang healthy. Nhãn Compose của Postgres, RabbitMQ và Redis trỏ đến `releases/8a28568`, nên dùng nhãn trên từng container khi đối chiếu nguồn của service.
+- Host đã có `$HOME/rikkei/cd/ec2.py` và `$HOME/rikkei/deploy.lock`. Kiểm tra các job định kỳ hoặc luồng thủ công gọi script cũ, tạm dừng các nguồn kích hoạt đó và chờ lượt deploy đang chạy hoàn tất. Script mới dùng khóa `$STATE_DIR/deploy.lock` riêng. Có thể kiểm tra khóa cũ từ tài khoản `ubuntu` bằng `flock -n "$HOME/rikkei/deploy.lock" true`. Lệnh chỉ xác nhận khóa trống tại thời điểm kiểm tra.
+- Ghi baseline từ 11 container đang chạy bằng lệnh trên. Chỉ truyền SHA nếu đã đối chiếu được cùng một commit cho cả bản đang chạy. Tên thư mục `8a28568` chỉ xuất hiện trên nhãn của các container hạ tầng, nên ghi baseline không truyền SHA nếu chưa có bằng chứng khác. Dùng runbook xử lý lỗi hoặc rollback của CD khi cần khôi phục sau chuyển giao.
 
 ### Xử lý deploy lỗi
 
