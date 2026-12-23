@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
 import { useAuthStore } from "@/hooks/use-auth-store";
 import { api, getErrorMessage } from "@/services/api";
 import { Button } from "@/app/components/ui/button";
@@ -23,6 +24,7 @@ function date(value: string) {
 }
 export function InternshipDetail({ source }: { source: InternshipSource }) {
   const [page, setPage] = useState(1);
+  const company = source.kind === "company";
   const viewer = useAuthStore((s) => s.user?.id);
   const path =
     source.kind === "company"
@@ -47,6 +49,8 @@ export function InternshipDetail({ source }: { source: InternshipSource }) {
           detail: result.progress,
           status: result.progressStatus,
           name: result.fullName,
+          jobTitle: result.jobTitle,
+          batchId: result.batchId,
         };
       }
       return {
@@ -55,57 +59,72 @@ export function InternshipDetail({ source }: { source: InternshipSource }) {
         ).data,
         status: "AVAILABLE",
         name: null,
+        jobTitle: null,
+        batchId: null,
       };
     },
   });
+  const heading = company && (
+    <h1 className="text-2xl font-bold text-heading wrap-anywhere md:text-3xl">
+      {query.data?.name || "Chi tiết thực tập sinh"}
+    </h1>
+  );
   if (query.isPending)
     return (
-      <p role="status" className="py-6 text-sm text-muted-foreground">
-        Đang tải chi tiết thực tập…
-      </p>
+      <>
+        {heading}
+        <p role="status" className="py-6 text-sm text-muted-foreground">Đang tải chi tiết thực tập…</p>
+      </>
     );
   if (query.error)
     return (
-      <div
-        role="alert"
-        className="space-y-3 rounded-xl border border-destructive/30 p-4"
-      >
-        <p>{getErrorMessage(query.error)}</p>
-        <Button variant="outline" onClick={() => query.refetch()}>
-          Thử lại
-        </Button>
-      </div>
+      <>
+        {heading}
+        <div role="alert" className="space-y-3 rounded-xl border border-destructive/30 p-4">
+          <p>{getErrorMessage(query.error)}</p>
+          <Button variant="outline" onClick={() => query.refetch()}>Thử lại</Button>
+        </div>
+      </>
     );
   if (!query.data?.detail)
     return (
-      <div className="space-y-3 rounded-xl border border-border p-6">
-        <p>
-          {query.data?.status === "NOT_SYNCED"
-            ? "Chưa đồng bộ tiến độ"
-            : "Tiến độ tạm thời không khả dụng"}
-        </p>
-        <Button variant="outline" onClick={() => query.refetch()}>
-          Thử lại
-        </Button>
-      </div>
+      <>
+        {company && (
+          <header className="space-y-2">
+            {heading}
+            <p className="text-sm text-muted-foreground wrap-anywhere">{query.data?.jobTitle} · Đợt IOC {query.data?.batchId}</p>
+          </header>
+        )}
+        <div className="space-y-3 rounded-xl border border-border bg-card p-6">
+          <p>
+            {query.data?.status === "NOT_SYNCED" ? "Chưa đồng bộ tiến độ" : "Tiến độ tạm thời không khả dụng"}
+          </p>
+          <Button variant="outline" onClick={() => query.refetch()}>Thử lại</Button>
+        </div>
+      </>
     );
   const d = query.data.detail;
+  const mentor = d.mentorName || d.mentorEmail || "Chưa có thông tin mentor";
+  const completed = d.status === "COMPLETED";
   return (
     <div className="min-w-0 space-y-6 text-sm leading-[22px]">
-      {query.data.name && (
-        <h2 className="text-xl font-semibold text-heading">
-          {query.data.name}
-        </h2>
-      )}
       <div className="rounded-xl border border-border bg-card p-4 md:p-6">
-        <h3 className="text-lg font-semibold text-heading">
-          {d.batchName || d.batchId}
-        </h3>
+        {company ? (
+          <header className="space-y-2 border-b border-border pb-4">
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+              <div className="min-w-0">{heading}</div>
+              <span className={cn("rounded-lg px-2 py-1 text-xs font-medium", completed ? "bg-green-50 text-green-800" : "bg-blue-50 text-blue-800")}>
+                {completed ? "Đã hoàn thành" : "Đang thực tập"}
+              </span>
+            </div>
+            <p className="font-medium text-heading wrap-anywhere">{query.data.jobTitle}</p>
+            <p className="text-muted-foreground wrap-anywhere">Đợt IOC · {d.batchName || d.batchId}</p>
+            <p className="text-muted-foreground wrap-anywhere">Mentor · {mentor}</p>
+          </header>
+        ) : <h3 className="text-lg font-semibold text-heading">{d.batchName || d.batchId}</h3>}
         <p className="mt-2 break-words">{d.topicName || "Chưa có đề tài"}</p>
-        <p className="mt-1 break-all text-muted-foreground">
-          Mentor: {d.mentorName || d.mentorEmail || "Chưa có thông tin mentor"}
-        </p>
-        <dl className="mt-4 grid gap-4 sm:grid-cols-3">
+        {!company && <p className="mt-1 break-all text-muted-foreground">Mentor: {mentor}</p>}
+        <dl className={cn("mt-4 grid gap-4 sm:grid-cols-3", company && "[&>div]:rounded-lg [&>div]:bg-muted/40 [&>div]:p-3 [&_dd]:tabular-nums")}>
           <div>
             <dt className="text-muted-foreground">Task nghiệm thu</dt>
             <dd className="mt-1 font-semibold">
@@ -121,12 +140,12 @@ export function InternshipDetail({ source }: { source: InternshipSource }) {
           <div>
             <dt className="text-muted-foreground">Điểm cuối kỳ</dt>
             <dd className="mt-1 font-semibold">
-              {d.finalScore == null ? "Đang thực tập" : score(d.finalScore)}
+              {!company && d.finalScore == null ? "Đang thực tập" : score(d.finalScore)}
             </dd>
           </div>
         </dl>
       </div>
-      {source.kind === "company" && (
+      {company && (
         <WeeklyAcceptedChart weeks={d.weeklyAcceptedTasks} />
       )}
       <section aria-label="Task đã nghiệm thu" className="space-y-3">

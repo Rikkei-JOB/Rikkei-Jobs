@@ -1,6 +1,7 @@
 package com.rikkei.jobs.recruitment.controller;
 
 import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
+import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.recruitment.report.*;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springdoc.core.annotations.ParameterObject;
@@ -41,6 +42,6 @@ public class RecruitmentReportController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())
             .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-            .body(workbook.write(result));
+            .body(workbook.write(result, principal.getRole() == Role.STAFF));
     }
 }

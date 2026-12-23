@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 public class RecruitmentReportWorkbook {
     private static final String[] METRICS = {"Lượt xem", "Ứng tuyển", "Phỏng vấn", "Offer", "Nhận việc"};
 
-    public byte[] write(RecruitmentReportService.Result result) {
+    public byte[] write(RecruitmentReportService.Result result, boolean includeViewConversion) {
         try (var book = new XSSFWorkbook(); var output = new ByteArrayOutputStream()) {
             var report = result.report();
             var filter = result.filter();
@@ -30,6 +30,7 @@ public class RecruitmentReportWorkbook {
             row(overview, "Chuyển đổi", "Tử số", "Mẫu số", "Tỷ lệ", "Đơn vị");
             for (var pair : report.conversions()) {
                 boolean percent = pair.unit() == Unit.PERCENT;
+                if (!percent && !includeViewConversion) continue;
                 row(overview, percent ? label(pair.fromStep()) + " → " + label(pair.toStep()) : "Đơn trên 100 lượt xem",
                     pair.numerator(), pair.denominator(), pair.rate(), percent ? "%" : "đơn/100 lượt xem");
             }
