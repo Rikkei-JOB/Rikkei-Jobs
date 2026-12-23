@@ -11,6 +11,15 @@ Giữ HTTPS cùng tên miền cho Jobs, API và Campus LMS. Xem [hướng dẫn 
 - Sao lưu PostgreSQL trước khi thay image. Flyway V5 thêm cột nullable `users.google_subject` và chỉ mục duy nhất. V6 lưu yêu cầu duyệt, chuyển liên kết Google cũ sang chờ duyệt và thu hồi phiên cũ của những liên kết đó. Bản cũ vẫn hoạt động khi cột để trống. Kiểm tra nginx -t, sức khỏe ba dịch vụ, trạng thái `/lms-demo/session`, `/api/v1/auth/google/config` và luồng tại `/login` sau khi cập nhật.
 - Phiên LMS và vé chưa đổi lưu trong bộ nhớ của một instance mock. Khi khởi động lại mock, người dùng cần bắt đầu lại luồng nếu đang đăng nhập.
 
+## Trang chấm khóa học của giảng viên (DT-04)
+
+Trang giả lập phần giảng viên LMS chấm khóa học bổ sung kỹ năng, dùng khi đánh giá trên bản deploy thay cho lệnh SQL. Xem chi tiết ở [mock/README.md](../mock/README.md#trang-chấm-khóa-học-của-giảng-viên-dt-04).
+
+- Đặt `LMS_GRADING_KEY` trong `.env.production` (tạo bằng `openssl rand -hex 16`), rồi tạo lại riêng container `mock`. Để trống thì trang tắt.
+- Link gửi cho người chấm: `https://rikkei-jobs.duckdns.org/lms-demo/grading/<LMS_GRADING_KEY>`. Không có đăng nhập, ai có link đều chấm được. Lộ link thì đổi khoá và tạo lại `mock`.
+- Caddy (`infra/deploy/Caddyfile`) và Nginx (`infra/deploy/portal-server.conf`) chỉ chuyển đúng `/lms-demo/grading/*` tới mock, bỏ cookie và khoá dịch vụ, không ghi access log. Nginx chạy `nginx -t` trước khi nạp lại. Không mở các đường dẫn `/lms-demo/` khác và `/mock/*`.
+- Sau khi chấm, sinh viên bấm **Làm mới** bên Jobs để thấy kết quả.
+
 ## Bật Google cho doanh nghiệp
 
 Trong [Google Auth Platform](https://console.cloud.google.com/auth/clients), chọn Web application của dự án nhóm. Đặt Authorized JavaScript origins là `https://rikkei-jobs.duckdns.org`. Đây là luồng popup Google Identity Services dùng ID token. Không dùng thông tin xác thực hay callback Google Meet.

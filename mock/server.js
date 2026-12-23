@@ -39,6 +39,13 @@ function issueTicket(lmsUserId) {
 }
 
 const app = express();
+// Trang chấm của giảng viên phải mount trước mountPortal và trước bộ ghi nhật ký (khóa nằm trong đường dẫn).
+require('./lms-grading').mountGrading(app, {
+  users: () => db.users || [],
+  courses: () => db.courses || [],
+  enrollments: () => enrollments,
+  update: (body) => applyEnrollmentUpdate(body),
+});
 const resetPortal = require('./lms-portal').mountPortal(app, () => db.users || [], issueTicket);
 app.use(express.json());
 
@@ -229,22 +236,30 @@ app.post('/mock/reload', (req, res) => { load(); res.json({ ok: true }); });
 
 app.get('/mock/requests', (req, res) => res.json(requestLog));
 
-// Sửa progress / score / status của một lượt ghi danh: {lmsUserId, courseId, progress?, score?, status?}
-app.patch('/mock/enrollments', (req, res) => {
-  const body = req.body || {};
+// Luật sửa một lượt ghi danh {lmsUserId, courseId, progress?, score?, status?}, dùng chung cho
+// PATCH /mock/enrollments và trang chấm của giảng viên. Trả {enrollment} hoặc {error: {status, code, message}}.
+function applyEnrollmentUpdate(body = {}) {
+  const fail = (status, code, message) => ({ error: { status, code, message } });
   const e = enrollments.find((x) => x.lmsUserId === body.lmsUserId && x.courseId === body.courseId);
-  if (!e) return notFound(res, 'Lượt ghi danh');
+  if (!e) return fail(404, 'NOT_FOUND', 'Lượt ghi danh không tồn tại');
   if (body.progress !== undefined && !(Number.isFinite(body.progress) && body.progress >= 0 && body.progress <= 100)) {
-    return badRequest(res, 'progress phải là số từ 0 đến 100');
+    return fail(400, 'VALIDATION_ERROR', 'progress phải là số từ 0 đến 100');
   }
   if (body.score !== undefined && body.score !== null && !(Number.isFinite(body.score) && body.score >= 0 && body.score <= 10)) {
-    return badRequest(res, 'score phải là null hoặc số từ 0 đến 10');
+    return fail(400, 'VALIDATION_ERROR', 'score phải là null hoặc số từ 0 đến 10');
   }
   if (body.status !== undefined && !ENROLLMENT_STATUSES.includes(body.status)) {
-    return badRequest(res, `status phải là một trong: ${ENROLLMENT_STATUSES.join(', ')}`);
+    return fail(400, 'VALIDATION_ERROR', `status phải là một trong: ${ENROLLMENT_STATUSES.join(', ')}`);
   }
   ['progress', 'score', 'status'].forEach((f) => { if (body[f] !== undefined) e[f] = body[f]; });
-  res.json(e);
+  return { enrollment: e };
+}
+
+// Sửa progress / score / status của một lượt ghi danh: {lmsUserId, courseId, progress?, score?, status?}
+app.patch('/mock/enrollments', (req, res) => {
+  const result = applyEnrollmentUpdate(req.body);
+  if (result.error) return res.status(result.error.status).json({ code: result.error.code, message: result.error.message });
+  res.json(result.enrollment);
 });
 
 // Xoá vé, ghi danh, thành viên đợt, phòng họp và nhật ký request trong bộ nhớ
