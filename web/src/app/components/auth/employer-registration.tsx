@@ -118,8 +118,8 @@ export function EmployerRegistration({ onClose, google }: Props) {
             <Dialog.Close aria-label="Đóng" disabled={busy} className="rounded-lg p-1 hover:bg-muted"><X className="size-5" /></Dialog.Close>
           </div>
           <Dialog.Description className="mt-2 text-sm text-muted-foreground">
-            {done ? "Hồ sơ đang chờ Admin duyệt. Sau khi được duyệt, bạn có thể đăng nhập bằng email và mật khẩu đã đăng ký."
-              : "Admin sẽ xác minh hồ sơ trước khi cấp quyền truy cập. Các ô có dấu * là bắt buộc."}
+            {done ? "Hồ sơ đang chờ Admin hoặc cán bộ duyệt. Sau khi được duyệt, bạn có thể đăng nhập bằng email và mật khẩu đã đăng ký."
+              : "Admin hoặc cán bộ sẽ xác minh hồ sơ trước khi cấp quyền truy cập. Các ô có dấu * là bắt buộc."}
           </Dialog.Description>
           {done ? <Button className="mt-5" onClick={onClose}>Quay lại đăng nhập</Button> : (
             <form onSubmit={submit} noValidate className="mt-6 space-y-6" aria-busy={busy}>
