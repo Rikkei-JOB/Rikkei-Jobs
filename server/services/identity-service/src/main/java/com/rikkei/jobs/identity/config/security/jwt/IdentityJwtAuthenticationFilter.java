@@ -7,6 +7,7 @@ import com.rikkei.jobs.common.dto.response.ErrorResponse;
 import com.rikkei.jobs.identity.config.exception.ErrorCode;
 import com.rikkei.jobs.identity.entity.User;
 import com.rikkei.jobs.identity.repository.UserRepository;
+import com.rikkei.jobs.identity.service.SessionService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,13 +33,14 @@ public class IdentityJwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtUtils jwtUtils;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
+    private final SessionService sessions;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
         String jwt = parseJwt(request);
-        if (jwt != null && jwtUtils.validateJwtToken(jwt, request)) {
+        if (jwt != null && !jwt.startsWith("web-") && !jwt.startsWith("api-") && jwtUtils.validateJwtToken(jwt, request)) {
             AuthPrincipal principal = jwtUtils.getPrincipalFromJwtToken(jwt);
             Optional<User> user = userRepository.findById(principal.getUserId());
             if (user.isPresent()) {
@@ -48,7 +50,8 @@ public class IdentityJwtAuthenticationFilter extends OncePerRequestFilter {
                     return;
                 }
                 User current = user.get();
-                if (!Long.valueOf(current.getSessionVersion()).equals(request.getAttribute("sessionVersion"))
+                if ((request.getAttribute("sessionId") instanceof java.util.UUID sid && !sessions.active(sid, current.getId()))
+                        || !Long.valueOf(current.getSessionVersion()).equals(request.getAttribute("sessionVersion"))
                         || current.getRole() != principal.getRole()
                         || !java.util.Objects.equals(current.getCompanyId(), principal.getCompanyId())) {
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

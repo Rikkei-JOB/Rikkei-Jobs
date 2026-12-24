@@ -388,7 +388,7 @@ class AuthFlowIntegrationTest {
         assertThat(payload.get("sub").asText()).isEqualTo(hr.getId().toString());
         assertThat(payload.get("role").asText()).isEqualTo("HR");
         assertThat(payload.get("companyId").asText()).isEqualTo(hr.getCompanyId().toString());
-        assertThat(payload.get("exp").asLong() - payload.get("iat").asLong()).isEqualTo(8 * 3600);
+        assertThat(payload.get("exp").asLong() - payload.get("iat").asLong()).isEqualTo(15 * 60);
     }
 
     @Test
@@ -549,5 +549,114 @@ class AuthFlowIntegrationTest {
                 .andExpect(status().isOk());
         postJson("/auth/login", Map.of("email", "hr1@acme.test", "password", "Brandnew123"), null)
                 .andExpect(status().isOk());
+    }
+
+    private String cookie(org.springframework.mock.web.MockHttpServletResponse response, String name) {
+        return response.getHeaders("Set-Cookie").stream().filter(h -> h.startsWith(name + "="))
+                .findFirst().orElseThrow().split(";", 2)[0].substring(name.length() + 1);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions sessionPost(String action, String ref, String value)
+            throws Exception {
+        return mvc.perform(post("/auth/" + action).header("Authorization", "Bearer " + ref)
+                .cookie(new jakarta.servlet.http.Cookie("__Host-rikkei-refresh", value)));
+    }
+
+    private org.springframework.mock.web.MockHttpServletResponse browserLogin(String email) throws Exception {
+        return mvc.perform(post("/auth/login").header("X-Web-Session", "1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("email", email, "password", PASSWORD))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+    }
+
+    @Test
+    void rotatingCookieRejectsReplayAndRevokesOnlyOneDevice() throws Exception {
+        String email = "session@acme.test";
+        hrUser(email, false);
+        String second = loginToken(email);
+        var login = browserLogin(email);
+        String ref = json.readTree(login.getContentAsString()).path("accessToken").asText();
+        String first = cookie(login, "__Host-rikkei-refresh");
+        assertThat(login.getHeaders("Set-Cookie")).anySatisfy(h ->
+                assertThat(h).contains("__Host-rikkei-refresh=", "Max-Age=604800", "HttpOnly", "Secure", "SameSite=Lax"));
+        assertThat(login.getContentAsString()).doesNotContain(first);
+        assertThat(db.queryForList("select refresh_hash from login_sessions", String.class))
+                .allSatisfy(h -> assertThat(h).matches("[0-9a-f]{64}"));
+        sessionPost("refresh", "web-" + UUID.randomUUID(), first).andExpect(status().isUnauthorized());
+        var next = sessionPost("refresh", ref, first).andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value(ref)).andReturn().getResponse();
+        String rotated = cookie(next, "__Host-rikkei-refresh");
+        String jwt = cookie(next, "__Host-rikkei").substring(ref.length() + 1);
+        assertThat(rotated).isNotEqualTo(first);
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + jwt)).andExpect(status().isOk());
+        sessionPost("refresh", ref, first).andExpect(status().isUnauthorized());
+        sessionPost("refresh", ref, rotated).andExpect(status().isUnauthorized());
+        mvc.perform(get("/auth/session/status").header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + second)).andExpect(status().isOk());
+    }
+
+    @Test
+    void logoutRevokesBothCredentialsEvenWithoutAccessCookie() throws Exception {
+        String email = "logout@acme.test";
+        hrUser(email, false);
+        var login = browserLogin(email);
+        String ref = json.readTree(login.getContentAsString()).path("accessToken").asText();
+        String first = cookie(login, "__Host-rikkei-refresh");
+        String jwt = cookie(login, "__Host-rikkei").substring(ref.length() + 1);
+        var result = sessionPost("logout", ref, first).andExpect(status().isNoContent()).andReturn();
+        assertThat(result.getResponse().getHeaders("Set-Cookie")).hasSize(2)
+                .allSatisfy(h -> assertThat(h).contains("Max-Age=0"));
+        sessionPost("refresh", ref, first).andExpect(status().isUnauthorized());
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + jwt)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refreshCannotExtendDeadlineOrSurviveSessionVersionChange() throws Exception {
+        String email = "expiry@acme.test";
+        hrUser(email, false);
+        var login = browserLogin(email);
+        String ref = json.readTree(login.getContentAsString()).path("accessToken").asText();
+        db.update("update login_sessions set expires_at = ?", java.sql.Timestamp.from(Instant.now().plusSeconds(300)));
+        var next = sessionPost("refresh", ref, cookie(login, "__Host-rikkei-refresh"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(next.getHeaders("Set-Cookie")).noneMatch(h -> h.contains("Max-Age=604800"));
+        db.update("update users set session_version = session_version+1");
+        sessionPost("refresh", ref, cookie(next, "__Host-rikkei-refresh")).andExpect(status().isUnauthorized());
+        var fresh = browserLogin(email);
+        db.update("update login_sessions set expires_at = ?", java.sql.Timestamp.from(Instant.now().minusSeconds(20)));
+        sessionPost("refresh", json.readTree(fresh.getContentAsString()).path("accessToken").asText(),
+                cookie(fresh, "__Host-rikkei-refresh")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void directLogoutAndSessionRateLimit() throws Exception {
+        String email = "limit@acme.test";
+        hrUser(email, false);
+        String token = loginToken(email);
+        mvc.perform(post("/auth/logout").header("Authorization", "Bearer " + token)).andExpect(status().isNoContent());
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized());
+        var login = browserLogin(email);
+        String ref = json.readTree(login.getContentAsString()).path("accessToken").asText();
+        db.update("update login_sessions set refresh_count=10");
+        sessionPost("refresh", ref, cookie(login, "__Host-rikkei-refresh")).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void apiCookieRotatesAndAdminLockStopsRefresh() throws Exception {
+        String email = "api-session@acme.test";
+        User user = hrUser(email, false);
+        var login = postJson("/auth/login", Map.of("email", email, "password", PASSWORD), null)
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String first = cookie(login, "__Host-rikkei-refresh");
+        String ref = first.substring(0, first.indexOf('.'));
+        assertThat(ref).startsWith("api-");
+        var next = sessionPost("refresh", ref, first).andExpect(status().isOk()).andReturn().getResponse();
+        String jwt = json.readTree(next.getContentAsString()).path("accessToken").asText();
+        assertThat(jwt).isNotEqualTo(json.readTree(login.getContentAsString()).path("accessToken").asText());
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + jwt)).andExpect(status().isOk());
+        user.setLockedAt(Instant.now());
+        users.save(user);
+        sessionPost("refresh", ref, cookie(next, "__Host-rikkei-refresh")).andExpect(status().isUnauthorized());
     }
 }

@@ -10,5 +10,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "app.jwt")
 public class JwtProperties {
     private String secret;
-    private long expirationMs = 8 * 60 * 60 * 1000L;
+
+    // Existing environments may still specify the legacy eight-hour lifetime.
+    public void setExpirationMs(long value) {
+        expirationMs = Math.min(value, 900_000L);
+    }
+
+    private long expirationMs = 15 * 60 * 1000L;
 }

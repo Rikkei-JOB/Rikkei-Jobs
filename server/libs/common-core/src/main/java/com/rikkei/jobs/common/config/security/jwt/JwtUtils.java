@@ -58,6 +58,11 @@ public class JwtUtils {
     }
 
     public String generateJwtToken(UUID userId, Role role, UUID companyId, boolean mustChangePassword, long version) {
+        return generateJwtToken(userId, role, companyId, mustChangePassword, version, null);
+    }
+
+    public String generateJwtToken(UUID userId, Role role, UUID companyId, boolean mustChangePassword,
+                                   long version, UUID sessionId) {
         Date now = new Date();
         var builder = Jwts.builder()
                 .subject(userId.toString())
@@ -65,6 +70,7 @@ public class JwtUtils {
                 .claim("sessionVersion", version)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + jwtExpirationMs));
+        if (sessionId != null) builder.claim("sid", sessionId.toString()).id(UUID.randomUUID().toString());
         if (companyId != null) {
             builder.claim("companyId", companyId.toString());
         }
@@ -92,6 +98,14 @@ public class JwtUtils {
             UUID.fromString(claims.getSubject());
             if (claims.get("companyId") != null) UUID.fromString(claims.get("companyId", String.class));
             claims.get(MUST_CHANGE_PASSWORD_CLAIM, Boolean.class);
+            // Older access JWTs with an eight-hour lifetime predate device sessions.
+            if (claims.getExpiration() == null || claims.getIssuedAt() == null
+                    || claims.getExpiration().getTime() - claims.getIssuedAt().getTime() > 900_000L) {
+                request.setAttribute("jwt_error", "Token đã hết hạn");
+                return false;
+            }
+            String sid = claims.get("sid", String.class);
+            if (sid != null) request.setAttribute("sessionId", UUID.fromString(sid));
             Long version = claims.get("sessionVersion", Long.class);
             request.setAttribute("sessionVersion", version == null ? 0L : version);
             return true;
