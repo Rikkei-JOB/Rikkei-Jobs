@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { sessionCors } from "./session-cors";
 import { application, userId } from "./ut01-fixtures";
 
 const reference = "web-30000000-0000-4000-8000-000000000001";
@@ -17,12 +18,7 @@ for (const expired of [false, true]) {
     let rotations = 0;
     const seen = new Set<string>();
     const retried = new Set<string>();
-    const headers = {
-      "Access-Control-Allow-Origin": new URL(baseURL!).origin,
-      "Access-Control-Allow-Credentials": "true",
-      "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Web-Session,Cache-Control,Pragma",
-      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-    };
+    const headers = sessionCors(baseURL);
     await page.route("**/api/v1/**", async route => {
       const request = route.request();
       const path = new URL(request.url()).pathname;

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
-import { cors } from "./candidate-career-fixtures";
+import { sessionCors } from "./session-cors";
 
 const screens = [
   ["candidate", "/candidate/invitations", "/recruitment/me/invitations", "Bạn chưa có lời mời nào."],
@@ -51,7 +51,8 @@ for (const width of [375, 1366]) {
 
     for (const [screen, path, endpoint, empty] of screens) {
       const role = path.split("/")[1];
-      test(`${screen}: tải, lỗi, thử lại và danh sách rỗng`, async ({ page }) => {
+      test(`${screen}: tải, lỗi, thử lại và danh sách rỗng`, async ({ page, baseURL }) => {
+        const cors = sessionCors(baseURL);
         const user = { id: "sample", fullName: "Nguyễn Minh An", role: role.toUpperCase(),
           email: "sample@example.test", companyId: role === "hr" ? "company" : null, mustChangePassword: false };
         const reference = "web-00000000-0000-4000-8000-000000000011";
@@ -117,7 +118,8 @@ for (const width of [375, 1366]) {
       });
     }
 
-    test("form đăng nhập hiện lỗi theo ô và chặn gửi lặp", async ({ page }) => {
+    test("form đăng nhập hiện lỗi theo ô và chặn gửi lặp", async ({ page, baseURL }) => {
+      const cors = sessionCors(baseURL);
       let release!: () => void;
       const submitted = new Promise<void>(resolve => { release = resolve; });
       let attempts = 0;
