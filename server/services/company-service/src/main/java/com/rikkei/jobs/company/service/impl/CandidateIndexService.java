@@ -210,7 +210,8 @@ public class CandidateIndexService {
                 .map(s -> new JobSkillInput(s.getSkillId(), skillNames.getOrDefault(s.getSkillId(), s.getSkillId().toString()),
                     s.isRequired(), s.getMinScore()))
                 .toList();
-            Map<UUID, Map<UUID, BigDecimal>> scores = index.verifiedScores(pending);
+            Map<UUID, Map<UUID, BigDecimal>> scores = index.verifiedScores(pending,
+                jobSkills.stream().map(JobSkill::getSkillId).distinct().toList());
             List<MatchScore> rows = new ArrayList<>(pending.size());
             for (UUID userId : pending) {
                 Map<UUID, BigDecimal> verified = scores.getOrDefault(userId, Map.of());

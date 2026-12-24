@@ -151,15 +151,19 @@ public class CandidateIndexRepository {
             """, UUID.class);
     }
 
-    public Map<UUID, Map<UUID, BigDecimal>> verifiedScores(Collection<UUID> userIds) {
+    public Map<UUID, Map<UUID, BigDecimal>> verifiedScores(Collection<UUID> userIds, List<UUID> skillIds) {
+        if (skillIds.isEmpty()) return Map.of();
         Map<UUID, Map<UUID, BigDecimal>> byUser = new HashMap<>();
         for (List<UUID> chunk : chunks(List.copyOf(userIds))) {
+            // Only JD skills contribute to the score and its explanation.
+            List<UUID> params = new ArrayList<>(chunk);
+            params.addAll(skillIds);
             jdbc.query("select user_id, skill_id, verified_score from company.candidate_index_skills where user_id in ("
-                    + marks(chunk.size()) + ")",
+                    + marks(chunk.size()) + ") and skill_id in (" + marks(skillIds.size()) + ")",
                 rs -> {
                     byUser.computeIfAbsent(rs.getObject("user_id", UUID.class), k -> new HashMap<>())
                         .put(rs.getObject("skill_id", UUID.class), rs.getBigDecimal("verified_score"));
-                }, chunk.toArray());
+                }, params.toArray());
         }
         return byUser;
     }
