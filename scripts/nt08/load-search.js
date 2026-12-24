@@ -1,6 +1,6 @@
 // NT-08: kiểm thử tải API tìm ứng viên (DN-03) với 20 người dùng đồng thời trên 1.000 hồ sơ seed của NT-16.
 //
-// Chuẩn bị: chạy stack (docker compose up -d --wait) và seed NT-16:
+// Chạy riêng theo docs/api/NT-08/load-report.md với scripts/nt08/compose.load.yaml rồi seed NT-16:
 //   docker exec -i rikkei-postgres psql -U postgres -d rikkei_jobs -v ON_ERROR_STOP=1 < scripts/nt16/seed.sql
 // Chạy (không cần cài k6, dùng image Docker):
 //   docker run --rm -i --add-host=host.docker.internal:host-gateway -v "$PWD/scripts/nt08:/nt08" \
@@ -26,10 +26,12 @@ export const options = {
     // Mục tiêu NT-08: p95 dưới 1 giây và không có request lỗi khi 20 HR cùng tìm.
     "http_req_duration{api:search}": ["p(95)<1000"],
     "http_req_failed{api:search}": ["rate==0"],
+    checks: ["rate==1"],
   },
   summaryTrendStats: ["avg", "min", "med", "p(90)", "p(95)", "p(99)", "max"],
 };
 
+const limited = new Counter("search_rate_limited");
 const searchErrors = new Counter("search_errors");
 const searchTime = new Trend("search_duration", true);
 
@@ -45,7 +47,7 @@ export function setup() {
     password: __ENV.HR_PASSWORD || "Test@123",
   }), { headers: { "Content-Type": "application/json" } });
   if (response.status !== 200) {
-    throw new Error(`Đăng nhập HR thất bại: ${response.status} ${response.body}`);
+    throw new Error(`Đăng nhập HR thất bại: ${response.status}`);
   }
   const jobs = Array.from({ length: 10 }, (_, i) => seedUuid(`nt16-job-${i + 1}`));
   return { token: response.json("accessToken"), jobs };
@@ -82,10 +84,11 @@ export default function (data) {
     headers: { Authorization: `Bearer ${data.token}` },
     tags: { api: "search" },
   });
+  limited.add(response.status === 429 ? 1 : 0);
   searchTime.add(response.timings.duration);
   const ok = check(response, {
     "status 200": (r) => r.status === 200,
-    "có items": (r) => Array.isArray(r.json("items")),
+    "có items": (r) => r.status === 200 && Array.isArray(r.json("items")),
     "không lộ email/SĐT": (r) => noContact(r),
   });
   if (!ok) searchErrors.add(1);
@@ -95,6 +98,7 @@ export function handleSummary(data) {
   const d = data.metrics["http_req_duration{api:search}"] || data.metrics.http_req_duration;
   const failed = data.metrics["http_req_failed{api:search}"] || data.metrics.http_req_failed;
   const reqs = data.metrics.http_reqs;
+  // For http_req_failed the rate sample is true (passes) on HTTP failure.
   const summary = {
     vus: VUS,
     duration: DURATION,
@@ -106,7 +110,9 @@ export function handleSummary(data) {
     p95Ms: Number(d.values["p(95)"].toFixed(1)),
     p99Ms: Number(d.values["p(99)"].toFixed(1)),
     maxMs: Number(d.values.max.toFixed(1)),
-    failedRequests: Math.round(failed.values.rate * reqs.values.count),
+    searchRequests: failed.values.passes + failed.values.fails,
+    failedRequests: failed.values.passes,
+    rateLimited: data.metrics.search_rate_limited?.values.count || 0,
     checkErrors: data.metrics.search_errors ? data.metrics.search_errors.values.count : 0,
     checks: Object.fromEntries((data.root_group.checks || []).map((c) => [c.name, { pass: c.passes, fail: c.fails }])),
   };

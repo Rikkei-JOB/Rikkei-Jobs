@@ -1,0 +1,24 @@
+# Local NT-08/NT-16 measurement only. Do not include in deployments.
+# One k6 process uses a single IP for 20 VUs. Keep rate limiting active and bounded.
+x-jvm: &jvm
+  JAVA_TOOL_OPTIONS: "-Xmx192m -XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1 -XX:+UseSerialGC"
+
+services:
+  api-gateway:
+    depends_on: !override
+      identity-service: { condition: service_healthy }
+      company-service: { condition: service_healthy }
+      profile-service: { condition: service_healthy }
+      recruitment-service: { condition: service_healthy }
+    environment:
+      <<: *jvm
+      GATEWAY_RATE_LIMIT_PER_MINUTE: "10000"
+      GATEWAY_RATE_LIMIT_MAX_CLIENTS: "200"
+  identity-service:
+    environment: *jvm
+  company-service:
+    environment: *jvm
+  recruitment-service:
+    environment: *jvm
+  profile-service:
+    environment: *jvm
