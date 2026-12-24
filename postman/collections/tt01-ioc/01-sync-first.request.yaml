@@ -1,0 +1,13 @@
+$kind: http-request
+order: 1000
+method: POST
+url: "{{baseUrl}}/staff/sync/{{candidateId}}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{staffToken}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Sync succeeds", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql("SUCCESS"); });

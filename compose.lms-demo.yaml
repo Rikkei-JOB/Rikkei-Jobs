@@ -1,0 +1,12 @@
+# Local demo only. Run with -f compose.yaml -f compose.lms-demo.yaml.
+services:
+  mock:
+    ports: !override ["127.0.0.1:9000:9000"]
+    environment:
+      LMS_PORTAL_ORIGIN: http://127.0.0.1:9000
+      # Public fixture password DemoCampus!2026. Never use this overlay for deployment.
+      LMS_PORTAL_HASH: '$$2b$$10$$qCZnd2Qs4pooFlq36.5jz.PuJFatqaQJM5cXQlom1af8EPldQGk6K'
+      LMS_PORTAL_ADMIN_HASH: ${LMS_PORTAL_ADMIN_HASH:-}
+  identity-service:
+    environment:
+      LMS_DEV_TICKETS_ENABLED: "false"

@@ -1,0 +1,50 @@
+# NT-09: cổng vào duy nhất của server. Caddy tự xin và gia hạn chứng chỉ Let's Encrypt cho {$DOMAIN}
+# (cần bản ghi DNS trỏ về IP server và cổng 80/443 mở). HTTP tự chuyển sang HTTPS.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Header bảo mật chung. CSP chưa bật vì cần kiểm cả web (BUG-06 của NT-08).
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# DT-04: trang chấm khóa học của giảng viên LMS giả lập. Khoá bí mật nằm trong đường dẫn nên không ghi
+	# access log. Mock tự trả 404 cho mọi đường dẫn này khi chưa đặt LMS_GRADING_KEY. Chỉ mở đúng tiền tố này,
+	# không mở /lms-demo/ khác và /mock/*.
+	log_skip /lms-demo/grading/*
+	handle /lms-demo/grading/* {
+		request_body {
+			max_size 2KB
+		}
+		reverse_proxy mock:9000 {
+			header_up -Cookie
+			header_up -Authorization
+			header_up -X-Service-Key
+		}
+	}
+
+	# API: chỉ /api/v1/** và Swagger /api/docs đi tới gateway; actuator và /internal không mở ra ngoài.
+	handle /api/* {
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy api-gateway:8080
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

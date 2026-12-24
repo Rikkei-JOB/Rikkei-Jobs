@@ -1,0 +1,64 @@
+openapi: 3.0.3
+info:
+  title: TT-01 IOC Internships
+  version: 1.0.0
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+paths:
+  /profiles/me/internships:
+    get:
+      operationId: myInternships
+      summary: All internships of the authenticated candidate; may schedule background sync
+      responses:
+        '200':
+          $ref: '#/components/responses/Internships'
+        '401':
+          description: Authentication required
+        '403':
+          description: Candidate role required
+  /profiles/{userId}/internships:
+    get:
+      operationId: candidateInternships
+      summary: Owner or authenticated viewer of a PUBLIC profile
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          $ref: '#/components/responses/Internships'
+        '401':
+          description: Authentication required
+        '404':
+          description: Profile unavailable or not PUBLIC
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    Internships:
+      description: Latest startDate first, null dates last, id breaks ties. No records returns [].
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Internship'
+  schemas:
+    Internship:
+      type: object
+      required: [id, batchId, batchName, groupName, topicName, mentorEmail, startDate, endDate, finalScore, acceptedTaskCount, syncedAt]
+      properties:
+        id: { type: string, format: uuid }
+        batchId: { type: string }
+        batchName: { type: string, nullable: true }
+        groupName: { type: string, nullable: true }
+        topicName: { type: string, nullable: true }
+        mentorEmail: { type: string, nullable: true }
+        startDate: { type: string, format: date, nullable: true }
+        endDate: { type: string, format: date, nullable: true }
+        finalScore: { type: number, minimum: 0, maximum: 10, nullable: true }
+        acceptedTaskCount: { type: integer, minimum: 0 }
+        syncedAt: { type: string, format: date-time }

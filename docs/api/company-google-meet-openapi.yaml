@@ -1,0 +1,202 @@
+openapi: 3.0.3
+info:
+  title: Company Google Meet OAuth
+  version: 1.0.0
+  description: Admin configures platform OAuth; HR connects one account per company. No Google secret/token in responses.
+servers:
+  - url: /api/v1/recruitment
+security:
+  - bearerAuth: []
+paths:
+  /admin/integrations/google-oauth:
+    get:
+      summary: ADMIN only - read masked platform configuration
+      operationId: getGoogleOAuthSettings
+      responses:
+        '200':
+          description: Configuration metadata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      summary: ADMIN only - update using expectedRevision
+      operationId: updateGoogleOAuthSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedRevision, enabled, clientId]
+              properties:
+                expectedRevision: { type: integer, format: int64, minimum: 0 }
+                enabled: { type: boolean }
+                clientId: { type: string, nullable: true, maxLength: 255 }
+                clientSecret:
+                  type: string
+                  maxLength: 8192
+                  writeOnly: true
+                  description: Omit/blank to retain for unchanged Client ID. Required on client change.
+      responses:
+        '200':
+          description: Saved configuration, not a live Google validation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /companies/me/integrations/google:
+    get:
+      summary: HR only - own company connection
+      operationId: getCompanyGoogleConnection
+      responses:
+        '200':
+          description: Metadata only
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Connection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      summary: HR only - disconnect local credentials, without revoking Google grant
+      operationId: disconnectCompanyGoogle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion, confirm]
+              properties:
+                expectedVersion: { type: integer, format: int64, minimum: 0 }
+                confirm: { type: boolean, enum: [true] }
+      responses:
+        '204': { description: Disconnected locally }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /companies/me/integrations/google/authorize:
+    post:
+      summary: HR only - begin consent tied to actor/company/version
+      operationId: authorizeCompanyGoogle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion, mode]
+              properties:
+                expectedVersion: { type: integer, format: int64, minimum: 0 }
+                mode: { type: string, enum: [CONNECT, RECONNECT, REPLACE] }
+                confirmReplace: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Store browser state/context then navigate to fixed Google origin
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorizationUrl, state, expiresAt]
+                properties:
+                  authorizationUrl: { type: string, format: uri }
+                  state: { type: string }
+                  expiresAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /companies/me/integrations/google/complete:
+    post:
+      summary: HR only - consume one-time attempt and exchange authorization code
+      operationId: completeCompanyGoogle
+      description: Requires the initiating HR's JWT. Invalid/replayed/expired attempts never replace old credentials.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, state]
+              properties:
+                code: { type: string, minLength: 1, maxLength: 8192, writeOnly: true }
+                state: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: New connection metadata; no tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Connection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Settings:
+      type: object
+      required: [enabled, clientId, secretConfigured, ready, redirectUri, revision, credentialGeneration, updatedAt]
+      properties:
+        enabled: { type: boolean }
+        clientId: { type: string, nullable: true }
+        secretConfigured: { type: boolean }
+        ready: { type: boolean }
+        redirectUri: { type: string, format: uri, readOnly: true }
+        revision: { type: integer, format: int64 }
+        credentialGeneration: { type: integer, format: int64 }
+        updatedAt: { type: string, format: date-time }
+    Connection:
+      type: object
+      required: [status, email, version, connectedAt, updatedAt, canDisconnect]
+      properties:
+        status: { type: string, enum: [NOT_CONNECTED, CONNECTED, RECONNECT_REQUIRED, PLATFORM_DISABLED] }
+        email: { type: string, nullable: true }
+        version: { type: integer, format: int64 }
+        connectedAt: { type: string, format: date-time, nullable: true }
+        updatedAt: { type: string, format: date-time, nullable: true }
+        canDisconnect:
+          type: boolean
+          description: May be true even while platform is disabled.
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+  responses:
+    BadRequest:
+      description: Invalid input, expired state or replay; begin a new consent flow
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing/expired JWT or disabled HR; never interprets OAuth invalid_grant as a platform login failure
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Wrong role or company membership
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Stale revision/version, unconfigured platform, missing connection or account already linked elsewhere
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: Google/identity/key storage unavailable; credentials are not disclosed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

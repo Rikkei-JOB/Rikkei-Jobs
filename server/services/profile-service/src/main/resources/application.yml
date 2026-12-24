@@ -1,9 +1,16 @@
 server:
   port: ${PROFILE_SERVICE_PORT:8082}
+  tomcat:
+    # Drain rejected uploads so the browser receives the JSON 413 response.
+    max-swallow-size: 8MB
 
 spring:
   application:
     name: profile-service
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     url: ${PROFILE_DB_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:rikkei_jobs}}
     username: ${PROFILE_DB_USER:${POSTGRES_USER:postgres}}
@@ -12,6 +19,48 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      hibernate.default_schema: profile
+  flyway:
+    enabled: true
+    schemas: profile
+    default-schema: profile
+    locations: classpath:db/migration
+    # Nhieu nguoi them migration song song tren cac nhanh khac nhau roi merge vao `test`.
+    # Khong bat out-of-order thi ai da chay nhanh merge TRUOC se khong khoi dong duoc khi nhanh
+    # merge SAU mang theo so nho hon (Flyway bao "resolved migration not applied").
+    # Cac migration cua du an deu doc lap (them bang moi) nen thu tu ap dung khong quan trong.
+    # Moi truong can chat (production) dat FLYWAY_OUT_OF_ORDER=false.
+    out-of-order: ${FLYWAY_OUT_OF_ORDER:true}
+
+app:
+  profile:
+    assessment-base-url: ${ASSESSMENT_SERVICE_URL:http://localhost:8087}
+    learning-base-url: ${LEARNING_SERVICE_URL:http://localhost:8084}
+    demo-data-enabled: false
+    files-dir: ${PROFILE_FILES_DIR:.runtime/profile-files}
+    # HS-04: QR trên CV trỏ tới ${web-base-url}/p/{public_token}.
+    web-base-url: ${WEB_BASE_URL:http://localhost:3000}
+    identity-base-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+    identity-service-key: ${INTERNAL_SERVICE_KEY}
+    internal-service-key: ${INTERNAL_SERVICE_KEY}
+    lms-base-url: ${LMS_BASE_URL:http://localhost:9000}
+    lms-service-key: ${LMS_SERVICE_KEY}
+  # NT-05: đồng bộ dữ liệu học tập, thi, thực tập từ mock (docs/api/NT-05-dong-bo-du-lieu.md).
+  sync:
+    base-url: ${LMS_BASE_URL:http://localhost:9000}
+    service-key: ${LMS_SERVICE_KEY}
+    timeout: 5s
+    retries: 2
+    retry-backoff: 500ms
+    stale-after: 1h
+    on-open-enabled: ${SYNC_ON_OPEN_ENABLED:true}
+    # Cron Spring 6 trường (giây phút giờ ngày tháng thứ); "-" để tắt job đêm.
+    nightly-cron: ${SYNC_NIGHTLY_CRON:0 0 1 * * *}
+    zone: ${SYNC_ZONE:Asia/Ho_Chi_Minh}
+  jwt:
+    # Must equal identity-service's JWT_SECRET: tokens are issued there and only verified here.
+    secret: ${JWT_SECRET}
 
 management:
   endpoints:
@@ -22,3 +71,8 @@ management:
     health:
       show-details: never
 
+
+# OpenAPI JSON for this service; the gateway Swagger UI (/api/docs) reads it through /api/v1/profile/api-docs.
+springdoc:
+  api-docs:
+    path: /profile/api-docs

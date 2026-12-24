@@ -1,0 +1,14 @@
+{
+  "vus": 5,
+  "duration": "60s",
+  "requests": 222,
+  "rps": 3.6,
+  "avgMs": 1347.8,
+  "medMs": 936.9,
+  "p90Ms": 2941.8,
+  "p95Ms": 3873,
+  "p99Ms": 6735.8,
+  "maxMs": 7743.2,
+  "failedRequests": 3,
+  "checkErrors": 6
+}

@@ -1,0 +1,14 @@
+[
+    {
+        "candidates":  20,
+        "status":  200,
+        "items":  20,
+        "elapsedMs":  598
+    },
+    {
+        "candidates":  1000,
+        "status":  200,
+        "items":  1000,
+        "elapsedMs":  7078
+    }
+]

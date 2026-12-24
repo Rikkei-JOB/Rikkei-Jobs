@@ -1,0 +1,166 @@
+openapi: 3.0.3
+info:
+  title: TT-04 Internship Evaluation Links
+  version: 1.0.0
+servers:
+  - url: /api/v1
+paths:
+  /integrations/pm/evaluation-links:
+    post:
+      summary: Cấp link 7 ngày cho mentor được phân công
+      description: Link mới vô hiệu hóa link trước của cùng mentor, ứng viên và đợt.
+      security:
+        - pmServiceKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mentorEmail, lmsUserId, batchId]
+              properties:
+                mentorEmail: { type: string, format: email, maxLength: 255 }
+                lmsUserId: { type: string, maxLength: 100, example: lms-sv-001 }
+                batchId: { type: string, maxLength: 100, example: IOC-JB-2026-09 }
+      responses:
+        '200':
+          description: URL mở phiếu
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string, format: uri }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /evaluate/redeem:
+    post:
+      summary: Đổi token lấy phiên giới hạn cho một phiếu
+      description: Kiểm tra lại phân công lms-pm và mẫu của đợt. Có thể gửi JWT đăng nhập hiện tại để phát hiện tài khoản khác.
+      security:
+        - {}
+        - loginJwt: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, maxLength: 128 }
+      responses:
+        '200':
+          description: Phiếu và thông tin phiên đánh giá
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evaluationId, status, accessToken, expiresAt, candidateName, batchCode]
+                properties:
+                  evaluationId: { type: string, format: uuid }
+                  status: { type: string, enum: [DRAFT, SUBMITTED] }
+                  accessToken: { type: string }
+                  expiresAt: { type: string, format: date-time }
+                  candidateName: { type: string }
+                  batchCode: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /evaluations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/EvaluationId'
+    get:
+      summary: Đọc phiếu, điểm đã lưu và tiêu chí từ DG-01
+      security:
+        - evaluationJwt: []
+        - loginJwt: []
+      responses:
+        '200': { description: Phiếu và danh sách criteria, scores }
+        '401': { $ref: '#/components/responses/Error' }
+    put:
+      summary: Lưu điểm và nhận xét của phiếu nháp theo DG-01
+      security:
+        - evaluationJwt: []
+        - loginJwt: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                overallComment: { type: string, nullable: true }
+                scores:
+                  type: array
+                  items:
+                    type: object
+                    required: [criterionId]
+                    properties:
+                      criterionId: { type: string, format: uuid }
+                      score: { type: integer, nullable: true, minimum: 0, maximum: 100, description: null khi mới có nhận xét; gửi phiếu cần đủ điểm (DG-04) }
+                      comment: { type: string, nullable: true }
+      responses:
+        '200': { description: Phiếu nháp sau khi lưu }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /evaluations/{id}/submit:
+    parameters:
+      - $ref: '#/components/parameters/EvaluationId'
+    post:
+      summary: Gửi phiếu và ghi bằng chứng kỹ năng theo DG-01
+      description: Kiểm tra lại phân công và mẫu của đợt khi gửi phiếu thực tập.
+      security:
+        - evaluationJwt: []
+        - loginJwt: []
+      responses:
+        '200': { description: Phiếu đã gửi }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    pmServiceKey:
+      type: apiKey
+      in: header
+      name: X-Service-Key
+    evaluationJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Phiên riêng của một phiếu với hạn tối đa 60 phút.
+    loginJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    EvaluationId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Error:
+      description: Lỗi xác thực, trạng thái phiếu hoặc cấu hình tích hợp
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              errors: { type: object, nullable: true }

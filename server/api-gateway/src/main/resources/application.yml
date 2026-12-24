@@ -1,0 +1,92 @@
+server:
+  port: ${GATEWAY_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      # Both the gateway and identity-service answer CORS; keep one value or the browser rejects the response.
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials Vary, RETAIN_FIRST
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: ${WEB_BASE_URL:http://localhost:3000}
+            allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+            allowedHeaders: [Authorization, Content-Type]
+      # The browser calls /api/v1/<area>/... (docs/conventions.md); StripPrefix=2 removes "/api/v1" so the service sees /<area>/...
+      routes:
+        # Phải đứng TRƯỚC identity-auth: route đó bắt cả /api/v1/admin/users/**, nên sẽ nuốt luôn /admin/users/{id}/skills/... (khớp đầu tiên thắng).
+        # Các đường /admin/users/*/skills/** (điểm chỉnh tay) và /admin/users/*/badges (huy hiệu của ứng viên) thuộc profile-service.
+        - id: profile-admin-user-skills
+          uri: ${PROFILE_SERVICE_URL:http://localhost:8082}
+          predicates: ["Path=/api/v1/admin/users/*/skills/**,/api/v1/admin/users/*/badges"]
+          filters: [StripPrefix=2]
+        - id: identity-auth
+          uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+          predicates: ["Path=/api/v1/auth/**,/api/v1/admin/users,/api/v1/admin/users/**,/api/v1/admin/audit-logs,/api/v1/admin/ops/**"]
+          filters: [StripPrefix=2]
+        # Phải đứng TRƯỚC route profile: /api/v1/profiles/*/evaluations thuộc assessment, còn phần còn lại của /profiles/** thuộc profile (khớp đầu tiên thắng).
+        - id: assessment
+          uri: ${ASSESSMENT_SERVICE_URL:http://localhost:8087}
+          predicates: ["Path=/api/v1/assessment/**,/api/v1/evaluation-templates,/api/v1/evaluation-templates/**,/api/v1/admin/evaluation-templates,/api/v1/admin/evaluation-templates/**,/api/v1/evaluations,/api/v1/evaluations/**,/api/v1/mentor/evaluation-tasks,/api/v1/profiles/*/evaluations,/api/v1/me/self-assessment/**,/api/v1/me/self-assessments,/api/v1/me/skill-comparison,/api/v1/integrations/pm/evaluation-links,/api/v1/evaluate/redeem"]
+          filters: [StripPrefix=2]
+        - id: profile
+          uri: ${PROFILE_SERVICE_URL:http://localhost:8082}
+          predicates: ["Path=/api/v1/profile/**,/api/v1/profiles/**,/api/v1/files,/api/v1/files/**,/api/v1/skills,/api/v1/skills/**,/api/v1/admin/skills,/api/v1/admin/skills/**,/api/v1/staff/profile-reviews,/api/v1/staff/profiles/**,/api/v1/staff/sync/**,/api/v1/staff/sync-runs/**,/api/v1/staff/external-records/**,/api/v1/admin/score-weights,/api/v1/admin/profiles/**,/api/v1/admin/evidences,/api/v1/admin/evidences/**,/api/v1/admin/data-reports,/api/v1/admin/data-reports/**,/api/v1/admin/change-logs,/api/v1/me/data-reports,/api/v1/me/data-reports/**,/api/v1/score-weights"]
+          filters: [StripPrefix=2]
+        - id: recruitment
+          uri: ${RECRUITMENT_SERVICE_URL:http://localhost:8083}
+          predicates: ["Path=/api/v1/companies/me/interns,/api/v1/companies/me/interns/**,/api/v1/staff/internship-demands,/api/v1/staff/internship-demands/**,/api/v1/staff/internship-batches,/api/v1/staff/internship-placements,/api/v1/staff/internship-placements/**,/api/v1/recruitment/**,/api/v1/reports/recruitment,/api/v1/reports/recruitment/export,/api/v1/candidates/*/contact,/api/v1/candidates/*/contact-access,/api/v1/candidates/*/contact-requests,/api/v1/staff/contact-requests,/api/v1/staff/contact-requests/**,/api/v1/staff/contact-access-logs,/api/v1/me/contact-access-logs"]
+          filters: [StripPrefix=2]
+        - id: learning
+          uri: ${LEARNING_SERVICE_URL:http://localhost:8084}
+          predicates: ["Path=/api/v1/learning/**,/api/v1/target-positions,/api/v1/me/target,/api/v1/me/gap-analysis,/api/v1/me/course-suggestions,/api/v1/me/enrollments,/api/v1/me/enrollments/**,/api/v1/me/learning-path,/api/v1/me/learning-path/**,/api/v1/staff/upskilling,/api/v1/staff/upskilling/**"]
+          filters: [StripPrefix=2]
+        - id: recruitment-board
+          uri: ${RECRUITMENT_SERVICE_URL:http://localhost:8083}
+          predicates: ["Path=/api/v1/jobs/*/board,/api/v1/jobs/*/board/matches/refresh"]
+          filters:
+            - RewritePath=/api/v1/jobs/(?<segment>.*), /recruitment/jobs/$\{segment}
+        - id: company
+          uri: ${COMPANY_SERVICE_URL:http://localhost:8085}
+          predicates: ["Path=/api/v1/company/**,/api/v1/companies/**,/api/v1/staff/companies/**,/api/v1/staff/hr-accounts/**,/api/v1/staff/jobs,/api/v1/staff/jobs/**,/api/v1/jobs/**,/api/v1/public/jobs,/api/v1/public/jobs/**,/api/v1/public/companies,/api/v1/public/companies/**"]
+          filters: [StripPrefix=2]
+        - id: internship
+          uri: ${INTERNSHIP_SERVICE_URL:http://localhost:8086}
+          predicates: [Path=/api/v1/internship/**]
+          filters: [StripPrefix=2]
+        - id: ai
+          uri: ${AI_SERVICE_URL:http://localhost:8088}
+          predicates: ["Path=/api/v1/ai/**,/api/v1/me/job-recommendations,/api/v1/admin/ai-config,/api/v1/admin/ai-config/**,/api/v1/admin/ai-logs,/api/v1/admin/ai-usage/**,/api/v1/cvs/*/ai-write,/api/v1/cvs/*/ai-drafts,/api/v1/ai-drafts/**,/api/v1/me/interview-practices,/api/v1/me/interview-practices/**,/api/v1/me/conversations,/api/v1/me/conversations/**"]
+          filters: [StripPrefix=2]
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+
+# Swagger UI for every service: http://localhost:8080/api/docs
+# Each service publishes its own OpenAPI JSON at /<area>/api-docs, reached here through the normal /api/v1 routes.
+# A new service only needs a line below and springdoc.api-docs.path in its application.yml.
+springdoc:
+  api-docs:
+    path: /api/docs/gateway-api-docs
+  swagger-ui:
+    path: /api/docs
+    persist-authorization: true
+    urls-primary-name: identity-service
+    urls:
+      - { name: identity-service, url: /api/v1/auth/api-docs }
+      - { name: company-service, url: /api/v1/company/api-docs }
+      - { name: profile-service, url: /api/v1/profile/api-docs }
+      - { name: recruitment-service, url: /api/v1/recruitment/api-docs }
+      - { name: learning-service, url: /api/v1/learning/api-docs }
+      - { name: internship-service, url: /api/v1/internship/api-docs }
+      - { name: assessment-service, url: /api/v1/assessment/api-docs }
+      - { name: ai-service, url: /api/v1/ai/api-docs }

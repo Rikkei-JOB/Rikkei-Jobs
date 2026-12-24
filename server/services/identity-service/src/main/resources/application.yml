@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: identity-service
+  autoconfigure:
+    # We authenticate with our own JWT filter; no generated in-memory user.
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
   datasource:
     url: ${IDENTITY_DB_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:rikkei_jobs}}
     username: ${IDENTITY_DB_USER:${POSTGRES_USER:postgres}}
@@ -12,8 +15,60 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # Nhieu nguoi them migration song song tren cac nhanh khac nhau roi merge vao `test`.
+    # Khong bat out-of-order thi ai da chay nhanh merge TRUOC se khong khoi dong duoc khi nhanh
+    # merge SAU mang theo so nho hon (Flyway bao "resolved migration not applied").
+    # Cac migration cua du an deu doc lap (them bang moi) nen thu tu ap dung khong quan trong.
+    # Moi truong can chat (production) dat FLYWAY_OUT_OF_ORDER=false.
+    out-of-order: ${FLYWAY_OUT_OF_ORDER:true}
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USER:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:false}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration-ms: ${JWT_EXPIRATION_MS:28800000} # 8 hours
+  auth:
+    max-failed-attempts: 5
+    lock-minutes: 15
+    sso-ticket-ttl-seconds: 60
+    reset-token-ttl-minutes: 30
+  web:
+    base-url: ${WEB_BASE_URL:http://localhost:3000}
+  mail:
+    enabled: ${MAIL_ENABLED:true}
+    from: ${MAIL_FROM:no-reply@rikkei-jobs.local}
+    # Email ảo để demo (ví dụ rikkeisoft.com): thư tới các miền này vào MailHog, không ra SMTP thật.
+    demo-domains: ${MAIL_DEMO_DOMAINS:}
+    demo-host: ${MAIL_DEMO_HOST:mailhog}
+    demo-port: ${MAIL_DEMO_PORT:1025}
+  lms:
+    # identity-service calls the external LMS (mock/ on port 9000 in dev) with the X-Service-Key header.
+    base-url: ${LMS_BASE_URL:http://localhost:9000}
+    service-key: ${LMS_SERVICE_KEY}
+    dev-tickets:
+      enabled: ${LMS_DEV_TICKETS_ENABLED:false}
+  internal:
+    # Khoá X-Internal-Key cho /internal/** (company-service gọi identity). Rỗng thì mọi request bị từ chối.
+    service-key: ${INTERNAL_SERVICE_KEY}
+  dev-data:
+    # Seeds the sample accounts of docs/conventions.md (known password Test@123). Off by default; on in the "dev" profile.
+    enabled: ${DEV_DATA_ENABLED:false}
 
 management:
+  health:
+    mail:
+      # With MAIL_ENABLED=false there is no SMTP server; do not report the service as DOWN because of it.
+      enabled: ${MAIL_ENABLED:true}
   endpoints:
     web:
       exposure:
@@ -22,3 +77,7 @@ management:
     health:
       show-details: never
 
+# OpenAPI JSON for this service; the gateway Swagger UI (/api/docs) reads it through /api/v1/auth/api-docs.
+springdoc:
+  api-docs:
+    path: /auth/api-docs

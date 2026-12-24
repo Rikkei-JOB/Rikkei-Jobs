@@ -1,0 +1,159 @@
+# NT-09: lớp phủ cho server thật, dùng cùng compose.yaml:
+#   docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.production up -d --build
+# Khác bản dev:
+#   - Chỉ Caddy mở cổng 80/443 ra ngoài; Postgres, service, gateway, mock chỉ nói chuyện trong mạng Docker.
+#   - Bắt buộc khoá riêng (${VAR:?}): thiếu biến thì compose dừng ngay; service còn tự kiểm (StrongSecretsCheck).
+#   - Thêm web (Next.js) và Caddy (HTTPS Let's Encrypt); tắt adminer, redis, rabbitmq (không service nào dùng).
+#   - Giới hạn heap JVM để 8 service vừa máy 4–8 GB RAM.
+# Cần Docker Compose 2.24+ (cú pháp !reset). Xem docs/deploy.md.
+name: infra
+
+x-prod-env: &prod-env
+  SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Đặt POSTGRES_PASSWORD trong .env.production}
+  JWT_SECRET: ${JWT_SECRET:?Đặt JWT_SECRET trong .env.production}
+  INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Đặt INTERNAL_SERVICE_KEY trong .env.production}
+  WEB_BASE_URL: https://${DOMAIN:?Đặt DOMAIN trong .env.production}
+  APP_SECURITY_REQUIRE_STRONG_SECRETS: "true"
+  ALERT_ENVIRONMENT: ${ALERT_ENVIRONMENT:-production}
+  ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}
+  ALERT_TELEGRAM_BOT_TOKEN: ${ALERT_TELEGRAM_BOT_TOKEN:-}
+  ALERT_TELEGRAM_CHAT_ID: ${ALERT_TELEGRAM_CHAT_ID:-}
+  JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms64m -Xmx256m -XX:MaxMetaspaceSize=192m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1}
+
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Đặt POSTGRES_PASSWORD trong .env.production}
+
+  db-manager:
+    profiles: [tools]
+    ports: !reset []
+
+  redis:
+    profiles: [unused]
+    ports: !reset []
+
+  rabbitmq:
+    profiles: [unused]
+    ports: !reset []
+
+  mailhog:
+    ports: !reset []
+
+  mock:
+    ports: !reset []
+    environment:
+      SERVICE_KEY: ${LMS_SERVICE_KEY:?Đặt LMS_SERVICE_KEY trong .env.production}
+      JWT_SECRET: ${JWT_SECRET:?Đặt JWT_SECRET trong .env.production}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Đặt INTERNAL_SERVICE_KEY trong .env.production}
+      RECRUITMENT_COMPANY_SERVICE_KEY: ${INTERNAL_SERVICE_KEY}
+      MOCK_WEB_ORIGIN: https://${DOMAIN}
+      # DT-04: để trống thì trang chấm của giảng viên LMS giả lập tắt (mock trả 404).
+      LMS_GRADING_KEY: ${LMS_GRADING_KEY:-}
+
+  identity-service:
+    ports: !reset []
+    environment:
+      <<: *prod-env
+      LMS_SERVICE_KEY: ${LMS_SERVICE_KEY:?Đặt LMS_SERVICE_KEY trong .env.production}
+      # Mail: SMTP thật cho email thật; email thuộc MAIL_DEMO_DOMAINS đi vào MailHog để demo.
+      MAIL_ENABLED: ${MAIL_ENABLED:-true}
+      MAIL_HOST: ${MAIL_HOST:-mailhog}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@rikkei-jobs.local}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
+      MAIL_DEMO_DOMAINS: ${MAIL_DEMO_DOMAINS:-}
+
+  profile-service:
+    ports: !reset []
+    environment:
+      <<: *prod-env
+      LMS_SERVICE_KEY: ${LMS_SERVICE_KEY:?Đặt LMS_SERVICE_KEY trong .env.production}
+
+  company-service:
+    ports: !reset []
+    environment:
+      <<: *prod-env
+
+  recruitment-service:
+    ports: !reset []
+    environment:
+      <<: *prod-env
+      RECRUITMENT_COMPANY_SERVICE_KEY: ${INTERNAL_SERVICE_KEY}
+      RECRUITMENT_IDENTITY_SERVICE_KEY: ${INTERNAL_SERVICE_KEY}
+      RECRUITMENT_PROFILE_SERVICE_KEY: ${INTERNAL_SERVICE_KEY}
+      RIKKEI_MEET_SERVICE_KEY: ${LMS_SERVICE_KEY:?Đặt LMS_SERVICE_KEY trong .env.production}
+
+  learning-service:
+    ports: !reset []
+    environment:
+      <<: *prod-env
+
+  internship-service:
+    ports: !reset []
+    environment:
+      <<: *prod-env
+
+  assessment-service:
+    ports: !reset []
+    environment:
+      <<: *prod-env
+
+  ai-service:
+    ports: !reset []
+    environment:
+      <<: *prod-env
+
+  api-gateway:
+    ports: !reset []
+    environment:
+      WEB_BASE_URL: https://${DOMAIN}
+      ALERT_ENVIRONMENT: ${ALERT_ENVIRONMENT:-production}
+      ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}
+      ALERT_TELEGRAM_BOT_TOKEN: ${ALERT_TELEGRAM_BOT_TOKEN:-}
+      ALERT_TELEGRAM_CHAT_ID: ${ALERT_TELEGRAM_CHAT_ID:-}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms64m -Xmx256m -XX:MaxMetaspaceSize=192m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1}
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: https://${DOMAIN}/api/v1
+        # Demo: tab "Qua LMS" hiện người dùng LMS mẫu (cần SPRING_PROFILES_ACTIVE=dev). Đặt false khi có LMS thật.
+        NEXT_PUBLIC_LMS_MOCK: ${NEXT_PUBLIC_LMS_MOCK:-true}
+        NEXT_PUBLIC_LMS_LOGIN_URL: ${NEXT_PUBLIC_LMS_LOGIN_URL:-}
+    restart: unless-stopped
+    networks: [rikkei-network]
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Đặt ACME_EMAIL trong .env.production (email nhận thông báo Let's Encrypt)}
+    volumes:
+      - ./infra/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [rikkei-network]
+    depends_on:
+      web:
+        condition: service_started
+      api-gateway:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:

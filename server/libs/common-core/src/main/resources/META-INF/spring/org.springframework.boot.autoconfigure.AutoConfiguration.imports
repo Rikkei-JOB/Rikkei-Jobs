@@ -1,0 +1,2 @@
+com.rikkei.jobs.common.CommonCoreAutoConfiguration
+com.rikkei.jobs.common.audit.AuditAutoConfiguration

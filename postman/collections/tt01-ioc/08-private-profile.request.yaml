@@ -1,0 +1,13 @@
+$kind: http-request
+order: 8000
+method: GET
+url: "{{baseUrl}}/profiles/{{candidateId}}/internships"
+auth:
+  type: bearer
+  credentials:
+    token: "{{viewerToken}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Other viewer cannot read private internships", () => pm.response.to.have.status(404));

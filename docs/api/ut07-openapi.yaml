@@ -1,0 +1,247 @@
+openapi: 3.0.3
+info:
+  title: UT-07 Offer and employment
+  version: 1.1.0
+  description: Lương offer là số nguyên dương VND/tháng gross. Mọi thời điểm trả lời do server quyết định.
+servers:
+  - url: http://localhost:8080/api/v1/recruitment
+security:
+  - bearerAuth: []
+paths:
+  /applications/{id}/offer-location:
+    get:
+      operationId: getOfferLocation
+      summary: HR xem các chi nhánh có thể chọn cho offer
+      description: Chỉ HR thuộc công ty của đơn. Không dùng để đọc lại địa điểm offer đã gửi. Gửi offer luôn xác minh lại chi nhánh và lưu tên, địa chỉ, thành phố tại thời điểm gửi.
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      responses:
+        '200':
+          description: Các chi nhánh đang hoạt động của công ty trong các tỉnh của JD
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [branches]
+                properties:
+                  defaultBranchId: { type: string, format: uuid, nullable: true, description: Chi nhánh gắn trực tiếp với JD nếu còn hợp lệ }
+                  branches:
+                    type: array
+                    items: { $ref: '#/components/schemas/OfferBranch' }
+                  blockedReason: { type: string, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /applications/{id}/offer:
+    post:
+      operationId: sendOffer
+      summary: HR gửi offer cho đơn đã qua vòng phỏng vấn cuối
+      description: branchId phải là chi nhánh ACTIVE của công ty trong các tỉnh của JD. Lựa chọn đã mất điều kiện trả 409. HR phải thuộc công ty của đơn. Đơn phải INTERVIEW, có ít nhất một vòng, không còn PENDING/NO_SHOW và vòng cuối PASS. Mọi vòng phải có lịch xác nhận SCHEDULED/DONE đã đến endAt. Chỉ gửi lần đầu hoặc phát hành bản mới sau REVOKED; mỗi bản có UUID và version riêng. Thành công đổi đơn sang OFFER và tạo email gắn với đúng phiên bản qua outbox.
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOffer' }
+            example: { position: Java Developer, salary: 12000000, startDate: '2030-02-01', branchId: '00000000-0000-0000-0000-000000000001', responseDeadline: '2030-01-03T00:00:00Z', note: 'Làm việc hybrid' }
+      responses:
+        '201': { description: Offer đã gửi, content: { application/json: { schema: { $ref: '#/components/schemas/Offer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Chi nhánh không hợp lệ hoặc đơn chưa đủ điều kiện gửi offer, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /applications/{id}/offer/confirm-onboard:
+    post:
+      operationId: confirmOnboard
+      summary: HR xác nhận ứng viên đã đi làm
+      description: Chỉ sau khi offer ACCEPTED, đơn HIRED và đã đến startDate theo Asia/Ho_Chi_Minh. Gọi lại giữ nguyên confirmedAt.
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      responses:
+        '200': { description: Hồ sơ việc làm đã xác nhận, content: { application/json: { schema: { $ref: '#/components/schemas/EmploymentRecord' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /applications/{id}/offer/revoke:
+    post:
+      operationId: revokeOffer
+      summary: HR thu hồi offer hiện hành chưa được phản hồi và còn hạn
+      description: Khóa đơn và offer hiện hành. Chỉ SENT trước responseDeadline khi đơn OFFER. Bắt buộc offerId để thao tác cũ không tác động bản mới. Thành công đánh dấu REVOKED, lưu lý do/người/thời gian và chuyển đơn về INTERVIEW trong cùng transaction. Nội dung bản cũ giữ nguyên và ứng viên không thể phản hồi. Có thể gửi bản mới bằng sendOffer.
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [offerId, reason]
+              properties:
+                offerId: { type: string, format: uuid }
+                reason: { type: string, minLength: 1, maxLength: 1000, description: Không chỉ khoảng trắng; hiển thị cho ứng viên }
+      responses:
+        '200': { description: Offer đã thu hồi, content: { application/json: { schema: { $ref: '#/components/schemas/Offer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /me/offers:
+    get:
+      operationId: listMyOffers
+      summary: Ứng viên xem offer của mình
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Danh sách phân trang, content: { application/json: { schema: { $ref: '#/components/schemas/OfferPage' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /me/offers/{id}:
+    get:
+      operationId: getMyOffer
+      summary: Ứng viên xem chi tiết offer của mình
+      parameters:
+        - $ref: '#/components/parameters/OfferId'
+      responses:
+        '200': { description: Offer, content: { application/json: { schema: { $ref: '#/components/schemas/Offer' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { description: Offer không tồn tại hoặc thuộc ứng viên khác, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /me/offers/{id}/accept:
+    post:
+      operationId: acceptMyOffer
+      summary: Ứng viên nhận offer
+      description: Chỉ bản hiện hành SENT và thời gian server còn trước responseDeadline. Offer REVOKED hoặc bản cũ trả 409. Thành công đổi đơn sang HIRED, tạo employment record; đơn khác giữ nguyên.
+      parameters:
+        - $ref: '#/components/parameters/OfferId'
+      responses:
+        '200': { description: Offer ACCEPTED, content: { application/json: { schema: { $ref: '#/components/schemas/Offer' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Đã phản hồi hoặc đến hạn, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /me/offers/{id}/decline:
+    post:
+      operationId: declineMyOffer
+      summary: Ứng viên từ chối offer
+      description: Chỉ khi SENT và còn hạn. Thành công đổi đơn sang REJECTED; HR xem được declineReason trong chi tiết đơn.
+      parameters:
+        - $ref: '#/components/parameters/OfferId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 1000, description: Không được chỉ chứa khoảng trắng }
+            example: { reason: 'Đã nhận công việc khác' }
+      responses:
+        '200': { description: Offer DECLINED, content: { application/json: { schema: { $ref: '#/components/schemas/Offer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /me/employment-records:
+    get:
+      operationId: listMyEmploymentRecords
+      summary: Ứng viên xem kinh nghiệm đã nhận việc
+      responses:
+        '200': { description: Hồ sơ việc làm của ứng viên, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/EmploymentRecord' } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /applications/{id}:
+    get:
+      operationId: getApplicationWithOffer
+      summary: Chi tiết đơn UT-02, mở rộng trường offer cho HR
+      description: Response đầy đủ theo ut02-openapi.yaml. HR cùng công ty và STAFF thấy offer hiện hành, offerHistory theo version giảm dần và onboardConfirmedAt. ADMIN không nhận nội dung offer.
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+      responses:
+        '200': { description: Chi tiết đơn gồm offer tùy quyền, content: { application/json: { schema: { type: object, properties: { offer: { nullable: true, allOf: [ { $ref: '#/components/schemas/Offer' } ] }, onboardConfirmedAt: { type: string, format: date-time, nullable: true } } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    ApplicationId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    OfferId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Error: { description: Lỗi theo mã HTTP, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Error:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+        errors: { type: object, nullable: true, additionalProperties: true }
+    OfferBranch:
+      type: object
+      required: [id, name, address, city]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        city: { type: string }
+    CreateOffer:
+      type: object
+      required: [position, salary, startDate, branchId, responseDeadline]
+      properties:
+        position: { type: string, minLength: 1, maxLength: 255 }
+        salary: { type: integer, format: int64, minimum: 1, description: VND/tháng gross }
+        startDate: { type: string, format: date, description: Không ở quá khứ theo ngày lịch Asia/Ho_Chi_Minh }
+        branchId: { type: string, format: uuid, description: Chi nhánh làm việc do HR chọn }
+        responseDeadline: { type: string, format: date-time, description: ISO 8601 với múi giờ; phải ở tương lai và trước 00 giờ startDate tại Asia/Ho_Chi_Minh }
+        note: { type: string, nullable: true, maxLength: 2000 }
+    Offer:
+      type: object
+      required: [id, applicationId, version, position, salary, startDate, workLocation, responseDeadline, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        applicationId: { type: string, format: uuid }
+        position: { type: string }
+        salary: { type: integer, format: int64, description: VND/tháng gross }
+        startDate: { type: string, format: date }
+        workLocation: { type: string, maxLength: 700, description: Địa điểm của chi nhánh được chọn tại thời điểm gửi }
+        note: { type: string, nullable: true }
+        responseDeadline: { type: string, format: date-time }
+        status: { type: string, enum: [SENT, ACCEPTED, DECLINED, EXPIRED, REVOKED] }
+        version: { type: integer, minimum: 1 }
+        revokedAt: { type: string, format: date-time, nullable: true }
+        revokedBy: { type: string, format: uuid, nullable: true }
+        revokeReason: { type: string, maxLength: 1000, nullable: true }
+        respondedAt: { type: string, format: date-time, nullable: true }
+        declineReason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    OfferPage:
+      type: object
+      required: [items, total, page, size]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Offer' } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, description: Bắt đầu từ 1 }
+        size: { type: integer }
+    EmploymentRecord:
+      type: object
+      required: [id, applicationId, userId, companyId, jobId, companyName, position, startDate]
+      properties:
+        id: { type: string, format: uuid }
+        applicationId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        companyId: { type: string, format: uuid }
+        jobId: { type: string, format: uuid }
+        companyName: { type: string }
+        position: { type: string }
+        startDate: { type: string, format: date }
+        confirmedAt: { type: string, format: date-time, nullable: true }

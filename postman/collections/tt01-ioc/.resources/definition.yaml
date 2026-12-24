@@ -1,0 +1,14 @@
+$kind: collection
+name: TT-01 IOC internships
+description: Run against the real profile-service with the repository PM mock. Tokens must be supplied locally. OpenAPI source is docs/api/tt01-openapi.yaml.
+variables:
+  baseUrl: "http://localhost:8080/api/v1"
+  candidateId: ""
+  candidateToken: ""
+  candidate2Token: ""
+  staffToken: ""
+  viewerToken: ""
+auth:
+  type: bearer
+  credentials:
+    token: "{{candidateToken}}"

@@ -1,0 +1,136 @@
+name: Build and publish images
+
+on:
+  workflow_call:
+    inputs:
+      git_sha:
+        required: true
+        type: string
+      platform:
+        required: true
+        type: string
+    outputs:
+      artifact_id:
+        value: ${{ jobs.release.outputs.artifact_id }}
+      publish_attempt:
+        value: ${{ jobs.release.outputs.publish_attempt }}
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.catalog.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364d9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.git_sha }}
+          persist-credentials: false
+      - id: catalog
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          case "$PLATFORM" in
+            linux/amd64|linux/arm64) ;;
+            *) echo 'Set CD_IMAGE_PLATFORM to linux/amd64 or linux/arm64.' >&2; exit 1 ;;
+          esac
+          printf 'matrix=%s\n' "$(jq -c '{include: .}' scripts/deploy/release-services.json)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Publish ${{ matrix.service }}
+    needs: prepare
+    runs-on: ${{ inputs.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364d9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.git_sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+      - uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: image
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          echo "name=ghcr.io/${GITHUB_REPOSITORY,,}-$SERVICE" >> "$GITHUB_OUTPUT"
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - id: build
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: ${{ inputs.platform }}
+          push: true
+          tags: ${{ steps.image.outputs.name }}:sha-${{ inputs.git_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ inputs.git_sha }}
+          build-args: |
+            ${{ matrix.service == 'web' && 'NEXT_PUBLIC_API_URL=/api/v1' || '' }}
+            ${{ matrix.service == 'web' && 'NEXT_PUBLIC_LMS_MOCK=portal' || '' }}
+            ${{ matrix.service == 'web' && 'NEXT_PUBLIC_LMS_LOGIN_URL=' || '' }}
+          cache-from: type=gha,version=2,scope=cd-main-${{ matrix.service }}
+          cache-to: type=gha,version=2,scope=cd-main-${{ matrix.service }},mode=max,ignore-error=true
+      - name: Record published digest
+        env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
+          RELEASE_SHA: ${{ inputs.git_sha }}
+          PLATFORM: ${{ inputs.platform }}
+          STARTED: ${{ steps.image.outputs.started }}
+        run: |
+          mkdir -p fragments
+          duration=$(( $(date +%s) - STARTED ))
+          jq -n --arg service "$SERVICE" --arg repository "${GITHUB_REPOSITORY,,}" \
+            --arg git_sha "$RELEASE_SHA" --arg platform "$PLATFORM" --arg image "$IMAGE" \
+            --argjson ci_run_id "$GITHUB_RUN_ID" --argjson ci_run_attempt "$GITHUB_RUN_ATTEMPT" \
+            --argjson build_seconds "$duration" \
+            '$ARGS.named' > "fragments/$SERVICE.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ec2-digest-${{ github.run_attempt }}-${{ matrix.service }}
+          path: fragments/${{ matrix.service }}.json
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    outputs:
+      artifact_id: ${{ steps.artifact.outputs.artifact-id }}
+      publish_attempt: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364d9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.git_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ec2-digest-${{ github.run_attempt }}-*
+          path: fragments
+          merge-multiple: true
+      - name: Assemble release
+        run: |
+          bash scripts/deploy/release-manifest.sh assemble fragments > release.json
+          {
+            printf '### EC2 release %s-%s\n\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf 'Commit %s\n\n' "$GITHUB_SHA"
+            printf '| Service | Build and push (s) |\n| --- | ---: |\n'
+            jq -sr 'sort_by(.service)[] | "| \(.service) | \(.build_seconds) |"' fragments/*.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - id: artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ec2-release-${{ github.run_attempt }}
+          path: release.json
+          if-no-files-found: error

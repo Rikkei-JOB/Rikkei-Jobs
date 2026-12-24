@@ -4,6 +4,47 @@ server:
 spring:
   application:
     name: ai-service
+  datasource:
+    url: ${AI_DB_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:rikkei_jobs}}
+    username: ${AI_DB_USER:${POSTGRES_USER:postgres}}
+    password: ${AI_DB_PASSWORD:${POSTGRES_PASSWORD:postgres}}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.default_schema: ${AI_DB_SCHEMA:ai}
+  flyway:
+    enabled: true
+    schemas: ${AI_DB_SCHEMA:ai}
+    default-schema: ${AI_DB_SCHEMA:ai}
+    locations: classpath:db/migration
+
+app:
+  jwt:
+    # Must equal identity-service's JWT_SECRET: tokens are issued there and only verified here.
+    secret: ${JWT_SECRET}
+  company:
+    base-url: ${COMPANY_SERVICE_URL:http://localhost:8085}
+  profile:
+    base-url: ${PROFILE_SERVICE_URL:http://localhost:8082}
+  ai:
+    # openai | gemini | claude | mock. mock không gọi mạng, ghép câu từ dữ liệu trong prompt, không cần khoá API.
+    # AI-05: provider/model chỉ dùng để tạo dòng ai_config lần đầu; sau đó quản trị đổi ở màn "Cấu hình AI".
+    provider: ${AI_PROVIDER:mock}
+    api-key: ${AI_API_KEY:}
+    # Khoá riêng từng provider (tuỳ chọn), để đổi provider trên màn quản trị mà không sửa biến môi trường.
+    openai-api-key: ${AI_OPENAI_API_KEY:}
+    gemini-api-key: ${AI_GEMINI_API_KEY:}
+    claude-api-key: ${AI_CLAUDE_API_KEY:}
+    # Trống thì dùng model mặc định của provider (xem AiProperties).
+    model: ${AI_MODEL:}
+    timeout-seconds: ${AI_TIMEOUT_SECONDS:10}
+    # AI-04: trợ lý trả lời dần, tổng thời gian tối đa của một câu trả lời.
+    chat-timeout-seconds: ${AI_CHAT_TIMEOUT_SECONDS:60}
+    recommendation-ttl-hours: ${AI_RECOMMENDATION_TTL_HOURS:24}
+    # AI-02: câu mock chèn thêm vào bản viết CV, ví dụ "Thành thạo Kubernetes, giảm 30% thời gian." để thử cảnh báo.
+    mock-cv-extra: ${AI_MOCK_CV_EXTRA:}
 
 management:
   endpoints:
@@ -14,3 +55,8 @@ management:
     health:
       show-details: never
 
+
+# OpenAPI JSON for this service; the gateway Swagger UI (/api/docs) reads it through /api/v1/ai/api-docs.
+springdoc:
+  api-docs:
+    path: /ai/api-docs

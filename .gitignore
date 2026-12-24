@@ -37,13 +37,16 @@ buildNumber.properties
 
 # Node & Frontend
 web/node_modules/
+mock/node_modules/
 web/.pnp
 web/.pnp.js
 web/coverage/
-web/.next/
+web/**/.next/
+web/.next-playwright/
 web/out/
 web/build/
 web/.turbo/
+mock/node_modules/
 
 # Environment files
 .env
@@ -51,6 +54,13 @@ web/.turbo/
 .env.development.local
 .env.test.local
 .env.production.local
+# NT-09: mọi file .env.* (kể cả .env.production trên server) đều chứa khoá thật; chỉ commit file mẫu.
+.env.*
+!.env.example
+!.env.production.example
+# Khoá SSH, chứng chỉ.
+*.pem
+*.key
 
 # IDEs
 .idea/
@@ -63,3 +73,31 @@ web/.turbo/
 *.sw?
 .DS_Store
 Thumbs.db
+
+# Next.js auto-generated
+web/next-env.d.ts
+web/*.tsbuildinfo
+
+# Local development processes, logs and isolated database
+.runtime/
+__pycache__/
+web/test-results/
+web/playwright-report/
+
+# Ảnh chụp giao diện do candidate-career.visual.spec.ts sinh ra (artifact cục bộ, không version)
+docs/design/candidate-local/
+
+# Tệp tải lên khi chạy cục bộ (logo công ty)
+data/
+docs/api/big.png
+
+# resource Rikkei Jobs
+resource
+
+# NT-08: kết quả k6 chạy tại máy (chép số cần giữ vào docs/api/NT-08/)
+scripts/nt08/load-summary.json
+
+# Local agent instructions and tool outputs
+/AGENTS.md
+graphify-out/
+.playwright-mcp/

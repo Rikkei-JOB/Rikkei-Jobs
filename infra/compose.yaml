@@ -14,6 +14,18 @@ services:
     networks:
       - rikkei-network
 
+  # PostgreSQL web manager: http://localhost:8089
+  db-manager:
+    image: adminer:5
+    container_name: rikkei-db-manager
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "127.0.0.1:8089:8080"
+    networks:
+      - rikkei-network
+
   # Cache & Session
   redis:
     image: redis:7-alpine
@@ -38,6 +50,16 @@ services:
     networks:
       - rikkei-network
 
+  # Dev mail catcher: SMTP on 1025, inbox UI on http://localhost:8025
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: rikkei-mailhog
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - rikkei-network
+
   # Reverse Proxy
   nginx:
     image: nginx:alpine
@@ -57,7 +79,7 @@ services:
     image: prom/prometheus:latest
     container_name: rikkei-prometheus
     ports:
-      - "9090:9090"
+      - "${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     networks:
@@ -68,7 +90,7 @@ services:
     image: grafana/grafana:latest
     container_name: rikkei-grafana
     ports:
-      - "3000:3000"
+      - "${GRAFANA_PORT:-3001}:3000"   # 3001 để không trùng frontend Next.js (3000)
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
     depends_on:

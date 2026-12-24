@@ -1,0 +1,37 @@
+@api = http://localhost:8080/api/v1
+@staffToken = REPLACE_WITH_STAFF_TOKEN
+@hrToken = REPLACE_WITH_HR_TOKEN
+@jobId = 82000000-0000-0000-0000-000000000001
+@userId = REPLACE_WITH_REAL_USER_UUID
+@placementId = REPLACE_WITH_CREATED_PLACEMENT_ID
+
+### STAFF demands
+GET {{api}}/staff/internship-demands?page=1&size=20&q=Java
+Authorization: Bearer {{staffToken}}
+
+### Eligible candidates
+GET {{api}}/staff/internship-demands/{{jobId}}/candidates
+Authorization: Bearer {{staffToken}}
+
+### IOC batches
+GET {{api}}/staff/internship-batches
+Authorization: Bearer {{staffToken}}
+
+### Place: 201; no matching HIRED 409; mock down 503 and no placement
+POST {{api}}/staff/internship-placements
+Authorization: Bearer {{staffToken}}
+Content-Type: application/json
+
+{"jobId":"{{jobId}}","userId":"{{userId}}","batchId":"IOC-JB-2026-12"}
+
+### STAFF history
+GET {{api}}/staff/internship-placements?jobId={{jobId}}
+Authorization: Bearer {{staffToken}}
+
+### Cancel company assignment only (idempotent)
+POST {{api}}/staff/internship-placements/{{placementId}}/cancel
+Authorization: Bearer {{staffToken}}
+
+### HR own company interns
+GET {{api}}/companies/me/interns
+Authorization: Bearer {{hrToken}}

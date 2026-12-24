@@ -1,0 +1,212 @@
+[
+  {
+    "suite": "com.rikkei.jobs.ai.nt08.Nt08AiSecurityTest",
+    "passed": 12,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.assessment.EvaluationLinkApiTest",
+    "passed": 6,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.assessment.EvaluationTaskApiTest",
+    "passed": 7,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.assessment.nt08.Nt08AssessmentKnownBugsTest",
+    "passed": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.assessment.nt08.Nt08AssessmentSecurityTest",
+    "passed": 14,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.common.nt08.Nt08ConfigKnownBugsTest",
+    "passed": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.common.security.Nt08JwtAttackTest",
+    "passed": 10,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.common.security.Nt08SessionTest",
+    "passed": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.company.JobCandidateSearchApiTest",
+    "passed": 33,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.company.nt08.Nt08CompanyKnownBugsTest",
+    "passed": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.company.nt08.Nt08CompanySecurityTest",
+    "passed": 20,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.gateway.GatewayRoutesTest",
+    "passed": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.gateway.Nt08BrowserSessionTest",
+    "passed": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.identity.AdminLockAuthTest",
+    "passed": 8,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.identity.AdminUserApiTest",
+    "passed": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.identity.AuthFlowIntegrationTest",
+    "passed": 21,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.identity.DevFeaturesDefaultOffTest",
+    "passed": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.identity.InternalUserApiTest",
+    "passed": 17,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.identity.InternalUserCompanyLockApiTest",
+    "passed": 8,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.identity.InternalUserLockApiTest",
+    "passed": 11,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.identity.MockLmsSsoIntegrationTest",
+    "passed": 7,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.identity.nt08.Nt08IdentityKnownBugsTest",
+    "passed": 2,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.identity.nt08.Nt08IdentitySecurityTest",
+    "passed": 14,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.learning.nt08.Nt08LearningSecurityTest",
+    "passed": 12,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.profile.nt08.Nt08ProfileKnownBugsTest",
+    "passed": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.profile.nt08.Nt08ProfileSecurityTest",
+    "passed": 19,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.recruitment.CandidateApplicationApiTest",
+    "passed": 11,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.recruitment.InternalInvitationApiTest",
+    "passed": 26,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.recruitment.Nt08RecruitmentKnownBugsTest",
+    "passed": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  {
+    "suite": "com.rikkei.jobs.recruitment.Nt08RecruitmentSecurityTest",
+    "passed": 21,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+]

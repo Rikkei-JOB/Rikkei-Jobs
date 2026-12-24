@@ -1,0 +1,2669 @@
+openapi: 3.0.3
+info:
+  title: Rikkei Jobs - company-service
+  version: 1.0.0
+  description: DN-01 hồ sơ doanh nghiệp, chi nhánh công ty (/companies/me/branches/**) và tài khoản HR; DN-05 danh sách, chi tiết công ty cho cán bộ và khoá/mở khoá HR (/staff/hr-accounts/**); DN-02 JD của HR (/jobs/**, /companies/me/jobs) có gắn chi nhánh (chụp city/address) và API nội bộ /internal/jobs/{jobId}/application-context cho UT-01; UI-01 trang việc làm công khai (/public/jobs, /public/companies) và hàng chờ duyệt JD của cán bộ (/staff/jobs/**); DN-07 thêm POST /staff/jobs/{id}/close, ghi lịch sử company_actions cho mọi thao tác JD của cán bộ, mã JOB_EXPIRED, khoá / mở khoá công ty và lịch sử thao tác (/staff/companies/{id}/lock|unlock|history). Theo docs/conventions.md - thành công trả thẳng DTO (không bọc), mọi lỗi là { code, message, errors? } với message tiếng Việt. Đường dẫn qua gateway; company-service tự phục vụ ở /staff/companies/**, /staff/hr-accounts/**, /staff/jobs/**, /companies/**, /jobs/**, /public/jobs/**, /public/companies/** (gateway bỏ tiền tố /api/v1). Riêng /internal/** không có route gateway, chỉ gọi thẳng cổng 8085. DN-04 thêm bộ lọc `position`, `skillIds` (và `qSkillIds` cho từ khoá) ở GET /public/jobs, trường `matchScore` và `sort=match` cho ứng viên, bảng `job_views` và tham số `track` ở GET /public/jobs/{id}. DT-01 thêm API nội bộ /internal/jobs/{jobId}/skills cho learning-service. Chi nhánh công ty do HR quản lý chung cho cả công ty dưới /companies/me/branches/**, sửa chi nhánh không lan sang các JD đã chụp.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Qua gateway (gateway bỏ /api/v1, company-service phục vụ /staff/companies/..., /staff/jobs/..., /companies/..., /jobs/... và /public/...)
+tags:
+  - name: staff
+    description: Cán bộ tuyển dụng (role STAFF). /staff/companies/** chỉ STAFF; ADMIN chỉ dùng được /staff/jobs/** (xem tag staff-job).
+  - name: company
+    description: HR quản lý công ty của chính mình (role HR)
+  - name: job
+    description: HR quản lý JD của công ty mình (role HR, DN-02). Công ty lấy từ company_hr theo userId của JWT; JD của công ty khác trả 404 giống id không tồn tại. HR của công ty LOCKED nhận 401 ACCOUNT_DISABLED ở mọi endpoint (DN-07).
+  - name: public-job
+    description: 'Trang việc làm công khai (UI-01), không cần đăng nhập, ở /public/**. Một JD hiện với ứng viên khi và chỉ khi status = APPROVED, deadline >= hôm nay theo Asia/Ho_Chi_Minh (hoặc không ghi hạn nộp) và công ty ACTIVE - quy tắc viết một chỗ ở PublicJobSpecifications.visible. Điểm khớp (matchScore, sort=match) chưa làm.'
+  - name: staff-job
+    description: Cán bộ duyệt / trả lại / đóng JD (role STAFF hoặc ADMIN; hàng chờ và duyệt / trả lại của UI-01, đóng JD của DN-07). Mỗi thao tác ghi reviewedBy/At và một dòng lịch sử company_actions trong cùng transaction (phần DN-07). JD nháp không hiện với cán bộ - không có trong danh sách / summary và xem chi tiết trả 404, nhưng duyệt / trả lại / đóng một JD nháp trả 409 INVALID_JOB_STATUS (JD có thật, chỉ sai trạng thái).
+  - name: match
+    description: Điểm khớp ứng viên với JD theo kỹ năng (DN-06). CANDIDATE xem của mình, HR/STAFF xem của ứng viên. Công thức ở docs/matching.md.
+  - name: internal
+    description: API nội bộ giữa service (header X-Internal-Key), KHÔNG qua gateway
+paths:
+  /internal/jobs/{jobId}/offer-branches:
+    get:
+      tags: [internal]
+      operationId: getJobOfferBranches
+      summary: Chi nhánh đang hoạt động theo các tỉnh của JD
+      security: []
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: companyId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: X-Internal-Key, in: header, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Danh sách chi nhánh của công ty và chi nhánh gắn trực tiếp nếu hợp lệ
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobId, companyId, branches]
+                properties:
+                  jobId: { type: string, format: uuid }
+                  companyId: { type: string, format: uuid }
+                  defaultBranchId: { type: string, format: uuid, nullable: true }
+                  branches:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, address, provinceCode, city]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        address: { type: string }
+                        provinceCode: { type: string }
+                        city: { type: string }
+        '401': { description: INVALID_SERVICE_KEY }
+        '404': { description: JD không thuộc công ty trong yêu cầu }
+  /internal/jobs/{jobId}/offer-location:
+    get:
+      operationId: getJobOfferLocation
+      summary: Địa điểm chi nhánh theo hợp đồng cũ
+      deprecated: true
+      description: 'X-Internal-Key bắt buộc. Chỉ trả JD và chi nhánh thuộc companyId; không gọi identity-service. Quy tắc (UI-02 M4): (1) JD có chi nhánh gắn trực tiếp (jobs.branch_id) thì trả chi nhánh đó, kể cả INACTIVE; (2) JD không có chi nhánh gắn trực tiếp nhưng có đúng một tỉnh và công ty có đúng một chi nhánh ACTIVE ở tỉnh đó thì trả chi nhánh đó với branchStatus = ACTIVE (chỉ suy ra khi đọc, không ghi vào DB); (3) mọi trường hợp khác (nhiều tỉnh, chưa có tỉnh, không có hoặc có nhiều chi nhánh ACTIVE trong tỉnh) trả các field chi nhánh null. Hình dạng response không đổi.'
+      security: []
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: companyId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: X-Internal-Key, in: header, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Chi nhánh hiện tại, bao gồm trạng thái ACTIVE hoặc INACTIVE
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobId, companyId]
+                properties:
+                  jobId: { type: string, format: uuid }
+                  companyId: { type: string, format: uuid }
+                  branchId: { type: string, format: uuid, nullable: true }
+                  branchName: { type: string, nullable: true }
+                  address: { type: string, nullable: true }
+                  city: { type: string, nullable: true }
+                  branchStatus: { type: string, enum: [ACTIVE, INACTIVE], nullable: true }
+        '401': { description: Missing or invalid internal key }
+        '404': { description: JD or company branch not found for requested company }
+  /staff/companies:
+    get:
+      tags: [staff]
+      summary: Cán bộ xem danh sách công ty
+      description: Vai trò STAFF. Tìm theo tên hoặc mã số thuế (q, không phân biệt hoa thường, % và _ được thoát), lọc theo trạng thái công ty, sắp xếp createdAt giảm dần. jdCount là số JD của công ty ở mọi trạng thái trừ DRAFT (DN-02), đếm bằng một truy vấn gom nhóm cho cả trang.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/CompanyStatus' } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Trang công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffCompanyPage' }
+        '400':
+          description: BAD_REQUEST - page/size ngoài khoảng hoặc status không hợp lệ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token, hoặc ACCOUNT_DISABLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      tags: [staff]
+      summary: Cán bộ tạo công ty
+      description: Mã số thuế phải duy nhất. Công ty mới có status ACTIVE. Các trường chuỗi rỗng được lưu thành null.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCompanyRequest' }
+      responses:
+        '201':
+          description: Đã tạo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyResponse' }
+        '400':
+          description: VALIDATION_ERROR - sai dữ liệu, ví dụ errors.taxCode = "Mã số thuế phải gồm 10 hoặc 13 chữ số"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: CONFLICT - mã số thuế đã tồn tại
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/companies/{id}/hr-accounts:
+    post:
+      tags: [staff]
+      summary: Cán bộ cấp tài khoản HR cho công ty
+      description: |
+        company-service gọi API nội bộ của identity-service để tạo user (role HR, mustChangePassword=true) và gửi email mật khẩu tạm tới HR,
+        rồi ghi liên kết HR - công ty. Mật khẩu tạm không bao giờ nằm trong response hay log. Gọi lại sau khi timeout: nếu identity đã tạo
+        HR của đúng công ty này mà liên kết chưa ghi thì được nối tiếp và trả 201.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateHrAccountRequest' }
+      responses:
+        '201':
+          description: Đã tạo tài khoản; email mật khẩu tạm đã gửi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HrAccountResponse' }
+        '400':
+          description: VALIDATION_ERROR (email hoặc họ tên sai) hoặc BAD_REQUEST (identity từ chối dữ liệu)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED (công ty đang bị khoá)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có công ty với id này (hoặc id không phải UUID thì 400 BAD_REQUEST)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: CONFLICT - email đã được sử dụng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - không gọi được identity-service, hoặc identity trả lỗi (kể cả MAIL_UNAVAILABLE khi không gửi được email; khi đó không có user nào được tạo)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/companies/{id}:
+    get:
+      tags: [staff]
+      summary: Cán bộ xem chi tiết công ty kèm tài khoản HR
+      description: Vai trò STAFF. hrAccounts lấy trạng thái từ identity-service qua API nội bộ, sắp xếp theo email; HR không còn ở identity bị bỏ qua. status của từng HR chỉ nói về khoá riêng, companyLocked là cờ khoá theo công ty (DN-07). lock (DN-07) lấy từ dòng LOCK mới nhất của lịch sử, null khi công ty ACTIVE; lockedBy.fullName null khi không tra được tên cán bộ.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Chi tiết công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffCompanyDetail' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token, hoặc ACCOUNT_DISABLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - không kết nối được identity-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/companies/{id}/lock:
+    post:
+      tags: [staff]
+      summary: Cán bộ khoá công ty (DN-07)
+      description: |
+        Vai trò STAFF. Lý do bắt buộc (cắt khoảng trắng, 1-1000 ký tự). Trong một transaction có khoá dòng công ty (SELECT ... FOR UPDATE):
+        đặt companies.status = LOCKED, ghi lịch sử LOCK kèm lý do, rồi gọi identity POST /internal/users/company-lock {userIds, locked: true}
+        theo lô 100 cho mọi HR trong company_hr (kể cả HR đang bị khoá riêng) TRƯỚC khi commit. identity lỗi (tắt, timeout, 4xx, 5xx) → 503,
+        transaction rollback, công ty và lịch sử không đổi; các lô đã gửi được gọi bù locked=false. Công ty không có HR thì không gọi identity.
+        Sau khi khoá, HR không đăng nhập được (403 ACCOUNT_DISABLED ở identity), token đang còn hạn bị chặn 401 ACCOUNT_DISABLED ở identity,
+        company-service (HrLockedFilter) và recruitment-service; JD APPROVED biến khỏi GET /public/jobs, GET /public/jobs/{id} trả 404; application-context
+        trả companyLocked = true. JD giữ nguyên trạng thái, mở khoá là hiện lại. Tạo HR mới cho công ty bị khoá trả 403 COMPANY_LOCKED.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReasonRequest' }
+            example: { reason: Đăng tin tuyển dụng sai sự thật nhiều lần }
+      responses:
+        '200':
+          description: Chi tiết công ty sau khi khoá, lock = {lockedAt, reason, lockedBy}; hrAccounts có companyLocked = true
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffCompanyDetail' }
+        '400':
+          description: VALIDATION_ERROR - thiếu lý do, chỉ có khoảng trắng hoặc quá 1000 ký tự (errors.reason); BAD_REQUEST - id không phải UUID, JSON hỏng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 'CONFLICT - "Công ty đã bị khoá"'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: 'EXTERNAL_UNAVAILABLE - "Không cập nhật được tài khoản HR, vui lòng thử lại." (identity-service lỗi); công ty không đổi, không có dòng lịch sử'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/companies/{id}/unlock:
+    post:
+      tags: [staff]
+      summary: Cán bộ mở khoá công ty (DN-07)
+      description: |
+        Vai trò STAFF. Không có body. Chỉ từ LOCKED → ACTIVE; ghi lịch sử UNLOCK (reason null) và gọi identity company-lock {locked: false} cho mọi HR
+        của công ty, lỗi xử lý như khoá (503, không đổi gì). HR đang bị khoá riêng (DN-05) vẫn bị khoá sau khi mở khoá công ty. JD APPROVED còn hạn
+        hiện lại ở GET /public/jobs.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Chi tiết công ty sau khi mở khoá (lock null)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffCompanyDetail' }
+        '400':
+          description: BAD_REQUEST - id không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 'CONFLICT - "Công ty không bị khoá"'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - không cập nhật được tài khoản HR ở identity-service; công ty vẫn LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/companies/{id}/history:
+    get:
+      tags: [staff]
+      summary: Cán bộ xem lịch sử thao tác trên công ty (DN-07)
+      description: |
+        Vai trò STAFF. Khoá / mở khoá công ty và duyệt / trả lại / đóng JD của cán bộ, mới nhất trước (createdAt giảm dần, rồi id). Việc hệ thống tự
+        đóng JD quá hạn không được ghi. Tên cán bộ tra theo lô qua identity lookup; identity lỗi vẫn trả 200 với staff.fullName = null.
+        job null với LOCK/UNLOCK. page từ 1, size tối đa 100.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Trang lịch sử
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyActionPage' }
+        '400':
+          description: BAD_REQUEST - page/size ngoài khoảng, id không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/jobs:
+    get:
+      tags: [staff-job]
+      summary: Cán bộ xem hàng chờ / danh sách JD (UI-01)
+      description: |
+        Vai trò STAFF hoặc ADMIN. Không bao giờ có JD nháp. status tuỳ chọn (bỏ trống = mọi trạng thái trừ DRAFT, dùng cho tab "JD của công ty"
+        của DN-07); status=DRAFT trả 400 "Cán bộ không xem được JD nháp.". q tìm theo tiêu đề, vị trí hoặc tên công ty (không phân biệt hoa thường).
+        companyId tuỳ chọn. Sắp: status = PENDING theo updatedAt tăng dần (gửi sớm nhất trước, hàng chờ), còn lại updatedAt giảm dần, rồi id.
+        Mọi công ty, kể cả công ty bị khoá (companyStatus cho biết). page từ 1, size tối đa 100.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, required: false, description: 'PENDING, APPROVED, REJECTED hoặc CLOSED; DRAFT bị từ chối', schema: { $ref: '#/components/schemas/JobStatus' } }
+        - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: companyId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Trang JD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffJobPage' }
+        '400':
+          description: BAD_REQUEST - page/size ngoài khoảng, status sai giá trị hoặc bằng DRAFT, companyId không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/jobs/summary:
+    get:
+      tags: [staff-job]
+      summary: Cán bộ xem số JD theo trạng thái (UI-01)
+      description: Vai trò STAFF hoặc ADMIN. Số JD toàn hệ thống theo trạng thái, đủ 4 khoá PENDING, APPROVED, REJECTED, CLOSED (không tính DRAFT); màn Duyệt JD lấy số trên tab từ đây.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: '{total, byStatus}'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffJobSummary' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/jobs/{id}:
+    get:
+      tags: [staff-job]
+      summary: Cán bộ xem chi tiết JD (UI-01)
+      description: |
+        Vai trò STAFF hoặc ADMIN. Mọi trạng thái trừ DRAFT, mọi công ty (kể cả công ty bị khoá - company.status = LOCKED là nguồn của nhãn
+        "Công ty đang bị khoá" trên giao diện). reviewedBy là userId của cán bộ xử lý gần nhất (duyệt, trả lại hoặc đóng), null khi chưa ai xử lý;
+        tên cán bộ xem ở GET /staff/companies/{id}/history.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Nội dung JD kèm trạng thái và thông tin duyệt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffJobDetail' }
+        '400':
+          description: BAD_REQUEST - id không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD, hoặc JD đang là nháp (DRAFT - cán bộ không xem được bản nháp; riêng approve/reject/close trả 409 cho JD nháp)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/jobs/{id}/approve:
+    post:
+      tags: [staff-job]
+      summary: Cán bộ duyệt JD (UI-01, lịch sử của DN-07)
+      description: |
+        Vai trò STAFF hoặc ADMIN. Không có body. Chỉ PENDING → APPROVED; xoá rejectReason, ghi reviewedBy = cán bộ, reviewedAt = bây giờ, và một
+        dòng lịch sử công ty APPROVE_JD (reason null, phần DN-07 thêm vào). Hạn nộp trước hôm nay (Asia/Ho_Chi_Minh) → 409 JOB_EXPIRED. JD của
+        công ty bị khoá vẫn duyệt được nhưng chỉ hiện ở trang việc làm khi công ty được mở khoá. Lỗi trạng thái không ghi lịch sử.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: JD đã APPROVED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffJobDetail' }
+        '400':
+          description: BAD_REQUEST - id không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD nào với id này
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 'INVALID_JOB_STATUS - JD không ở PENDING (DRAFT, REJECTED, APPROVED, CLOSED); JD nháp trả "JD vẫn là bản nháp, HR chưa gửi duyệt nên cán bộ không xử lý được."; JOB_EXPIRED - "Hạn nộp của JD đã qua. Hãy trả lại để HR cập nhật hạn nộp trước khi duyệt."; CONFLICT - JD vừa được xử lý ở nơi khác (@Version)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/jobs/{id}/reject:
+    post:
+      tags: [staff-job]
+      summary: Cán bộ trả lại JD (UI-01, lịch sử của DN-07)
+      description: Vai trò STAFF hoặc ADMIN. Chỉ PENDING → REJECTED. Lý do bắt buộc (cắt khoảng trắng, 1-1000 ký tự), lưu vào rejectReason (HR thấy trên form DN-02 và gửi duyệt lại được) và lịch sử REJECT_JD (DN-07).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReasonRequest' }
+            example: { reason: Mô tả công việc còn sơ sài, bổ sung phần quyền lợi }
+      responses:
+        '200':
+          description: JD đã REJECTED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffJobDetail' }
+        '400':
+          description: 'VALIDATION_ERROR - errors.reason "Vui lòng nhập lý do" (thiếu, rỗng, chỉ khoảng trắng) hoặc "Lý do tối đa 1000 ký tự"; BAD_REQUEST - id không phải UUID, JSON hỏng'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD nào với id này
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 'INVALID_JOB_STATUS - JD không ở PENDING (JD nháp cũng vào đây: "JD vẫn là bản nháp, HR chưa gửi duyệt nên cán bộ không xử lý được."); CONFLICT - JD vừa được xử lý ở nơi khác'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/jobs/{id}/close:
+    post:
+      tags: [staff-job]
+      summary: Cán bộ đóng JD đang tuyển (DN-07)
+      description: |
+        Vai trò STAFF hoặc ADMIN. Chỉ APPROVED → CLOSED (đóng do vi phạm). Lý do bắt buộc như trả lại, chỉ ghi vào lịch sử CLOSE_JD;
+        rejectReason không đổi. Thao tác này ghi đè reviewedBy/reviewedAt bằng người đóng và thời điểm đóng - người duyệt trước đó chỉ còn
+        trong lịch sử công ty. CLOSED là trạng thái cuối: HR không sửa và không gửi duyệt lại JD này được (DN-02).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReasonRequest' }
+      responses:
+        '200':
+          description: JD đã CLOSED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffJobDetail' }
+        '400':
+          description: VALIDATION_ERROR - errors.reason (thiếu, chỉ khoảng trắng, quá 1000 ký tự); BAD_REQUEST - id không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD nào với id này
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 'INVALID_JOB_STATUS - "Chỉ đóng được JD đang đăng (đã duyệt)."; JD nháp trả "JD vẫn là bản nháp, HR chưa gửi duyệt nên cán bộ không xử lý được."; CONFLICT - JD vừa được xử lý ở nơi khác'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/hr-accounts/{userId}/lock:
+    post:
+      tags: [staff]
+      summary: Cán bộ khoá tài khoản HR
+      description: Vai trò STAFF. Khoá ở identity-service rồi chép locked_at về company-service. Lý do bắt buộc (sau khi cắt khoảng trắng), tối đa 500 ký tự. Khoá lại tài khoản đã khoá vẫn trả 200. HR bị khoá nhận 401 ACCOUNT_DISABLED ở identity và company-service (các service khác chưa chặn), và 403 ACCOUNT_DISABLED khi đăng nhập.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LockHrAccountRequest' }
+      responses:
+        '200':
+          description: Tài khoản HR sau khi khoá
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffHrAccount' }
+        '400':
+          description: VALIDATION_ERROR - lý do trống hoặc quá 500 ký tự (errors.reason)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token, hoặc ACCOUNT_DISABLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - userId không phải tài khoản HR của công ty nào
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - không kết nối được identity-service, trạng thái không đổi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /staff/hr-accounts/{userId}/unlock:
+    post:
+      tags: [staff]
+      summary: Cán bộ mở khoá tài khoản HR
+      description: Vai trò STAFF. Mở khoá ở identity-service (xoá lý do, thời điểm khoá, khoá tạm và bộ đếm sai mật khẩu) rồi xoá bản sao ở company-service. Tài khoản không bị cán bộ khoá thì không đổi gì và vẫn trả 200.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Tài khoản HR sau khi mở khoá
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffHrAccount' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token, hoặc ACCOUNT_DISABLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải STAFF) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - userId không phải tài khoản HR của công ty nào
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - không kết nối được identity-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /companies/me/interviewers:
+    get:
+      tags: [company]
+      summary: Danh sách HR có thể được chọn làm người phỏng vấn
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: HR đang hoạt động cùng công ty và có email hợp lệ
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CompanyInterviewer' }
+        '403':
+          description: FORBIDDEN
+        '503':
+          description: EXTERNAL_UNAVAILABLE
+  /internal/companies/{companyId}/interviewers/{interviewerId}:
+    get:
+      tags: [company]
+      summary: Xác minh HR được chọn làm người phỏng vấn
+      parameters:
+        - { in: path, name: companyId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: interviewerId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-Internal-Key, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: HR hợp lệ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyInterviewer' }
+        '401':
+          description: INVALID_SERVICE_KEY
+        '404':
+          description: HR không đủ điều kiện
+  /companies/me:
+    get:
+      tags: [company]
+      summary: HR xem hồ sơ công ty của mình
+      description: Công ty được xác định từ userId trong JWT qua bảng company_hr, không đọc claim companyId.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyResponse' }
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - HR chưa được gán công ty nào
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      tags: [company]
+      summary: HR sửa hồ sơ công ty của mình
+      description: |
+        Chỉ sửa được name, industry, size, address, city, website, description. Body không có id, taxCode, status, logoUrl; trường lạ trong body bị bỏ qua
+        (ví dụ gửi kèm id của công ty khác thì vẫn chỉ công ty của chính HR được sửa). Gửi chuỗi rỗng hoặc null để xoá một trường tuỳ chọn.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCompanyRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyResponse' }
+        '400':
+          description: VALIDATION_ERROR - errors là map field -> thông báo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - HR chưa được gán công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: UNSUPPORTED_MEDIA_TYPE - Content-Type không phải application/json
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /companies/provinces:
+    get:
+      tags: [company]
+      summary: Danh mục 34 tỉnh/thành (mọi vai trò đã đăng nhập)
+      description: Danh mục tĩnh theo thứ tự cố định, tên ngắn không có tiền tố "Tỉnh"/"Thành phố". Dùng làm nguồn chọn tỉnh/thành cho chi nhánh và JD.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Province' }
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /companies/{id}:
+    put:
+      tags: [company]
+      summary: HR sửa công ty theo id (chỉ công ty của mình)
+      description: |
+        Công ty của HR xác định qua bảng company_hr, không đọc claim companyId. id là công ty của HR thì xử lý y như PUT /companies/me.
+        id là công ty khác hoặc không tồn tại thì trả cùng một lỗi 404, không lộ id có thật. Cán bộ quản lý công ty qua /staff/companies.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCompanyRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyResponse' }
+        '400':
+          description: VALIDATION_ERROR - errors là map field -> thông báo; BAD_REQUEST - id không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED hoặc ACCOUNT_DISABLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có công ty, hoặc không phải công ty của HR đang gọi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /companies/me/logo:
+    post:
+      tags: [company]
+      summary: HR tải logo công ty
+      description: |
+        multipart/form-data, phần tên `file`. Chỉ nhận JPG (FF D8 FF) hoặc PNG (89 50 4E 47 0D 0A 1A 0A), kiểm tra theo nội dung tệp chứ không theo đuôi hay Content-Type.
+        Tối đa 2 MB (2 * 1024 * 1024 byte). Logo cũ bị xoá sau khi logo mới đã lưu.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: OK - logoUrl trỏ tới /companies/logos/{fileName}
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyResponse' }
+        '400':
+          description: FILE_TOO_LARGE (quá 2 MB, kể cả khi vượt giới hạn multipart 3 MB), INVALID_FILE_TYPE (không phải JPG/PNG, hoặc tệp rỗng) hoặc VALIDATION_ERROR (thiếu phần `file`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - HR chưa được gán công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: UNSUPPORTED_MEDIA_TYPE - không phải multipart/form-data
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /companies/logos/{fileName}:
+    get:
+      tags: [company]
+      summary: Tải ảnh logo (công khai, không cần token)
+      description: Để thẻ img của trình duyệt dùng được. fileName có dạng `<uuid>.jpg` hoặc `<uuid>.png`; tên khác dạng này luôn trả 404. Có Cache-Control public, max-age 1 ngày.
+      security: []
+      parameters:
+        - { name: fileName, in: path, required: true, schema: { type: string, example: 3f6f0a1e-0000-4000-8000-000000000000.png } }
+      responses:
+        '200':
+          description: Ảnh logo
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        '404':
+          description: NOT_FOUND - không có tệp, hoặc tên tệp sai dạng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /companies/me/branches:
+    get:
+      tags: [company]
+      summary: HR xem danh sách chi nhánh của công ty mình
+      description: |
+        Vai trò HR. Công ty được xác định từ userId trong JWT qua bảng company_hr, không đọc claim companyId.
+        Lọc tuỳ chọn theo status (ACTIVE hoặc INACTIVE); bỏ trống trả cả hai trạng thái, chi nhánh ACTIVE xếp trước rồi theo tên (không phân biệt hoa thường).
+        HR của công ty đang bị khoá nhận 401 ACCOUNT_DISABLED từ HrLockedFilter (DN-07).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/BranchStatus' } }
+      responses:
+        '200':
+          description: Danh sách chi nhánh của công ty
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Branch' }
+        '400':
+          description: BAD_REQUEST - status không phải ACTIVE hoặc INACTIVE
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token; ACCOUNT_DISABLED - HR bị cán bộ khoá hoặc công ty của HR đang bị khoá
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - HR chưa được gán công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      tags: [company]
+      summary: HR tạo chi nhánh mới cho công ty mình
+      description: |
+        Vai trò HR. Công ty lấy từ userId trong JWT qua company_hr; body không quyết định companyId hay status (trường lạ bị bỏ qua, chi nhánh mới luôn ACTIVE).
+        Tên chi nhánh phải duy nhất trong cùng công ty (không phân biệt hoa thường, đã cắt khoảng trắng hai đầu).
+        Khi công ty bị khoá, ở tầng HTTP HR nhận 401 ACCOUNT_DISABLED (HrLockedFilter); nhánh 403 COMPANY_LOCKED trong service chỉ làm lớp phòng thủ thứ hai.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BranchRequest' }
+      responses:
+        '201':
+          description: Đã tạo chi nhánh
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Branch' }
+        '400':
+          description: 'VALIDATION_ERROR - thiếu, chỉ khoảng trắng hoặc vượt giới hạn độ dài (errors.name, errors.provinceCode, errors.address); mã tỉnh không có trong danh mục: errors.provinceCode = "Tỉnh/thành không hợp lệ"; BAD_REQUEST - JSON hỏng'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token; ACCOUNT_DISABLED - HR bị cán bộ khoá hoặc công ty của HR đang bị khoá
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - HR chưa được gán công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 'CONFLICT - "Tên chi nhánh đã tồn tại" (trùng tên không phân biệt hoa thường trong cùng công ty)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: UNSUPPORTED_MEDIA_TYPE - Content-Type không phải application/json
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /companies/me/branches/{id}:
+    put:
+      tags: [company]
+      summary: HR sửa thông tin chi nhánh của công ty mình
+      description: |
+        Vai trò HR. Cập nhật name, provinceCode (city được gán lại theo tên tỉnh), address của chi nhánh thuộc công ty của HR. Chi nhánh của công ty khác và id không tồn tại cùng trả 404 NOT_FOUND để không lộ id.
+        Tên chi nhánh phải duy nhất trong cùng công ty (không phân biệt hoa thường). Sửa chi nhánh không lan sang địa điểm đã chụp của các JD hiện có.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BranchRequest' }
+      responses:
+        '200':
+          description: Chi nhánh sau khi cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Branch' }
+        '400':
+          description: 'VALIDATION_ERROR - errors.name / errors.provinceCode / errors.address (mã tỉnh không có trong danh mục: "Tỉnh/thành không hợp lệ"); BAD_REQUEST - id không phải UUID hoặc JSON hỏng'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token; ACCOUNT_DISABLED - HR bị cán bộ khoá hoặc công ty của HR đang bị khoá
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không tìm thấy chi nhánh (id không tồn tại, thuộc công ty khác hoặc HR chưa được gán công ty)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 'CONFLICT - "Tên chi nhánh đã tồn tại" (trùng tên chi nhánh khác trong cùng công ty)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: UNSUPPORTED_MEDIA_TYPE - Content-Type không phải application/json
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /companies/me/branches/{id}/status:
+    patch:
+      tags: [company]
+      summary: HR đổi trạng thái hoạt động của chi nhánh (ACTIVE / INACTIVE)
+      description: |
+        Vai trò HR. Ngừng hoạt động (INACTIVE) hoặc mở lại (ACTIVE) một chi nhánh thuộc công ty của HR; đặt cùng trạng thái hiện tại vẫn trả 200.
+        Chi nhánh của công ty khác và id không tồn tại cùng trả 404 NOT_FOUND.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BranchStatusRequest' }
+      responses:
+        '200':
+          description: Chi nhánh sau khi đổi trạng thái
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Branch' }
+        '400':
+          description: VALIDATION_ERROR - thiếu status (errors.status); BAD_REQUEST - id không phải UUID, status không hợp lệ hoặc JSON hỏng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token; ACCOUNT_DISABLED - HR bị cán bộ khoá hoặc công ty của HR đang bị khoá
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không tìm thấy chi nhánh (id không tồn tại, thuộc công ty khác hoặc HR chưa được gán công ty)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: UNSUPPORTED_MEDIA_TYPE - Content-Type không phải application/json
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /companies/me/jobs:
+    get:
+      tags: [job]
+      summary: HR xem danh sách JD của công ty mình
+      description: Vai trò HR. Lọc theo trạng thái JD (tuỳ chọn). Sắp updatedAt giảm dần rồi id. page từ 1, size tối đa 100. HR của công ty LOCKED nhận 401 ACCOUNT_DISABLED (DN-07).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/JobStatus' } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Trang JD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobSummaryPage' }
+        '400':
+          description: BAD_REQUEST - page/size ngoài khoảng hoặc status không phải một trong 5 giá trị
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token; ACCOUNT_DISABLED - HR bị cán bộ khoá hoặc công ty của HR đang bị khoá
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - HR chưa được gán công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /companies/me/jobs/application-stats:
+    get:
+      tags: [job]
+      summary: HR xem so don ung tuyen theo tung JD (DN-03)
+      description: >-
+        Vai tro HR. KHONG thay /companies/me/jobs/summary - endpoint do dem JD theo trang thai JD,
+        con day dem don theo trang thai don. counts du 6 khoa, KHONG dem WITHDRAWN vi HR quan tam
+        nguoi dang trong quy trinh. Kem invitedCount va appliedFromInviteCount cua DN-03.
+        Cong ty LOCKED van xem duoc. 503 khi recruitment-service khong san sang.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Moi JD mot dong
+          content:
+            application/json:
+              example:
+                items:
+                  - jobId: 00000000-0000-0000-0003-000000000006
+                    title: Backend Developer Java
+                    status: APPROVED
+                    deadline: '2027-01-03'
+                    counts: { SUBMITTED: 8, SCREENING: 0, INTERVIEW: 3, OFFER: 1, HIRED: 0, REJECTED: 0 }
+                    invitedCount: 18
+                    appliedFromInviteCount: 3
+        '404':
+          description: NOT_FOUND - HR chua gan voi cong ty nao
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - khong goi duoc recruitment-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /jobs/{jobId}/candidates:
+    get:
+      tags: [job]
+      summary: HR tim ung vien phu hop voi JD (DN-03)
+      description: >-
+        Vai tro HR. Chi ung vien nam trong profile.public_candidate_ids (HS-05). Sap theo diem khop
+        giam dan, diem bang nhau thi theo ten. KHONG BAO GIO tra email, phone, dob, address (UT-03).
+        truncated=true khi tap ung vien cong khai vuot tran tinh diem (mac dinh 500);
+        noSkills=true khi JD chua co ky nang nao nen moi diem deu bang 0.
+        invitableReason la NOT_ACCEPTING cho MOI ly do thuoc ve ung vien - giao dien khong duoc doan them.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: minScore, in: query, schema: { type: integer, minimum: 0, maximum: 100 } }
+        - name: skillIds
+          in: query
+          description: Danh sach UUID ngan boi dau phay; id la hoac trung bi bo qua, khong loi
+          schema: { type: string }
+        - { name: page, in: query, schema: { type: integer, default: 1, minimum: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200':
+          description: Danh sach the ung vien
+          content:
+            application/json:
+              example:
+                items:
+                  - userId: 277b8034-5739-4e6c-9834-004b7f844324
+                    fullName: Nguyen Van An
+                    headline: Fresher Java
+                    program: IOC
+                    className: K62-CNTT
+                    matchScore: 78
+                    belowMinimum: false
+                    met: [{ skill: Java, required: true, minScore: 80, candidateScore: 82.1 }]
+                    missing: [{ skill: SQL, required: true, minScore: 90, candidateScore: 81.2 }]
+                    shortlisted: false
+                    invited: false
+                    applied: false
+                    invitable: true
+                    invitableReason: null
+                      # LOW_MATCH / QUOTA_FULL noi thang vi chung noi ve HR va ve JD;
+                      # NOT_ACCEPTING la mot cau trung tinh cho MOI ly do thuoc ve ung vien.
+                total: 24
+                page: 1
+                size: 20
+                truncated: false
+                noSkills: false
+        '400':
+          description: BAD_REQUEST - minScore ngoai 0-100 hoac page/size sai
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - JD khong ton tai hoac thuoc cong ty khac (cung mot loi)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - khong goi duoc profile-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /jobs/{jobId}/candidates/export:
+    get:
+      tags: [job]
+      summary: HR xuat danh sach ung vien ra Excel (NT-08)
+      description: >-
+        Vai tro HR. Cung bo loc minScore, skillIds, q va cung thu tu voi GET /jobs/{jobId}/candidates;
+        toi da 1.000 dong dau, doc theo luot 100 nguoi. Cot: STT, ho ten, gioi thieu, chuong trinh, lop,
+        diem khop, duoi muc toi thieu, ky nang dat/thieu, quan tam, da moi, da ung tuyen.
+        KHONG BAO GIO co email hay so dien thoai. Moi o ghi dang chu nen gia tri bat dau bang "=" khong thanh cong thuc.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: minScore, in: query, schema: { type: integer, minimum: 0, maximum: 100 } }
+        - name: skillIds
+          in: query
+          description: Danh sach UUID ngan boi dau phay
+          schema: { type: string }
+        - { name: q, in: query, description: Tim theo ten, schema: { type: string } }
+      responses:
+        '200':
+          description: File .xlsx (Content-Disposition attachment; filename=ung-vien-{jobId}.xlsx)
+          headers:
+            Cache-Control: { schema: { type: string, example: 'private, no-store' } }
+            X-Export-Rows: { description: So dong ung vien trong file, schema: { type: integer, example: 23 } }
+            X-Export-Truncated: { description: true khi con ung vien sau dong 1.000, schema: { type: boolean } }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400':
+          description: BAD_REQUEST - minScore ngoai 0-100
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN - khong phai HR
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - JD khong ton tai hoac thuoc cong ty khac (cung mot loi)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - khong goi duoc profile-service hoac recruitment-service (BUG-11, BUG-12)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /jobs/{jobId}/invite/{candidateId}:
+    post:
+      tags: [job]
+      summary: HR moi ung vien ung tuyen (DN-03)
+      description: >-
+        Vai tro HR. company kiem nhung gi no biet (ung vien con cong khai, diem khop >= 50,
+        JD APPROVED va con han, cong ty khong khoa, loi nhan 50-500 KY TU, chua nop don)
+        roi moi goi recruitment - noi quyet dinh cuoi cung ve han muc va quyen lam phien.
+        Nam ly do thuoc ve ung vien deu tra dung mot ma INVITE_NOT_ACCEPTING voi dung mot cau,
+        de HR khong suy ra duoc ung vien da chan minh, dang tam nghi hay da day hop loi moi.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { message: Chao ban, ho so cua ban rat hop voi vi tri nay nhe }
+      responses:
+        '201':
+          description: Da gui loi moi
+          content:
+            application/json:
+              example: { invitationId: 9f1c2d3e-0000-0000-0000-000000000001, status: SENT }
+        '400':
+          description: VALIDATION_ERROR - loi nhan duoi 50 hoac tren 500 ky tu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: COMPANY_LOCKED hoac FORBIDDEN
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - JD khong thuoc cong ty minh, hoac ung vien khong con cong khai ho so
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: >-
+            INVITE_LOW_MATCH, INVITE_QUOTA_FULL, INVITE_JOB_NOT_OPEN, INVITE_DUPLICATE,
+            INVITE_ALREADY_APPLIED, hoac INVITE_NOT_ACCEPTING (mot cau trung tinh cho 5 ly do khac nhau)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - khong goi duoc recruitment-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /jobs/{jobId}/shortlist:
+    get:
+      tags: [job]
+      summary: HR xem danh sach quan tam cua JD (DN-03)
+      description: >-
+        Vai tro HR. Tra cung hinh dang the ung vien nhu man tim kiem, kem diem khop.
+        Dung chung ca cong ty, khong rieng tung HR. Cong ty LOCKED van xem duoc.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200':
+          description: Danh sach the ung vien da quan tam
+        '404':
+          description: NOT_FOUND - JD khong thuoc cong ty minh
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /jobs/{jobId}/shortlist/{candidateId}:
+    post:
+      tags: [job]
+      summary: HR them ung vien vao danh sach quan tam (DN-03)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201':
+          description: Da them
+          content:
+            application/json:
+              example: { shortlisted: true }
+        '403':
+          description: COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - JD khong thuoc cong ty minh
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: SHORTLIST_DUPLICATE - ung vien da co trong danh sach
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [job]
+      summary: HR bo ung vien khoi danh sach quan tam (DN-03)
+      description: Idempotent - go nguoi khong co trong danh sach van tra 204.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204':
+          description: Da go
+        '403':
+          description: COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - JD khong thuoc cong ty minh
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /companies/me/jobs/summary:
+    get:
+      tags: [job]
+      summary: HR xem tổng hợp JD của công ty mình
+      description: Vai trò HR. Số JD theo từng trạng thái (byStatus luôn đủ 5 khoá, theo thứ tự enum) và expiringSoon = số JD APPROVED có deadline từ hôm nay đến hôm nay + 7 ngày (Asia/Ho_Chi_Minh). HR của công ty LOCKED nhận 401 ACCOUNT_DISABLED (DN-07).
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Tổng hợp JD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobStatusSummary' }
+              example: { total: 11, byStatus: { DRAFT: 3, PENDING: 5, APPROVED: 2, REJECTED: 1, CLOSED: 0 }, expiringSoon: 1 }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token; ACCOUNT_DISABLED - HR bị cán bộ khoá hoặc công ty của HR đang bị khoá
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - HR chưa được gán công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /jobs:
+    post:
+      tags: [job]
+      summary: HR tạo JD
+      description: |
+        Vai trò HR. Tạo JD nháp (status DRAFT) cho công ty của HR; companyId lấy từ company_hr, createdBy là userId của token.
+        Body không quyết định companyId, status, createdBy, reviewed*, rejectReason (trường lạ bị bỏ qua). Lưu nháp chỉ bắt buộc title;
+        trường nào có giá trị thì phải đúng (quantity >= 1, lương >= 0, salaryMin <= salaryMax, deadline >= hôm nay theo Asia/Ho_Chi_Minh).
+        Địa điểm là provinceCodes (mã từ GET /companies/provinces, lưu nháp được để trống); city của JD do hệ thống ghép từ tên các tỉnh theo thứ tự danh mục,
+        body không còn nhận city, address, branchId (trường lạ bị bỏ qua) và JD mới không gắn chi nhánh.
+        Có skills thì company-service gọi GET ${PROFILE_SERVICE_URL}/skills (chuyển tiếp Authorization của HR) để kiểm danh mục trước khi ghi.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobRequest' }
+      responses:
+        '201':
+          description: JD vừa tạo (DRAFT)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobResponse' }
+        '400':
+          description: 'VALIDATION_ERROR - errors theo field (title, deadline, salaryMax, quantity, skills, "skills[i].minScore", provinceCodes: "Tỉnh/thành không hợp lệ"...); BAD_REQUEST - JSON hỏng hoặc enum sai giá trị (không có errors)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED - thiếu hoặc sai token; ACCOUNT_DISABLED - HR bị cán bộ khoá hoặc công ty của HR đang bị khoá
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 'NOT_FOUND - HR chưa được gán công ty, hoặc "Không tìm thấy chi nhánh" (branchId không tồn tại hoặc thuộc công ty khác)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - "Không kiểm tra được danh mục kỹ năng, vui lòng thử lại." (profile-service tắt, timeout 5 giây hoặc lỗi); không có gì được ghi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /jobs/{id}:
+    get:
+      tags: [job]
+      summary: HR xem chi tiết JD của công ty mình
+      description: |
+        Vai trò HR (DN-02). Chỉ JD của công ty mình (lấy từ company_hr theo userId của token), mọi trạng thái kể cả DRAFT.
+        Đường dẫn công khai của trang việc làm là GET /public/jobs/{id} (UI-01), không phải đường này.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Chi tiết JD kèm kỹ năng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobResponse' }
+        '400':
+          description: BAD_REQUEST - id không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED; ACCOUNT_DISABLED - HR bị cán bộ khoá hoặc công ty của HR đang bị khoá
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD, hoặc JD của công ty khác (cùng một lỗi)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      tags: [job]
+      summary: HR sửa JD
+      description: |
+        Vai trò HR. Thay toàn bộ thông tin chung (field không gửi hoặc null bị xoá, trừ title; provinceCodes thiếu hoặc rỗng là xoá hết tỉnh).
+        provinceCodes thay toàn bộ tỉnh của JD và city được ghép lại. Chi nhánh cũ của JD (dữ liệu chỉ đọc) tự bị gỡ (branchId = null) khi chi nhánh có tỉnh mà tỉnh đó không còn trong provinceCodes mới; chi nhánh chưa rõ tỉnh thì giữ nguyên.
+        skills có mặt (kể cả mảng rỗng) thì thay luôn danh sách kỹ năng trong cùng transaction; skills vắng mặt thì giữ nguyên kỹ năng.
+        Sửa được khi DRAFT (giữ DRAFT), REJECTED (giữ REJECTED) và APPROVED: JD APPROVED phải qua đủ kiểm tra gửi duyệt (gồm ít nhất một tỉnh trong provinceCodes) rồi chuyển về PENDING (không đạt → 400, JD vẫn APPROVED).
+        PENDING và CLOSED không sửa được (409 JOB_NOT_EDITABLE).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobRequest' }
+      responses:
+        '200':
+          description: JD sau khi sửa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobResponse' }
+        '400':
+          description: 'VALIDATION_ERROR - dữ liệu sai, hoặc JD APPROVED không đủ điều kiện gửi duyệt lại (errors theo field, gồm errors.provinceCodes: "Vui lòng chọn ít nhất một tỉnh/thành" hoặc "Tỉnh/thành không hợp lệ"); BAD_REQUEST - JSON hỏng, enum sai, id không phải UUID'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED; ACCOUNT_DISABLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 'NOT_FOUND - không có JD, JD của công ty khác, hoặc "Không tìm thấy chi nhánh" (branchId không tồn tại hoặc thuộc công ty khác)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: JOB_NOT_EDITABLE - JD đang PENDING hoặc CLOSED; CONFLICT - JD vừa được lưu ở nơi khác (khoá lạc quan)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - không kiểm tra được danh mục kỹ năng (chỉ khi body có skills); JD không đổi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /jobs/{id}/skills:
+    put:
+      tags: [job]
+      summary: HR thay kỹ năng yêu cầu của JD
+      description: |
+        Vai trò HR. Body là mảng [{skillId, required, minScore}], thay toàn bộ danh sách: tối đa 20, không trùng skillId, minScore nguyên 1-100,
+        required không null, mọi skillId có trong danh mục GET /skills của profile-service. Mảng rỗng = xoá hết. Cùng quy tắc trạng thái như PUT /jobs/{id}
+        (APPROVED → PENDING sau khi qua đủ kiểm tra gửi duyệt, gồm ít nhất một tỉnh). Frontend DN-02 không gọi endpoint này (lưu một lần bằng PUT /jobs/{id} kèm skills).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 20
+              items: { $ref: '#/components/schemas/JobSkill' }
+      responses:
+        '200':
+          description: JD sau khi thay kỹ năng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobResponse' }
+        '400':
+          description: 'VALIDATION_ERROR - errors.skills (sai cấu trúc, trùng, minScore ngoài 1-100, ngoài danh mục) hoặc JD APPROVED không đủ điều kiện gửi duyệt lại (gồm errors.provinceCodes: "Vui lòng chọn ít nhất một tỉnh/thành"; khi lỗi JD vẫn APPROVED)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED; ACCOUNT_DISABLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD, JD của công ty khác, hoặc HR chưa được gán công ty (kỹ năng không đổi, danh mục không bị gọi)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: JOB_NOT_EDITABLE - JD đang PENDING hoặc CLOSED; CONFLICT - JD vừa được lưu ở nơi khác
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - không kiểm tra được danh mục kỹ năng; JD không đổi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /jobs/{id}/submit:
+    post:
+      tags: [job]
+      summary: HR gửi duyệt JD
+      description: |
+        Vai trò HR. Không có body. Chỉ từ DRAFT hoặc REJECTED (xoá rejectReason) → PENDING. Kiểm trên dữ liệu đã lưu: đủ title, position, level, type,
+        quantity, ít nhất một tỉnh (provinceCodes), workMode, deadline, description; deadline >= hôm nay theo Asia/Ho_Chi_Minh; salaryMin <= salaryMax; có ít nhất một kỹ năng
+        required = true. Không còn ràng buộc chi nhánh.
+        errors liệt kê mọi điều kiện sai cùng lúc (khoá skills cho điều kiện kỹ năng bắt buộc, khoá provinceCodes cho điều kiện tỉnh).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: JD đã chuyển PENDING
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobResponse' }
+        '400':
+          description: 'VALIDATION_ERROR - ví dụ errors = { "skills": "Cần ít nhất một kỹ năng bắt buộc", "deadline": "Không được để trống", "provinceCodes": "Vui lòng chọn ít nhất một tỉnh/thành" }; BAD_REQUEST - id không phải UUID'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED; ACCOUNT_DISABLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD, JD của công ty khác, hoặc HR chưa được gán công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: INVALID_JOB_STATUS - JD không ở DRAFT/REJECTED (ví dụ bấm gửi duyệt lần hai); CONFLICT - JD vừa được lưu ở nơi khác
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /jobs/{id}/close:
+    post:
+      tags: [job]
+      summary: HR đóng JD
+      description: Vai trò HR. Không có body. Chỉ APPROVED → CLOSED. JD đã đóng không sửa, không gửi duyệt được.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: JD đã chuyển CLOSED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobResponse' }
+        '400':
+          description: BAD_REQUEST - id không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED; ACCOUNT_DISABLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR), MUST_CHANGE_PASSWORD hoặc COMPANY_LOCKED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD hoặc JD của công ty khác
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: INVALID_JOB_STATUS - JD không ở APPROVED; CONFLICT - JD vừa được lưu ở nơi khác
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /jobs/matches/me:
+    get:
+      tags: [match]
+      summary: Ứng viên xem các JD khớp nhất với mình (AI-01)
+      description: |
+        Vai trò CANDIDATE. Chỉ JD ứng viên đang thấy được (APPROVED, còn hạn, công ty ACTIVE - PublicJobSpecifications.visible), xếp theo score
+        giảm dần, cùng điểm thì JD mới hơn trước. Điểm tính như /jobs/{id}/match/me (dùng lại bảng match_scores). ai-service gọi endpoint này,
+        chuyển tiếp token của ứng viên, để dựng GET /me/job-recommendations. fingerprint là băm của kỹ năng JD + điểm đã xác thực: đổi khi hồ sơ
+        hoặc JD đổi.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        '200':
+          description: Danh sách JD kèm điểm khớp (có thể rỗng)
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/JobMatchItem' } }
+        '400':
+          description: BAD_REQUEST - limit ngoài 1..50
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải CANDIDATE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - không gọi được profile-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /jobs/{id}/match/me:
+    get:
+      tags: [match]
+      summary: Ứng viên xem điểm khớp của mình với một JD
+      description: |
+        Vai trò CANDIDATE. Chỉ JD APPROVED (JD khác trả 404, không lộ JD chưa công bố). Công thức ở docs/matching.md. Kỹ năng chỉ tự khai không được cộng điểm;
+        chưa có điểm xác minh thì candidateScore = 0. Mỗi lần gọi lấy verified_score hiện tại của ứng viên (profile-service), đổi min_score hoặc điểm kỹ năng
+        thì ra điểm mới, không trả bản đệm cũ. Hợp đồng đúng như UT-02 (ut02-openapi.yaml Match/MatchSkill).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Điểm khớp và giải thích
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchResponse' }
+        '401':
+          description: UNAUTHORIZED; ACCOUNT_DISABLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải CANDIDATE) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD hoặc JD chưa APPROVED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - profile-service hoặc danh mục kỹ năng không trả lời
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /jobs/{id}/match/{userId}:
+    get:
+      tags: [match]
+      summary: HR hoặc STAFF xem điểm khớp của một ứng viên với JD
+      description: |
+        Vai trò HR hoặc STAFF. HR: JD phải thuộc công ty của HR và userId phải có đơn ứng tuyển vào JD này (mọi trạng thái, kể cả REJECTED, WITHDRAWN);
+        không thoả thì 404 NOT_FOUND "Không tìm thấy JD", giống JD không tồn tại. STAFF: mọi JD (kể cả DRAFT), mọi ứng viên, không kiểm tra đơn ứng tuyển.
+        Đây là endpoint recruitment-service (UT-02, HttpJobMatchClient) gọi sẵn; hợp đồng không đổi.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Điểm khớp và giải thích
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchResponse' }
+        '401':
+          description: UNAUTHORIZED; ACCOUNT_DISABLED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: FORBIDDEN (không phải HR hoặc STAFF) hoặc MUST_CHANGE_PASSWORD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD, JD của công ty khác, hoặc (HR) ứng viên chưa ứng tuyển JD này
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - profile-service, recruitment-service hoặc danh mục kỹ năng không trả lời
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /public/jobs:
+    get:
+      tags: [public-job]
+      summary: Trang việc làm - tìm việc làm (công khai, UI-01)
+      description: |
+        Không cần đăng nhập; token thiếu hoặc sai vẫn 200. Token hợp lệ vẫn đi qua các bộ lọc chung: token mustChangePassword
+        → 403, token của HR thuộc công ty đang bị khoá → 401 ACCOUNT_DISABLED (HrLockedFilter chạy trước controller; phía web
+        axios đưa về /login). Chỉ JD hiện với ứng viên (APPROVED, deadline >= hôm nay giờ Việt Nam hoặc không ghi hạn, công ty
+        ACTIVE). q khớp tiêu đề, vị trí hoặc tên công ty; hoặc JD có một trong qSkillIds (frontend đổi từ khoá thành id kỹ năng
+        theo GET /skills). position khớp một phần, không phân biệt hoa thường; JD không ghi vị trí bị loại. skillIds: JD có ít nhất
+        một kỹ năng trong danh sách (bắt buộc hoặc ưu tiên), kết hợp AND với các bộ lọc khác (DN-04). city khớp một phần, không phân
+        biệt hoa thường. provinceCode khớp đúng mã tỉnh (mã từ GET /companies/provinces): JD có tỉnh đó trong job_provinces. salaryFrom/salaryTo (VND) lọc khoảng lương giao nhau; JD không ghi lương bị loại khi có lọc lương. sort:
+        newest (mặc định, createdAt giảm dần), salary hoặc match. sort=match chỉ có tác dụng với ứng viên đăng nhập (điểm khớp DN-06
+        tính từ điểm kỹ năng đã xác minh, giảm dần; hoà điểm thì mới đăng trước); người khác coi như newest. Chỉ xếp tối đa
+        app.job-board.match-sort-limit (mặc định 1000) JD mới nhất khớp bộ lọc; total bằng số JD đã xếp. Ứng viên đăng nhập nhận
+        matchScore ở mọi kiểu sắp xếp; nếu profile-service lỗi thì newest/salary vẫn trả danh sách không có matchScore, còn match trả
+        503. page từ 1, size tối đa 100.
+      security: [{}, { bearerAuth: [] }]
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: qSkillIds, in: query, required: false, schema: { type: array, items: { type: string, format: uuid } }, style: form, explode: true }
+        - { name: position, in: query, required: false, schema: { type: string } }
+        - { name: skillIds, in: query, required: false, schema: { type: array, items: { type: string, format: uuid } }, style: form, explode: true }
+        - { name: city, in: query, required: false, schema: { type: string } }
+        - { name: provinceCode, in: query, required: false, description: 'Mã tỉnh/thành (ví dụ HA_NOI), khớp đúng; lấy từ GET /companies/provinces', schema: { type: string, example: HA_NOI } }
+        - { name: level, in: query, required: false, schema: { $ref: '#/components/schemas/JobLevel' } }
+        - { name: workMode, in: query, required: false, schema: { $ref: '#/components/schemas/WorkMode' } }
+        - { name: type, in: query, required: false, schema: { $ref: '#/components/schemas/JobType' } }
+        - { name: salaryFrom, in: query, required: false, schema: { type: integer, format: int64 } }
+        - { name: salaryTo, in: query, required: false, schema: { type: integer, format: int64 } }
+        - { name: companyId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: sort, in: query, required: false, schema: { type: string, enum: [newest, salary, match], default: newest } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Trang tin đang tuyển
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicJobPage' }
+        '400':
+          description: BAD_REQUEST - page/size ngoài khoảng, enum sai giá trị hoặc sort không hợp lệ; skillIds/qSkillIds không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - chỉ khi sort=match và không lấy được điểm kỹ năng từ profile-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /public/jobs/{id}:
+    get:
+      tags: [public-job]
+      summary: Trang việc làm - chi tiết tin (công khai, UI-01)
+      description: |
+        Không cần đăng nhập. Chỉ JD hiện với ứng viên; JD chờ duyệt, nháp, bị trả lại, đã đóng, quá hạn, của công ty bị khoá
+        hoặc id không tồn tại đều trả cùng một 404. Không có status, rejectReason, reviewedBy, createdBy. Kỹ năng chỉ có
+        skillId (ghép tên với GET /skills). Chi tiết JD của HR là GET /jobs/{id} (DN-02).
+      security: [{}, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: track, in: query, required: false, schema: { type: boolean, default: true }, description: "true (mặc định): mỗi lần trả 200 ghi một lượt xem vào job_views (user_id lấy từ token của mọi vai trò, khách hoặc token sai = NULL; không khử trùng lặp). Frontend gửi false cho khung xem nhanh và prefetch. GET /public/jobs, GET /internal/jobs/{jobId}/application-context và GET /jobs/{id} của HR không ghi lượt xem." }
+      responses:
+        '200':
+          description: Chi tiết tin kèm kỹ năng và thông tin công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicJobDetail' }
+        '400':
+          description: BAD_REQUEST - id không phải UUID hoặc track không phải boolean
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 'NOT_FOUND - "Không tìm thấy tin tuyển dụng hoặc tin đã hết hạn."'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /public/companies:
+    get:
+      tags: [public-job]
+      summary: Trang việc làm - danh sách công ty (công khai, UI-01)
+      description: Không cần đăng nhập. Mọi công ty ACTIVE kèm openJobs (số tin đang hiện với ứng viên); nhiều tin trước, rồi theo tên. Không phân trang.
+      security: []
+      responses:
+        '200':
+          description: Danh sách công ty
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PublicCompanyItem' }
+  /public/companies/{id}:
+    get:
+      tags: [public-job]
+      summary: Trang việc làm - hồ sơ công ty (công khai, UI-01)
+      description: Không cần đăng nhập. Không có mã số thuế, trạng thái hay tài khoản HR. Công ty không tồn tại hoặc đang LOCKED đều trả 404. Tin đang tuyển lấy qua GET /public/jobs?companyId=.
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Hồ sơ công khai của công ty
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicCompanyDetail' }
+        '400':
+          description: BAD_REQUEST - id không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: 'NOT_FOUND - "Không tìm thấy công ty." (không tồn tại hoặc đang bị khoá)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /internal/jobs/{jobId}/application-context:
+    get:
+      tags: [internal]
+      summary: Ngữ cảnh JD cho nộp hồ sơ (recruitment-service, UT-01)
+      description: |
+        KHÔNG qua gateway: gateway không có route /internal/**, chỉ gọi thẳng company-service (http://localhost:8085). Không dùng JWT; bảo vệ bằng
+        header X-Internal-Key so (hằng thời gian) với INTERNAL_SERVICE_KEY, khoá cấu hình rỗng thì từ chối tất cả. Hợp đồng đúng như UT-01
+        (record JobApplicationContext, ut01-dependencies-openapi.yaml). deadline là 00:00 ngày kế tiếp ngày hạn nộp theo Asia/Ho_Chi_Minh
+        (JD hạn 31/12 nhận hồ sơ hết ngày 31/12); JD chưa có deadline (chỉ DRAFT) trả deadline = createdAt. hrEmails là email của HR công ty chưa
+        bị khoá (company_hr.locked_at null) và đang ACTIVE ở identity, tra theo lô qua POST /internal/users/lookup; không có HR thì mảng rỗng.
+        Không ghi job_views.
+      servers:
+        - url: http://localhost:8085
+          description: Gọi thẳng company-service (không qua gateway)
+      security: [{ internalKey: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Ngữ cảnh JD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobApplicationContext' }
+        '400':
+          description: BAD_REQUEST - jobId không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: INVALID_SERVICE_KEY - thiếu hoặc sai X-Internal-Key (JWT hợp lệ không thay được khoá)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: EXTERNAL_UNAVAILABLE - không tra được email HR ở identity-service
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /internal/jobs/{jobId}/interview-branches:
+    get:
+      operationId: getJobInterviewBranches
+      tags: [internal]
+      summary: Chi nhánh theo tỉnh của JD cho lịch phỏng vấn trực tiếp (recruitment-service, UI-02 M4)
+      description: |
+        KHÔNG qua gateway: gateway không có route /internal/**, chỉ gọi thẳng company-service (http://localhost:8085). Không dùng JWT; bảo vệ bằng
+        header X-Internal-Key so (hằng thời gian) với INTERNAL_SERVICE_KEY, khoá cấu hình rỗng thì từ chối tất cả. Chỉ trả chi nhánh ACTIVE của
+        công ty trong request (companyId) nằm trong các tỉnh của JD; không dùng jobs.branch_id. provinces theo thứ tự danh mục tỉnh; branches
+        sắp theo thứ tự tỉnh rồi theo tên chi nhánh. JD chưa có tỉnh trả provinces và branches đều là mảng rỗng. JD không tồn tại hoặc thuộc
+        công ty khác đều trả 404. Không gọi identity-service, không ghi job_views.
+      servers:
+        - url: http://localhost:8085
+          description: Gọi thẳng company-service (không qua gateway)
+      security: [{ internalKey: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: companyId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Các tỉnh của JD và chi nhánh ACTIVE của công ty trong các tỉnh đó
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InterviewBranches' }
+        '400':
+          description: BAD_REQUEST - jobId hoặc companyId không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: INVALID_SERVICE_KEY - thiếu hoặc sai X-Internal-Key (JWT hợp lệ không thay được khoá)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD hoặc JD thuộc công ty khác
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /internal/jobs/{jobId}/skills:
+    get:
+      tags: [internal]
+      summary: Kỹ năng yêu cầu của JD cho phân tích khoảng thiếu (learning-service, DT-01)
+      description: |
+        KHÔNG qua gateway: gateway không có route /internal/**, chỉ gọi thẳng company-service (http://localhost:8085). Không dùng JWT; bảo vệ bằng
+        header X-Internal-Key so (hằng thời gian) với INTERNAL_SERVICE_KEY, khoá cấu hình rỗng thì từ chối tất cả. Chỉ JD APPROVED hoặc CLOSED
+        (kể cả quá hạn) trả 200; JD DRAFT, PENDING, REJECTED hoặc không có JD đều trả 404 để không lộ yêu cầu của JD chưa duyệt. Không ghi job_views.
+        Ánh xạ ở learning-service: required (boolean) thành mandatory, minScore thành required.
+      servers:
+        - url: http://localhost:8085
+          description: Gọi thẳng company-service (không qua gateway)
+      security: [{ internalKey: [] }]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Danh sách kỹ năng yêu cầu của JD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobSkills' }
+        '400':
+          description: BAD_REQUEST - jobId không phải UUID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: INVALID_SERVICE_KEY - thiếu hoặc sai X-Internal-Key (JWT hợp lệ không thay được khoá)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: NOT_FOUND - không có JD, hoặc JD chưa duyệt (DRAFT, PENDING, REJECTED)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT do identity-service cấp (xem identity-openapi.yaml). STAFF đăng nhập qua SSO LMS, HR đăng nhập bằng email/mật khẩu. Token còn mustChangePassword bị mọi endpoint ở đây từ chối với 403 MUST_CHANGE_PASSWORD. Token của HR bị khoá riêng hoặc thuộc công ty LOCKED bị HrLockedFilter từ chối 401 ACCOUNT_DISABLED trên mọi endpoint (DN-07, HR của công ty bị khoá mất cả quyền đọc).
+    internalKey:
+      type: apiKey
+      in: header
+      name: X-Internal-Key
+      description: Khoá dịch vụ nội bộ INTERNAL_SERVICE_KEY (mặc định dev-internal-key), chỉ cho /internal/**. Không bao giờ đưa ra frontend.
+  schemas:
+    CompanyInterviewer:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: string, format: uuid }
+        fullName: { type: string, nullable: true }
+        email: { type: string, format: email }
+    Province:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, pattern: '^[A-Z]+(_[A-Z]+)*$', example: HA_NOI }
+        name: { type: string, example: Hà Nội }
+    InterviewBranchItem:
+      type: object
+      required: [id, name, address, provinceCode, city]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Trụ sở Hà Nội }
+        address: { type: string }
+        provinceCode: { type: string, pattern: '^[A-Z]+(_[A-Z]+)*$', example: HA_NOI }
+        city: { type: string, description: Tên thành phố/tỉnh của chi nhánh (chụp từ chi nhánh) }
+    InterviewBranches:
+      type: object
+      required: [jobId, companyId, provinces, branches]
+      properties:
+        jobId: { type: string, format: uuid }
+        companyId: { type: string, format: uuid }
+        provinces:
+          type: array
+          description: Các tỉnh của JD theo thứ tự danh mục; rỗng nếu JD chưa có tỉnh
+          items: { $ref: '#/components/schemas/Province' }
+        branches:
+          type: array
+          description: Chi nhánh ACTIVE của công ty trong các tỉnh của JD, sắp theo thứ tự tỉnh rồi theo tên
+          items: { $ref: '#/components/schemas/InterviewBranchItem' }
+    CompanyStatus:
+      type: string
+      enum: [ACTIVE, LOCKED]
+    CreateCompanyRequest:
+      type: object
+      required: [name, taxCode]
+      properties:
+        name: { type: string, maxLength: 255 }
+        taxCode: { type: string, pattern: '^(\d{10}|\d{13})$', description: '10 hoặc 13 chữ số, duy nhất toàn hệ thống', example: '0312345678' }
+        industry: { type: string, maxLength: 100, nullable: true }
+        size: { type: string, enum: ['1-50', '51-200', '201-1000', '1000+', ''], nullable: true, description: Chuỗi rỗng được coi là không có }
+        address: { type: string, maxLength: 255, nullable: true }
+        city: { type: string, maxLength: 100, nullable: true }
+        website: { type: string, maxLength: 255, nullable: true, description: Rỗng hoặc bắt đầu bằng http:// hoặc https://, example: 'https://example.com' }
+        description:
+          type: string
+          nullable: true
+          description: 'Nhận HTML tối giản cho phép các thẻ p, br, strong, em, ul, ol, li, a (href chỉ nhận http, https, mailto; server tự thêm rel="noopener noreferrer"). Server lọc trước khi lưu (chỉ còn thẻ rỗng hoặc khoảng trắng lưu thành null). Văn bản thuần cũ vẫn hợp lệ và giữ nguyên. Giới hạn tối đa 3.000 ký tự tính theo văn bản thuần (bỏ thẻ) và trần HTML thô 50.000 ký tự; vượt trả 400 VALIDATION_ERROR với errors.description ("Tối đa 3000 ký tự").'
+    UpdateCompanyRequest:
+      type: object
+      required: [name]
+      description: Không có id, taxCode, status, logoUrl - các trường này không sửa được qua API HR.
+      properties:
+        name: { type: string, maxLength: 255 }
+        industry: { type: string, maxLength: 100, nullable: true }
+        size: { type: string, enum: ['1-50', '51-200', '201-1000', '1000+', ''], nullable: true }
+        address: { type: string, maxLength: 255, nullable: true }
+        city: { type: string, maxLength: 100, nullable: true }
+        website: { type: string, maxLength: 255, nullable: true, description: Rỗng hoặc bắt đầu bằng http:// hoặc https:// }
+        description:
+          type: string
+          nullable: true
+          description: 'Nhận HTML tối giản cho phép các thẻ p, br, strong, em, ul, ol, li, a (href chỉ nhận http, https, mailto; server tự thêm rel="noopener noreferrer"). Server lọc trước khi lưu (chỉ còn thẻ rỗng hoặc khoảng trắng lưu thành null). Văn bản thuần cũ vẫn hợp lệ và giữ nguyên. Giới hạn tối đa 3.000 ký tự tính theo văn bản thuần (bỏ thẻ) và trần HTML thô 50.000 ký tự; vượt trả 400 VALIDATION_ERROR với errors.description ("Tối đa 3000 ký tự").'
+    CompanyResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        taxCode: { type: string }
+        industry: { type: string, nullable: true }
+        size: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        website: { type: string, nullable: true }
+        logoUrl: { type: string, nullable: true, description: 'Đường dẫn tương đối, ví dụ /companies/logos/<uuid>.png. Ghép sau tiền tố /api/v1 khi hiển thị.' }
+        description:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự (vượt khi ghi trả 400 VALIDATION_ERROR, errors.description).'
+        status: { $ref: '#/components/schemas/CompanyStatus' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    BranchStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE]
+    BranchRequest:
+      type: object
+      required: [name, provinceCode, address]
+      description: Không có id, companyId, status - companyId lấy từ JWT qua company_hr, status đổi qua endpoint riêng. Không còn nhận city; backend gán city = tên tỉnh/thành theo provinceCode.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255, description: 'Bắt buộc, không rỗng sau khi cắt khoảng trắng; duy nhất trong cùng công ty (không phân biệt hoa thường)' }
+        provinceCode: { type: string, minLength: 1, maxLength: 50, description: 'Bắt buộc. Mã tỉnh/thành lấy từ GET /companies/provinces, tối đa 50 ký tự; mã không có trong danh mục bị từ chối 400 VALIDATION_ERROR (errors.provinceCode)' }
+        address: { type: string, minLength: 1, maxLength: 255, description: 'Bắt buộc, không rỗng sau khi cắt khoảng trắng' }
+    BranchStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/BranchStatus' }
+    Branch:
+      type: object
+      description: Thông tin chi nhánh công ty trả về cho HR (BranchResponse).
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        city: { type: string, description: 'Tên tỉnh/thành do hệ thống gán theo provinceCode, client không gửi' }
+        provinceCode: { type: string, nullable: true, description: 'Mã tỉnh/thành; null với chi nhánh cũ chưa xác định tỉnh (frontend hiện "Cần cập nhật tỉnh/thành")' }
+        address: { type: string }
+        status: { $ref: '#/components/schemas/BranchStatus' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateHrAccountRequest:
+      type: object
+      required: [email, fullName]
+      properties:
+        email: { type: string, format: email, maxLength: 255, description: Được cắt khoảng trắng và chuyển chữ thường }
+        fullName: { type: string, maxLength: 255 }
+    HrAccountResponse:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string }
+        fullName: { type: string }
+        companyId: { type: string, format: uuid }
+    StaffCompanyItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        taxCode: { type: string }
+        status: { $ref: '#/components/schemas/CompanyStatus' }
+        hrCount: { type: integer, format: int64 }
+        jdCount: { type: integer, format: int64, description: 'Số JD của công ty, mọi trạng thái trừ DRAFT (DN-02)' }
+        createdAt: { type: string, format: date-time }
+        logoUrl: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        size: { type: string, nullable: true }
+    StaffCompanyPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/StaffCompanyItem' } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, description: Bắt đầu từ 1 }
+        size: { type: integer }
+    StaffHrAccount:
+      type: object
+      description: status chỉ nói về khoá riêng - LOCKED khi cán bộ khoá riêng HR này (lockedAt khác null), ngược lại ACTIVE. companyLocked (DN-07) là cờ khoá theo công ty, độc lập với status. tempLockedUntil chỉ có khi đang khoá tạm do sai mật khẩu còn hạn.
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string }
+        fullName: { type: string }
+        status: { type: string, enum: [ACTIVE, LOCKED] }
+        lockedReason: { type: string, nullable: true }
+        lockedAt: { type: string, format: date-time, nullable: true }
+        tempLockedUntil: { type: string, format: date-time, nullable: true }
+        companyLocked: { type: boolean, description: 'true khi HR đang bị khoá theo công ty (công ty LOCKED, DN-07)' }
+    StaffCompanyDetail:
+      description: Mọi field của CompanyResponse cộng hrAccounts và lock (DN-07).
+      allOf:
+        - { $ref: '#/components/schemas/CompanyResponse' }
+        - type: object
+          properties:
+            hrAccounts: { type: array, items: { $ref: '#/components/schemas/StaffHrAccount' } }
+            lock:
+              allOf: [{ $ref: '#/components/schemas/CompanyLockInfo' }]
+              nullable: true
+              description: null khi công ty ACTIVE (hoặc LOCKED từ dữ liệu cũ chưa có dòng LOCK trong lịch sử)
+    CompanyLockInfo:
+      type: object
+      description: Lấy từ dòng LOCK mới nhất của company_actions (cho banner).
+      properties:
+        lockedAt: { type: string, format: date-time }
+        reason: { type: string }
+        lockedBy: { $ref: '#/components/schemas/StaffRef' }
+    StaffRef:
+      type: object
+      properties:
+        id: { type: string, format: uuid, description: userId của cán bộ }
+        fullName: { type: string, nullable: true, description: null khi không tra được identity-service }
+    ReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 1000, description: 'Bắt buộc; tính sau khi cắt khoảng trắng hai đầu, chỉ có khoảng trắng coi như thiếu' }
+    CompanyActionType:
+      type: string
+      enum: [LOCK, UNLOCK, APPROVE_JD, REJECT_JD, CLOSE_JD]
+    CompanyActionItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        action: { $ref: '#/components/schemas/CompanyActionType' }
+        createdAt: { type: string, format: date-time }
+        reason: { type: string, nullable: true, description: 'Có với LOCK, REJECT_JD, CLOSE_JD' }
+        staff: { $ref: '#/components/schemas/StaffRef' }
+        job:
+          type: object
+          nullable: true
+          description: null với LOCK/UNLOCK
+          properties:
+            id: { type: string, format: uuid }
+            title: { type: string, nullable: true, description: null khi JD không còn }
+    CompanyActionPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CompanyActionItem' } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, description: Bắt đầu từ 1 }
+        size: { type: integer }
+    LockHrAccountRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500, description: "Bắt buộc, không rỗng sau khi cắt khoảng trắng" }
+    JobStatus:
+      type: string
+      enum: [DRAFT, PENDING, APPROVED, REJECTED, CLOSED]
+      description: 'DRAFT Nháp, PENDING Chờ duyệt, APPROVED Đang tuyển, REJECTED Bị trả lại, CLOSED Đã đóng. Cán bộ duyệt / trả lại / đóng ở /staff/jobs/** (DN-07); JD APPROVED quá hạn được tự đóng lúc 00:05 hằng ngày (giờ Việt Nam).'
+    JobLevel:
+      type: string
+      enum: [INTERN, FRESHER, JUNIOR, MIDDLE, SENIOR]
+    JobType:
+      type: string
+      enum: [FULLTIME, PARTTIME, INTERNSHIP]
+    WorkMode:
+      type: string
+      enum: [ONSITE, REMOTE, HYBRID]
+    JobSkill:
+      type: object
+      required: [skillId, required, minScore]
+      properties:
+        skillId: { type: string, format: uuid, description: 'id trong danh mục GET /skills của profile-service (không có khoá ngoại chéo schema)' }
+        required: { type: boolean, description: 'true = bắt buộc (thiếu là không đạt), false = ưu tiên (có thì cộng điểm)' }
+        minScore: { type: integer, minimum: 1, maximum: 100, description: 'Mức tối thiểu trên thang 100; bậc hiển thị <40 Cơ bản, <70 Khá, <85 Tốt, còn lại Xuất sắc' }
+    JobRequest:
+      type: object
+      required: [title]
+      description: Không có id, companyId, status, createdBy, reviewedBy/At, rejectReason; trường lạ bị bỏ qua. Chuỗi rỗng hoặc chỉ có khoảng trắng ở trường tuỳ chọn được lưu thành null.
+      properties:
+        title: { type: string, maxLength: 255, description: 'Bắt buộc, không rỗng sau khi cắt khoảng trắng', example: 'Junior Backend Developer (Java/Spring Boot)' }
+        position: { type: string, maxLength: 255, nullable: true, example: Backend Developer }
+        level: { allOf: [{ $ref: '#/components/schemas/JobLevel' }], nullable: true }
+        type: { allOf: [{ $ref: '#/components/schemas/JobType' }], nullable: true }
+        quantity: { type: integer, minimum: 1, maximum: 2147483647, nullable: true }
+        provinceCodes:
+          type: array
+          nullable: true
+          items: { type: string, maxLength: 50 }
+          example: [HA_NOI, DA_NANG]
+          description: 'Mã tỉnh/thành lấy từ GET /companies/provinces. Lưu nháp được để trống; gửi duyệt (và sửa JD APPROVED) cần ít nhất một. Mã không có trong danh mục là 400 errors.provinceCodes. Thay thế city, address, branchId (đã bỏ khỏi request).'
+        workMode: { allOf: [{ $ref: '#/components/schemas/WorkMode' }], nullable: true }
+        salaryMin: { type: integer, format: int64, minimum: 0, nullable: true, description: VND }
+        salaryMax: { type: integer, format: int64, minimum: 0, nullable: true, description: 'VND; khi có cả hai thì salaryMin <= salaryMax (lỗi ở errors.salaryMax)' }
+        description:
+          type: string
+          nullable: true
+          description: 'Nhận HTML tối giản cho phép các thẻ p, br, strong, em, ul, ol, li, a (href chỉ nhận http, https, mailto; server tự thêm rel="noopener noreferrer"). Server lọc trước khi lưu (chỉ còn thẻ rỗng hoặc khoảng trắng lưu thành null). Văn bản thuần cũ vẫn hợp lệ và giữ nguyên. Giới hạn tối đa 5.000 ký tự tính theo văn bản thuần (bỏ thẻ) và trần HTML thô 50.000 ký tự; vượt trả 400 VALIDATION_ERROR với errors.description ("Tối đa 5000 ký tự"). Ở bước gửi duyệt và sửa JD APPROVED, mô tả chỉ có thẻ rỗng bị coi là thiếu (400 VALIDATION_ERROR, errors.description: "Không được để trống").'
+        requirements:
+          type: string
+          nullable: true
+          description: 'Yêu cầu khác (văn bản tự do, hệ thống không so khớp, ví dụ tiếng Nhật N3). Nhận HTML tối giản cho phép các thẻ p, br, strong, em, ul, ol, li, a (href chỉ nhận http, https, mailto; server tự thêm rel="noopener noreferrer"). Server lọc trước khi lưu (chỉ còn thẻ rỗng hoặc khoảng trắng lưu thành null). Văn bản thuần cũ vẫn hợp lệ và giữ nguyên. Giới hạn tối đa 3.000 ký tự tính theo văn bản thuần (bỏ thẻ) và trần HTML thô 50.000 ký tự; vượt trả 400 VALIDATION_ERROR với errors.requirements ("Tối đa 3000 ký tự").'
+        benefits:
+          type: string
+          nullable: true
+          description: 'Nhận HTML tối giản cho phép các thẻ p, br, strong, em, ul, ol, li, a (href chỉ nhận http, https, mailto; server tự thêm rel="noopener noreferrer"). Server lọc trước khi lưu (chỉ còn thẻ rỗng hoặc khoảng trắng lưu thành null). Văn bản thuần cũ vẫn hợp lệ và giữ nguyên. Giới hạn tối đa 3.000 ký tự tính theo văn bản thuần (bỏ thẻ) và trần HTML thô 50.000 ký tự; vượt trả 400 VALIDATION_ERROR với errors.benefits ("Tối đa 3000 ký tự").'
+        deadline: { type: string, format: date, nullable: true, description: 'yyyy-MM-dd, ngày cuối nhận hồ sơ; >= hôm nay theo Asia/Ho_Chi_Minh, kiểm cả khi lưu nháp' }
+        skills:
+          type: array
+          nullable: true
+          maxItems: 20
+          description: 'Vắng mặt (null) = giữ nguyên kỹ năng; có mặt (kể cả []) = thay toàn bộ trong cùng transaction với thông tin chung'
+          items: { $ref: '#/components/schemas/JobSkill' }
+    JobResponse:
+      type: object
+      description: Mọi cột của jobs trừ created_by, version, kèm provinces và branchName tra từ chi nhánh nếu có. Backend không trả tên kỹ năng; frontend ghép với danh mục GET /skills.
+      properties:
+        id: { type: string, format: uuid }
+        companyId: { type: string, format: uuid }
+        title: { type: string }
+        position: { type: string, nullable: true }
+        level: { allOf: [{ $ref: '#/components/schemas/JobLevel' }], nullable: true }
+        type: { allOf: [{ $ref: '#/components/schemas/JobType' }], nullable: true }
+        quantity: { type: integer, nullable: true }
+        city: { type: string, nullable: true, description: 'Chuỗi hiển thị do hệ thống ghép từ tên các tỉnh theo thứ tự danh mục (ví dụ "Hà Nội, Đà Nẵng"); client không gửi' }
+        address: { type: string, nullable: true, description: 'Dữ liệu cũ, chỉ đọc (JD tạo trước UI-02)' }
+        provinces:
+          type: array
+          description: 'Các tỉnh/thành JD tuyển, theo thứ tự danh mục; [] khi chưa chọn'
+          items: { $ref: '#/components/schemas/Province' }
+        branchId: { type: string, format: uuid, nullable: true, description: 'Dữ liệu cũ, chỉ đọc: chi nhánh JD cũ gắn; tự về null khi sửa JD mà tỉnh mới không chứa tỉnh của chi nhánh' }
+        branchName: { type: string, nullable: true, description: 'Dữ liệu cũ, chỉ đọc: tên chi nhánh tra từ company_branch; null nếu không gắn chi nhánh' }
+        workMode: { allOf: [{ $ref: '#/components/schemas/WorkMode' }], nullable: true }
+        salaryMin: { type: integer, format: int64, nullable: true }
+        salaryMax: { type: integer, format: int64, nullable: true }
+        description:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 5.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự (vượt khi ghi trả 400 VALIDATION_ERROR, errors.description); ở bước gửi duyệt, mô tả chỉ có thẻ rỗng bị coi là thiếu.'
+        requirements:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự (vượt khi ghi trả 400 VALIDATION_ERROR, errors.requirements).'
+        benefits:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự (vượt khi ghi trả 400 VALIDATION_ERROR, errors.benefits).'
+        deadline: { type: string, format: date, nullable: true }
+        status: { $ref: '#/components/schemas/JobStatus' }
+        rejectReason: { type: string, nullable: true, description: Chỉ khác null khi status = REJECTED }
+        reviewedAt: { type: string, format: date-time, nullable: true, description: 'Lần cán bộ xử lý gần nhất (DN-07)' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        skills:
+          type: array
+          description: Sắp required trước, rồi minScore giảm dần
+          items: { $ref: '#/components/schemas/JobSkill' }
+    JobSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        level: { allOf: [{ $ref: '#/components/schemas/JobLevel' }], nullable: true }
+        status: { $ref: '#/components/schemas/JobStatus' }
+        deadline: { type: string, format: date, nullable: true }
+        updatedAt: { type: string, format: date-time }
+        requiredSkillCount: { type: integer, description: Số kỹ năng bắt buộc của JD }
+        rejectReason: { type: string, nullable: true, description: Chỉ có khi status là REJECTED }
+    JobStatusSummary:
+      type: object
+      properties:
+        total: { type: integer, format: int64 }
+        byStatus:
+          type: object
+          description: Đủ 5 khoá trạng thái, giá trị 0 vẫn có mặt
+          properties:
+            DRAFT: { type: integer, format: int64 }
+            PENDING: { type: integer, format: int64 }
+            APPROVED: { type: integer, format: int64 }
+            REJECTED: { type: integer, format: int64 }
+            CLOSED: { type: integer, format: int64 }
+        expiringSoon: { type: integer, format: int64, description: Số JD APPROVED hết hạn trong 7 ngày tới }
+    JobSummaryPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/JobSummary' } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, description: Bắt đầu từ 1 }
+        size: { type: integer }
+    PublicCompanySummary:
+      type: object
+      description: Thông tin công ty đi kèm một tin tuyển dụng công khai.
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        logoUrl: { type: string, nullable: true }
+        industry: { type: string, nullable: true }
+        size: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+    PublicCompanyItem:
+      type: object
+      description: Một dòng trong GET /public/companies.
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        logoUrl: { type: string, nullable: true }
+        industry: { type: string, nullable: true }
+        size: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        openJobs: { type: integer, format: int64, description: Số tin đang hiện với ứng viên }
+    PublicCompanyDetail:
+      type: object
+      description: 'GET /public/companies/{id}: hồ sơ công khai, không có taxCode, status hay tài khoản HR.'
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        logoUrl: { type: string, nullable: true }
+        industry: { type: string, nullable: true }
+        size: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        website: { type: string, nullable: true }
+        description:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự.'
+        openJobs: { type: integer, format: int64 }
+    PublicJobItem:
+      type: object
+      description: Một dòng trong GET /public/jobs.
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        level: { allOf: [{ $ref: '#/components/schemas/JobLevel' }], nullable: true }
+        type: { allOf: [{ $ref: '#/components/schemas/JobType' }], nullable: true }
+        workMode: { allOf: [{ $ref: '#/components/schemas/WorkMode' }], nullable: true }
+        city: { type: string, nullable: true }
+        salaryMin: { type: integer, format: int64, nullable: true }
+        salaryMax: { type: integer, format: int64, nullable: true }
+        deadline: { type: string, format: date, nullable: true }
+        createdAt: { type: string, format: date-time, description: Thời điểm HR tạo JD; cũng là khoá sắp xếp của sort=newest }
+        skills:
+          type: array
+          description: Sắp required trước, rồi minScore giảm dần; không có tên kỹ năng
+          items: { $ref: '#/components/schemas/JobSkill' }
+        company: { $ref: '#/components/schemas/PublicCompanySummary' }
+        matchScore: { type: integer, minimum: 0, maximum: 100, nullable: true, description: "Điểm khớp 0–100 với ứng viên đăng nhập (công thức docs/matching.md); vắng với khách, vai trò khác hoặc khi không tính được." }
+    PublicJobPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PublicJobItem' } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, description: Bắt đầu từ 1 }
+        size: { type: integer }
+    PublicJobDetail:
+      type: object
+      description: Không có status, rejectReason, reviewedBy, reviewedAt, createdBy.
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        position: { type: string, nullable: true }
+        level: { allOf: [{ $ref: '#/components/schemas/JobLevel' }], nullable: true }
+        type: { allOf: [{ $ref: '#/components/schemas/JobType' }], nullable: true }
+        quantity: { type: integer, nullable: true }
+        city: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        workMode: { allOf: [{ $ref: '#/components/schemas/WorkMode' }], nullable: true }
+        salaryMin: { type: integer, format: int64, nullable: true }
+        salaryMax: { type: integer, format: int64, nullable: true }
+        description:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 5.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự.'
+        requirements:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự.'
+        benefits:
+          type: string
+          nullable: true
+          description: 'HTML tối giản đã được server lọc (cho phép p, br, strong, em, ul, ol, li, a với href chỉ http/https/mailto và rel="noopener noreferrer") hoặc văn bản thuần cũ giữ nguyên. Giới hạn 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự.'
+        deadline: { type: string, format: date, nullable: true }
+        createdAt: { type: string, format: date-time }
+        skills:
+          type: array
+          description: Sắp required trước, rồi minScore giảm dần; không có tên kỹ năng
+          items: { $ref: '#/components/schemas/JobSkill' }
+        company: { $ref: '#/components/schemas/PublicCompanySummary' }
+    StaffJobItem:
+      type: object
+      description: Một dòng trong GET /staff/jobs; không bao giờ là JD nháp.
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        level: { allOf: [{ $ref: '#/components/schemas/JobLevel' }], nullable: true }
+        status: { $ref: '#/components/schemas/JobStatus' }
+        deadline: { type: string, format: date, nullable: true }
+        submittedAt: { type: string, format: date-time, description: 'updatedAt của JD (với PENDING là lúc gửi duyệt)' }
+        reviewedAt: { type: string, format: date-time, nullable: true, description: Lần cán bộ xử lý gần nhất }
+        requiredSkillCount: { type: integer, description: Số kỹ năng bắt buộc của JD }
+        rejectReason: { type: string, nullable: true, description: Chỉ khác null khi status = REJECTED }
+        companyId: { type: string, format: uuid }
+        companyName: { type: string, nullable: true }
+        companyStatus: { allOf: [{ $ref: '#/components/schemas/CompanyStatus' }], nullable: true, description: LOCKED = công ty đang bị khoá (DN-07) }
+    StaffJobPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/StaffJobItem' } }
+        total: { type: integer, format: int64 }
+        page: { type: integer, description: Bắt đầu từ 1 }
+        size: { type: integer }
+    StaffJobSummary:
+      type: object
+      properties:
+        total: { type: integer, format: int64, description: Tổng JD không tính DRAFT }
+        byStatus:
+          type: object
+          description: Đủ 4 khoá, giá trị 0 vẫn có mặt; không có DRAFT
+          properties:
+            PENDING: { type: integer, format: int64 }
+            APPROVED: { type: integer, format: int64 }
+            REJECTED: { type: integer, format: int64 }
+            CLOSED: { type: integer, format: int64 }
+    StaffJobDetail:
+      type: object
+      description: 'Nội dung JD như HR thấy (lồng trong job, gồm status / rejectReason / reviewedAt) cộng công ty và người xử lý gần nhất.'
+      properties:
+        job: { $ref: '#/components/schemas/JobResponse' }
+        reviewedBy:
+          type: string
+          format: uuid
+          nullable: true
+          description: userId của cán bộ xử lý gần nhất (duyệt, trả lại hoặc đóng); null khi chưa ai xử lý. Tên cán bộ xem ở lịch sử công ty.
+        company:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            status: { $ref: '#/components/schemas/CompanyStatus' }
+            industry: { type: string, nullable: true }
+            size: { type: string, nullable: true }
+            city: { type: string, nullable: true }
+            logoUrl: { type: string, nullable: true }
+    MatchSkill:
+      type: object
+      required: [skill, required, minScore, candidateScore]
+      properties:
+        skill: { type: string, description: Tên kỹ năng trong danh mục (không còn trong danh mục thì là skillId) }
+        required: { type: boolean }
+        minScore: { type: number }
+        candidateScore: { type: number, description: verified_score của ứng viên; 0 khi chưa có }
+    MatchResponse:
+      type: object
+      description: Điểm khớp ứng viên với JD (DN-06), đúng hợp đồng Match của ut02-openapi.yaml. Công thức ở docs/matching.md.
+      required: [score, belowMinimum, met, missing]
+      properties:
+        score: { type: number, minimum: 0, maximum: 100, description: "Số nguyên (làm tròn 0,5 lên)" }
+        belowMinimum: { type: boolean, description: true khi có kỹ năng bắt buộc với điểm dưới 50% min_score }
+        met: { type: array, items: { $ref: '#/components/schemas/MatchSkill' }, description: Kỹ năng đạt (điểm >= min_score) }
+        missing: { type: array, items: { $ref: '#/components/schemas/MatchSkill' }, description: Kỹ năng thiếu (điểm < min_score) }
+    JobMatchItem:
+      type: object
+      description: Một JD trong danh sách xếp hạng theo điểm khớp (AI-01).
+      required: [jobId, title, company, score, belowMinimum, met, missing, fingerprint]
+      properties:
+        jobId: { type: string, format: uuid }
+        title: { type: string }
+        city: { type: string, nullable: true }
+        workMode: { type: string, nullable: true }
+        deadline: { type: string, format: date, nullable: true }
+        company: { $ref: '#/components/schemas/PublicCompanySummary' }
+        score: { type: integer, minimum: 0, maximum: 100 }
+        belowMinimum: { type: boolean }
+        met: { type: array, items: { $ref: '#/components/schemas/MatchSkill' } }
+        missing: { type: array, items: { $ref: '#/components/schemas/MatchSkill' } }
+        fingerprint: { type: string, description: 32 ký tự hex; đổi khi kỹ năng JD hoặc điểm đã xác thực của ứng viên đổi }
+    JobApplicationContext:
+      type: object
+      description: Khớp record JobApplicationContext của recruitment-service (UT-01). recruitment tự chặn nộp hồ sơ khi status khác APPROVED, deadline không sau hiện tại hoặc companyLocked.
+      properties:
+        jobId: { type: string, format: uuid }
+        companyId: { type: string, format: uuid }
+        jobTitle: { type: string, example: Thực tập sinh Tester }
+        companyName: { type: string, example: Công ty A }
+        status: { $ref: '#/components/schemas/JobStatus' }
+        deadline: { type: string, format: date-time, example: '2027-01-01T00:00:00+07:00', description: '00:00 ngày kế tiếp ngày hạn nộp, giờ Việt Nam; JD chưa có hạn nộp trả createdAt' }
+        companyLocked: { type: boolean }
+        hrEmails: { type: array, items: { type: string, format: email }, example: ['hr1@rikkeijobs.test'] }
+    JobSkills:
+      type: object
+      description: Kỹ năng yêu cầu của một JD APPROVED hoặc CLOSED, cho phân tích khoảng thiếu của learning-service (DT-01). Khớp record JobSkillsResponse.
+      properties:
+        jobId: { type: string, format: uuid }
+        title: { type: string, example: Fresher Java (mẫu DN-06) }
+        status: { type: string, example: APPROVED, description: 'APPROVED hoặc CLOSED' }
+        skills:
+          type: array
+          items:
+            type: object
+            properties:
+              skillId: { type: string, format: uuid, description: 'skills.id của profile-service' }
+              required: { type: boolean, description: 'true = bắt buộc, false = ưu tiên' }
+              minScore: { type: integer, minimum: 1, maximum: 100 }
+          example:
+            - { skillId: '00000000-0000-0000-0001-000000000001', required: true, minScore: 70 }
+            - { skillId: '00000000-0000-0000-0001-000000000003', required: true, minScore: 50 }
+            - { skillId: '00000000-0000-0000-0001-000000000004', required: false, minScore: 60 }
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+          description: BAD_REQUEST, VALIDATION_ERROR, UNAUTHORIZED, ACCOUNT_DISABLED (401, HR bị cán bộ khoá hoặc công ty của HR LOCKED), INVALID_SERVICE_KEY (401, /internal/**), FORBIDDEN, MUST_CHANGE_PASSWORD, COMPANY_LOCKED (403, tạo HR cho công ty bị khoá; nhánh ghi của HR còn giữ làm lớp phòng thủ thứ hai), NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, JOB_NOT_EDITABLE (409, sửa JD đang PENDING hoặc CLOSED), INVALID_JOB_STATUS (409, gửi duyệt, đóng, duyệt, trả lại sai trạng thái), JOB_EXPIRED (409, cán bộ duyệt JD đã quá hạn nộp), UNSUPPORTED_MEDIA_TYPE, FILE_TOO_LARGE, INVALID_FILE_TYPE, EXTERNAL_UNAVAILABLE, INTERNAL_ERROR
+        message: { type: string }
+        errors: { description: Map field -> thông báo khi VALIDATION_ERROR, type: object, additionalProperties: { type: string } }

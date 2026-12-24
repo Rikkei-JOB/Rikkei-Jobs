@@ -1,0 +1,13 @@
+$kind: http-request
+order: 9000
+method: GET
+url: "{{baseUrl}}/profiles/me/internships"
+auth:
+  type: bearer
+  credentials:
+    token: "{{candidate2Token}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Candidate2 has no internships", () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.eql([]); });

@@ -1,0 +1,16 @@
+$kind: http-request
+order: 3000
+method: GET
+url: "{{baseUrl}}/profiles/me/portfolio"
+
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Exactly one IOC project", () => {
+        pm.response.to.have.status(200);
+        const ioc = pm.response.json().filter(p => p.source === "IOC");
+        pm.expect(ioc.length).to.eql(1);
+        pm.expect(ioc[0].name).to.eql("Hệ thống đặt lịch phòng họp");
+        pm.collectionVariables.set("projectId", ioc[0].id);
+      });

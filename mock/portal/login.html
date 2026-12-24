@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Đăng nhập – Campus LMS</title>
+  <link href="/lms-demo/portal.css" rel="stylesheet">
+  <script defer src="/lms-demo/portal.js"></script>
+</head>
+<body>
+  <header><div class="brand">
+    <svg aria-hidden="true" viewBox="0 0 36 36" width="38" height="38" fill="none">
+      <rect width="36" height="36" rx="10" fill="#B4232D"/>
+      <path d="m5 14 13-6 13 6-13 6zM10 17v7q8 6 16 0v-7m4-2v8" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+    </svg>
+    <span>Campus LMS</span>
+  </div>
+  </header>
+  <main>
+    <div class="intro">
+      <p class="kicker">CỔNG HỌC TẬP</p>
+      <h1>Một lần đăng nhập,<br>kết nối hai hệ thống.</h1>
+      <p>Sau khi xác thực, bạn sẽ tự động quay lại Rikkei Jobs để tiếp tục công việc.</p>
+      <svg class="campus" aria-hidden="true" viewBox="0 0 430 168" fill="none" stroke-linejoin="round" stroke-linecap="round">
+        <circle cx="230" cy="108" r="103" fill="#FCE7E9"/>
+        <path d="M27 156H407" stroke="#CBD5E1" stroke-width="2"/>
+        <g fill="white" stroke="#8B9CAF" stroke-width="2">
+          <path d="M64 155V88h285v67z"/><path d="M52 88l19-18h275l16 18z" fill="#DFE6EF"/>
+          <path d="M142 155V66h133v89z"/><path d="M132 67l76-45 77 45z" fill="#fff"/>
+          <path d="M137 72h142M132 148h153M126 155h165M208 22V5"/>
+        </g>
+        <path d="M209 5h28l-5 6 5 6h-28zM192 148v-30a16 16 0 0 1 32 0v30" fill="#B4232D"/>
+        <path d="M156 82v56m16-56v56m72-56v56m16-56v56" stroke="#D5DEE9" stroke-width="8"/>
+        <path d="M78 103h54m-54 15h54m-54 15h54m156-30h54m-54 15h54m-54 15h54" stroke="#91A4BA" stroke-width="7" stroke-dasharray="1 16"/>
+        <circle cx="208" cy="49" r="10" stroke="#B4232D" stroke-width="2"/><path d="M208 43v6l4 3" stroke="#B4232D" stroke-width="2"/>
+        <path d="M29 129Q44 54 59 129Q57 146 44 146T29 129M363 126Q380 38 397 126Q396 144 380 144T363 126" fill="#B9D9CD"/>
+        <path d="M44 125v30m336-36v36" stroke="#658D81" stroke-width="2"/>
+      </svg>
+    </div>
+    <section aria-labelledby="title">
+      <p class="destination">Tiếp tục đến <strong>Rikkei Jobs</strong></p>
+      <h2 id="title">Đăng nhập LMS</h2>
+      <p class="account-help" id="account-help">Dùng tài khoản riêng do Rikkei Jobs cấp cho Campus LMS. Không nhập mật khẩu LMS của trường.</p>
+      <p id="status" role="status">Đang kiểm tra phiên…</p>
+      <div id="error" role="alert" hidden></div>
+      <form id="login" method="post" autocomplete="off" novalidate hidden>
+        <label for="account">Email hoặc mã LMS</label>
+        <input id="account" autocapitalize="none" spellcheck="false" placeholder="Nhập email hoặc mã LMS" maxlength="100" required aria-describedby="account-error">
+        <p class="error" id="account-error" hidden></p>
+        <label for="password">Mật khẩu</label>
+        <div class="password">
+          <input id="password" type="password" autocomplete="off" maxlength="72" required aria-describedby="account-help password-error">
+          <button type="button" id="reveal" aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button>
+        </div>
+        <p class="error" id="password-error" hidden></p>
+        <label class="remember"><input type="checkbox" id="remember"> Giữ phiên LMS 15 phút trên máy này</label>
+        <button type="submit" class="primary">Đăng nhập và tiếp tục</button>
+      </form>
+      <div id="existing" hidden>
+        <div class="identity"><strong id="name"></strong><span id="email"></span></div>
+        <button id="continue" class="primary">Tiếp tục với tài khoản này</button>
+        <button id="change" class="secondary">Đăng xuất LMS và đổi tài khoản</button>
+      </div>
+      <button class="secondary" id="retry" hidden>Thử lại</button>
+      <a id="cancel" hidden>← Quay lại Rikkei Jobs</a>
+      <noscript>Hãy bật JavaScript để sử dụng đăng nhập một lần.</noscript>
+    </section>
+  </main>
+</body>
+</html>

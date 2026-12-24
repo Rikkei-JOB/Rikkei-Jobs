@@ -1,0 +1,271 @@
+# Rikkei Jobs mock - goi thu bang IntelliJ (mui ten xanh) hoac VS Code + REST Client (Send Request)
+# Truoc khi chay: cd mock && npm start  (mock o http://localhost:9000)
+# Nen goi "Reset" (cuoi file) truoc moi lan demo.
+
+# JD/CV: chay npm run --silent token trong mock/ voi JWT_SECRET giong server, dan token vao day.
+@candidateToken = DAN_JWT_CANDIDATE_VAO_DAY
+@jdInternalKey = dev-internal-key
+
+############################## KHOA DICH VU ##############################
+
+### Ca 1 - Khong co khoa -> 401 INVALID_SERVICE_KEY
+GET http://localhost:9000/lms/students/lms-sv-001
+
+### Ca 2 - Sai khoa -> 401 INVALID_SERVICE_KEY
+GET http://localhost:9000/lms/students/lms-sv-001
+X-Service-Key: sai-key
+
+############################## LMS - SSO ##############################
+
+### 1. Cap ve cho candidate1 -> 201 {ticket, issuedAt}
+POST http://localhost:9000/lms/sso/tickets
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"lmsUserId": "lms-sv-001"}
+
+### 2. Doi ve lay thong tin -> 200 Nguyen Van An, CANDIDATE
+# Dan gia tri "ticket" nhan duoc o request 1 vao body. Goi lai lan 2 voi cung ve -> van 200 (backend tu chan).
+POST http://localhost:9000/lms/sso/verify
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"ticket": "DAN_VE_O_REQUEST_1_VAO_DAY"}
+
+### 1. Loi - user khong ton tai -> 404
+POST http://localhost:9000/lms/sso/tickets
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"lmsUserId": "lms-sv-999"}
+
+### 2. Loi - ve bia -> 404
+POST http://localhost:9000/lms/sso/verify
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"ticket": "abc123"}
+
+############################## LMS - HO SO, DIEM ##############################
+
+### 3. Ho so candidate1 -> 200
+GET http://localhost:9000/lms/students/lms-sv-001
+X-Service-Key: dev-key
+
+### 3. Ho so candidate2 -> 200
+GET http://localhost:9000/lms/students/lms-sv-002
+X-Service-Key: dev-key
+
+### 3. Ho so candidate3 -> 200
+GET http://localhost:9000/lms/students/lms-sv-003
+X-Service-Key: dev-key
+
+### 3. Loi - mentor khong phai CANDIDATE -> 404
+GET http://localhost:9000/lms/students/lms-mt-001
+X-Service-Key: dev-key
+
+### 4. Ket qua mon candidate1 -> 200 (5 mon)
+GET http://localhost:9000/lms/students/lms-sv-001/results
+X-Service-Key: dev-key
+
+### 4. Ket qua mon candidate2 -> 200 (4 mon)
+GET http://localhost:9000/lms/students/lms-sv-002/results
+X-Service-Key: dev-key
+
+### 4. Ket qua mon candidate3 -> 200 (3 mon)
+GET http://localhost:9000/lms/students/lms-sv-003/results
+X-Service-Key: dev-key
+
+############################## LMS - KHOA HOC, GHI DANH ##############################
+
+### 5. Tat ca khoa hoc -> 200 (6 khoa)
+GET http://localhost:9000/lms/courses
+X-Service-Key: dev-key
+
+### 5. Loc theo ky nang JAVA -> 200 (1 khoa)
+GET http://localhost:9000/lms/courses?skill=JAVA
+X-Service-Key: dev-key
+
+### 6. Ghi danh candidate3 vao Java nang cao -> 201 status ENROLLED
+POST http://localhost:9000/lms/enrollments
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"lmsUserId": "lms-sv-003", "courseId": "LMS-C-JAVA-02"}
+
+### 6. Loi - ghi danh lai cung khoa -> 409 ALREADY_ENROLLED
+POST http://localhost:9000/lms/enrollments
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"lmsUserId": "lms-sv-003", "courseId": "LMS-C-JAVA-02"}
+
+### 6. Loi - khoa hoc khong ton tai -> 404
+POST http://localhost:9000/lms/enrollments
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"lmsUserId": "lms-sv-003", "courseId": "LMS-C-KHONG-CO"}
+
+### 7. Danh sach ghi danh cua candidate3 -> 200
+GET http://localhost:9000/lms/enrollments/lms-sv-003
+X-Service-Key: dev-key
+
+############################## KHAO THI ##############################
+
+### 8. Diem thi candidate1 -> 200
+GET http://localhost:9000/exam/students/lms-sv-001/results
+X-Service-Key: dev-key
+
+### 8. Diem thi candidate2 -> 200
+GET http://localhost:9000/exam/students/lms-sv-002/results
+X-Service-Key: dev-key
+
+### 8. Diem thi candidate3 -> 200
+GET http://localhost:9000/exam/students/lms-sv-003/results
+X-Service-Key: dev-key
+
+############################## LMS-PM ##############################
+
+### 9. Thuc tap candidate1 -> 200 (1 dot, 3 task)
+GET http://localhost:9000/pm/students/lms-sv-001/internships
+X-Service-Key: dev-key
+
+### 9. Thuc tap candidate2 -> 200 []
+GET http://localhost:9000/pm/students/lms-sv-002/internships
+X-Service-Key: dev-key
+
+### 9. Thuc tap candidate3 -> 200 []
+GET http://localhost:9000/pm/students/lms-sv-003/internships
+X-Service-Key: dev-key
+
+### 10. Them candidate3 vao dot 12/2026 -> 201 {batchId, lmsUserId, addedAt}
+POST http://localhost:9000/pm/batches/IOC-JB-2026-12/members
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"lmsUserId": "lms-sv-003"}
+
+### 10. Loi - them lai -> 409 ALREADY_MEMBER
+POST http://localhost:9000/pm/batches/IOC-JB-2026-12/members
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"lmsUserId": "lms-sv-003"}
+
+### 10. Loi - dot khong ton tai -> 404
+POST http://localhost:9000/pm/batches/IOC-KHONG-CO/members
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"lmsUserId": "lms-sv-003"}
+
+############################## RIKKEI MEET ##############################
+
+### 11. Tao phong hop -> 201 {roomId, roomUrl, title, startAt, endAt}
+POST http://localhost:9000/meet/rooms
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"title": "Phong van candidate1", "startAt": "2026-11-12T09:00:00+07:00", "endAt": "2026-11-12T10:00:00+07:00"}
+
+### 11. Loi - thieu truong -> 400 VALIDATION_ERROR
+POST http://localhost:9000/meet/rooms
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"title": "Thieu thoi gian"}
+
+############################## LOI CHUNG ##############################
+
+### Sai duong dan (co khoa) -> 404 ROUTE_NOT_FOUND
+GET http://localhost:9000/lms/abc
+X-Service-Key: dev-key
+
+### Body JSON hong -> 400 INVALID_JSON
+POST http://localhost:9000/lms/sso/verify
+X-Service-Key: dev-key
+Content-Type: application/json
+
+{"ticket": 
+
+############################## CONG CU TEST (khong can khoa) ##############################
+
+### Nhat ky 100 request gan nhat -> 200, kiem hasKey
+GET http://localhost:9000/mock/requests
+
+### Nap lai data.json -> 200 {"ok": true}
+# Sua diem trong data.json, goi request nay, roi goi lai request 4 de thay diem moi
+POST http://localhost:9000/mock/reload
+
+### Chuyen ghi danh candidate3 sang hoan thanh -> 200 (can chay request 6 truoc)
+PATCH http://localhost:9000/mock/enrollments
+Content-Type: application/json
+
+{"lmsUserId": "lms-sv-003", "courseId": "LMS-C-JAVA-02", "progress": 100, "score": 8, "status": "COMPLETED"}
+
+### Reset ve, ghi danh, thanh vien dot, phong hop, nhat ky -> 200 {"ok": true}
+POST http://localhost:9000/mock/reset
+
+############################## UT-01 - JD / CV DUNG CHUNG ##############################
+
+### JD du dieu kien -> 200 context (khong tang job_views)
+GET http://localhost:9000/internal/jobs/10000000-0000-0000-0000-000000000001/application-context
+X-Internal-Key: {{jdInternalKey}}
+
+### JD chua duyet -> 200 context PENDING; recruitment phai tu choi ung tuyen
+GET http://localhost:9000/internal/jobs/10000000-0000-0000-0000-000000000002/application-context
+X-Internal-Key: {{jdInternalKey}}
+
+### JD het han -> 200 context co deadline cu
+GET http://localhost:9000/internal/jobs/10000000-0000-0000-0000-000000000003/application-context
+X-Internal-Key: {{jdInternalKey}}
+
+### Cong ty bi khoa -> 200 context companyLocked=true
+GET http://localhost:9000/internal/jobs/10000000-0000-0000-0000-000000000004/application-context
+X-Internal-Key: {{jdInternalKey}}
+
+### JD khong ton tai -> 404 NOT_FOUND
+GET http://localhost:9000/internal/jobs/90000000-0000-0000-0000-000000000009/application-context
+X-Internal-Key: {{jdInternalKey}}
+
+### Thieu internal key -> 401 INVALID_INTERNAL_KEY
+GET http://localhost:9000/internal/jobs/10000000-0000-0000-0000-000000000001/application-context
+
+### Sai internal key -> 401 INVALID_INTERNAL_KEY
+GET http://localhost:9000/internal/jobs/10000000-0000-0000-0000-000000000001/application-context
+X-Internal-Key: wrong-key
+
+### Danh sach CV cua sub trong token -> 200 mang {id,name,targetPosition}
+GET http://localhost:9000/profile/cvs
+Authorization: Bearer {{candidateToken}}
+
+### PDF CV cua minh -> 200 application/pdf
+GET http://localhost:9000/profile/cvs/40000000-0000-0000-0000-000000000001/pdf
+Authorization: Bearer {{candidateToken}}
+Accept: application/pdf
+
+### PDF CV nguoi khac -> 403 FORBIDDEN (dung token owner ket thuc 0001)
+GET http://localhost:9000/profile/cvs/40000000-0000-0000-0000-000000000003/pdf
+Authorization: Bearer {{candidateToken}}
+
+### CV khong ton tai -> 404 NOT_FOUND
+GET http://localhost:9000/profile/cvs/90000000-0000-0000-0000-000000000009/pdf
+Authorization: Bearer {{candidateToken}}
+
+### ID CV sai dinh dang -> 400 VALIDATION_ERROR
+GET http://localhost:9000/profile/cvs/not-a-uuid/pdf
+Authorization: Bearer {{candidateToken}}
+
+### Thieu JWT -> 401 UNAUTHORIZED (server phai co JWT_SECRET)
+GET http://localhost:9000/profile/cvs
+
+### Alias frontend dev -> 200
+GET http://localhost:9000/api/v1/profile/cvs
+Authorization: Bearer {{candidateToken}}
+
+### CORS frontend CV -> 204, cho phep Authorization va Content-Type
+OPTIONS http://localhost:9000/profile/cvs
+Origin: http://localhost:3000
+Access-Control-Request-Method: GET
+Access-Control-Request-Headers: authorization,content-type

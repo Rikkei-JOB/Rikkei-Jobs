@@ -1,0 +1,17 @@
+$kind: http-request
+order: 2000
+method: GET
+url: "{{baseUrl}}/profiles/me/internships"
+
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Candidate1 has one period, three accepted tasks and score 8.5", () => {
+        pm.response.to.have.status(200);
+        const rows = pm.response.json();
+        pm.expect(rows.length).to.eql(1);
+        pm.expect(rows[0].acceptedTaskCount).to.eql(3);
+        pm.expect(rows[0].finalScore).to.eql(8.5);
+        pm.collectionVariables.set("periodId", rows[0].id);
+      });

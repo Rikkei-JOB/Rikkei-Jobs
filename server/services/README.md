@@ -1,5 +1,10 @@
 # Backend services
 
+The team keeps backend code in `server/` and frontend code in `web/`.
+Create feature branches from `test` and target pull requests at `test`,
+with titles such as `[NT-01] Add login`. See the shared
+[repository conventions](../../docs/conventions.md#1-repository-phân-công-và-git).
+
 All eight business services use the same package layout. The API gateway is
 a separate module at `server/api-gateway/`.
 
@@ -71,6 +76,21 @@ java -jar services/profile-service/target/profile-service-1.0.0-SNAPSHOT.jar
 ```
 
 ## Docker
+
+To start the full local backend (gateway, eight services, LMS mock and required
+infrastructure), run from the repository root:
+
+```sh
+docker compose up -d --build
+docker compose ps
+```
+
+The root `compose.yaml` configures container DNS, startup health checks and named
+volumes for company logos and recruitment CV snapshots. It uses project name
+`infra` to preserve the existing infrastructure container and volume names.
+Frontend runs separately on the host. See the root README for local credentials,
+logs, shutdown and environment settings. This is a development stack with the
+`dev` Spring profile enabled by default.
 
 Run from the repository root. The build context must be `server/` so Maven
 can resolve the parent POM and common-observability module:

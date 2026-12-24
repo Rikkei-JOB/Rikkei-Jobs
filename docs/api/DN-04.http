@@ -1,0 +1,174 @@
+# DN-04 - request mau (IntelliJ HTTP Client hoac VS Code REST Client).
+# Chay truoc: Postgres, mock (cong 9000), identity (profile dev),
+# profile-service (profile dev + PROFILE_DEMO_DATA_ENABLED=true),
+# company-service (profile dev), gateway (8080).
+# BAT BUOC: INTERNAL_SERVICE_KEY=dev-internal-key giong nhau o company va profile
+# (neu khong sort=match hoac /jobs/{id}/match/me tra 503 EXTERNAL_UNAVAILABLE).
+# Xem docs/api/DN-04-job-board.md muc "Cach chay" va docs/api/company-openapi.yaml.
+
+@gw = http://localhost:8080/api/v1
+@jd12 = 00000000-0000-0000-0003-000000000012
+@jd13 = 00000000-0000-0000-0003-000000000013
+@jd14 = 00000000-0000-0000-0003-000000000014
+@jdExpired = 00000000-0000-0000-0003-000000000010
+@jdLockedCompany = 00000000-0000-0000-0003-000000000011
+@JAVA = 00000000-0000-0000-0001-000000000001
+@SQL = 00000000-0000-0000-0001-000000000003
+@REACTJS = 00000000-0000-0000-0001-000000000009
+
+############################## 1. Token ##############################
+
+### 1a. Xin ve SSO cho ung vien candidate1 (lms-sv-001, chi dev) -> 200 {ticket, issuedAt}
+# @name c1Ticket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-sv-001" }
+
+### 1b. Doi ve lay token ung vien candidate1 (trong 60 giay, dung mot lan) -> 200 {accessToken, user}
+# @name c1Sso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{c1Ticket.response.body.ticket}}" }
+
+### 1c. (Tuy chon) Xin ve SSO cho staff1 (lms-st-001, chi dev) -> 200 {ticket, issuedAt}
+# @name staffTicket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-st-001" }
+
+### 1d. (Tuy chon) Doi ve lay token STAFF -> 200 {accessToken, user}
+# @name staffSso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{staffTicket.response.body.ticket}}" }
+
+############################## 2. Khach (khong Authorization) ##############################
+
+### 2a. Danh sach viec lam cho khach -> 200 (khong co matchScore o moi item; khong hien JD10 het han va JD11 cong ty khoa)
+# @name guestJobs
+GET {{gw}}/public/jobs
+
+### 2b. Loc theo vi tri (position=Java) -> 200 (khop mot phan, khong phan biet hoa thuong; JD khong ghi vi tri bi loai)
+# @name guestJobsByPosition
+GET {{gw}}/public/jobs?position=Java
+
+### 2c. Loc theo ky nang (skillIds=JAVA,SQL) -> 200 (JD co it nhat mot ky nang bat buoc hoac uu tien trong danh sach)
+# @name guestJobsBySkills
+GET {{gw}}/public/jobs?skillIds={{JAVA}},{{SQL}}
+
+### 2d. Loc theo ky nang ReactJS (skillIds=REACTJS) -> 200 (gom JD13 va JD14)
+# @name guestJobsByReactSkill
+GET {{gw}}/public/jobs?skillIds={{REACTJS}}
+
+### 2e. Loc theo thanh pho Da Nang (ma hoa URL cho ky tu co dau) -> 200 (gom JD13 va JD16)
+# @name guestJobsByCity
+GET {{gw}}/public/jobs?city=%C4%90%C3%A0%20N%E1%BA%B5ng
+
+### 2f. Loc ket hop cap bac va hinh thuc (level=JUNIOR&workMode=REMOTE) -> 200 (gom JD13)
+# @name guestJobsLevelWorkMode
+GET {{gw}}/public/jobs?level=JUNIOR&workMode=REMOTE
+
+### 2g. Loc theo khoang luong giao nhau (salaryFrom=20000000&salaryTo=30000000) -> 200 (JD khong ghi luong bi loai)
+# @name guestJobsBySalaryRange
+GET {{gw}}/public/jobs?salaryFrom=20000000&salaryTo=30000000
+
+### 2h. Sap xep theo luong (sort=salary) -> 200 (khong co matchScore)
+# @name guestJobsSortSalary
+GET {{gw}}/public/jobs?sort=salary
+
+### 2i. Khach chon sort=match -> 200 (coi nhu newest, khong co matchScore)
+# @name guestJobsSortMatch
+GET {{gw}}/public/jobs?sort=match
+
+### 2j. Tham so sort khong hop le (sort=abc) -> 400 BAD_REQUEST
+# @name guestJobsInvalidSort
+GET {{gw}}/public/jobs?sort=abc
+
+### 2k. Tham so phan trang khong hop le (page=0) -> 400 BAD_REQUEST
+# @name guestJobsInvalidPage
+GET {{gw}}/public/jobs?page=0
+
+############################## 3. Ung vien c1Sso (co Authorization) ##############################
+
+### 3a. Danh sach viec lam cho ung vien c1 -> 200 (moi item co matchScore 0-100)
+# @name candidateJobs
+GET {{gw}}/public/jobs
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 3b. Ung vien sap xep phu hop nhat (sort=match) -> 200 (thu tu giam dan theo matchScore; hoa diem thi moi nhat truoc)
+# @name candidateJobsSortMatch
+GET {{gw}}/public/jobs?sort=match
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 3c. Ung vien loc ket hop va sap xep (position=Java&skillIds=JAVA&sort=match) -> 200 (ket hop AND va sap theo matchScore)
+# @name candidateJobsCombined
+GET {{gw}}/public/jobs?position=Java&skillIds={{JAVA}}&sort=match
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 3d. Ung vien xem chi tiet diem khop DN-06 cho JD12 -> 200 (score, belowMinimum, danh sach ky nang dat/thieu)
+# @name candidateJd12Match
+GET {{gw}}/jobs/{{jd12}}/match/me
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 3e. Ung vien xem chi tiet diem khop DN-06 cho JD13 va so sanh voi JD12 -> 200 (ky nang dat/thieu cua JD13)
+# @name candidateJd13Match
+GET {{gw}}/jobs/{{jd13}}/match/me
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 3f. Ung vien xem chi tiet diem khop DN-06 cho JD14 (Frontend ReactJS) -> 200 (ky nang dat/thieu cua JD14)
+# @name candidateJd14Match
+GET {{gw}}/jobs/{{jd14}}/match/me
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 3g. (Tuy chon) STAFF goi sort=match -> 200 (vai tro khac ung vien: coi nhu newest, khong co matchScore)
+# @name staffJobsSortMatch
+GET {{gw}}/public/jobs?sort=match
+Authorization: Bearer {{staffSso.response.body.accessToken}}
+
+############################## 4. Chi tiet va luot xem ##############################
+# Kiem tra luot xem trong Postgres sau khi chay nhom 4:
+#   select job_id, user_id, viewed_at from company.job_views order by viewed_at desc limit 10;
+# Chi 4a (khach, user_id NULL) va 4b (ung vien, user_id = id cua candidate1) tao dong moi trong company.job_views.
+# Cac request 4c (track=false), 4d (400), 4e/4f/4g (404) va danh sach /public/jobs KHONG tao dong nao.
+
+### 4a. Khach xem chi tiet JD12 (mac dinh track=true) -> 200 (ghi 1 luot xem vao company.job_views, user_id = NULL)
+# @name guestJobDetailTracked
+GET {{gw}}/public/jobs/{{jd12}}
+
+### 4b. Ung vien c1 xem chi tiet JD12 (mac dinh track=true) -> 200 (ghi 1 luot xem vao company.job_views, co user_id)
+# @name candidateJobDetailTracked
+GET {{gw}}/public/jobs/{{jd12}}
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 4c. Xem chi tiet voi track=false (xem nhanh / prefetch) -> 200 (KHONG ghi luot xem)
+# @name candidateJobDetailNoTrack
+GET {{gw}}/public/jobs/{{jd12}}?track=false
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 4d. Tham so track khong hop le (track=abc) -> 400 BAD_REQUEST (KHONG ghi luot xem)
+# @name jobDetailInvalidTrack
+GET {{gw}}/public/jobs/{{jd12}}?track=abc
+
+### 4e. Chi tiet JD10 da het han -> 404 NOT_FOUND (KHONG ghi luot xem)
+# @name jobDetailExpired
+GET {{gw}}/public/jobs/{{jdExpired}}
+
+### 4f. Chi tiet JD11 cua cong ty C bi khoa -> 404 NOT_FOUND (KHONG ghi luot xem)
+# @name jobDetailLockedCompany
+GET {{gw}}/public/jobs/{{jdLockedCompany}}
+
+### 4g. Chi tiet JD voi id la khong ton tai -> 404 NOT_FOUND (KHONG ghi luot xem)
+# @name jobDetailUnknownId
+GET {{gw}}/public/jobs/00000000-0000-0000-0003-999999999999
+
+############################## 5. Khong ghi luot xem ##############################
+# Cac endpoint sau KHONG ghi dong nao vao bang company.job_views:
+# - GET /public/jobs (danh sach viec lam, moi bo loc va moi kieu sap xep)
+# - GET /public/jobs/{id}?track=false (khung xem nhanh va prefetch)
+# - GET /public/jobs/{id} tra 404 hoac 400
+# - GET /jobs/{id} (chi tiet JD cua HR)
+# - GET /internal/jobs/{jobId}/application-context (API noi bo cho UT-01; khong them request o day vi can khoa noi bo)

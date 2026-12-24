@@ -1,0 +1,271 @@
+# DG-02 - request mẫu tự đánh giá kỹ năng và so sánh với điểm đo (IntelliJ HTTP Client hoặc VS Code REST Client).
+# Chạy theo thứ tự từ trên xuống dưới.
+#
+# Service cần chạy trước:
+#   - Postgres (infra/compose.yaml), mock (cổng 9000)
+#   - identity-service (profile dev, cổng 8081)
+#   - profile-service (profile dev + PROFILE_DEMO_DATA_ENABLED=true, cổng 8082)
+#   - learning-service (cổng 8084)
+#   - assessment-service (cổng 8087)
+#   - api-gateway (cổng 8080)
+# Lưu ý INTERNAL_SERVICE_KEY: mặc định đã là dev-internal-key ở profile-service, learning-service và assessment-service;
+# chỉ cần đặt biến môi trường này khi bạn đã đổi sang giá trị khác (lệch khoá thì POST trả 503 EXTERNAL_UNAVAILABLE).
+#
+# Tài khoản mẫu: lms-sv-001 (C1), lms-sv-002 (C2), lms-sv-003 (C3); HR: hr1@rikkeijobs.test / Test@123.
+#
+# CHẠY LẠI TỪ ĐẦU: chạy script đặt lại dữ liệu mẫu trước để xoá khoá 7 ngày của 3 tài khoản mẫu:
+#   docker exec -i rikkei-postgres psql -U postgres -d rikkei_jobs < docs/api/fixtures/dg02-demo-reset.sql
+#   (file: docs/api/fixtures/dg02-demo-reset.sql)
+
+@gw = http://localhost:8080/api/v1
+@posJava = 00000000-0000-0000-0004-000000000001
+@unknownSkillId = 00000000-0000-0000-0001-0000000000ff
+
+############################## 1. Token ##############################
+
+### 1a. Xin vé SSO cho lms-sv-001 (chỉ dev) -> 200 {ticket, issuedAt}
+# @name c1Ticket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-sv-001" }
+
+### 1b. Đổi vé lấy token ứng viên C1 (hạn 60 giây, dùng một lần) -> 200 {accessToken, user}
+# @name c1Sso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{c1Ticket.response.body.ticket}}" }
+
+### 1c. Xin vé SSO cho lms-sv-002 (chỉ dev) -> 200 {ticket, issuedAt}
+# @name c2Ticket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-sv-002" }
+
+### 1d. Đổi vé lấy token ứng viên C2 (hạn 60 giây, dùng một lần) -> 200 {accessToken, user}
+# @name c2Sso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{c2Ticket.response.body.ticket}}" }
+
+### 1e. Xin vé SSO cho lms-sv-003 (chỉ dev) -> 200 {ticket, issuedAt}
+# @name c3Ticket
+POST {{gw}}/auth/dev/sso-ticket
+Content-Type: application/json
+
+{ "lmsUserId": "lms-sv-003" }
+
+### 1f. Đổi vé lấy token ứng viên C3 (hạn 60 giây, dùng một lần) -> 200 {accessToken, user}
+# @name c3Sso
+POST {{gw}}/auth/sso
+Content-Type: application/json
+
+{ "ticket": "{{c3Ticket.response.body.ticket}}" }
+
+### 1g. Đăng nhập HR (dùng kiểm tra ca 403 ở mục 6) -> 200 {accessToken, ...}
+# @name hr1Login
+POST {{gw}}/auth/login
+Content-Type: application/json
+
+{ "email": "hr1@rikkeijobs.test", "password": "Test@123" }
+
+############################## 2. Lấy khung tự đánh giá ##############################
+
+### 2.0 (Chuẩn bị C1) Chọn mục tiêu Java Backend Fresher để C1 nhận khung theo vị trí -> 200
+# C2 và C3 giữ nguyên chưa chọn mục tiêu nên sẽ nhận khung mặc định "Phỏng vấn kỹ thuật chung".
+PUT {{gw}}/me/target
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{ "positionId": "{{posJava}}" }
+
+### 2.1 Khung tự đánh giá của C1 -> 200
+# Template a1000000-0000-0000-0000-000000000001 "Java Backend – Thực tập" (isDefault=false).
+# Thứ tự skills[0..4]: JAVA, SPRING_BOOT, SQL, GIT, TEAMWORK.
+# @name c1Tpl
+GET {{gw}}/me/self-assessment/template
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 2.2 Khung tự đánh giá của C2 -> 200
+# Template a1000000-0000-0000-0000-000000000002 "Phỏng vấn kỹ thuật chung" (isDefault=true).
+# Thứ tự skills[0..4]: OOP, DSA, SQL, COMMUNICATION, TEAMWORK.
+# @name c2Tpl
+GET {{gw}}/me/self-assessment/template
+Authorization: Bearer {{c2Sso.response.body.accessToken}}
+
+### 2.3 Khung tự đánh giá của C3 -> 200
+# Template a1000000-0000-0000-0000-000000000002 "Phỏng vấn kỹ thuật chung" (isDefault=true).
+# Thứ tự skills[0..4]: OOP, DSA, SQL, COMMUNICATION, TEAMWORK.
+# @name c3Tpl
+GET {{gw}}/me/self-assessment/template
+Authorization: Bearer {{c3Sso.response.body.accessToken}}
+
+############################## 3. Gửi tự đánh giá ##############################
+# Các skillId dưới đây lấy từ phản hồi mục 2 theo thứ tự skills[0..4].
+# Nếu client không tự thay biến mảng skills[n], chép trực tiếp templateId và từng skillId từ phản hồi bước 2.
+
+### 3.1 Gửi tự đánh giá cho C1 (lms-sv-001) -> 201 {id, templateId, submittedAt, nextAllowedAt}
+# Điểm: JAVA=98, SPRING_BOOT=75, SQL=81, GIT=60, TEAMWORK=90.
+POST {{gw}}/me/self-assessments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "templateId": "{{c1Tpl.response.body.templateId}}",
+  "scores": [
+    { "skillId": "{{c1Tpl.response.body.skills[0].skillId}}", "score": 98 },
+    { "skillId": "{{c1Tpl.response.body.skills[1].skillId}}", "score": 75 },
+    { "skillId": "{{c1Tpl.response.body.skills[2].skillId}}", "score": 81 },
+    { "skillId": "{{c1Tpl.response.body.skills[3].skillId}}", "score": 60 },
+    { "skillId": "{{c1Tpl.response.body.skills[4].skillId}}", "score": 90 }
+  ]
+}
+
+### 3.2 Gửi tự đánh giá cho C2 (lms-sv-002) -> 201 {id, templateId, submittedAt, nextAllowedAt}
+# Điểm: OOP=70, DSA=55, SQL=40, COMMUNICATION=60, TEAMWORK=98.
+POST {{gw}}/me/self-assessments
+Authorization: Bearer {{c2Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "templateId": "{{c2Tpl.response.body.templateId}}",
+  "scores": [
+    { "skillId": "{{c2Tpl.response.body.skills[0].skillId}}", "score": 70 },
+    { "skillId": "{{c2Tpl.response.body.skills[1].skillId}}", "score": 55 },
+    { "skillId": "{{c2Tpl.response.body.skills[2].skillId}}", "score": 40 },
+    { "skillId": "{{c2Tpl.response.body.skills[3].skillId}}", "score": 60 },
+    { "skillId": "{{c2Tpl.response.body.skills[4].skillId}}", "score": 98 }
+  ]
+}
+
+### 3.3 Gửi tự đánh giá cho C3 (lms-sv-003) -> 201 {id, templateId, submittedAt, nextAllowedAt}
+# Điểm: OOP=60, DSA=50, SQL=65, COMMUNICATION=60, TEAMWORK=70.
+POST {{gw}}/me/self-assessments
+Authorization: Bearer {{c3Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "templateId": "{{c3Tpl.response.body.templateId}}",
+  "scores": [
+    { "skillId": "{{c3Tpl.response.body.skills[0].skillId}}", "score": 60 },
+    { "skillId": "{{c3Tpl.response.body.skills[1].skillId}}", "score": 50 },
+    { "skillId": "{{c3Tpl.response.body.skills[2].skillId}}", "score": 65 },
+    { "skillId": "{{c3Tpl.response.body.skills[3].skillId}}", "score": 60 },
+    { "skillId": "{{c3Tpl.response.body.skills[4].skillId}}", "score": 70 }
+  ]
+}
+
+############################## 4. So sánh với điểm đo ##############################
+
+### 4.1 So sánh kỹ năng của C1 -> 200
+# Kết quả mong đợi (khớp dữ liệu dev):
+#   JAVA:          self 98, measured 82.727273, gap  15.272727, flag OVER
+#   SPRING_BOOT:   self 75, measured 79.166667, gap  -4.166667, flag MATCH
+#   SQL:           self 81, measured 82.222222, gap  -1.222222, flag MATCH
+#   GIT:           self 60, measured 90,        gap -30,        flag UNDER
+#   COMMUNICATION: self 65, measured null,      gap null,       flag null  (tự khai HS-02, ngoài khung)
+#   TEAMWORK:      self 90, measured 90,        gap   0,        flag MATCH
+GET {{gw}}/me/skill-comparison
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+
+### 4.2 So sánh kỹ năng của C2 -> 200
+# Kết quả mong đợi (đủ 3 tình huống: OVER, UNDER và chưa có điểm đo):
+#   SQL:           self 40, measured 65,   gap -25,  flag UNDER
+#   DSA:           self 55, measured null, gap null, flag null
+#   OOP:           self 70, measured null, gap null, flag null
+#   COMMUNICATION: self 60, measured null, gap null, flag null
+#   TEAMWORK:      self 98, measured 80,   gap  18,  flag OVER
+GET {{gw}}/me/skill-comparison
+Authorization: Bearer {{c2Sso.response.body.accessToken}}
+
+### 4.3 So sánh kỹ năng của C3 -> 200
+# Kết quả mong đợi (ca MATCH ở SQL, các kỹ năng còn lại chưa có điểm đo):
+#   SQL:           self 65, measured 58.846154, gap 6.153846, flag MATCH
+#   DSA:           self 50, measured null,      gap null,     flag null
+#   OOP:           self 60, measured null,      gap null,     flag null
+#   COMMUNICATION: self 60, measured null,      gap null,     flag null
+#   TEAMWORK:      self 70, measured null,      gap null,     flag null
+GET {{gw}}/me/skill-comparison
+Authorization: Bearer {{c3Sso.response.body.accessToken}}
+
+############################## 5. Gửi lần hai ngay (khoá 7 ngày) ##############################
+
+### 5.1 C1 gửi lại ngay sau bước 3.1 -> 409 SELF_ASSESSMENT_TOO_SOON
+# Phản hồi có nextAllowedAt ở cả cấp ngoài lẫn trong errors:
+# {"code":"SELF_ASSESSMENT_TOO_SOON","message":"Mỗi 7 ngày chỉ được tự đánh giá một lần.","errors":{"nextAllowedAt":"..."},"nextAllowedAt":"..."}
+POST {{gw}}/me/self-assessments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "templateId": "{{c1Tpl.response.body.templateId}}",
+  "scores": [
+    { "skillId": "{{c1Tpl.response.body.skills[0].skillId}}", "score": 98 },
+    { "skillId": "{{c1Tpl.response.body.skills[1].skillId}}", "score": 75 },
+    { "skillId": "{{c1Tpl.response.body.skills[2].skillId}}", "score": 81 },
+    { "skillId": "{{c1Tpl.response.body.skills[3].skillId}}", "score": 60 },
+    { "skillId": "{{c1Tpl.response.body.skills[4].skillId}}", "score": 90 }
+  ]
+}
+
+############################## 6. Các ca lỗi (400 / 403 / 401) ##############################
+# Lưu ý: ca 6a (thiếu kỹ năng) và 6c (skillId lạ) kiểm sau cửa sổ 7 ngày; hãy chạy docs/api/fixtures/dg02-demo-reset.sql
+# trước khi thử 6a và 6c (nếu C1 vẫn đang trong cửa sổ 7 ngày từ bước 3.1 thì API trả 409 SELF_ASSESSMENT_TOO_SOON).
+# Ca 6b (điểm 101) kiểm ở @Valid trước khi vào service nên luôn trả 400.
+
+### 6a. Thiếu một kỹ năng so với khung (4/5 kỹ năng) -> 400 VALIDATION_ERROR (errors.scores)
+POST {{gw}}/me/self-assessments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "templateId": "{{c1Tpl.response.body.templateId}}",
+  "scores": [
+    { "skillId": "{{c1Tpl.response.body.skills[0].skillId}}", "score": 98 },
+    { "skillId": "{{c1Tpl.response.body.skills[1].skillId}}", "score": 75 },
+    { "skillId": "{{c1Tpl.response.body.skills[2].skillId}}", "score": 81 },
+    { "skillId": "{{c1Tpl.response.body.skills[3].skillId}}", "score": 60 }
+  ]
+}
+
+### 6b. Điểm vượt 100 (score = 101) -> 400 VALIDATION_ERROR (errors["scores[0].score"])
+POST {{gw}}/me/self-assessments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "templateId": "{{c1Tpl.response.body.templateId}}",
+  "scores": [
+    { "skillId": "{{c1Tpl.response.body.skills[0].skillId}}", "score": 101 },
+    { "skillId": "{{c1Tpl.response.body.skills[1].skillId}}", "score": 75 },
+    { "skillId": "{{c1Tpl.response.body.skills[2].skillId}}", "score": 81 },
+    { "skillId": "{{c1Tpl.response.body.skills[3].skillId}}", "score": 60 },
+    { "skillId": "{{c1Tpl.response.body.skills[4].skillId}}", "score": 90 }
+  ]
+}
+
+### 6c. skillId lạ không thuộc khung -> 400 VALIDATION_ERROR (errors.scores)
+POST {{gw}}/me/self-assessments
+Authorization: Bearer {{c1Sso.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "templateId": "{{c1Tpl.response.body.templateId}}",
+  "scores": [
+    { "skillId": "{{c1Tpl.response.body.skills[0].skillId}}", "score": 98 },
+    { "skillId": "{{c1Tpl.response.body.skills[1].skillId}}", "score": 75 },
+    { "skillId": "{{c1Tpl.response.body.skills[2].skillId}}", "score": 81 },
+    { "skillId": "{{c1Tpl.response.body.skills[3].skillId}}", "score": 60 },
+    { "skillId": "{{unknownSkillId}}", "score": 90 }
+  ]
+}
+
+### 6d. Token HR gọi /me/skill-comparison -> 403 FORBIDDEN
+GET {{gw}}/me/skill-comparison
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
+
+### 6e. Không gửi token -> 401 UNAUTHORIZED
+GET {{gw}}/me/skill-comparison

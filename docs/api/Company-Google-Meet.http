@@ -1,0 +1,32 @@
+# Local examples. Tokens belong in REST client's private environment; never commit real values.
+@baseUrl = http://localhost:8080/api/v1/recruitment
+
+### Admin configuration metadata
+GET {{baseUrl}}/admin/integrations/google-oauth
+Authorization: Bearer {{adminToken}}
+
+### HR company status
+GET {{baseUrl}}/companies/me/integrations/google
+Authorization: Bearer {{hrToken}}
+
+### Begin consent (copy returned URL into same browser session via UI in normal use)
+POST {{baseUrl}}/companies/me/integrations/google/authorize
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{"expectedVersion":0,"mode":"CONNECT","confirmReplace":false}
+
+### Complete is normally sent only by the callback UI with the initiating HR JWT.
+# No real authorization code or client secret is saved in this file.
+POST {{baseUrl}}/companies/me/integrations/google/complete
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{"code":"{{authorizationCode}}","state":"{{oauthState}}"}
+
+### Stale disconnect must return 409 when current version isn't zero
+DELETE {{baseUrl}}/companies/me/integrations/google
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{"expectedVersion":0,"confirm":true}

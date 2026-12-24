@@ -20,10 +20,13 @@
         <spring-cloud.version>2023.0.3</spring-cloud.version>
         <lombok.version>1.18.34</lombok.version>
         <mapstruct.version>1.5.5.Final</mapstruct.version>
+        <!-- 2.6.x is the springdoc line for Spring Boot 3.3 -->
+        <springdoc.version>2.6.0</springdoc.version>
     </properties>
 
     <modules>
         <module>libs/common-observability</module>
+        <module>libs/common-core</module>
         <module>api-gateway</module>
         <module>services/identity-service</module>
         <module>services/profile-service</module>
@@ -37,6 +40,14 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Keep Testcontainers modules and docker-java on the same Docker-compatible version. -->
+            <dependency>
+                <groupId>org.testcontainers</groupId>
+                <artifactId>testcontainers-bom</artifactId>
+                <version>1.21.4</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <!-- Spring Boot Dependencies -->
             <dependency>
                 <groupId>org.springframework.boot</groupId>
@@ -55,10 +66,27 @@
                 <scope>import</scope>
             </dependency>
 
+            <!-- OpenAPI: services publish /<area>/api-docs, the gateway serves Swagger UI at /api/docs -->
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webflux-ui</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
+
             <!-- Internal Common Libs -->
             <dependency>
                 <groupId>com.rikkei.jobs</groupId>
                 <artifactId>common-observability</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.rikkei.jobs</groupId>
+                <artifactId>common-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>
@@ -67,6 +95,24 @@
     <build>
         <pluginManagement>
             <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.2.5</version>
+                    <configuration>
+                        <environmentVariables>
+                            <JWT_SECRET>test_secret_test_secret_test_secret_test_secret</JWT_SECRET>
+                            <INTERNAL_SERVICE_KEY>dev-internal-key</INTERNAL_SERVICE_KEY>
+                            <LMS_SERVICE_KEY>dev-key</LMS_SERVICE_KEY>
+                        </environmentVariables>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <!-- Bản mặc định của Maven 3.9.9; ghim để common-core xuất test-jar (NT-08) không bị cảnh báo. -->
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.4.1</version>
+                </plugin>
                 <plugin>
                     <groupId>org.springframework.boot</groupId>
                     <artifactId>spring-boot-maven-plugin</artifactId>
@@ -79,6 +125,8 @@
                     <configuration>
                         <source>${java.version}</source>
                         <target>${java.version}</target>
+                        <!-- Keep parameter names so @PathVariable/@RequestParam work without explicit names. -->
+                        <parameters>true</parameters>
                         <annotationProcessorPaths>
                             <path>
                                 <groupId>org.projectlombok</groupId>

@@ -1,0 +1,42 @@
+@api = http://localhost:8080/api/v1
+@mentorToken = replace-with-mentor1-jwt
+@candidate2Id = replace-with-candidate2-uuid
+@evaluationId = replace-with-evaluation-uuid
+@criterionId = replace-with-criterion-uuid
+
+### Thực tập sinh của các đợt mentor phụ trách
+GET {{api}}/mentor/evaluation-tasks?context=INTERNSHIP
+Authorization: Bearer {{mentorToken}}
+
+### Lọc theo đợt
+GET {{api}}/mentor/evaluation-tasks?context=INTERNSHIP&batchId=IOC-JB-2026-12
+Authorization: Bearer {{mentorToken}}
+
+### Đọc việc phỏng vấn bằng tài khoản Mentor trả 403
+GET {{api}}/mentor/evaluation-tasks?context=INTERVIEW
+Authorization: Bearer {{mentorToken}}
+
+### Bắt đầu phiếu của đợt chưa có mẫu: phải gửi templateId
+POST {{api}}/mentor/evaluation-tasks
+Authorization: Bearer {{mentorToken}}
+Content-Type: application/json
+
+{"context": "INTERNSHIP", "userId": "{{candidate2Id}}", "batchId": "IOC-JB-2026-12", "templateId": "a1000000-0000-0000-0000-000000000001"}
+
+### Mở việc phỏng vấn bằng tài khoản Mentor trả 403
+POST {{api}}/mentor/evaluation-tasks
+Authorization: Bearer {{mentorToken}}
+Content-Type: application/json
+
+{"context": "INTERVIEW", "interviewRoundId": "86500000-0000-0000-0000-000000000002"}
+
+### Tóm tắt ứng viên của phiếu
+GET {{api}}/evaluations/{{evaluationId}}/candidate
+Authorization: Bearer {{mentorToken}}
+
+### Lưu nháp, có thể mới có nhận xét mà chưa có điểm
+PUT {{api}}/evaluations/{{evaluationId}}
+Authorization: Bearer {{mentorToken}}
+Content-Type: application/json
+
+{"scores": [{"criterionId": "{{criterionId}}", "score": null, "comment": "Cần luyện thêm về chỉ mục."}], "overallComment": null}

@@ -1,0 +1,20 @@
+@baseUrl = http://localhost:8080/api/v1
+@candidateToken = REPLACE_WITH_CANDIDATE_JWT
+@viewerToken = REPLACE_WITH_HR_JWT
+@staffToken = REPLACE_WITH_STAFF_JWT
+@candidateId = REPLACE_WITH_REAL_USER_UUID
+
+### Candidate: expects 200 list; candidate1 after sync: 1 period, 3 accepted tasks, finalScore 8.5
+GET {{baseUrl}}/profiles/me/internships
+Authorization: Bearer {{candidateToken}}
+
+### Public profile only: 200 for PUBLIC with consent; otherwise 404
+GET {{baseUrl}}/profiles/{{candidateId}}/internships
+Authorization: Bearer {{viewerToken}}
+
+### Trigger the existing NT-05 sync twice; internship/project/task IDs must remain stable
+POST {{baseUrl}}/staff/sync/{{candidateId}}
+Authorization: Bearer {{staffToken}}
+
+### No token: expects 401
+GET {{baseUrl}}/profiles/me/internships
