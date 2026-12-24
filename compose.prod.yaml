@@ -112,6 +112,7 @@ services:
   api-gateway:
     ports: !reset []
     environment:
+      GATEWAY_TRUSTED_PROXY: ${GATEWAY_TRUSTED_PROXY:-caddy}
       WEB_BASE_URL: https://${DOMAIN}
       ALERT_ENVIRONMENT: ${ALERT_ENVIRONMENT:-production}
       ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}
