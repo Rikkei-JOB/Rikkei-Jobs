@@ -20,6 +20,12 @@ Trang giả lập phần giảng viên LMS chấm khóa học bổ sung kỹ nă
 - Caddy (`infra/deploy/Caddyfile`) và Nginx (`infra/deploy/portal-server.conf`) chỉ chuyển đúng `/lms-demo/grading/*` tới mock, bỏ cookie và khoá dịch vụ, không ghi access log. Nginx chạy `nginx -t` trước khi nạp lại. Không mở các đường dẫn `/lms-demo/` khác và `/mock/*`.
 - Sau khi chấm, sinh viên bấm **Làm mới** bên Jobs để thấy kết quả.
 
+## Lưu ghi danh và điểm LMS qua lần thay container
+
+Đặt `LMS_STATE_FILE` cho dịch vụ `mock` nếu cần giữ ghi danh, tiến độ và điểm. Mount cả thư mục dữ liệu riêng vào container và đặt biến trỏ đến file JSON trong thư mục đó, ví dụ `/campus/enrollments.json`. Tài khoản chạy mock phải có quyền ghi thư mục để thay file dữ liệu sau mỗi lần cập nhật. Dùng một instance mock cho mỗi file.
+
+Trước lần chuyển đầu tiên, dừng thao tác ghi danh và chấm điểm trong lúc xuất dữ liệu từ instance đang chạy. Khởi tạo file bằng mảng bản ghi đã xuất, hoặc bằng `[]` nếu bắt đầu với dữ liệu trống. Mock từ chối khởi động khi file cấu hình bị thiếu hoặc không phải mảng JSON. Phiên và vé SSO tiếp tục lưu trong bộ nhớ.
+
 ## Bật Google cho doanh nghiệp
 
 Trong [Google Auth Platform](https://console.cloud.google.com/auth/clients), chọn Web application của dự án nhóm. Đặt Authorized JavaScript origins là `https://rikkei-jobs.duckdns.org`. Đây là luồng popup Google Identity Services dùng ID token. Không dùng thông tin xác thực hay callback Google Meet.
