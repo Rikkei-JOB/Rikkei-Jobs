@@ -21,7 +21,8 @@ spring:
           '[/**]':
             allowedOriginPatterns: ${WEB_BASE_URL:http://localhost:3000}
             allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
-            allowedHeaders: [Authorization, Content-Type]
+            allowedHeaders: [Authorization, Content-Type, X-Web-Session]
+            allowCredentials: true
       # The browser calls /api/v1/<area>/... (docs/conventions.md); StripPrefix=2 removes "/api/v1" so the service sees /<area>/...
       routes:
         # Phải đứng TRƯỚC identity-auth: route đó bắt cả /api/v1/admin/users/**, nên sẽ nuốt luôn /admin/users/{id}/skills/... (khớp đầu tiên thắng).

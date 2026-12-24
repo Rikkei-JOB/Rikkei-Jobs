@@ -1,6 +1,6 @@
 package com.rikkei.jobs.identity.controller;
 
-import com.rikkei.jobs.common.config.security.jwt.JwtProperties;
+import com.rikkei.jobs.identity.service.LoginSession;
 import com.rikkei.jobs.identity.dto.response.ChangePasswordResponse;
 import com.rikkei.jobs.identity.dto.response.LoginResponse;
 import com.rikkei.jobs.identity.dto.response.SsoResponse;
@@ -13,14 +13,13 @@ import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 
-import java.time.Duration;
-import java.util.UUID;
 
 /** Same-origin HTTPS clients receive a non-authorizing session reference, never a readable JWT. */
 @RestControllerAdvice(assignableTypes = {GoogleLoginController.class, AuthController.class, DemoSsoController.class})
 @RequiredArgsConstructor
 public class BrowserSessionAdvice implements ResponseBodyAdvice<Object> {
-    private final JwtProperties properties;
+    private final LoginSession login;
+    private final SessionController cookies;
 
     @Override
     public boolean supports(MethodParameter method, Class<? extends HttpMessageConverter<?>> converter) {
@@ -31,26 +30,16 @@ public class BrowserSessionAdvice implements ResponseBodyAdvice<Object> {
     public Object beforeBodyWrite(Object body, MethodParameter method, MediaType type,
             Class<? extends HttpMessageConverter<?>> converter, ServerHttpRequest request, ServerHttpResponse response) {
         response.getHeaders().setCacheControl("no-store");
-        if (!"1".equals(request.getHeaders().getFirst("X-Web-Session"))) return body;
-
-        String reference = "web-" + UUID.randomUUID();
-        String jwt;
-        if (body instanceof LoginResponse login) {
-            jwt = login.getAccessToken();
-            login.setAccessToken(reference);
-        } else if (body instanceof SsoResponse sso) {
-            jwt = sso.getAccessToken();
-            sso.setAccessToken(reference);
-        } else if (body instanceof ChangePasswordResponse change) {
-            jwt = change.accessToken();
-            body = new ChangePasswordResponse(change.message(), reference);
-        } else {
-            return body;
+        var grant = login.issued();
+        if (grant == null || !(body instanceof LoginResponse || body instanceof SsoResponse
+                || body instanceof ChangePasswordResponse)) return body;
+        cookies.write(response.getHeaders(), grant);
+        if (grant.web()) {
+            if (body instanceof LoginResponse result) result.setAccessToken(grant.reference());
+            if (body instanceof SsoResponse result) result.setAccessToken(grant.reference());
+            if (body instanceof ChangePasswordResponse result)
+                return new ChangePasswordResponse(result.message(), grant.reference());
         }
-        ResponseCookie cookie = ResponseCookie.from("__Host-rikkei", reference + "." + jwt)
-                .secure(true).httpOnly(true).sameSite("Lax").path("/")
-                .maxAge(Duration.ofMillis(properties.getExpirationMs())).build();
-        response.getHeaders().add(HttpHeaders.SET_COOKIE, cookie.toString());
         return body;
     }
 }

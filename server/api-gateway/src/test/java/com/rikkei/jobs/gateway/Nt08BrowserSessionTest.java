@@ -52,12 +52,14 @@ class Nt08BrowserSessionTest {
     }
 
     @Test
-    void logoutExpiresCookie() {
-        var exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/auth/logout")
-                .cookie(cookie).header("Authorization", "Bearer " + ref));
-        filter.filter(exchange, chain).block();
-        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-        assertThat(exchange.getResponse().getCookies().getFirst("__Host-rikkei").getMaxAge()).isZero();
-        assertThat(received.get()).isNull();
+    void refreshAndLogoutReachIdentityEvenAfterAccessExpires() {
+        var refresh = new HttpCookie("__Host-rikkei-refresh", ref + ".credential");
+        for (String action : java.util.List.of("refresh", "logout")) {
+            var exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/auth/" + action)
+                    .cookie(refresh).header("Authorization", "Bearer " + ref));
+            filter.filter(exchange, chain).block();
+            assertThat(received.get().getFirst("Cookie")).isEqualTo(refresh.toString());
+            assertThat(received.get().getFirst("Authorization")).isEqualTo("Bearer " + ref);
+        }
     }
 }

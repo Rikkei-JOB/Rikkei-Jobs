@@ -1,3 +1,4 @@
+import { refreshSession, generation } from "./refresh-session";
 import { env } from "@/config/env";
 import { useAuthStore } from "@/hooks/use-auth-store";
 import type { ApiErrorBody } from "@/interface/auth";
@@ -41,17 +42,25 @@ export const chatService = {
    * Xong khi có event done; lỗi ném ApiError; signal bị huỷ thì ném AbortError.
    */
   send: async (id: string, body: { content: string; questionId?: string }, signal: AbortSignal, onDelta: (text: string) => void) => {
-    const authorization = `Bearer ${useAuthStore.getState().token}`;
+    const token = useAuthStore.getState().token;
+    const before = generation();
+    const authorization = `Bearer ${token}`;
     let response: Response;
     try {
-      response = await fetch(`${env.apiUrl}${BASE}/${id}/messages`, {
-        method: "POST",
+      const send = () => fetch(`${env.apiUrl}${BASE}/${id}/messages`, {
+        method: "POST", credentials: token?.startsWith("web-") ? "include" : "same-origin",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream, application/json", Authorization: authorization },
         body: JSON.stringify(body),
         signal,
       });
+      response = await send();
+      if (response.status === 401 && token?.startsWith("web-") && !signal.aborted) {
+        const status = await refreshSession(token, before);
+        if (status === 200 && useAuthStore.getState().token === token) response = await send();
+        else if (status !== 401 && status !== 403) throw new ApiError(status, "REFRESH_UNAVAILABLE", NETWORK_MESSAGE);
+      }
     } catch (error) {
-      throw signal.aborted ? error : new ApiError(0, "NETWORK_ERROR", NETWORK_MESSAGE);
+      throw signal.aborted || error instanceof ApiError ? error : new ApiError(0, "NETWORK_ERROR", NETWORK_MESSAGE);
     }
     if (!response.ok || !response.body) {
       const data = (await response.json().catch(() => undefined)) as ApiErrorBody | undefined;
