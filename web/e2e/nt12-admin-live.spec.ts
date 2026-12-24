@@ -14,17 +14,23 @@ const base = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api/v1";
 test.use({ baseURL: process.env.NT12_WEB_URL ?? "http://localhost:3000" });
 type Session = { accessToken: string; user: User };
 
-async function sso(request: APIRequestContext, lmsUserId: string): Promise<Session> {
+async function sso(request: APIRequestContext, lmsUserId: string, web = false): Promise<Session> {
   const ticket = await request.post(base + "/auth/dev/sso-ticket", { data: { lmsUserId } });
   expect(ticket.status()).toBe(200);
-  const response = await request.post(base + "/auth/sso", { data: { ticket: (await ticket.json()).ticket } });
+  const response = await request.post(base + "/auth/sso", {
+    headers: web ? { "X-Web-Session": "1" } : {},
+    data: { ticket: (await ticket.json()).ticket },
+  });
   expect(response.status()).toBe(200);
   return await response.json() as Session;
 }
 
-async function signIn(page: Page, session: Session) {
+async function signIn(page: Page, lmsUserId: string) {
+  // The browser context owns its HttpOnly cookies. Never put an API JWT in storage.
+  const session = await sso(page.request, lmsUserId, true);
+  expect(session.accessToken).toMatch(/^web-[a-f0-9-]{36}$/);
   await page.addInitScript(value => localStorage.setItem("rikkei-jobs-auth",
-    JSON.stringify({ state: { token: value.accessToken, user: value.user }, version: 0 })), session);
+    JSON.stringify({ state: { reference: value.accessToken, user: value.user }, version: 0 })), session);
 }
 
 test("NT-12: quản trị kỹ năng, trọng số, mẫu phiếu, báo dữ liệu sai và lịch sử thay đổi", async ({ browser, request }, info) => {
@@ -55,9 +61,9 @@ test("NT-12: quản trị kỹ năng, trọng số, mẫu phiếu, báo dữ li�
   for (const s of adminSkills.filter(s => s.code.startsWith("NT12_"))) await request.delete(`${base}/admin/skills/${s.id}`, { headers: auth(admin) });
 
   const adminPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  await signIn(adminPage, admin);
+  await signIn(adminPage, "lms-ad-001");
   const candidatePage = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
-  await signIn(candidatePage, candidate);
+  await signIn(candidatePage, "lms-sv-001");
 
   // 1. Thêm kỹ năng mới → có ở danh mục dùng cho form JD và kỹ năng tự khai.
   const code = `NT12_KOTLIN_${Date.now() % 100000}`;
@@ -169,7 +175,7 @@ test("NT-12: quản trị kỹ năng, trọng số, mẫu phiếu, báo dữ li�
     }
   }
   const staffPage = await browser.newPage();
-  await signIn(staffPage, staff);
+  await signIn(staffPage, "lms-st-001");
   await staffPage.goto("/admin/skills");
   await expect(staffPage.getByText("403 · Không có quyền truy cập")).toBeVisible();
 
