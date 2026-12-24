@@ -5,6 +5,10 @@ on:
     branches: [test]
     types: [opened, synchronize, reopened, edited]
 
+concurrency:
+  group: ${{ github.workflow }}-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -28,15 +32,17 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: scripts/commitlint/package-lock.json
 
       - name: Install dependencies
-        working-directory: web
+        working-directory: scripts/commitlint
         run: npm ci --ignore-scripts
 
       - name: Check pull request commit messages
-        working-directory: web
+        working-directory: scripts/commitlint
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: ./node_modules/.bin/commitlint --from "$PR_BASE_SHA" --to "$PR_HEAD_SHA" --verbose
+        run: |
+          cp ../../web/commitlint.config.mjs ./commitlint.config.mjs
+          ./node_modules/.bin/commitlint --config commitlint.config.mjs --from "$PR_BASE_SHA" --to "$PR_HEAD_SHA" --verbose
