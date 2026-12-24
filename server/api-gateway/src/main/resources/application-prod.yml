@@ -1,0 +1,4 @@
+# The EC2 stack uses a private gateway behind the nginx Compose service.
+gateway:
+  rate-limit:
+    trusted-proxy: ${GATEWAY_TRUSTED_PROXY:nginx}

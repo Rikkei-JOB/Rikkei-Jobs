@@ -1,5 +1,12 @@
 server:
   port: ${GATEWAY_PORT:8080}
+  forward-headers-strategy: none
+
+gateway:
+  rate-limit:
+    per-minute: ${GATEWAY_RATE_LIMIT_PER_MINUTE:300}
+    max-clients: ${GATEWAY_RATE_LIMIT_MAX_CLIENTS:10000}
+    trusted-proxy: ${GATEWAY_TRUSTED_PROXY:}
 
 spring:
   application:
