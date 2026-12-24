@@ -7,6 +7,15 @@ on:
     branches: [ main, test ]
 
 jobs:
+  cd-contracts:
+    name: Test release scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          bash scripts/deploy/test-release-manifest.sh
+          bash scripts/deploy/test-ec2-release.sh
+
   mock-contracts:
     name: Test Shared Mock Contracts
     runs-on: ubuntu-latest
@@ -101,3 +110,27 @@ jobs:
       - name: Candidate application browser tests
         working-directory: web
         run: npm run test:e2e
+
+  publish-images:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [mock-contracts, backend-build, frontend-build, cd-contracts]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-images.yml
+    with:
+      git_sha: ${{ github.sha }}
+      platform: ${{ vars.CD_IMAGE_PLATFORM }}
+
+  deploy-ec2:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CD_EC2_ENABLED == 'true'
+    needs: publish-images
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/deploy-ec2.yml
+    with:
+      git_sha: ${{ github.sha }}
+      platform: ${{ vars.CD_IMAGE_PLATFORM }}
+      artifact_id: ${{ needs.publish-images.outputs.artifact_id }}
+      publish_attempt: ${{ needs.publish-images.outputs.publish_attempt }}

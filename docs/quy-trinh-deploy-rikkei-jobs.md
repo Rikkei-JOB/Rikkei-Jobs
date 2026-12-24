@@ -5,7 +5,7 @@ Bản hướng dẫn cho [Rikkei Jobs trên EC2](https://rikkei-jobs.duckdns.org
 ## 1. Kiểm tra mã nguồn
 
 - Tạo PR vào `test`. Ghi rõ commit, dịch vụ thay đổi, migration, cấu hình cần bổ sung và kết quả kiểm thử. Chờ review và kiểm tra GitHub Actions.
-- [CI](../.github/workflows/ci.yml) chạy khi push hoặc mở PR vào `test` và `main`. Các bước chính gồm test mock, Maven, kiểm tra kiểu, lint, build và Playwright. Việc đưa image lên EC2 hiện là bước thủ công. Merge PR không tự cập nhật máy chủ.
+- [CI](../.github/workflows/ci.yml) chạy khi push hoặc mở PR vào `test` và `main`. Các bước chính gồm test mock, Maven, kiểm tra kiểu, lint, build, Playwright và kiểm thử script deploy. Push lên `main` qua đủ CI sẽ build và push image lên GHCR. Sau khi bật CD, cùng workflow sẽ cập nhật EC2. Các bước triển khai thủ công bên dưới dùng khi cần xử lý sự cố hoặc trong giai đoạn chuẩn bị CD.
 - Dùng Java 21, Maven và Node.js 24. Chạy các lệnh sau từ thư mục gốc trong Bash với môi trường kiểm thử riêng. Xem biến môi trường và dịch vụ phụ thuộc trong workflow.
 
 ```bash
@@ -15,7 +15,50 @@ Bản hướng dẫn cho [Rikkei Jobs trên EC2](https://rikkei-jobs.duckdns.org
  npx playwright install chromium && npm run test:e2e)
 ```
 
-## 2. Chuẩn bị bản phát hành
+## 2. Bật CD trên GitHub và EC2
+
+Chuỗi tự động là `push main → CI → publish-images → deploy-ec2`. Job publish tạo artifact `ec2-release-<attempt>` chứa `release.json` và ghi release ID vào Actions summary. Các image mang tag theo commit và build attempt. EC2 lấy image bằng digest trong artifact. Nếu matrix build lỗi hoặc bị rerun từng phần, chọn **Re-run all jobs** để tạo lại đầy đủ các digest trong cùng attempt.
+
+### Cấu hình GitHub
+
+1. Đưa workflow đã review lên `main` và cấu hình bảo vệ nhánh `main`. Tạo repository variable `CD_IMAGE_PLATFORM` bằng `linux/amd64` hoặc `linux/arm64` theo `uname -m` trên EC2.
+2. Tạo environment `production-ec2`, giới hạn nhánh phát hành là `main`. Đặt environment variables `EC2_HOST`, `EC2_USER` và secrets `EC2_SSH_PRIVATE_KEY`, `EC2_SSH_KNOWN_HOSTS`. Ghi host key đã xác minh của đúng EC2. Runner cần có đường SSH được phép đến máy. Với luồng tự động, cấu hình environment để cho phép triển khai từ `main` sau khi job publish thành công.
+3. Giữ `CD_EC2_ENABLED` chưa đặt hoặc bằng `false` trong khi chuẩn bị. Lần push đầu chỉ publish. Kiểm tra manifest có đủ 11 image, xác nhận quyền pull trên EC2 và đo cache qua hai lượt CI có build context tương đương.
+
+### Chuẩn bị EC2
+
+1. Đối chiếu Dockerfile, kiến trúc, build args production, Compose project, tên các service và cấu hình Nginx với runtime hiện tại. Đưa các thay đổi Dockerfile cần thiết lên repo trước khi phát hành bản đầu. Cài Bash, jq, flock, curl và Docker Compose hỗ trợ `up --wait`. Tài khoản chạy Docker trên host đăng nhập GHCR bằng PAT classic có `read:packages` và quyền đọc 11 package.
+2. Cài `scripts/deploy/ec2-release.sh`, `ec2-release-ssh.sh`, `release-manifest.sh` và `release-services.json` vào `/opt/rikkei-release/`. Đặt thư mục và các file thuộc root. Cấp quyền chạy cho hai file `ec2-release*.sh`. Dùng khóa SSH riêng của automation với tùy chọn `restrict,command="/opt/rikkei-release/ec2-release-ssh.sh"`. Tài khoản SSH này chỉ có sudo không mật khẩu cho hai lệnh chính xác `/opt/rikkei-release/ec2-release.sh status` và `/opt/rikkei-release/ec2-release.sh apply`. Việc ghi baseline và rollback thực hiện bằng tài khoản vận hành.
+3. Tạo `/etc/rikkei-jobs/release.conf` thuộc root với quyền `0600`. Điền giá trị đã xác minh trên host. Ví dụ dưới đây dùng đường dẫn trong bản runbook và tên project `rikkei`.
+
+```bash
+RUNTIME_DIR=/home/ubuntu/rikkei/releases/nt08-20261220
+COMPOSE_PROJECT=rikkei
+COMPOSE_FILES=(compose.yaml compose.override.yaml)
+# COMPOSE_ENV_FILE=.env.production  # Chỉ đặt nếu runtime hiện dùng file env riêng
+STATE_DIR=/var/lib/rikkei-release
+PUBLIC_URL=https://rikkei-jobs.duckdns.org
+POSTGRES_SERVICE=postgres
+NGINX_SERVICE=nginx
+MIN_FREE_MIB=2048
+```
+
+4. Nếu host đã có luồng deploy cũ, thực hiện bước chuyển giao bên dưới trước khi ghi baseline. Chạy `sudo /opt/rikkei-release/ec2-release.sh baseline [SHA]` trước lần deploy đầu. Chỉ truyền SHA khi biết chính xác bản đang chạy và bản đó nằm trong lịch sử `main`. Nếu bỏ SHA, đợt deploy đầu sẽ sao lưu DB dù chưa xác định được thay đổi migration. Lệnh baseline gắn tag cục bộ cho image hiện tại. Lệnh `sudo /opt/rikkei-release/ec2-release.sh status` xác nhận baseline.
+5. Sau khi đối chiếu digest, kiểm tra SSH và tập rollback trên dữ liệu tách biệt, đặt repository variable `CD_EC2_ENABLED=true`. Lần push kế tiếp lên `main` sẽ deploy. Kiểm tra Actions summary, thời gian build/deploy, số container tạo lại và bốn smoke checks qua HTTPS.
+
+### Chuyển giao trên EC2 hiện tại
+
+- Đặt `CD_IMAGE_PLATFORM=linux/amd64` cho host `x86_64`. Dùng project `rikkei` và hai file Compose trong `/home/ubuntu/rikkei/releases/nt08-20261220` ở ví dụ trên. Đã xác nhận bộ file này khai báo đủ 11 service phát hành và `docker compose ps` tìm được container Postgres đang healthy. Nhãn Compose của Postgres, RabbitMQ và Redis trỏ đến `releases/8a28568`, nên dùng nhãn trên từng container khi đối chiếu nguồn của service.
+- Host đã có `$HOME/rikkei/cd/ec2.py` và `$HOME/rikkei/deploy.lock`. Kiểm tra các job định kỳ hoặc luồng thủ công gọi script cũ, tạm dừng các nguồn kích hoạt đó và chờ lượt deploy đang chạy hoàn tất. Script mới dùng khóa `$STATE_DIR/deploy.lock` riêng. Có thể kiểm tra khóa cũ từ tài khoản `ubuntu` bằng `flock -n "$HOME/rikkei/deploy.lock" true`. Lệnh chỉ xác nhận khóa trống tại thời điểm kiểm tra.
+- Ghi baseline từ 11 container đang chạy bằng lệnh trên. Chỉ truyền SHA nếu đã đối chiếu được cùng một commit cho cả bản đang chạy. Tên thư mục `8a28568` chỉ xuất hiện trên nhãn của các container hạ tầng, nên ghi baseline không truyền SHA nếu chưa có bằng chứng khác. Dùng runbook xử lý lỗi hoặc rollback của CD khi cần khôi phục sau chuyển giao.
+
+### Xử lý deploy lỗi
+
+- Dùng `status` và journal `$STATE_DIR/deployment.json` để xác định bản đích và service đã chạm tới. Khi deploy dở, GitHub Actions có thể rerun job deploy của đúng bản đã publish. Nếu artifact đã hết hạn hoặc cần bỏ bản dở, xử lý rollback trên EC2 trước khi nhận bản mới.
+- Khi đã kiểm tra schema tương thích, chạy `sudo /opt/rikkei-release/ec2-release.sh rollback --schema-compatible`. Lệnh dùng image cục bộ đã giữ và chạy lại smoke checks. Với migration chưa xác minh tương thích, thực hiện quy trình khôi phục bên dưới. Không xóa image đang giữ cho bản hiện tại và bản ngay trước đó.
+- Khi thay image hoặc override thủ công, tạm dừng CD và xử lý trạng thái dưới cùng khóa `$STATE_DIR/deploy.lock`. CD kiểm tra image đang chạy với baseline. Nếu có chênh lệch, đối chiếu lại trạng thái trước khi cho workflow chạy tiếp.
+
+## 3. Chuẩn bị bản phát hành thủ công
 
 Kết nối bằng tài khoản vận hành và khóa SSH cá nhân trong PowerShell. Đặt biến `EC2_HOST` bằng tên hoặc IP máy chủ nhóm đã xác nhận. Không chép khóa vào repo.
 
@@ -50,7 +93,7 @@ done
 sudo docker build -f web/Dockerfile.deploy -t "rikkei-web:$tag" web
 ```
 
-## 3. Sao lưu trước khi cập nhật
+## 4. Sao lưu trước khi cập nhật
 
 ```bash
 cd "$runtime"
@@ -64,7 +107,7 @@ sudo docker exec -i rikkei-postgres pg_restore -l < "$backup/before.dump" > /dev
 
 Dừng nếu sao lưu lỗi. Lệnh cuối chỉ kiểm tra khả năng đọc danh mục bản sao. Để nghiệm thu khôi phục, cần thử trên PostgreSQL tách biệt rồi đối chiếu dữ liệu. Hạn chế quyền đọc thư mục sao lưu vì cấu hình chứa dữ liệu nhạy cảm.
 
-## 4. Cập nhật và kiểm tra
+## 5. Cập nhật và kiểm tra
 
 Chỉ thay tag image của các dịch vụ vừa build trong `compose.override.yaml`. Giữ các biến môi trường hiện có. Nếu cần đổi Nginx, cập nhật nội dung `https.conf` tại chỗ để giữ liên kết tệp giữa máy chủ và container. Có thể gián đoạn ngắn trong lúc tạo lại container. Flyway chạy khi dịch vụ Spring Boot khởi động. Không chỉnh tay bảng dữ liệu.
 
@@ -99,7 +142,7 @@ sudo docker compose restart --no-deps api-gateway
 sudo docker compose up -d --no-build --no-recreate --no-deps --wait --wait-timeout 180 api-gateway
 ```
 
-## 5. Khôi phục khi có lỗi
+## 6. Khôi phục khi có lỗi
 
 Kiểm tra bản cũ có tương thích với schema sau migration và vẫn bảo đảm quyền truy cập. Nếu không tương thích, tạm khóa luồng bị ảnh hưởng và sửa tiến thay vì mở quyền ngoài ý muốn. Khi an toàn, dùng đúng thư mục backup của lần triển khai vừa thực hiện.
 
@@ -115,7 +158,7 @@ for svc in identity-service company-service web; do
 done
 ```
 
-Kiểm tra lại các bước ở mục 4. Đổi image không tự hoàn tác migration. Nếu cần phục hồi dữ liệu, dừng ghi, sao lưu hiện trạng, thử phục hồi vào cơ sở dữ liệu mới và đối chiếu các thay đổi sau thời điểm sao lưu trước khi chuyển kết nối. Không xóa volume.
+Kiểm tra lại các bước cập nhật và kiểm tra ở trên. Đổi image không tự hoàn tác migration. Nếu cần phục hồi dữ liệu, dừng ghi, sao lưu hiện trạng, thử phục hồi vào cơ sở dữ liệu mới và đối chiếu các thay đổi sau thời điểm sao lưu trước khi chuyển kết nối. Không xóa volume.
 
 ## Liên hệ với Sprint 6
 

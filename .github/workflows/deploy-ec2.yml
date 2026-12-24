@@ -1,0 +1,99 @@
+name: Deploy published release to EC2
+
+on:
+  workflow_call:
+    inputs:
+      git_sha:
+        required: true
+        type: string
+      artifact_id:
+        required: true
+        type: string
+      publish_attempt:
+        required: true
+        type: string
+      platform:
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production-ec2
+    concurrency:
+      group: production-ec2
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364d9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.git_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ inputs.artifact_id }}
+          path: ${{ runner.temp }}/ec2-release
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.run_id }}
+      - name: Verify release from publish job
+        env:
+          RELEASE_SHA: ${{ inputs.git_sha }}
+          BUILD_ATTEMPT: ${{ inputs.publish_attempt }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          release="$RUNNER_TEMP/ec2-release/release.json"
+          bash scripts/deploy/release-manifest.sh validate "$release"
+          jq -e --arg repo "${GITHUB_REPOSITORY,,}" --arg sha "$RELEASE_SHA" \
+            --arg platform "$PLATFORM" --argjson run "$GITHUB_RUN_ID" --argjson attempt "$BUILD_ATTEMPT" '
+              .repository == $repo and .git_sha == $sha and .platform == $platform
+              and .ci_run_id == $run and .ci_run_attempt == $attempt
+          ' "$release" > /dev/null
+          jq -r '"Deploying commit `\(.git_sha)` from release `\(.ci_run_id)-\(.ci_run_attempt)`."' \
+            "$release" >> "$GITHUB_STEP_SUMMARY"
+      - name: Apply release on EC2
+        env:
+          EC2_HOST: ${{ vars.EC2_HOST }}
+          EC2_USER: ${{ vars.EC2_USER }}
+          EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          EC2_SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$EC2_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$EC2_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          : "${EC2_SSH_PRIVATE_KEY:?Set the production environment secret}"
+          : "${EC2_SSH_KNOWN_HOSTS:?Set the verified production host key}"
+          umask 077
+          temp=$(mktemp -d)
+          trap 'rm -rf -- "$temp"' EXIT
+          printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > "$temp/identity"
+          printf '%s\n' "$EC2_SSH_KNOWN_HOSTS" > "$temp/known_hosts"
+          remote=(ssh -T -i "$temp/identity" -o BatchMode=yes -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$temp/known_hosts"
+            -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=20
+            -l "$EC2_USER" "$EC2_HOST")
+          "${remote[@]}" status > "$temp/status.json"
+          jq -e '.baseline | objects' "$temp/status.json" > "$temp/baseline.json"
+          baseline_sha=$(jq -r '.git_sha' "$temp/baseline.json")
+          release="$RUNNER_TEMP/ec2-release/release.json"
+          migration_backup=true
+          if [[ "$baseline_sha" != null ]]; then
+            [[ "$baseline_sha" =~ ^[a-f0-9]{40}$ ]]
+            if ! git merge-base --is-ancestor "$baseline_sha" "$GITHUB_SHA"; then
+              echo 'The candidate does not descend from the EC2 baseline.' >&2
+              exit 1
+            fi
+            changed=$(git diff --name-only "$baseline_sha" "$GITHUB_SHA" -- \
+              ':(glob)server/**/db/migration/**' ':(glob)server/**/application*.yml' \
+              ':(glob)server/**/application*.yaml' ':(glob)server/**/application*.properties')
+            if [[ -z "$changed" ]]; then migration_backup=false; fi
+          fi
+          jq -n --slurpfile baseline "$temp/baseline.json" --slurpfile release "$release" \
+            --argjson migration_backup_required "$migration_backup" \
+            '{expected_baseline: $baseline[0], release: $release[0], migration_backup_required: $migration_backup}' \
+            > "$temp/request.json"
+          "${remote[@]}" apply < "$temp/request.json" | tee "$temp/result.log"
+          tail -n 1 "$temp/result.log" >> "$GITHUB_STEP_SUMMARY"

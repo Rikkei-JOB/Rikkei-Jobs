@@ -1,0 +1,57 @@
+[
+  {
+    "service": "mock",
+    "context": "mock",
+    "dockerfile": "mock/Dockerfile"
+  },
+  {
+    "service": "identity-service",
+    "context": "server",
+    "dockerfile": "server/services/identity-service/Dockerfile"
+  },
+  {
+    "service": "profile-service",
+    "context": "server",
+    "dockerfile": "server/services/profile-service/Dockerfile"
+  },
+  {
+    "service": "company-service",
+    "context": "server",
+    "dockerfile": "server/services/company-service/Dockerfile"
+  },
+  {
+    "service": "recruitment-service",
+    "context": "server",
+    "dockerfile": "server/services/recruitment-service/Dockerfile"
+  },
+  {
+    "service": "learning-service",
+    "context": "server",
+    "dockerfile": "server/services/learning-service/Dockerfile"
+  },
+  {
+    "service": "internship-service",
+    "context": "server",
+    "dockerfile": "server/services/internship-service/Dockerfile"
+  },
+  {
+    "service": "assessment-service",
+    "context": "server",
+    "dockerfile": "server/services/assessment-service/Dockerfile"
+  },
+  {
+    "service": "ai-service",
+    "context": "server",
+    "dockerfile": "server/services/ai-service/Dockerfile"
+  },
+  {
+    "service": "api-gateway",
+    "context": "server",
+    "dockerfile": "server/api-gateway/Dockerfile"
+  },
+  {
+    "service": "web",
+    "context": "web",
+    "dockerfile": "web/Dockerfile"
+  }
+]
