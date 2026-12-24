@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { ListLoading } from "@/app/components/ui/list-feedback";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { TaskBanner } from "@/app/components/ui/task-banner";
 import { Button, buttonVariants } from "@/app/components/ui/button";
@@ -72,14 +73,14 @@ function InternList({ userId }: { userId: string | undefined }) {
       </header>
       <div className="p-4 md:p-6" aria-busy={query.isFetching}>
         {query.isPending ? (
-          <p role="status" className="text-sm text-muted-foreground">Đang tải thực tập sinh…</p>
+          <ListLoading />
         ) : query.error ? (
           <div role="alert" className="space-y-3">
             <p>{getErrorMessage(query.error)}</p>
             <Button variant="outline" className="min-h-11" onClick={() => query.refetch()}>Thử lại</Button>
           </div>
         ) : !result?.items.length ? (
-          <p className="text-sm text-muted-foreground">Chưa có thực tập sinh được phân công cho doanh nghiệp.</p>
+          <p className="text-sm text-muted-foreground">Chưa có thực tập sinh được phân công cho doanh nghiệp. Chọn Tải lại để kiểm tra phân công mới.</p>
         ) : (
           <>
             <div className="space-y-4 lg:hidden">
