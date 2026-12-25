@@ -81,6 +81,21 @@ class JobCandidateSearchApiTest extends CompanyApiTestSupport {
             .header("Authorization", "Bearer " + token(HR1, Role.HR)));
     }
 
+    @Autowired com.rikkei.jobs.company.repository.CandidateIndexRepository candidateIndex;
+
+    @Test
+    void scoringReadsOnlySkillsFromTheCurrentJobWithoutDroppingOtherSkills() throws Exception {
+        var person = candidate("An", Map.of(JAVA, new BigDecimal("85"), SQL, new BigDecimal("95")));
+        candidatesAre(false, person);
+        search("").andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+        var ids = List.of(person.userId());
+        org.assertj.core.api.Assertions.assertThat(candidateIndex.verifiedScores(ids, List.of(JAVA)).get(person.userId()))
+            .containsOnlyKeys(JAVA);
+        org.assertj.core.api.Assertions.assertThat(candidateIndex.verifiedScores(ids, List.of(SQL)).get(person.userId()))
+            .containsOnlyKeys(SQL);
+        org.assertj.core.api.Assertions.assertThat(candidateIndex.verifiedScores(ids, List.of())).isEmpty();
+    }
+
     @Test
     void sortsByMatchScoreDescending() throws Exception {
         candidatesAre(false,

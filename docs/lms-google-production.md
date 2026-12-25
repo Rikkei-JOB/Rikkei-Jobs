@@ -22,6 +22,8 @@ Trang giả lập phần giảng viên LMS chấm khóa học bổ sung kỹ nă
 
 ## Lưu ghi danh và điểm LMS qua lần thay container
 
+Khi chạy local bằng `docker compose up -d --build mock`, Docker tự nạp [compose.override.yaml](../compose.override.yaml). Volume `lms_enrollments` giữ ghi danh và điểm khi tạo lại container. Image khởi tạo mảng rỗng cho volume mới. Trước khi thay container cũ có dữ liệu trong bộ nhớ, cần xuất dữ liệu như hướng dẫn bên dưới. Lệnh `docker compose down -v` sẽ xóa volume. Nếu dùng `-f` thì thêm `-f compose.override.yaml` vào lệnh local để bật lưu dữ liệu.
+
 Đặt `LMS_STATE_FILE` cho dịch vụ `mock` nếu cần giữ ghi danh, tiến độ và điểm. Mount cả thư mục dữ liệu riêng vào container và đặt biến trỏ đến file JSON trong thư mục đó, ví dụ `/campus/enrollments.json`. Tài khoản chạy mock phải có quyền ghi thư mục để thay file dữ liệu sau mỗi lần cập nhật. Dùng một instance mock cho mỗi file.
 
 Trước lần chuyển đầu tiên, dừng thao tác ghi danh và chấm điểm trong lúc xuất dữ liệu từ instance đang chạy. Khởi tạo file bằng mảng bản ghi đã xuất, hoặc bằng `[]` nếu bắt đầu với dữ liệu trống. Mock từ chối khởi động khi file cấu hình bị thiếu hoặc không phải mảng JSON. Phiên và vé SSO tiếp tục lưu trong bộ nhớ.

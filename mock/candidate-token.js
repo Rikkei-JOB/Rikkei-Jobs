@@ -12,5 +12,5 @@ const bytes = Buffer.byteLength(secret);
 const [alg, hash] = bytes >= 64 ? ['HS512', 'sha512'] : bytes >= 48 ? ['HS384', 'sha384'] : ['HS256', 'sha256'];
 const now = Math.floor(Date.now() / 1000);
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
-const body = `${encode({ alg, typ: 'JWT' })}.${encode({ sub: subject, role: 'CANDIDATE', iat: now, exp: now + 3600 })}`;
+const body = `${encode({ alg, typ: 'JWT' })}.${encode({ sub: subject, role: 'CANDIDATE', iat: now, exp: now + 900 })}`;
 console.log(`${body}.${createHmac(hash, secret).update(body).digest('base64url')}`);

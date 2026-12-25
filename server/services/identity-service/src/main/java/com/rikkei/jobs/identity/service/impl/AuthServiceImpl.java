@@ -1,7 +1,7 @@
 package com.rikkei.jobs.identity.service.impl;
 
 import com.rikkei.jobs.identity.dto.request.EmployerProfile;
-import com.rikkei.jobs.common.config.security.jwt.JwtUtils;
+import com.rikkei.jobs.identity.service.LoginSession;
 import com.rikkei.jobs.identity.client.LmsClient;
 import com.rikkei.jobs.identity.config.AppProperties;
 import com.rikkei.jobs.identity.config.exception.ApiException;
@@ -47,7 +47,7 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordResetTokenRepository resetTokens;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
-    private final JwtUtils jwtUtils;
+    private final LoginSession loginSession;
     private final AppProperties properties;
     private final Clock clock;
 
@@ -143,8 +143,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private String issueToken(User user) {
-        return jwtUtils.generateJwtToken(user.getId(), user.getRole(), user.getCompanyId(),
-                Boolean.TRUE.equals(user.getMustChangePassword()), user.getSessionVersion());
+        return loginSession.issue(user);
     }
 
     @Override

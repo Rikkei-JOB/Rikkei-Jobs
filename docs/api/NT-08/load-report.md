@@ -2,6 +2,21 @@
 
 `GET /api/v1/jobs/{id}/candidates` qua gateway: 20 người dùng ảo (VU) chạy liên tục trong 60 giây trên 1.000 hồ sơ seed NT-16. Mỗi lượt chọn ngẫu nhiên 1 trong 10 JD seed, trang 1–5, `minScore` (trống / 0 / 30 / 50 / 70) và từ khoá (trống / "Nguyễn" / "Java" / "Linh" / "an"). Script: [`scripts/nt08/load-search.js`](../../../scripts/nt08/load-search.js).
 
+## NT-08 và NT-16 · 24/12/2026
+
+Chạy qua API Gateway trên Docker Desktop với 20 VU trong 60 giây mỗi lượt. Hai cấu hình dùng hai cơ sở dữ liệu thử nghiệm mới, mỗi bên có 1.000 hồ sơ, 10.124 điểm kỹ năng, 50 JD và 292 yêu cầu kỹ năng. Lượt đầu bắt đầu sau khi seed, chưa gửi yêu cầu tìm kiếm trước. Lượt thứ hai dùng lại cùng dịch vụ và dữ liệu. Mỗi tệp JSON có thêm một lần đăng nhập ngoài số lượt tìm trong bảng.
+
+| Cấu hình | Tìm kiếm 200 | p50 (ms) | p95 (ms) | p99 (ms) | Lỗi HTTP | Trong đó 429 | Lượt sai kiểm tra |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [JVM cơ sở, ngay sau seed](x3-nt11-cold.json) | 1293 | 675.2 | 1763.2 | 9681.2 | 0 | 0 | 0 |
+| [JVM cơ sở, chạy lại](x3-nt11-warm.json) | 2828 | 377.1 | 901.2 | 1455.2 | 0 | 0 | 0 |
+| [JVM tối ưu khởi động, ngay sau seed](x3-nt16-cold.json) | 2942 | 262.5 | 952.3 | 4525.1 | 0 | 0 | 0 |
+| [JVM tối ưu khởi động, chạy lại](x3-nt16-warm.json) | 5497 | 214.5 | 404.5 | 537.2 | 0 | 0 | 0 |
+
+Cả hai cấu hình chạy cùng bản sửa truy vấn chỉ lấy điểm của kỹ năng xuất hiện trong JD. Mỗi JVM dùng Java 21, heap tối đa 192 MiB và 2 CPU hoạt động. Lượt tối ưu dùng thêm `-XX:TieredStopAtLevel=1 -XX:+UseSerialGC`. Số liệu này đo tác động của cấu hình JVM trên máy phát triển. Chưa tách được tác động riêng của truy vấn và chưa đo production. P95 dưới 1 giây vẫn có thể đi kèm một số yêu cầu đầu tiên rất chậm, thể hiện ở p99.
+
+K6 phát tải từ một IP. [Cấu hình đo riêng](../../../scripts/nt08/compose.load.yaml) đặt hạn mức 10.000 yêu cầu/phút và tối đa 200 IP cho cả hai phép đo. Hạn mức mặc định của ứng dụng vẫn là 300 yêu cầu/phút/IP. Kiểm tra 429 riêng bằng `GatewayRateLimitIntegrationTest`. Kịch bản tính lỗi khi phản hồi khác 200, thiếu mảng kết quả hoặc lộ email, số điện thoại.
+
 ## NT-11 · Chạy lại ngày 22/12/2026
 
 Chạy cùng [kịch bản k6](../../../scripts/nt08/load-search.js) hai lần liên tiếp trên một stack Docker riêng. Giữ nguyên 20 người dùng ảo, 60 giây, ngưỡng p95 dưới 1.000 ms và tỷ lệ lỗi bằng 0. Mỗi lượt có thêm một yêu cầu đăng nhập được tính vào tổng HTTP trong JSON. Bảng chỉ đếm các lượt tìm kiếm.
@@ -86,8 +101,10 @@ Phần phân tích dưới đây thuộc lượt đo 2026-12-04.
 
 ## Chạy lại
 
+Dùng Docker Compose 2.24.4+ trên môi trường thử nghiệm trống. Tệp bổ sung chỉ dùng khi đo tải local. Để đo JVM cơ sở, bỏ hai tùy chọn `-XX:TieredStopAtLevel=1` và `-XX:+UseSerialGC` trong bản sao tệp bổ sung. Chạy lệnh k6 hai lần và lưu tệp kết quả sau từng lần.
+
 ```sh
-docker compose up -d --wait
+docker compose -f compose.yaml -f scripts/nt08/compose.load.yaml up -d --build --wait api-gateway
 docker exec -i rikkei-postgres psql -U postgres -d rikkei_jobs -v ON_ERROR_STOP=1 < scripts/nt16/seed.sql
 docker run --rm -i --add-host=host.docker.internal:host-gateway -v "$PWD/scripts/nt08:/nt08" \
   -e API=http://host.docker.internal:8080/api/v1 grafana/k6 run /nt08/load-search.js

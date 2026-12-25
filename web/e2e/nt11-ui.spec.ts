@@ -1,8 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
-import { cors } from "./candidate-career-fixtures";
+import { sessionCors } from "./session-cors";
 
 const screens = [
+  ["hr-interns", "/hr/interns", "/companies/me/interns", "Chưa có thực tập sinh được phân công cho doanh nghiệp."],
+  ["admin-employers", "/admin/employers", "/auth/hr-requests", "Chưa có yêu cầu mới."],
+  ["staff-employers", "/staff/employers", "/auth/hr-requests", "Chưa có yêu cầu mới."],
   ["candidate", "/candidate/invitations", "/recruitment/me/invitations", "Bạn chưa có lời mời nào."],
   ["hr", "/hr/jobs", "/companies/me/jobs", "Chưa có tin tuyển dụng"],
   ["staff", "/staff/jobs", "/staff/jobs", "Không còn JD chờ duyệt"],
@@ -51,7 +54,8 @@ for (const width of [375, 1366]) {
 
     for (const [screen, path, endpoint, empty] of screens) {
       const role = path.split("/")[1];
-      test(`${screen}: tải, lỗi, thử lại và danh sách rỗng`, async ({ page }) => {
+      test(`${screen}: tải, lỗi, thử lại và danh sách rỗng`, async ({ page, baseURL }) => {
+        const cors = sessionCors(baseURL);
         const user = { id: "sample", fullName: "Nguyễn Minh An", role: role.toUpperCase(),
           email: "sample@example.test", companyId: role === "hr" ? "company" : null, mustChangePassword: false };
         const reference = "web-00000000-0000-4000-8000-000000000011";
@@ -87,7 +91,7 @@ for (const width of [375, 1366]) {
             if (screen === "home-companies") return ok({ items: [] });
             return route.fulfill({ status: 400, headers: cors, json: { code: "INVALID_REQUEST", message: "Không tải được danh sách." } });
           }
-          if (["/api/v1/public/companies", "/api/v1/me/conversations", "/api/v1/skills", "/api/v1/staff/sync/candidates", "/api/v1/admin/skills", "/api/v1/admin/evaluation-templates", "/api/v1/me/interview-practices"].includes(url)) return ok([]);
+          if (["/api/v1/auth/hr-requests", "/api/v1/public/companies", "/api/v1/me/conversations", "/api/v1/skills", "/api/v1/staff/sync/candidates", "/api/v1/admin/skills", "/api/v1/admin/evaluation-templates", "/api/v1/me/interview-practices"].includes(url)) return ok([]);
           return ok({ items: [], total: 0, page: 1, size: 20, totalPages: 0 });
         });
         const started = page.waitForRequest(request =>
@@ -97,12 +101,16 @@ for (const width of [375, 1366]) {
           const target = screen === "home-companies" ? page.locator('[aria-labelledby="companies-title"]')
             : screen === "home-jobs" ? page.locator('[aria-labelledby="featured-title"]') : page;
           await expect(target.getByRole("status").filter({ visible: true }).first()).toBeVisible();
+          if (endpoint === "/auth/hr-requests" || screen === "hr-interns") {
+            await expect(page.locator('[role="status"] svg[class*="animate-spin"]').first()).toBeVisible();
+          }
           await expect(page.getByText(empty)).toHaveCount(0);
           await checkLayout(page, screen + "-loading");
         } finally {
           resume();
         }
-        const error = screen === "home-companies" ? "Không tải được danh sách công ty."
+        const error = endpoint === "/auth/hr-requests" ? "Không tải được yêu cầu duyệt."
+          : screen === "home-companies" ? "Không tải được danh sách công ty."
           : screen === "home-jobs" ? "Chưa thể tải việc làm." : "Không tải được danh sách.";
         await expect(page.getByText(error).first()).toBeVisible();
         const retry = page.getByRole("button", { name: "Thử lại", exact: true }).first();
@@ -117,7 +125,8 @@ for (const width of [375, 1366]) {
       });
     }
 
-    test("form đăng nhập hiện lỗi theo ô và chặn gửi lặp", async ({ page }) => {
+    test("form đăng nhập hiện lỗi theo ô và chặn gửi lặp", async ({ page, baseURL }) => {
+      const cors = sessionCors(baseURL);
       let release!: () => void;
       const submitted = new Promise<void>(resolve => { release = resolve; });
       let attempts = 0;

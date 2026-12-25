@@ -24,6 +24,15 @@ cat > "$temp/bin/docker" <<'DOCKER'
 set -euo pipefail
 printf 'docker %s\n' "$*" >> "$FIXTURE_DIR/commands"
 case "$1:$2" in
+    exec:-i)
+        [[ $3 == mock && $4 == node && $5 == - ]]
+        cat >/dev/null
+        case "$6" in
+            snapshot) cat "$FIXTURE_DIR/live-campus.json" ;;
+            restore) touch "$FIXTURE_DIR/replayed" ;;
+            *) exit 1 ;;
+        esac
+        ;;
     image:tag)
         printf '%s\n' "$3" > "$FIXTURE_DIR/cache/${4//[:\/]/_}"
         ;;
@@ -192,3 +201,30 @@ while read -r service; do
 done < <(jq -r '.[].service' "$directory/release-services.json")
 
 echo 'EC2 release checks passed.'
+
+# The legacy mock can receive new grades while the first release is being prepared.
+cat >> "$RIKKEI_RELEASE_CONFIG" <<'CONF'
+LMS_STATE_DIR="$FIXTURE_DIR/campus"
+LMS_LEGACY_IMAGE_ID=sha256:old
+CONF
+mkdir "$temp/campus"
+make_request 3 c true
+: > "$temp/commands"
+reject_apply
+grep -q 'Missing Campus' "$temp/failure.log"
+echo '[{"lmsUserId":"s1","courseId":"js","enrolledAt":"2026-12-24","score":7}]' > "$temp/campus/enrollments.json"
+jq -c '.[0].score = 8' "$temp/campus/enrollments.json" > "$temp/live-campus.json"
+reject_apply
+grep -q 'Campus changed' "$temp/failure.log"
+assert_no_rollout
+cp "$temp/live-campus.json" "$temp/campus/enrollments.json"
+ec2 apply < "$temp/request.json" > "$temp/result.log"
+jq -e --arg dir "$temp/campus" '
+    .services.mock.environment.LMS_STATE_FILE == "/campus/enrollments.json"
+    and .services.mock.volumes[0].source == $dir
+    and .services.mock.volumes[0].target == "/campus"
+' "$temp/runtime/compose.release.yaml" >/dev/null
+[[ ! -e $temp/replayed ]]
+ec2 rollback --schema-compatible > "$temp/result.log"
+[[ -f $temp/replayed ]]
+echo 'Campus cutover and rollback checks passed.'

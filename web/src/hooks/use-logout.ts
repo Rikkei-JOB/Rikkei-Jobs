@@ -11,9 +11,9 @@ export function useLogout(): () => void {
   const queryClient = useQueryClient();
   return () => {
     const { token, clear } = useAuthStore.getState();
-    if (token?.startsWith("web-")) {
+    if (token) {
       void fetch(env.apiUrl + "/auth/logout", {
-        method: "POST", headers: { Authorization: "Bearer " + token }, keepalive: true,
+        method: "POST", credentials: "include", headers: { Authorization: "Bearer " + token }, keepalive: true,
       }).catch(() => undefined);
     }
     clear();

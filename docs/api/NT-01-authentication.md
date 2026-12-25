@@ -179,17 +179,28 @@ Trả thông tin user hiện tại (`id`, `email`, `fullName`, `role`, `companyI
 | Đổi mật khẩu bắt buộc | `must_change_password = true` → mọi API ngoài `/auth/**` ở **mọi service** trả **403 `MUST_CHANGE_PASSWORD`** cho đến khi đổi. Token cấp cho tài khoản này mang claim `mustChangePassword: true`; `JwtAuthenticationFilter` của common-core chặn theo claim. Đổi mật khẩu xong, `/auth/change-password` trả **token mới** không có claim, FE thay token cũ. identity-service đọc thêm cờ từ DB mỗi request |
 | Độ mạnh mật khẩu | ≥ 8 ký tự, có chữ và số |
 | Lưu mật khẩu | bcrypt hoặc argon2; không lưu thô |
-| JWT | Chứa `userId`, `role`, `companyId`; hạn **8 giờ** |
+| JWT | Chứa `userId`, `role`, `companyId`; có `sid`, `jti` và hạn tối đa **15 phút** |
 | Vé SSO | Dùng một lần; hết hạn 60 giây |
 | Reset token | Hạn 30 phút, dùng một lần, chỉ lưu hash |
 
 ### Cấu hình
 
-`JWT_EXPIRATION_MS=28800000` (8 giờ) đã được cập nhật trong `.env.example`. Biến của NT-01: `WEB_BASE_URL`, `LMS_BASE_URL` (mặc định `http://localhost:9000`), `LMS_SERVICE_KEY` (mặc định `dev-key`, khớp `SERVICE_KEY` của mock), `LMS_DEV_TICKETS_ENABLED`, `DEV_DATA_ENABLED` (cả hai mặc định `false`, profile `dev` bật lên), `MAIL_*`. `JWT_SECRET` phải ≥ 32 byte. Khoá dịch vụ chỉ nằm ở backend, không đặt vào biến `NEXT_PUBLIC_*`.
+`JWT_EXPIRATION_MS=900000` (15 phút) đã được cập nhật trong `.env.example`. Biến của NT-01: `WEB_BASE_URL`, `LMS_BASE_URL` (mặc định `http://localhost:9000`), `LMS_SERVICE_KEY` (mặc định `dev-key`, khớp `SERVICE_KEY` của mock), `LMS_DEV_TICKETS_ENABLED`, `DEV_DATA_ENABLED` (cả hai mặc định `false`, profile `dev` bật lên), `MAIL_*`. `JWT_SECRET` phải ≥ 32 byte. Khoá dịch vụ chỉ nằm ở backend, không đặt vào biến `NEXT_PUBLIC_*`.
 
 ### Áp dụng ở các service khác
 
 Mọi service dùng `JwtAuthenticationFilter` của common-core nên tự động: kiểm tra chữ ký và hạn JWT bằng chung `JWT_SECRET`, và chặn token có claim `mustChangePassword` (403). Mỗi service có test `tokenOfAccountThatMustChangePasswordIs403`.
+
+### Gia hạn và đăng xuất theo thiết bị
+
+Mỗi lần đăng nhập thành công qua mật khẩu, Google hoặc LMS tạo một phiên riêng. Đổi mật khẩu tạo phiên mới sau khi thu hồi phiên cũ. Migration Flyway V8 thêm `login_sessions` và `spent_refresh_tokens`. DB chỉ giữ mã băm SHA-256 của chuỗi ngẫu nhiên 256 bit cùng mã phiên. Hạn cuối là 7 ngày tính từ khi cấp lần đầu. Các phiên hết hạn được dọn khi có lượt đăng nhập mới.
+
+- Web gửi `X-Web-Session: 1` khi đăng nhập. Trường `accessToken` trong JSON là mã tham chiếu `web-<sid>`. Trình duyệt gửi mã này trong `Authorization: Bearer web-<sid>`. Hai cookie `__Host-rikkei` và `__Host-rikkei-refresh` có Secure, HttpOnly, SameSite=Lax và Path=/. Dùng HTTPS cùng origin. Khi chạy dev dùng cùng hostname localhost ở cả web và gateway.
+- Client API nhận JWT trong JSON và lưu cookie refresh bằng cookie jar. Khi gia hạn, gửi `Authorization: Bearer api-<sid>` với `sid` lấy từ JWT đã cấp và cookie refresh tương ứng. Các API nghiệp vụ vẫn nhận Bearer JWT.
+- `POST /api/v1/auth/refresh` không có body. Gateway chỉ chuyển cookie gia hạn khớp mã tham chiếu. Kết quả 200 trả `accessToken` và thay cookie. Token cũ đã dùng lại sẽ làm mất hiệu lực cả phiên đó. Mỗi phiên được gia hạn 10 lần trong cửa sổ 60 giây. Khi nhận 429, chờ theo `Retry-After`. Khi nhận 401, đăng nhập lại.
+- `POST /api/v1/auth/logout` dùng mã tham chiếu và cookie như khi gia hạn hoặc JWT còn hiệu lực. Kết quả 204 thu hồi phiên hiện tại và xóa hai cookie. Thiết bị khác giữ phiên riêng. Khi người dùng bị khóa hoặc thay đổi phiên bản tài khoản, mã gia hạn cũ cũng bị từ chối.
+- Web gom các phản hồi 401 đồng thời vào một lần gia hạn và thử lại yêu cầu tối đa một lần. Trình duyệt hỗ trợ Web Locks sẽ phối hợp giữa các tab. Lỗi mạng hoặc 429 không tự xóa phiên.
+- Khi phát hành, cập nhật cả Gateway, Identity, các service dùng common-core và web. Bật `SESSION_CHECK_ENABLED=true` và thiết lập `IDENTITY_SERVICE_URL` cho service nghiệp vụ. JWT cũ có hạn dài hơn 15 phút sẽ bị từ chối, người dùng phải đăng nhập lại. Cấu hình `JWT_EXPIRATION_MS` cũ được giới hạn ở 900000 ms.
 
 ## 6. Frontend
 
@@ -209,12 +220,12 @@ Sau đăng nhập, chuyển về trang chủ theo vai trò (ví dụ `CANDIDATE`
 SSO:    LMS ──ticket──▶ /sso-callback ──▶ POST /auth/sso ──▶ mock /lms/sso/verify
                                               │ hợp lệ, chưa dùng, ≤ 60s
                                               ▼
-                                  tạo/tìm user ──▶ JWT 8h ──▶ trang chủ theo vai trò
+                                  tạo/tìm user ──▶ JWT 15 phút ──▶ trang chủ theo vai trò
 
 HR:     /login (tab Doanh nghiệp) ──▶ POST /auth/login
           ├─ sai ≥ 5 lần ──▶ khoá 15 phút
           ├─ must_change_password ──▶ /change-password
-          └─ OK ──▶ JWT 8h ──▶ trang chủ
+          └─ OK ──▶ JWT 15 phút ──▶ trang chủ
 ```
 
 ## 8. Cách chạy

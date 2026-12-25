@@ -9,6 +9,8 @@
 | Frontend | `web/src/app/(pages)/(app)/hr/jobs/[id]/candidates/page.tsx`, `web/src/hooks/use-debounced-value.ts` |
 | Script | `scripts/nt16/` (seed, đo, EXPLAIN, kiểm tra đổi kỹ năng JD, chụp ảnh) |
 
+Xem [phép đo 20 VU khi khởi động và sau khi chạy ổn định](NT-08/load-report.md) ngày 24/12/2026. Khi tính lại điểm, chỉ lấy điểm kỹ năng của JD hiện tại. Các kỹ năng khác vẫn nằm trong chỉ mục để phục vụ JD khác và bộ lọc.
+
 ## 1. Vấn đề trước NT-16
 
 `GET /api/v1/jobs/{jobId}/candidates` (DN-03) mỗi lần tìm:

@@ -1,0 +1,10 @@
+# Local development only. Production uses explicit compose files.
+services:
+  mock:
+    environment:
+      LMS_STATE_FILE: /campus/enrollments.json
+    volumes:
+      - lms_enrollments:/campus
+
+volumes:
+  lms_enrollments:

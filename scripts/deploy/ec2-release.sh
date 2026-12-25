@@ -97,8 +97,52 @@ save_previous_images() {
 
 build_overlay() {
     local target=$1
-    jq '{services: (.images | map_values({image: .}))}' "$target" > "$temp/compose.release.yaml"
+    jq --arg campus "${LMS_STATE_DIR:-}" '
+        {services: (.images | map_values({image: .}))}
+        | if $campus == "" then . else
+            .services.mock.environment.LMS_STATE_FILE = "/campus/enrollments.json"
+            | .services.mock.volumes = [{type: "bind", source: $campus, target: "/campus",
+                                        bind: {create_host_path: false}}]
+          end
+    ' "$target" > "$temp/compose.release.yaml"
     "${compose[@]}" -f "$temp/compose.release.yaml" config --quiet
+}
+
+campus_snapshot() {
+    local container
+    container=$("${compose[@]}" ps -q mock)
+    docker exec -i "$container" node - snapshot < "$directory/campus-enrollments.js" > "$temp/enrollments.json"
+    jq -e 'type == "array" and all(.[]; .lmsUserId and .courseId and .enrolledAt)' "$temp/enrollments.json" >/dev/null
+}
+
+stage_campus() {
+    : "${LMS_STATE_DIR:?}" "${LMS_LEGACY_IMAGE_ID:?}"
+    [[ $(running_id mock) == "$LMS_LEGACY_IMAGE_ID" ]] || die 'Snapshot requires the original in-memory mock.'
+    campus_snapshot
+    local file="$LMS_STATE_DIR/enrollments.json"
+    if [[ -e $file ]]; then
+        [[ -f $file && ! -L $file ]] || die 'Invalid Campus snapshot path.'
+        jq -e --slurpfile next "$temp/enrollments.json" '
+            (map([.lmsUserId,.courseId]) - ($next[0] | map([.lmsUserId,.courseId]))) == []
+        ' "$file" >/dev/null || die 'Snapshot would lose existing enrollments.'
+    fi
+    mkdir -p "$STATE_DIR/backups"
+    install -m 0600 "$temp/enrollments.json" "$(mktemp "$STATE_DIR/backups/campus.XXXXXX")"
+    # The production mock runs as node (1000:1000). Keep its directory on the state filesystem.
+    install -d -m 0700 -o 1000 -g 1000 "$LMS_STATE_DIR"
+    chown 1000:1000 "$temp/enrollments.json"
+    mv -T "$temp/enrollments.json" "$file"
+    jq -r '"Staged \(length) enrollments."' "$file"
+}
+
+check_campus() {
+    local file="$LMS_STATE_DIR/enrollments.json"
+    [[ -f $file && ! -L $file ]] || die 'Missing Campus enrollment file.'
+    jq -e 'type == "array"' "$file" >/dev/null
+    if [[ $(running_id mock) == "${LMS_LEGACY_IMAGE_ID:?}" ]]; then
+        campus_snapshot
+        cmp -s "$file" "$temp/enrollments.json" || die 'Campus changed. Pause writes and repeat stage-campus.'
+    fi
 }
 
 verify_backup() {
@@ -204,10 +248,17 @@ rollout() {
     for service in "${services[@]}"; do
         expected=$(jq -er --arg service "$service" '.image_ids[$service]' "$target")
         if [[ $(running_id "$service") != "$expected" ]]; then
+            if [[ $service == mock && -n ${LMS_STATE_DIR:-} && $expected != "${LMS_LEGACY_IMAGE_ID:-}" ]]; then
+                check_campus
+            fi
             record_progress "$service"
             "${effective[@]}" up -d --no-deps --no-build --pull never --wait --wait-timeout 270 "$service"
         fi
         wait_ready "$service"
+        if [[ $service == mock && -n ${LMS_STATE_DIR:-} && $expected == "${LMS_LEGACY_IMAGE_ID:-}" ]] &&
+            jq -e '.touched_services | index("mock") != null' "$journal" >/dev/null; then
+            docker exec -i "$("${compose[@]}" ps -q mock)" node - restore < "$directory/campus-enrollments.js"
+        fi
     done
     if jq -e '.touched_services | length > 0' "$journal" >/dev/null; then
         # Existing gateway connections can outlive a backend container.
@@ -268,6 +319,7 @@ apply() {
         (( free_mib >= ${MIN_FREE_MIB:-2048} )) || die 'Insufficient disk space on EC2.'
         resolve_target "$temp/release.json" "$platform" "$release_id" > "$temp/target.json"
         build_overlay "$temp/target.json"
+        if [[ -n ${LMS_STATE_DIR:-} ]]; then check_campus; fi
         save_previous_images > "$temp/previous.json"
         if [[ $migration == true || $(jq -r '.git_sha' "$current") == null ]]; then
             backup=$(backup_database "$release_id") || die 'Database backup failed.'
@@ -313,6 +365,7 @@ mapfile -t services < <(jq -er '.[].service' "$directory/release-services.json")
 (( ${#services[@]} == 11 )) || die 'Invalid EC2 service catalog.'
 
 case "${1:-}" in
+    stage-campus) stage_campus ;;
     baseline) capture_baseline "${2:-}" ;;
     status)
         [[ -s $current ]] || die 'EC2 baseline is missing.'
@@ -325,5 +378,5 @@ case "${1:-}" in
         ;;
     apply) apply ;;
     rollback) rollback "${2:-}" ;;
-    *) die 'Usage: ec2-release.sh baseline [SHA] | status | apply | rollback --schema-compatible' ;;
+    *) die 'Usage: ec2-release.sh baseline [SHA] | stage-campus | status | apply | rollback --schema-compatible' ;;
 esac

@@ -1,4 +1,5 @@
-import axios, { type AxiosResponse } from "axios";
+import { refreshSession, generation } from "./refresh-session";
+import axios, { type InternalAxiosRequestConfig, type AxiosResponse } from "axios";
 import { env } from "@/config/env";
 import { useAuthStore } from "@/hooks/use-auth-store";
 import { isProxyUnavailable, useApiConnection } from "@/hooks/use-api-connection";
@@ -58,28 +59,52 @@ export const api = axios.create({
   timeout: 15000,
 });
 
-api.interceptors.request.use((config) => {
+type SessionConfig = InternalAxiosRequestConfig & { retried?: boolean; generation?: string | null };
+
+async function retrySession(config: SessionConfig) {
+  const ref = useAuthStore.getState().token;
+  const url = config.url ?? "";
+  if (config.retried || !ref?.startsWith("web-") ||
+      config.headers.get("Authorization") !== "Bearer " + ref ||
+      NO_BEARER_PATHS.some(path => url.startsWith(path)) ||
+      url === "/auth/logout" || url === "/auth/refresh") return;
+  const status = await refreshSession(ref, config.generation ?? null);
+  if (status === 401 || status === 403 || useAuthStore.getState().token !== ref) return;
+  if (status !== 200) throw new ApiError(status, "REFRESH_UNAVAILABLE",
+    status === 429 ? "Gia hạn phiên quá thường xuyên. Vui lòng thử lại sau." : NETWORK_MESSAGE);
+  config.retried = true;
+  return api.request(config);
+}
+
+api.interceptors.request.use((config: SessionConfig) => {
+  config.generation = generation();
   const token = useAuthStore.getState().token;
-  if (typeof window !== "undefined" && location.protocol === "https:" &&
-      new URL(env.apiUrl, location.href).origin === location.origin &&
-      config.url?.startsWith("/auth/")) {
+  const local = typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(location.hostname)
+    && new URL(env.apiUrl, location.href).hostname === location.hostname;
+  const sameSite = typeof window !== "undefined" && location.protocol === "https:" &&
+    new URL(env.apiUrl, location.href).origin === location.origin;
+  if ((sameSite || (local && process.env.NEXT_PUBLIC_PLAYWRIGHT_FIXTURES !== "1")) && config.url?.startsWith("/auth/")) {
     config.headers.set("X-Web-Session", "1");
+    config.withCredentials = true;
   }
   // Không gắn bearer cho các endpoint đăng nhập công khai (xem NO_BEARER_PATHS). Các endpoint đọc công khai
   // (/public/) vẫn được gắn bearer khi có để backend tính điểm khớp cho ứng viên.
   const skipBearer = NO_BEARER_PATHS.some((path) => (config.url ?? "").startsWith(path));
   if (token && !skipBearer) {
+    if (token.startsWith("web-")) config.withCredentials = true;
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
 
 api.interceptors.response.use(
-  (response) => {
+  async (response) => {
+    // Blob exports use validateStatus to inspect error bodies.
+    if (response.status === 401) return (await retrySession(response.config)) ?? response;
     useApiConnection.getState().markReachable();
     return response;
   },
-  (error) => {
+  async (error) => {
     if (!axios.isAxiosError(error)) {
       return Promise.reject(error);
     }
@@ -99,6 +124,10 @@ api.interceptors.response.use(
       useApiConnection.getState().markUnreachable();
     } else {
       useApiConnection.getState().markReachable();
+    }
+    if (status === 401 && error.config) {
+      const retry = await retrySession(error.config);
+      if (retry) return retry;
     }
     const apiError = new ApiError(status, data?.code, data?.message ?? "Đã có lỗi xảy ra. Vui lòng thử lại.", data?.errors);
     const url = error.config?.url ?? "";

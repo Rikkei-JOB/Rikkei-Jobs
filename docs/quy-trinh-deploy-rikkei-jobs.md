@@ -23,7 +23,7 @@ Chuỗi tự động là `push main → CI → publish-images → deploy-ec2`. J
 
 1. Đưa workflow đã review lên `main` và cấu hình bảo vệ nhánh `main`. Tạo repository variable `CD_IMAGE_PLATFORM` bằng `linux/amd64` hoặc `linux/arm64` theo `uname -m` trên EC2.
 2. Tạo environment `production-ec2`, giới hạn nhánh phát hành là `main`. Đặt environment variables `EC2_HOST`, `EC2_USER` và secrets `EC2_SSH_PRIVATE_KEY`, `EC2_SSH_KNOWN_HOSTS`. Ghi host key đã xác minh của đúng EC2. Runner cần có đường SSH được phép đến máy. Với luồng tự động, cấu hình environment để cho phép triển khai từ `main` sau khi job publish thành công.
-3. Giữ `CD_EC2_ENABLED` chưa đặt hoặc bằng `false` trong khi chuẩn bị. Lần push đầu chỉ publish. Kiểm tra manifest có đủ 11 image, xác nhận quyền pull trên EC2 và đo cache qua hai lượt CI có build context tương đương.
+3. Đặt `CD_EC2_ENABLED=false` để chạy `preflight` sau khi publish trên `main`. Runner tải đúng artifact theo ID, đối chiếu manifest với commit và lần build, rồi gọi `status` qua SSH để kiểm tra baseline của 11 service và trạng thái triển khai. Kiểm tra quyền pull từng digest trên EC2 riêng. Nếu bỏ trống biến, cả hai job `preflight` và `deploy-ec2` đều được bỏ qua.
 
 ### Chuẩn bị EC2
 
@@ -44,13 +44,41 @@ MIN_FREE_MIB=2048
 ```
 
 4. Nếu host đã có luồng deploy cũ, thực hiện bước chuyển giao bên dưới trước khi ghi baseline. Chạy `sudo /opt/rikkei-release/ec2-release.sh baseline [SHA]` trước lần deploy đầu. Chỉ truyền SHA khi biết chính xác bản đang chạy và bản đó nằm trong lịch sử `main`. Nếu bỏ SHA, đợt deploy đầu sẽ sao lưu DB dù chưa xác định được thay đổi migration. Lệnh baseline gắn tag cục bộ cho image hiện tại. Lệnh `sudo /opt/rikkei-release/ec2-release.sh status` xác nhận baseline.
-5. Sau khi đối chiếu digest, kiểm tra SSH và tập rollback trên dữ liệu tách biệt, đặt repository variable `CD_EC2_ENABLED=true`. Lần push kế tiếp lên `main` sẽ deploy. Kiểm tra Actions summary, thời gian build/deploy, số container tạo lại và bốn smoke checks qua HTTPS.
+5. Chờ `preflight` xanh, đối chiếu digest, diễn tập restore và rollback trên dữ liệu tách biệt. Hoàn thành chuyển giao Campus bên dưới và giám sát lần phát hành đầu. Chỉ bật `CD_EC2_ENABLED=true` sau khi nghiệm thu. Lần push kế tiếp lên `main` sẽ deploy. Kiểm tra Actions summary, số container tạo lại và bốn smoke check HTTPS.
+
+### Chuyển ghi danh Campus từ mock lưu trong bộ nhớ
+
+1. Cài thêm `scripts/deploy/campus-enrollments.js` vào `/opt/rikkei-release/` với chủ sở hữu root, mode `0644`. Dùng phiên bản `ec2-release.sh` cùng commit. Lấy ID image cũ bằng `sudo jq -r .image_ids.mock /var/lib/rikkei-release/current.json` khi baseline còn là bản gốc.
+2. Trong `release.conf`, đặt `LMS_LEGACY_IMAGE_ID` bằng ID đầy đủ vừa lấy, đặt `LMS_STATE_DIR=/var/lib/rikkei-release/campus`. Thư mục này dành riêng cho UID/GID 1000 của mock. Overlay của CD sẽ mount vào `/campus` và đặt `LMS_STATE_FILE=/campus/enrollments.json`. Khi vận hành thủ công sau chuyển giao, luôn nạp thêm `-f compose.release.yaml` sau hai file Compose gốc.
+3. Chạy `sudo /opt/rikkei-release/ec2-release.sh stage-campus` bằng tài khoản vận hành. Lệnh đọc API nội bộ, đối chiếu điểm, lưu bản sao trong thư mục backups và chuẩn bị file dữ liệu. Trước lần thay mock đầu, tạm dừng ghi danh và chấm điểm, chạy lại lệnh này rồi giữ ngừng ghi đến khi xác nhận số lượt và điểm trên mock mới. Nếu dữ liệu thay đổi sau lúc chụp, script dừng để người vận hành chụp lại. Nếu số bản ghi giảm, đối chiếu với bản sao trước khi tiếp tục.
+4. Khi cần rollback về image lưu trong bộ nhớ, giữ ngừng ghi trong suốt quá trình. Script nạp lại ghi danh, tiến độ, điểm và trạng thái qua API cũ. API cũ cấp lại thời điểm ghi danh. Bản sao trong backups giữ thời điểm gốc. Kiểm tra lại dữ liệu trước khi mở ghi.
 
 ### Chuyển giao trên EC2 hiện tại
 
 - Đặt `CD_IMAGE_PLATFORM=linux/amd64` cho host `x86_64`. Dùng project `rikkei` và hai file Compose trong `/home/ubuntu/rikkei/releases/nt08-20261220` ở ví dụ trên. Đã xác nhận bộ file này khai báo đủ 11 service phát hành và `docker compose ps` tìm được container Postgres đang healthy. Nhãn Compose của Postgres, RabbitMQ và Redis trỏ đến `releases/8a28568`, nên dùng nhãn trên từng container khi đối chiếu nguồn của service.
 - Host đã có `$HOME/rikkei/cd/ec2.py` và `$HOME/rikkei/deploy.lock`. Kiểm tra các job định kỳ hoặc luồng thủ công gọi script cũ, tạm dừng các nguồn kích hoạt đó và chờ lượt deploy đang chạy hoàn tất. Script mới dùng khóa `$STATE_DIR/deploy.lock` riêng. Có thể kiểm tra khóa cũ từ tài khoản `ubuntu` bằng `flock -n "$HOME/rikkei/deploy.lock" true`. Lệnh chỉ xác nhận khóa trống tại thời điểm kiểm tra.
 - Ghi baseline từ 11 container đang chạy bằng lệnh trên. Chỉ truyền SHA nếu đã đối chiếu được cùng một commit cho cả bản đang chạy. Tên thư mục `8a28568` chỉ xuất hiện trên nhãn của các container hạ tầng, nên ghi baseline không truyền SHA nếu chưa có bằng chứng khác. Dùng runbook xử lý lỗi hoặc rollback của CD khi cần khôi phục sau chuyển giao.
+
+### Phát hành lần đầu có giám sát
+
+Giữ `CD_EC2_ENABLED=false`. Khi đã duyệt bản phát hành, lấy `release.json` từ artifact của lần chạy `main` có `preflight` xanh. Đối chiếu SHA, run ID, attempt và digest của 11 image với bản vừa duyệt. Chạy trên EC2 trong thư mục chứa manifest sau khi đã tạm dừng ghi danh và chấm điểm. Lệnh `apply` sẽ thay container thật.
+
+```bash
+(
+  set -euo pipefail
+  runner=/opt/rikkei-release/ec2-release.sh
+  sudo bash /opt/rikkei-release/release-manifest.sh validate /dev/stdin < release.json
+  sudo "$runner" stage-campus
+  sudo "$runner" status |
+    jq -e --slurpfile release release.json '
+      select(.phase == null and (.baseline.release_id | startswith("baseline-")))
+      | {expected_baseline: .baseline, release: $release[0], migration_backup_required: true}
+    ' | sudo "$runner" apply
+  sudo "$runner" status
+)
+```
+
+Xác nhận `phase=complete`, đúng release ID, kiểm tra đăng nhập LMS và Google, dữ liệu điểm, API việc làm và các smoke check trước khi mở lại thao tác ghi. Nếu dừng giữa chừng, dùng cùng artifact và baseline đã ghi để tiếp tục theo journal hoặc rollback.
 
 ### Xử lý deploy lỗi
 
