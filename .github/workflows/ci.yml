@@ -169,6 +169,19 @@ jobs:
       git_sha: ${{ github.sha }}
       platform: ${{ vars.CD_IMAGE_PLATFORM }}
 
+  preflight:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CD_EC2_ENABLED == 'false'
+    needs: publish-images
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/deploy-ec2.yml
+    with:
+      git_sha: ${{ github.sha }}
+      platform: ${{ vars.CD_IMAGE_PLATFORM }}
+      artifact_id: ${{ needs.publish-images.outputs.artifact_id }}
+      publish_attempt: ${{ needs.publish-images.outputs.publish_attempt }}
+
   deploy-ec2:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CD_EC2_ENABLED == 'true'
     needs: publish-images
@@ -177,6 +190,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/deploy-ec2.yml
     with:
+      apply_release: true
       git_sha: ${{ github.sha }}
       platform: ${{ vars.CD_IMAGE_PLATFORM }}
       artifact_id: ${{ needs.publish-images.outputs.artifact_id }}

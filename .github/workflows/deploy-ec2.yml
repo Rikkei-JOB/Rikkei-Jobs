@@ -3,6 +3,9 @@ name: Deploy published release to EC2
 on:
   workflow_call:
     inputs:
+      apply_release:
+        type: boolean
+        default: false
       git_sha:
         required: true
         type: string
@@ -22,6 +25,8 @@ permissions:
 
 jobs:
   deploy:
+    name: ${{ inputs.apply_release && 'Deploy release' || 'Verify manifest and SSH' }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (!inputs.apply_release || vars.CD_EC2_ENABLED == 'true')
     runs-on: ubuntu-latest
     environment: production-ec2
     concurrency:
@@ -37,6 +42,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           artifact-ids: ${{ inputs.artifact_id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/ec2-release
           github-token: ${{ secrets.GITHUB_TOKEN }}
           run-id: ${{ github.run_id }}
@@ -53,10 +59,11 @@ jobs:
               .repository == $repo and .git_sha == $sha and .platform == $platform
               and .ci_run_id == $run and .ci_run_attempt == $attempt
           ' "$release" > /dev/null
-          jq -r '"Deploying commit `\(.git_sha)` from release `\(.ci_run_id)-\(.ci_run_attempt)`."' \
+          jq -r '"Verified commit `\(.git_sha)` from release `\(.ci_run_id)-\(.ci_run_attempt)`."' \
             "$release" >> "$GITHUB_STEP_SUMMARY"
-      - name: Apply release on EC2
+      - name: ${{ inputs.apply_release && 'Apply release on EC2' || 'Check EC2 status over SSH' }}
         env:
+          APPLY_RELEASE: ${{ inputs.apply_release }}
           EC2_HOST: ${{ vars.EC2_HOST }}
           EC2_USER: ${{ vars.EC2_USER }}
           EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
@@ -77,8 +84,18 @@ jobs:
             -l "$EC2_USER" "$EC2_HOST")
           "${remote[@]}" status > "$temp/status.json"
           jq -e '.baseline | objects' "$temp/status.json" > "$temp/baseline.json"
-          baseline_sha=$(jq -r '.git_sha' "$temp/baseline.json")
           release="$RUNNER_TEMP/ec2-release/release.json"
+          jq -e --slurpfile release "$release" '
+            (.images | keys) == ($release[0].images | keys)
+            and (.image_ids | keys) == (.images | keys)
+            and all(.image_ids[]; test("^sha256:[a-f0-9]{64}$"))
+          ' "$temp/baseline.json" >/dev/null
+          if [[ "$APPLY_RELEASE" != true ]]; then
+            jq -e '.phase == null or .phase == "complete" or .phase == "rolled_back"' "$temp/status.json" >/dev/null
+            echo 'EC2 preflight passed. SSH status and baseline verified.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          baseline_sha=$(jq -r '.git_sha' "$temp/baseline.json")
           migration_backup=true
           if [[ "$baseline_sha" != null ]]; then
             [[ "$baseline_sha" =~ ^[a-f0-9]{40}$ ]]
