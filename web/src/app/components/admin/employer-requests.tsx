@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Alert } from "@/app/components/ui/alert"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
+import { ListLoading } from "@/app/components/ui/list-feedback"
 import { api, getErrorMessage } from "@/services/api"
 import { useAuthGuard } from "@/hooks/use-auth-guard"
 import type { Company, PageResult, StaffCompanyItem } from "@/interface/company"
@@ -44,7 +45,7 @@ export function EmployerRequests() {
         </Button>
       </div>
       {message ? <p role="status" className="text-sm">{message}</p> : null}
-      {queue.isPending ? <p role="status">Đang tải yêu cầu…</p>
+      {queue.isPending ? <ListLoading />
         : queue.isError ? <Alert variant="destructive">Không tải được yêu cầu duyệt.</Alert>
         : !queue.data.length ? <p className="text-sm text-muted-foreground">Chưa có yêu cầu mới. Chọn Làm mới để kiểm tra lại.</p>
         : queue.data.map(item => (

@@ -16,6 +16,12 @@ test('LMS keeps grades after a container restart and fails closed on missing dat
   const restarted = open(file);
   restarted.replace(restarted.rows[0], { courseId: 'js', score: 9 });
   assert.deepEqual(open(file).rows, [{ courseId: 'js', score: 9 }]);
+  // Failure to commit must not change the visible data or the last good snapshot.
+  fs.mkdirSync(file + '.tmp');
+  assert.throws(() => restarted.clear());
+  assert.deepEqual(restarted.rows, [{ courseId: 'js', score: 9 }]);
+  assert.deepEqual(open(file).rows, restarted.rows);
+  fs.rmdirSync(file + '.tmp');
   restarted.clear();
   assert.deepEqual(open(file).rows, []);
   fs.writeFileSync(file, '{}');

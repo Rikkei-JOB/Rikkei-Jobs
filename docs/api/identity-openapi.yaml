@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Rikkei Jobs - identity-service
-  version: 1.0.0
-  description: NT-01 authentication (LMS SSO ticket + HR email/password). Follows docs/conventions.md - success bodies are returned as-is (not wrapped) and every error is { code, message, errors? }. The external LMS is the mock in mock/ (port 9000), called by the backend with X-Service-Key.
+  version: 1.1.0
+  description: NT-01 authentication (LMS SSO, HR email/password, Google sign-in and rotating sessions). Follows docs/conventions.md - success bodies are returned as-is (not wrapped) and every error is { code, message, errors? }. The external LMS is the mock in mock/ (port 9000), called by the backend with X-Service-Key.
 servers:
   - url: http://localhost:8080/api/v1
     description: Through the gateway (the gateway strips /api/v1, identity-service itself serves /auth/...)
@@ -24,15 +24,149 @@ paths:
         '204': { description: Current session }
         '401': { description: Missing, expired or revoked token }
         '403': { description: Account cannot access this resource }
+  /auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate the refresh cookie and issue a new access grant
+      description: >
+        Send the session reference (web-UUID or api-UUID, using the JWT sid for API clients)
+        as Bearer together with its matching
+        Secure HttpOnly refresh cookie. Access lifetime defaults to 15 minutes. Rotation does
+        not extend the original seven-day session. Web clients receive a reference and an
+        access cookie. API clients receive a JWT.
+      security: [{ bearerAuth: [], refreshSession: [] }]
+      responses:
+        '200':
+          description: Rotated session. Retain the new cookies for subsequent requests.
+          headers:
+            Set-Cookie: { schema: { type: string }, description: One header per cookie }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken]
+                properties:
+                  accessToken: { type: string }
+        '401': { description: Invalid reference or expired or revoked session }
+        '429':
+          description: Too many requests
+          headers:
+            Retry-After: { schema: { type: integer }, description: Seconds before retry }
   /auth/logout:
     post:
       tags: [auth]
-      summary: Clear the secure browser cookie at the gateway
-      description: Requires the web reference in Authorization and its matching __Host-rikkei cookie.
-      security: [{ bearerAuth: [], browserSession: [] }]
+      summary: Revoke the device session and expire both cookies
+      description: Use a matching reference and refresh cookie even after access expiry, or a valid access grant for the session.
+      security:
+        - { bearerAuth: [], refreshSession: [] }
+        - { bearerAuth: [], browserSession: [] }
+        - { bearerAuth: [] }
       responses:
-        '204': { description: Browser cookie expired }
-        '401': { description: Missing or invalid browser session }
+        '204': { description: Session closed and access and refresh cookies expired }
+        '401': { description: Missing or invalid session }
+  /auth/google/config:
+    get:
+      tags: [auth]
+      summary: Obtain Google client configuration and a nonce for the browser
+      responses:
+        '200':
+          description: Both fields are empty when Google sign-in is disabled.
+          headers:
+            Set-Cookie: { schema: { type: string }, description: Secure HttpOnly nonce valid for 300 seconds when enabled }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clientId, nonce]
+                properties:
+                  clientId: { type: string }
+                  nonce: { type: string }
+  /auth/google:
+    post:
+      tags: [auth]
+      summary: Sign in an approved HR user or submit a Google registration for review
+      parameters:
+        - $ref: '#/components/parameters/WebSession'
+      security: [{ googleNonce: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credential]
+              properties:
+                credential: { type: string, maxLength: 8192, writeOnly: true, description: Google ID token issued with the nonce }
+                password: { type: string, format: password, maxLength: 128, writeOnly: true, description: Required for linking an existing password account }
+                profile: { $ref: '#/components/schemas/EmployerProfile' }
+      responses:
+        '200':
+          description: Approved HR session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '400': { description: Invalid profile or request }
+        '401': { description: Invalid credential or nonce }
+        '403': { description: Pending or rejected application or disabled account. No session issued. }
+        '409': { description: Profile or account linking confirmation required or registration already exists }
+  /auth/register-hr:
+    post:
+      tags: [auth]
+      summary: Submit an email registration for STAFF or ADMIN review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, confirmPassword, profile]
+              properties:
+                email: { type: string, format: email, maxLength: 255 }
+                password: { type: string, format: password, minLength: 8, maxLength: 72, writeOnly: true, description: Include a letter and digit. Maximum 72 UTF-8 bytes. }
+                confirmPassword: { type: string, format: password, maxLength: 72, writeOnly: true, description: Must match password }
+                profile: { $ref: '#/components/schemas/EmployerProfile' }
+      responses:
+        '202': { description: Awaiting review. No session issued. }
+        '400': { description: Invalid profile or password }
+        '409': { description: Existing account or request }
+  /auth/hr-requests:
+    get:
+      tags: [auth]
+      summary: List up to 100 pending HR registrations for STAFF or ADMIN
+      security: [{ bearerAuth: [] }, { bearerAuth: [], browserSession: [] }]
+      responses:
+        '200':
+          description: Pending applications in creation order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/HrRequest' }
+        '401': { description: Authentication required }
+        '403': { description: STAFF or ADMIN required }
+  /auth/hr-requests/{id}:
+    post:
+      tags: [auth]
+      summary: Approve or reject a pending application as STAFF or ADMIN
+      security: [{ bearerAuth: [] }, { bearerAuth: [], browserSession: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve]
+              properties:
+                approve: { type: boolean }
+                companyId: { type: string, format: uuid, nullable: true, description: Required when approving the assigned HR account }
+      responses:
+        '204': { description: Review decision saved }
+        '400': { description: Invalid decision }
+        '401': { description: Authentication required }
+        '403': { description: STAFF or ADMIN required }
+        '409': { description: Request already processed or company assignment invalid }
   /auth/demo/sso:
     post:
       tags: [auth]
@@ -547,6 +681,14 @@ components:
       description: Set to 1 for a same-origin HTTPS session. Use the returned reference as bearer with the Secure HttpOnly cookie.
       schema: { type: string, enum: ['1'] }
   securitySchemes:
+    refreshSession:
+      type: apiKey
+      in: cookie
+      name: __Host-rikkei-refresh
+    googleNonce:
+      type: apiKey
+      in: cookie
+      name: __Host-rj-google
     browserSession:
       type: apiKey
       in: cookie
@@ -584,6 +726,39 @@ components:
       properties:
         accessToken: { type: string }
         user: { $ref: '#/components/schemas/User' }
+    EmployerProfile:
+      type: object
+      required: [companyName, companyPhone, companyEmail, companyType, industry, address, fullName, gender, recruiterPhone]
+      properties:
+        companyName: { type: string, maxLength: 255 }
+        website: { type: string, maxLength: 255, nullable: true, pattern: '^$|^https?://[^\s/]+(?:/\S*)?$' }
+        companyPhone: { type: string, pattern: '^\+?[0-9]{9,15}$' }
+        companyEmail: { type: string, format: email, maxLength: 255 }
+        companyType: { type: string, maxLength: 80 }
+        industry: { type: string, maxLength: 100 }
+        address: { type: string, maxLength: 255 }
+        fullName: { type: string, maxLength: 255 }
+        gender: { type: string, enum: [NAM, NU] }
+        recruiterPhone: { type: string, pattern: '^\+?[0-9]{9,15}$' }
+    HrRequest:
+      type: object
+      required: [id, email, fullName, createdAt, method]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        createdAt: { type: string, format: date-time }
+        method: { type: string, enum: [EMAIL, GOOGLE] }
+        companyId: { type: string, format: uuid, nullable: true }
+        companyName: { type: string, nullable: true }
+        companyPhone: { type: string, nullable: true }
+        companyEmail: { type: string, nullable: true }
+        companyType: { type: string, nullable: true }
+        industry: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        website: { type: string, nullable: true }
+        fullName: { type: string }
+        gender: { type: string, nullable: true }
+        recruiterPhone: { type: string, nullable: true }
     LoginRequest:
       type: object
       required: [email, password]

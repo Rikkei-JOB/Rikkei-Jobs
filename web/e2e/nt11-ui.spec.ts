@@ -3,6 +3,9 @@ import { mkdir } from "node:fs/promises";
 import { sessionCors } from "./session-cors";
 
 const screens = [
+  ["hr-interns", "/hr/interns", "/companies/me/interns", "Chưa có thực tập sinh được phân công cho doanh nghiệp."],
+  ["admin-employers", "/admin/employers", "/auth/hr-requests", "Chưa có yêu cầu mới."],
+  ["staff-employers", "/staff/employers", "/auth/hr-requests", "Chưa có yêu cầu mới."],
   ["candidate", "/candidate/invitations", "/recruitment/me/invitations", "Bạn chưa có lời mời nào."],
   ["hr", "/hr/jobs", "/companies/me/jobs", "Chưa có tin tuyển dụng"],
   ["staff", "/staff/jobs", "/staff/jobs", "Không còn JD chờ duyệt"],
@@ -88,7 +91,7 @@ for (const width of [375, 1366]) {
             if (screen === "home-companies") return ok({ items: [] });
             return route.fulfill({ status: 400, headers: cors, json: { code: "INVALID_REQUEST", message: "Không tải được danh sách." } });
           }
-          if (["/api/v1/public/companies", "/api/v1/me/conversations", "/api/v1/skills", "/api/v1/staff/sync/candidates", "/api/v1/admin/skills", "/api/v1/admin/evaluation-templates", "/api/v1/me/interview-practices"].includes(url)) return ok([]);
+          if (["/api/v1/auth/hr-requests", "/api/v1/public/companies", "/api/v1/me/conversations", "/api/v1/skills", "/api/v1/staff/sync/candidates", "/api/v1/admin/skills", "/api/v1/admin/evaluation-templates", "/api/v1/me/interview-practices"].includes(url)) return ok([]);
           return ok({ items: [], total: 0, page: 1, size: 20, totalPages: 0 });
         });
         const started = page.waitForRequest(request =>
@@ -98,12 +101,16 @@ for (const width of [375, 1366]) {
           const target = screen === "home-companies" ? page.locator('[aria-labelledby="companies-title"]')
             : screen === "home-jobs" ? page.locator('[aria-labelledby="featured-title"]') : page;
           await expect(target.getByRole("status").filter({ visible: true }).first()).toBeVisible();
+          if (endpoint === "/auth/hr-requests" || screen === "hr-interns") {
+            await expect(page.locator('[role="status"] svg[class*="animate-spin"]').first()).toBeVisible();
+          }
           await expect(page.getByText(empty)).toHaveCount(0);
           await checkLayout(page, screen + "-loading");
         } finally {
           resume();
         }
-        const error = screen === "home-companies" ? "Không tải được danh sách công ty."
+        const error = endpoint === "/auth/hr-requests" ? "Không tải được yêu cầu duyệt."
+          : screen === "home-companies" ? "Không tải được danh sách công ty."
           : screen === "home-jobs" ? "Chưa thể tải việc làm." : "Không tải được danh sách.";
         await expect(page.getByText(error).first()).toBeVisible();
         const retry = page.getByRole("button", { name: "Thử lại", exact: true }).first();
