@@ -176,6 +176,9 @@ jobs:
       actions: read
       contents: read
     uses: ./.github/workflows/deploy-ec2.yml
+    secrets:
+      EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+      EC2_SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
     with:
       git_sha: ${{ github.sha }}
       platform: ${{ vars.CD_IMAGE_PLATFORM }}
@@ -189,6 +192,9 @@ jobs:
       actions: read
       contents: read
     uses: ./.github/workflows/deploy-ec2.yml
+    secrets:
+      EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+      EC2_SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
     with:
       apply_release: true
       git_sha: ${{ github.sha }}

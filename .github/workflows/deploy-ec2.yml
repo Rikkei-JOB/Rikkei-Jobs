@@ -2,6 +2,11 @@ name: Deploy published release to EC2
 
 on:
   workflow_call:
+    secrets:
+      EC2_SSH_PRIVATE_KEY:
+        required: true
+      EC2_SSH_KNOWN_HOSTS:
+        required: true
     inputs:
       apply_release:
         type: boolean
