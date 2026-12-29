@@ -12,7 +12,7 @@ class LocalPostgres extends PostgreSqlContainer {
   }
 }
 
-/** @param {(pool: Pool) => Promise<void>} fn */
+/** @param {(pool: Pool, container: import('@testcontainers/postgresql').StartedPostgreSqlContainer) => Promise<void>} fn */
 export async function withDb(fn) {
   const container = await new LocalPostgres().withPassword(randomBytes(32).toString('hex')).start();
   try {
@@ -21,7 +21,7 @@ export async function withDb(fn) {
       user: container.getUsername(), password: container.getPassword(),
     });
     try {
-      await fn(pool);
+      await fn(pool, container);
     } finally {
       await pool.end();
     }
