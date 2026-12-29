@@ -1,6 +1,6 @@
 # Dữ liệu mẫu cho demo và kiểm thử Rikkei Jobs
 
-Ngày 29/12/2026 · Bản thiết kế chờ duyệt · Đối chiếu nhánh `test` tại `25d37491`
+Ngày 29/12/2026 · Đã duyệt, gồm 10A và 11B · Đối chiếu nhánh `test` tại `25d37491`
 
 ## 1. Kết quả cần đạt
 
@@ -8,7 +8,7 @@ Người demo chọn được một bộ hồ sơ liên kết từ học tập �
 
 Đã thống nhất dùng Node.js 24 trong container chạy theo yêu cầu, CLI và GitHub Actions dùng chung công cụ. Hỗ trợ local, EC2 hiện tại và các đích demo, staging cấu hình sau. Không tự chạy khi deploy, không cấp thêm máy, không sao chép dữ liệu cá nhân thật. Việc duyệt thiết kế chưa phải lệnh nạp dữ liệu. Chưa xác minh cấu hình đang chạy trên EC2.
 
-Các quy tắc chi tiết về mã định danh, xử lý xung đột, phân bổ và nghiệm thu dưới đây là đề xuất để duyệt.
+[Kế hoạch triển khai chi tiết](../plans/2026-12-29-sample-data.md) chia công việc thành ba phần, kèm điều kiện nghiệm thu.
 
 ### Quyết định về EC2 đã thống nhất
 
