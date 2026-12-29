@@ -224,6 +224,10 @@ async function reverse(ctx, op, adapter, backup) {
     || expected.kind !== item.kind || expected.group !== item.group || expected.realId !== receipt.realId
     || expected.fingerprint !== receipt.fingerprint || (expected.file ?? undefined) !== receipt.file
     || (!deleted && expected.version !== ctx.version)) throw recovery();
+  // Matching bytes and names alone cannot identify a replaced file.
+  if ((receipt.file !== undefined || prior?.file !== undefined)
+    && (!external || !receipt.file || typeof receipt.fileIdentity !== 'string'
+      || !/^[a-f0-9]{64}$/.test(receipt.fileIdentity))) throw recovery();
   const seen = /** @type {Evidence} */ (await adapter.inspect(scoped, item));
   if (!matches(seen, deleted ? undefined : receipt)) throw recovery();
 
@@ -245,7 +249,10 @@ async function reverse(ctx, op, adapter, backup) {
     if (!marked.rowCount) throw recovery();
   }
   await adapter.compensate(scoped, op, receipt, backup);
-  if (!matches(await adapter.inspect(scoped, item), action === 'create' ? undefined : prior)) throw recovery();
+  const after = /** @type {Evidence} */ (await adapter.inspect(scoped, item));
+  if (!matches(after, action === 'create' ? undefined : prior)) throw recovery();
+  // An empty lookup can also mean the backend lost its ownership witness.
+  if (external && action === 'create' && (after.absent !== true || after.proof)) throw recovery();
 
   async function finish() {
     if (prior) await record(ctx.client, prior, owned);

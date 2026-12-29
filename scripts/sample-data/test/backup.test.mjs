@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import test from 'node:test';
 import { Pool } from 'pg';
 import { applyPlan } from '../src/engine/apply.mjs';
 import { compensate, snapshot, validateBackup } from '../src/engine/backup.mjs';
-import { reconcile } from '../src/engine/journal.mjs';
+import { inspectPublication, publishFile, reconcile } from '../src/engine/journal.mjs';
 import { fingerprint, observeRows } from '../src/engine/plan.mjs';
 import { installRegistry, listEntries, readDataset, saveDataset } from '../src/store/registry.mjs';
 import { withDb } from './support/db.mjs';
@@ -288,3 +288,58 @@ test('a checked SQL inverse restores only a deleted record from its backup insid
   assert.deepEqual((await ctx.client.query('SELECT * FROM contacts ORDER BY id')).rows,
     [op.item.data, { id: 'team', name: 'new', parent: null }]);
 }));
+
+for (const scenario of ['identical replacement', 'missing witness', 'confirmed absence']) {
+  test('external file recovery checks identity and absence with ' + scenario, t => fixture(t, async ctx => {
+    const backup = await snapshot(ctx);
+    const bytes = Buffer.from('owned file');
+    const file = { file: 'owned.pdf', realId: 'cv', fingerprint: createHash('sha256').update(bytes).digest('hex') };
+    ctx.files = { root: ctx.backup.volumes.recruitment_cvs };
+    const path = join(ctx.files.root, file.file);
+    const op = create('cv');
+    let published, dispatched = false;
+    const adapter = {
+      external: true,
+      async apply(scoped) {
+        published = scoped.operationKey;
+        if (scenario !== 'identical replacement') return publishFile(scoped, file, bytes);
+        // A legacy receipt can name a file without recording inode evidence.
+        await fs.writeFile(path, bytes);
+        return file;
+      },
+      async inspect(scoped) {
+        if (dispatched) return inspectPublication(scoped, file);
+        const info = await fs.stat(path, { bigint: true });
+        const proof = { ...file, operationKey: published };
+        if (scenario !== 'identical replacement') {
+          proof.fileIdentity = fingerprint({ device: info.dev, inode: info.ino, birth: info.birthtimeNs });
+        }
+        const row = { realId: file.realId };
+        return { ...file, byId: row, byNaturalKey: row, references: [], proof };
+      },
+      async compensate() {
+        dispatched = true;
+        // A remote acknowledgement alone cannot prove the file was removed.
+        if (scenario !== 'missing witness') await fs.unlink(path);
+      },
+    };
+    ctx.adapters = new Map([['contact', adapter]]);
+    assert.equal((await applyPlan(ctx, { orderedOps: [op], conflicts: [] }, ctx.adapters)).exitCode, 0);
+    if (scenario === 'identical replacement') {
+      await fs.rename(path, path + '.previous');
+      await fs.writeFile(path, bytes);
+    }
+    if (scenario === 'confirmed absence') {
+      await compensate(ctx, backup, [op]);
+      assert.deepEqual(await listEntries(ctx.client, ctx), []);
+      await assert.rejects(fs.stat(path), { code: 'ENOENT' });
+    } else {
+      await assert.rejects(compensate(ctx, backup, [op]), /RECOVERY_REQUIRED/);
+      assert.deepEqual(await fs.readFile(path), bytes);
+      assert.equal((await listEntries(ctx.client, ctx))[0].file, file.file);
+      assert.equal(ctx.ids.get(op.item.key), file.realId);
+      const status = (await ctx.client.query('SELECT state FROM sample_data.operations')).rows[0].state;
+      assert.equal(status, scenario === 'missing witness' ? 'RECOVERY_REQUIRED' : 'DONE');
+    }
+  }));
+}
