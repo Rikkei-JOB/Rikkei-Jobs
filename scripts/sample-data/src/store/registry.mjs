@@ -127,3 +127,41 @@ export async function forget(client, entry) {
   [...scopeValues(entry), entry.key, entry.kind, entry.realId, entry.version, entry.fingerprint]);
   if (!rowCount) throw new Error('STALE_ENTRY');
 }
+
+/** @typedef {{attemptId: string, inputDigest: string, backup?: import('../engine/backup.mjs').Backup}} Attempt */
+
+/** @param {SqlClient} client @param {Scope} scope @returns {Promise<Attempt | null>} */
+export async function activeAttempt(client, scope) {
+  if (!(await client.query("SELECT to_regclass('sample_data.attempts') AS name")).rows[0].name) return null;
+  const { rows } = await client.query(`
+    SELECT attempt_id AS "attemptId", input_digest AS "inputDigest", backup
+      FROM sample_data.attempts WHERE env=$1 AND scope_id=$2 AND generation=$3 AND NOT finished`,
+  scopeValues(scope));
+  return rows[0] ?? null;
+}
+
+/** Use the same transaction as saveDataset so even a SQL-only interruption has a resume key.
+ * @param {SqlClient} client @param {Scope} scope @param {Attempt} attempt */
+export async function startAttempt(client, scope, { attemptId, inputDigest, backup }) {
+  await client.query(`
+    INSERT INTO sample_data.attempts (env,scope_id,generation,attempt_id,input_digest,backup)
+    VALUES ($1,$2,$3,$4,$5,$6)`, [...scopeValues(scope), attemptId, inputDigest, backup ?? null]);
+}
+
+/** @param {SqlClient} client @param {Scope} scope @param {string} attemptId */
+export async function finishAttempt(client, scope, attemptId) {
+  const { rowCount } = await client.query(`
+    UPDATE sample_data.attempts SET finished=true
+     WHERE env=$1 AND scope_id=$2 AND generation=$3 AND attempt_id=$4 AND NOT finished`,
+  [...scopeValues(scope), attemptId]);
+  if (!rowCount) throw new Error('STALE_ATTEMPT');
+}
+
+/** @param {SqlClient} client @param {Scope} scope @param {string} attemptId */
+export async function confirmedKeys(client, scope, attemptId) {
+  const { rows } = await client.query(`
+    SELECT operation_key FROM sample_data.operations
+     WHERE env=$1 AND scope_id=$2 AND generation=$3 AND receipt->>'attemptId'=$4 AND state='DONE'`,
+  [...scopeValues(scope), attemptId]);
+  return new Set(rows.map(row => row.operation_key));
+}

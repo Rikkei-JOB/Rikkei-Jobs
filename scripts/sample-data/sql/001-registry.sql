@@ -72,3 +72,19 @@ CREATE TABLE IF NOT EXISTS sample_data.runs (
   error_code text CHECK (error_code ~ '^[A-Z][A-Z0-9_]{0,63}$'),
   PRIMARY KEY (env, run_id, generation)
 );
+
+-- Only the executor creates these opaque attempt IDs. Keep the original
+-- snapshot pointer after completion for scoped operator recovery.
+CREATE TABLE IF NOT EXISTS sample_data.attempts (
+  env text NOT NULL,
+  scope_id text NOT NULL,
+  generation integer NOT NULL,
+  attempt_id uuid NOT NULL,
+  input_digest text NOT NULL,
+  backup jsonb,
+  finished boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (env, scope_id, generation, attempt_id),
+  FOREIGN KEY (env, scope_id, generation) REFERENCES sample_data.datasets
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_attempt
+  ON sample_data.attempts (env, scope_id, generation) WHERE NOT finished;

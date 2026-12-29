@@ -21,20 +21,26 @@ function metrics(counts) {
   return Object.fromEntries(metricNames.map(name => [name, quantity(counts?.[name])]));
 }
 
-/** @param {Partial<Report>} report */
+/** @param {Report['conflicts']} findings */
+function publicFindings(findings) {
+  return findings.map(finding => ({
+    code: safeLabel(finding?.code, /^[A-Z][A-Z0-9_]*$/) ?? 'UNKNOWN',
+    key: safeLabel(finding?.key, logicalKey),
+  }));
+}
+
+/** @param {Partial<import('./engine/verify.mjs').ExecutionReport>} report */
 function publicReport(report) {
   const byKind = Object.entries(report.counts?.byKind ?? {})
     .filter(([kind]) => safeLabel(kind))
     .map(([kind, counts]) => [kind, metrics(counts)]);
 
   // Only machine codes and logical sample keys are public. Never print raw rows or errors.
-  const conflicts = (report.conflicts ?? []).map(finding => ({
-    code: safeLabel(finding?.code, /^[A-Z][A-Z0-9_]*$/) ?? 'UNKNOWN',
-    key: safeLabel(finding?.key, logicalKey),
-  }));
   return {
     counts: { ...metrics(report.counts), byKind: Object.fromEntries(byKind) },
-    conflicts,
+    conflicts: publicFindings(report.conflicts ?? []),
+    warnings: report.warnings && publicFindings(report.warnings),
+    digest: safeLabel(report.digest, /^[a-f0-9]{64}$/),
     version: safeLabel(report.version) ?? null,
     runId: safeLabel(report.runId, runIdPattern),
     generation: quantity(report.generation) || undefined,
