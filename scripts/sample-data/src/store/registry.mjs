@@ -1,0 +1,129 @@
+import { readFile } from 'node:fs/promises';
+
+/** @import { Entry, Environment, Size } from '../types.mjs' */
+/**
+ * @typedef {{query: (sql: string, values?: unknown[]) =>
+ *   Promise<{rows: any[], rowCount: number | null}>}} SqlClient
+ * @typedef {{env: Environment, scopeId: string, generation: number}} Scope
+ * @typedef {Scope & {version: string, seed: string, anchor: string, size: Size,
+ *   state: string, errorCode?: string}} Dataset
+ * @typedef {Entry & Scope & {file?: string}} OwnedEntry
+ */
+
+/**
+ * Only called by the locked apply path after preflight.
+ * @param {SqlClient} client
+ */
+export async function installRegistry(client) {
+  const ddl = await readFile(new URL('../../sql/001-registry.sql', import.meta.url), 'utf8');
+  await client.query(ddl);
+}
+
+/** @param {SqlClient} client */
+async function installed(client) {
+  const { rows } = await client.query("SELECT to_regnamespace('sample_data') IS NOT NULL AS present");
+  return rows[0].present;
+}
+
+/** @param {Scope} scope */
+function scopeValues({ env, scopeId, generation }) {
+  return [env, scopeId, generation];
+}
+
+/** @param {unknown} code */
+export function safeErrorCode(code) {
+  if (code == null) return null;
+  return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? code : 'UNKNOWN';
+}
+
+/** @param {SqlClient} client @param {Dataset} dataset */
+export async function saveDataset(client, dataset) {
+  await client.query(`
+    INSERT INTO sample_data.datasets
+      (env, scope_id, generation, version, seed, anchor, size, state, error_code)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    ON CONFLICT (env, scope_id, generation) DO UPDATE SET
+      version = excluded.version, seed = excluded.seed, anchor = excluded.anchor,
+      size = excluded.size, state = excluded.state, error_code = excluded.error_code`,
+  [...scopeValues(dataset), dataset.version, dataset.seed, dataset.anchor,
+    dataset.size, dataset.state, safeErrorCode(dataset.errorCode)]);
+}
+
+/** @param {SqlClient} client @param {Scope} scope @returns {Promise<Dataset | null>} */
+export async function readDataset(client, scope) {
+  if (!await installed(client)) return null;
+  // pg decodes a date as a local Date by default. Keep the civil date intact.
+  const { rows } = await client.query(`
+    SELECT env, scope_id AS "scopeId", generation, version, seed,
+           to_char(anchor, 'YYYY-MM-DD') AS anchor, size, state, error_code AS "errorCode"
+      FROM sample_data.datasets WHERE env=$1 AND scope_id=$2 AND generation=$3`,
+  scopeValues(scope));
+  const dataset = rows[0];
+  if (!dataset) return null;
+  if (dataset.errorCode === null) delete dataset.errorCode;
+  return dataset;
+}
+
+/** @param {SqlClient} client @param {Scope} scope @returns {Promise<OwnedEntry[]>} */
+export async function listEntries(client, scope) {
+  if (!await installed(client)) return [];
+  const { rows } = await client.query(`
+    SELECT env, scope_id AS "scopeId", generation, key, kind, group_name AS "group",
+           real_id AS "realId", fingerprint, version, file,
+           ARRAY(SELECT depends_on FROM sample_data.edges d
+                   WHERE d.env=e.env AND d.scope_id=e.scope_id AND d.generation=e.generation
+                     AND d.key=e.key ORDER BY ordinal) AS "dependsOn"
+      FROM sample_data.entries e WHERE env=$1 AND scope_id=$2 AND generation=$3
+     ORDER BY key COLLATE "C"`, scopeValues(scope));
+  for (const row of rows) {
+    if (row.file === null) delete row.file;
+    // Never copy business rows or credentials into the ownership ledger.
+    row.data = {};
+  }
+  return rows;
+}
+
+/**
+ * Use the business transaction's client for all statements, including edges.
+ * A collision is never an implicit transfer of ownership.
+ * @param {SqlClient} client
+ * @param {OwnedEntry} entry
+ * @param {OwnedEntry} [previous] The version observed by the planner on update.
+ */
+export async function record(client, entry, previous) {
+  const key = [...scopeValues(entry), entry.key];
+  const params = [...key, entry.kind, entry.group, entry.realId, entry.fingerprint,
+    entry.version, entry.file ?? null];
+  if (previous) {
+    const identity = /** @type {const} */ (['env', 'scopeId', 'generation', 'key', 'kind', 'group', 'realId']);
+    if (identity.some(field => entry[field] !== previous[field])) throw new Error('STALE_ENTRY');
+    const { rowCount } = await client.query(`
+      UPDATE sample_data.entries SET fingerprint=$8, version=$9, file=$10
+       WHERE env=$1 AND scope_id=$2 AND generation=$3 AND key=$4
+         AND kind=$5 AND group_name=$6 AND real_id=$7 AND version=$11 AND fingerprint=$12`,
+    [...params, previous.version, previous.fingerprint]);
+    if (!rowCount) throw new Error('STALE_ENTRY');
+    await client.query(`DELETE FROM sample_data.edges
+      WHERE env=$1 AND scope_id=$2 AND generation=$3 AND key=$4`, key);
+  } else {
+    await client.query(`INSERT INTO sample_data.entries
+      (env, scope_id, generation, key, kind, group_name, real_id, fingerprint, version, file)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, params);
+  }
+  if (entry.dependsOn.length) {
+    await client.query(`INSERT INTO sample_data.edges
+      (env, scope_id, generation, key, depends_on, ordinal)
+      SELECT $1,$2,$3,$4,dependency,position
+        FROM unnest($5::text[]) WITH ORDINALITY AS links(dependency,position)`,
+    [...key, entry.dependsOn]);
+  }
+}
+
+/** @param {SqlClient} client @param {OwnedEntry} entry */
+export async function forget(client, entry) {
+  const { rowCount } = await client.query(`DELETE FROM sample_data.entries
+    WHERE env=$1 AND scope_id=$2 AND generation=$3 AND key=$4 AND kind=$5
+      AND real_id=$6 AND version=$7 AND fingerprint=$8`,
+  [...scopeValues(entry), entry.key, entry.kind, entry.realId, entry.version, entry.fingerprint]);
+  if (!rowCount) throw new Error('STALE_ENTRY');
+}
