@@ -10,10 +10,10 @@ Người demo chọn được một bộ hồ sơ liên kết từ học tập �
 
 Các quy tắc chi tiết về mã định danh, xử lý xung đột, phân bổ và nghiệm thu dưới đây là đề xuất để duyệt.
 
-### Hai quyết định còn mở về EC2
+### Quyết định về EC2 đã thống nhất
 
-1. **Ai thấy dữ liệu mẫu?** Nếu EC2 chỉ phục vụ demo và kiểm thử nội bộ, đề xuất hiển thị chung để team kiểm tra bộ lọc và báo cáo trong điều kiện sử dụng thực tế. Nếu có người dùng thật, đề xuất dùng một bộ dịch vụ demo riêng trên cùng máy khi đủ tài nguyên, tách DB, Campus, tác vụ nền, thư, tệp và chỉ mục. Kiểm tra cả chiều người dùng thật tìm thấy hồ sơ mẫu và chiều tài khoản mẫu truy cập dữ liệu thật. Khi chưa xác định đối tượng sử dụng, chưa cho ghi lên EC2.
-2. **Chạy lại ở đâu?** Đề xuất cho phép kiểm thử thủ công trên EC2 và dùng môi trường cô lập để lặp kịch bản có thay đổi dữ liệu. Nếu cần lặp ngay trên EC2 dùng chung, phải bổ sung truy vết từng lần chạy qua các service và tác vụ nền theo mục 6. Cả hai phương án vẫn có sáu lệnh quản lý bộ mẫu.
+- **10A.** Hiển thị bộ dữ liệu mẫu chung với dữ liệu hiện có trên EC2 trong tìm kiếm, gợi ý và báo cáo. Giữ nguyên quy tắc phân quyền, trạng thái công khai và phạm vi doanh nghiệp. Chỉ tiêu ở mục 3 tính riêng phần mẫu nên tổng trên màn hình có thể cao hơn.
+- **11B.** Mỗi tester có thể tạo bản sao kịch bản và khôi phục ngay trên EC2 dùng chung. Việc khôi phục một bản sao phải giữ nguyên dữ liệu chung và tiến độ của các tester khác. Cách tách bản sao tạm khỏi kết quả chung được đề xuất ở mục 6.
 
 ## 2. Các phương án
 
@@ -77,11 +77,19 @@ Registry riêng trong PostgreSQL lưu môi trường, phiên bản, nhóm, khóa
 | reset | Khôi phục nhóm hoặc kịch bản về trạng thái gốc sau khi kiểm tra xung đột |
 | clean | Xóa đúng phần được sở hữu theo thứ tự ngược phụ thuộc, giữ nhật ký |
 
-Workflow có các trường môi trường, hành động, nhóm `demo / testing / bulk / all`, cấu hình quy mô và `dry-run` mặc định bật. CLI hỗ trợ thêm lọc theo mã kịch bản. Xem trước không ghi DB, không tạo phiên hay gửi sự kiện. Kết quả liệt kê số lượng thêm, sửa, xóa, giữ lại và lý do chặn. Khi áp dụng, khóa theo môi trường dùng chung giữa CLI và workflow, không chạy chồng với deploy. Kiểm tra lại chênh lệch trước lúc ghi.
+Workflow có các trường môi trường, hành động, nhóm `demo / testing / bulk / all`, cấu hình quy mô và `dry-run` mặc định bật. Cả CLI và workflow cho chọn phạm vi bộ chung hoặc bản sao, mã kịch bản và mã lần chạy theo mục đích. Xem trước không ghi DB, không tạo phiên hay gửi sự kiện. Kết quả liệt kê số lượng thêm, sửa, xóa, giữ lại và lý do chặn. CLI và workflow dùng chung cơ chế khóa. Thay đổi bộ chung và deploy lấy khóa độc quyền theo môi trường. Các lần chạy độc lập dùng khóa riêng theo mã lần chạy và không được chồng với thao tác độc quyền. Kiểm tra lại chênh lệch trước lúc ghi.
 
 **Trường hợp team đã sử dụng dữ liệu mẫu.** Nếu HR tự tạo đơn liên quan đến hồ sơ mẫu hoặc tester sửa hồ sơ, công cụ phải phát hiện tham chiếu ngoài registry hoặc nội dung lệch dấu kiểm. Dừng thao tác có thể làm mất thay đổi trên toàn phạm vi liên quan trước khi ghi, kể cả xóa dây chuyền. Báo mã đối tượng và quan hệ vướng. Kiểm tra cả liên kết liên service không có khóa ngoại, tệp và ghi danh. Khi chưa phân biệt được nguồn gốc, giữ lại. Không có tùy chọn ép xóa.
 
-Mặc định đề xuất chạy lại bài test trong môi trường cô lập với DB, mock và tệp dùng riêng mỗi lần, sau đó hủy đúng tài nguyên của lần chạy. Nếu chọn chạy lại ngay trên EC2 dùng chung, tạo bản sao kịch bản trong phạm vi thử nghiệm riêng có mã lần chạy. Chỉ đánh dấu kết quả phát sinh thuộc lần chạy nếu truy được nguồn gốc từ phiên kiểm thử và các đối tượng đều nằm trong phạm vi đó. Reset chỉ thu hồi kết quả thử nghiệm có bằng chứng này. Mọi thao tác thủ công không gắn lần chạy được bảo vệ. Bản sao tạm được đếm riêng và dọn sau khi kiểm tra.
+### Bản sao kịch bản trên EC2
+
+1. **Tạo.** Tester chọn `seed`, phạm vi bản sao và mã kịch bản. Công cụ trả về `runId`, phiên bản, mốc ngày, tài khoản theo vai trò và định danh các bản ghi. Dùng mẫu gốc đã lưu phiên bản để tạo riêng các đối tượng có thể thay đổi, kể cả tài khoản nghiệp vụ, lịch, tệp và ghi danh. Chỉ tham chiếu đọc các danh mục dùng chung. Yêu cầu tạo lặp do lỗi mạng trả về cùng lần chạy nếu dùng cùng mã yêu cầu.
+2. **Truy cập.** Gắn người tạo bằng danh tính đã xác thực của người vận hành. Chỉ người tạo hoặc người quản trị được phân quyền mới quản lý bản sao. Dùng phiên thử nghiệm được cấp riêng để vào các vai trò được phép. Kiểm tra quyền phía server, kể cả khi truy cập trực tiếp bằng ID. Biết `runId` không cấp quyền. Không sao chép quyền admin. Thao tác thay đổi cấu hình toàn hệ thống nằm ngoài phạm vi bản sao.
+3. **Tách dữ liệu.** Đề xuất chỉ hiển thị bản sao tạm trong phiên tương ứng để tránh làm tăng số liệu chung của 10A. Mọi truy vấn, chỉ mục, gợi ý, báo cáo và thông báo phân biệt bộ chung với từng bản sao. Ghi nhận `runId` và số phiên bản sau mỗi lần khôi phục trên các thao tác ghi, sự kiện, tác vụ nền và tài sản. Nếu một đường ghi không chứng minh được phạm vi, chặn thao tác đó và báo rõ. Không cho phép thay đổi chéo giữa hai bản sao hoặc từ bản sao vào bộ chung.
+4. **Khôi phục.** Chọn `reset` với phạm vi bản sao và `runId`. Khóa lần chạy đó, ngừng nhận ghi mới, chờ tác vụ đang xử lý kết thúc và kiểm tra liên kết bất thường. Sau khi sao lưu, dựng lại đúng trạng thái ban đầu từ phiên bản đã lưu. Giữ `runId`, tăng số phiên bản, vô hiệu hóa phiên cũ và từ chối sự kiện đến muộn của phiên bản trước. Chỉ mở lại sau khi kiểm tra đạt. Nếu lỗi, giữ bản sao ở trạng thái chờ phục hồi và cho tester khác tiếp tục làm việc.
+5. **Kết thúc.** `status` và `verify` báo riêng số lượng, phiên bản và xung đột từng lần chạy. `clean` theo `runId` chỉ thu hồi tài nguyên thuộc lần chạy đó. Các thao tác trên bộ chung kể cả nhóm `all` không bao gồm bản sao. Thiếu mã khi reset hoặc clean bản sao phải báo lỗi, không chuyển sang bộ chung. Nếu một phiên đang dùng tài nguyên nền mà thao tác trên bộ chung sẽ thay đổi, chặn thay đổi gây xung đột.
+
+### Sao lưu và phục hồi
 
 Trước update, reset hoặc clean, sao lưu [PostgreSQL](../../../scripts/deploy/backup-db.sh), registry, danh mục tệp, tài sản và trạng thái Campus nhất quán. Tạm ngăn ghi vào phạm vi ảnh hưởng trong lúc chụp và thay đổi. Thiếu bản sao hợp lệ thì dừng. Khi thất bại, rollback giao dịch đang mở và bù trừ theo nhật ký chỉ cho phần đã xác minh do công cụ tạo hoặc sửa. Khôi phục bản sao vào nơi tách biệt để đối chiếu khi cần, không tự ghi đè cả DB đang dùng.
 
@@ -113,5 +121,7 @@ Ví dụ theo [UT-07](../../api/UT-07-offer-employment.md), chuẩn bị hai đ�
 3. Chạy seed hai lần, chạy theo nhóm khác thứ tự, đổi phiên bản, ngắt giữa từng giai đoạn, tiếp tục và thử hai lệnh đồng thời. Không trùng ID, đơn, sự kiện, tệp hoặc ghi danh. Xem trước khớp thay đổi thực tế khi đầu vào không đổi.
 4. Trên bản sao thử, cài bản ghi ngoài bộ mẫu, sửa bản ghi mẫu, tạo liên kết chéo rồi chạy update, reset và clean. Xác minh dữ liệu team và sáu tài khoản cũ còn nguyên. Diễn tập lỗi sao lưu và phục hồi cả DB, Campus và tài sản. Kiểm tra reset bản sao kịch bản không ảnh hưởng nhóm khác.
 5. Đối chiếu CLI và workflow cùng tham số. Báo cáo có phiên bản, thời gian, dung lượng, số lượng theo nhóm, lỗi và mã thoát khác 0 nếu chưa hoàn tất. Chạy thử trên local trước khi đề xuất áp dụng trên EC2.
+6. Hai tester cùng tạo UT-OFFER-01 trên một máy. A nhận offer, B giữ offer đang chờ. A reset và có thể làm lại từ bước gửi offer. B vẫn thấy offer đang chờ và có thể trả lời. Kiểm tra phiên cũ, sự kiện gửi muộn, truy cập chéo bằng ID và thử reset bản sao của người khác đều bị chặn. Xóa bản sao A giữ nguyên bản sao B, số liệu chung và dữ liệu Campus của B.
+7. Trong phiên thông thường, xác minh một hồ sơ mẫu công khai và hồ sơ có sẵn đủ điều kiện cùng xuất hiện khi tìm kiếm. Kiểm tra bộ lọc, quyền xem hồ sơ riêng tư và tổng báo cáo có cả hai nguồn hợp lệ, không tính các bản sao tạm.
 
 Người triển khai chọn thư viện sinh dữ liệu, kích thước lô, cấu trúc module và định dạng báo cáo theo kết quả đo. Trước lần chạy EC2 cần kiểm tra chế độ đăng nhập đang bật, bộ nhớ và đĩa, tuyến email, lưu trữ Campus, tài khoản hiện có và môi trường được phép ghi.
