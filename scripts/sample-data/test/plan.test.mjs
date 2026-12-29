@@ -60,7 +60,7 @@ test('fingerprints compare stored business fields in canonical order, excluding 
   assert.equal(observed.fingerprint, receipt);
   for (const action of ['seed', 'update', 'clean', 'reset', 'status', 'verify']) {
     const p = preview(action, observed, [owned], [account, profile]);
-    assert.deepEqual(conflictCodes(p), ['MODIFIED']);
+    assert.deepEqual(conflictCodes(p), action === 'verify' ? ['MODIFIED', 'MISSING'] : ['MODIFIED']);
     assert.equal(p.orderedOps.length, 0);
   }
 });
@@ -78,6 +78,21 @@ test('unverified inspections and changed file contents or paths fail closed', ()
     assert.equal(p.orderedOps.length, 0);
     assert.ok(p.conflicts.length);
   }
+});
+
+test('verify reports every missing target in empty and partial datasets without writes', () => {
+  const items = [profile, account];
+  const empty = preview('verify', absent, [], items);
+  assert.deepEqual(empty.orderedOps, []);
+  assert.deepEqual(empty.conflicts, [
+    { key: account.key, code: 'MISSING' },
+    { key: profile.key, code: 'MISSING' },
+  ]);
+
+  const partial = preview('verify', present, [owned], items);
+  assert.deepEqual(partial.orderedOps, []);
+  assert.deepEqual(partial.conflicts, [{ key: profile.key, code: 'MISSING' }]);
+  assert.deepEqual(preview('status', absent, [], items).orderedOps, []);
 });
 
 test('all six commands preserve intact data, restore absent rows and order changes by dependency', () => {

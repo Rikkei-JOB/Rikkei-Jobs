@@ -162,8 +162,11 @@ export function plan(req, manifest, entries, observed) {
     const entry = registered.get(key);
     const seen = observed.get(key);
     const code = conflict(item, entry, seen, owners);
+    const mustExist = entry
+      ? readOnly || destructive || !wanted.has(key) || retained.has(key)
+      : req.action === 'verify';
     if (code) conflicts.push({ key, code });
-    else if (entry && !seen?.byId && (readOnly || destructive || !wanted.has(key) || retained.has(key))) {
+    else if (mustExist && !seen?.byId) {
       conflicts.push({ key, code: 'MISSING' });
     } else if (retained.has(key) && item.group !== 'shared' && destructive) {
       conflicts.push({ key, code: 'REFERENCED' });
