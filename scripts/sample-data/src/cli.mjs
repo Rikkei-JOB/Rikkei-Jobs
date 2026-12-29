@@ -1,0 +1,72 @@
+import { parseRequest, runIdPattern } from './request.mjs';
+
+/** @import { Actor, Metrics, Request, Report } from './types.mjs' */
+
+const metricNames = /** @type {const} */ (['created', 'updated', 'deleted', 'preserved', 'expected', 'actual']);
+const label = /^[a-z0-9][a-z0-9._-]*$/i;
+const logicalKey = /^[a-z0-9_-]+(?:\/[a-z0-9_-]+){2}$/i;
+
+/** @param {unknown} value */
+function safeLabel(value, pattern = label) {
+  return typeof value === 'string' && pattern.test(value) ? value : undefined;
+}
+
+/** @param {unknown} value */
+function quantity(value) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+/** @param {Metrics | undefined} counts */
+function metrics(counts) {
+  return Object.fromEntries(metricNames.map(name => [name, quantity(counts?.[name])]));
+}
+
+/** @param {Partial<Report>} report */
+function publicReport(report) {
+  const byKind = Object.entries(report.counts?.byKind ?? {})
+    .filter(([kind]) => safeLabel(kind))
+    .map(([kind, counts]) => [kind, metrics(counts)]);
+
+  // Only machine codes and logical sample keys are public. Never print raw rows or errors.
+  const conflicts = (report.conflicts ?? []).map(finding => ({
+    code: safeLabel(finding?.code, /^[A-Z][A-Z0-9_]*$/) ?? 'UNKNOWN',
+    key: safeLabel(finding?.key, logicalKey),
+  }));
+  return {
+    counts: { ...metrics(report.counts), byKind: Object.fromEntries(byKind) },
+    conflicts,
+    version: safeLabel(report.version) ?? null,
+    runId: safeLabel(report.runId, runIdPattern),
+    generation: quantity(report.generation) || undefined,
+    elapsedMs: Number.isFinite(report.elapsedMs) && (report.elapsedMs ?? 0) > 0 ? report.elapsedMs : 0,
+    bytes: quantity(report.bytes),
+    phase: safeLabel(report.phase) ?? 'unknown',
+    exitCode: [0, 2, 3, 4, 5].find(code => code === report.exitCode) ?? 5,
+  };
+}
+
+/**
+ * @param {string[]} argv
+ * @param {Actor} actor
+ * @param {(request: Request) => Promise<Report>} execute
+ * @returns {Promise<number>}
+ */
+export async function main(argv, actor, execute) {
+  let request;
+  try {
+    request = parseRequest(argv, actor);
+  } catch (error) {
+    const code = safeLabel(error instanceof Error && error.message, /^[A-Z][A-Z0-9_]*$/) ?? 'INVALID_ARGUMENTS';
+    console.log(JSON.stringify(publicReport({ exitCode: 2, phase: 'request', conflicts: [{ code }] })));
+    return 2;
+  }
+
+  let output;
+  try {
+    output = publicReport(await execute(request));
+  } catch {
+    output = publicReport({ exitCode: 5, phase: 'execute', conflicts: [{ code: 'EXECUTION_FAILED' }] });
+  }
+  console.log(JSON.stringify(output));
+  return output.exitCode;
+}
