@@ -12,7 +12,7 @@ import { fingerprint } from './plan.mjs';
  *   client: SqlClient & {getTransactionStatus: () => string}, files: {root?: string}}} ApplyContext
  * @typedef {ApplyContext & {operationKey: string}} ExternalContext
  * @typedef {Adapter & {external?: boolean}} Writer
- * @typedef {Observed & {absent?: boolean, proof?: Receipt & {operationKey: string, [publication]?: boolean}, file?: string}} Evidence
+ * @typedef {Observed & {absent?: boolean, proof?: Receipt & {operationKey: string, [publication]?: string}, file?: string}} Evidence
  * @typedef {Receipt & {file: string}} FileReceipt
  */
 
@@ -56,21 +56,25 @@ export async function history(ctx, ops, adapters) {
   const expected = new Map(ops.map(op => [operationKey(ctx, op), op]));
   if (expected.size !== ops.length) throw new Error('DUPLICATE_OPERATION');
   const { rows } = await ctx.client.query(`
-    SELECT operation_key, version, receipt, state FROM sample_data.operations
+    SELECT operation_key, version, receipt, state, action, key FROM sample_data.operations
      WHERE env=$1 AND scope_id=$2 AND generation=$3 AND
        (state <> 'DONE' OR receipt->>'attemptId'=$4)`, [...scope(ctx), ctx.attemptId]);
+  // A rebuilt reset sees already recreated entries as new deletion targets.
+  // Only the original attempt's committed creates supersede these deletes.
+  const created = new Set(rows.filter(row => row.receipt?.attemptId === ctx.attemptId
+    && row.action === 'create' && ['DONE', 'CLEANUP'].includes(row.state)).map(row => row.key));
   const previous = new Map();
   for (const row of rows) {
     const op = expected.get(row.operation_key);
     if (ctx.version !== row.version) throw new Error('VERSION_MISMATCH');
-    if (!op && row.state === 'DONE') continue;
+    if (row.state === 'DONE' && (!op || (op.action === 'delete' && created.has(op.item.key)))) continue;
     if (!op || row.receipt?.attemptId !== ctx.attemptId
       || row.receipt.digest !== metadata(ctx, op, adapters.get(op.item.kind)?.external === true).digest) {
       throw new Error('ATTEMPT_MISMATCH');
     }
     previous.set(op, row);
   }
-  return previous;
+  return { previous, created };
 }
 
 /** A7 can hold its table locks across multiple SQL batches. Never commit the
@@ -120,8 +124,9 @@ export async function confirm(ctx, op, result) {
     UPDATE sample_data.operations SET state=$6, error_code=NULL, receipt=receipt || $5::jsonb
      WHERE env=$1 AND scope_id=$2 AND generation=$3 AND operation_key=$4
        AND state IN ('PENDING','RECOVERY_REQUIRED')`,
-  [...scope(ctx), operationKey(ctx, op), { realId, fingerprint, file },
-    publication in result ? 'CLEANUP' : 'DONE']);
+  [...scope(ctx), operationKey(ctx, op), {
+    realId, fingerprint, file, fileIdentity: publication in result ? result[publication] : undefined,
+  }, publication in result ? 'CLEANUP' : 'DONE']);
   if (!rowCount) throw new Error('NO_INTENT');
 }
 
@@ -165,7 +170,7 @@ export async function reconcile(ctx, op) {
   if (saved.state === 'DONE') return 'done';
   try {
     if (saved.state === 'CLEANUP') {
-      await clearPublication(scoped, { ...saved.receipt, [publication]: true });
+      await clearPublication(scoped, { ...saved.receipt, [publication]: saved.receipt.fileIdentity });
       ctx.ids.set(op.item.key, saved.receipt.realId);
       return 'done';
     }
@@ -211,6 +216,12 @@ async function stat(path) {
   }
 }
 
+/** @param {import('node:fs').BigIntStats | undefined} file */
+function fileIdentity(file) {
+  if (!file?.ino) throw new Error('AMBIGUOUS');
+  return fingerprint({ device: file.dev, inode: file.ino, birth: file.birthtimeNs });
+}
+
 /** @param {string} path */
 async function checksum(path) {
   return createHash('sha256').update(await fs.readFile(path)).digest('hex');
@@ -233,8 +244,9 @@ export async function publishFile(ctx, result, bytes) {
     await fs.rename(staging, proof);
   }
   if (await checksum(proof) !== result.fingerprint) throw new Error('CHECKSUM');
+  const identity = fileIdentity(await stat(proof));
   await fs.link(proof, target);
-  return { ...result, [publication]: true };
+  return { ...result, [publication]: identity };
 }
 
 /** @param {ExternalContext} ctx @param {FileReceipt} result @returns {Promise<Evidence>} */
@@ -248,19 +260,21 @@ export async function inspectPublication(ctx, result) {
   const row = { realId: result.realId };
   return {
     byId: row, byNaturalKey: row, fingerprint: result.fingerprint, references: [],
-    file: result.file, proof: { ...result, operationKey: ctx.operationKey, [publication]: true },
+    file: result.file, proof: { ...result, operationKey: ctx.operationKey, [publication]: fileIdentity(file) },
   };
 }
 
 /** @param {ExternalContext} ctx @param {Receipt} result */
 export async function clearPublication(ctx, result) {
-  if (!(publication in result) || !result.file) return;
-  const { proof } = paths(ctx, result.file);
-  if (await stat(proof)) {
-    const evidence = await inspectPublication(ctx, { ...result, file: result.file });
-    if (!evidence.proof) throw new Error('AMBIGUOUS');
-    await fs.unlink(proof);
-  }
+  if (!(publication in result)) return;
+  if (!result.file) throw new Error('AMBIGUOUS');
+  const { target, proof } = paths(ctx, result.file);
+  // The witness may already have been unlinked when a process stopped.
+  // Require the originally committed file, even for a byte-identical replacement.
+  const [file, witness] = await Promise.all([stat(target), stat(proof)]);
+  if (fileIdentity(file) !== result[publication] || (witness && fileIdentity(witness) !== result[publication])
+    || await checksum(target) !== result.fingerprint) throw new Error('AMBIGUOUS');
+  if (witness) await fs.unlink(proof);
   await ctx.client.query(`
     UPDATE sample_data.operations SET state='DONE'
      WHERE env=$1 AND scope_id=$2 AND generation=$3 AND operation_key=$4 AND state='CLEANUP'`,

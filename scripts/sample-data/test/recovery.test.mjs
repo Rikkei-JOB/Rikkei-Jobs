@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { applyPlan } from '../src/engine/apply.mjs';
+import { plan as buildPlan } from '../src/engine/plan.mjs';
 import { inspectPublication, pendingOperations, publishFile, reconcile } from '../src/engine/journal.mjs';
 import { installRegistry, listEntries, saveDataset } from '../src/store/registry.mjs';
 import { withDb } from './support/db.mjs';
@@ -400,3 +401,74 @@ test('interruption on either side of staging rename can reuse verified bytes wit
     assert.deepEqual(await fs.readFile(join(root, file.file)), bytes);
   });
 });
+
+test('rebuilt reset preserves committed creates from an initially empty registry', () => fixture(async (ctx, pool) => {
+  await pool.query(contacts);
+  const req = { env: 'demo', scope: 'shared', action: 'reset', group: 'all', size: 'compact', dryRun: false };
+  const items = Array.from({ length: 51 }, (_, index) => item(String(index + 1).padStart(2, '0')));
+  async function rebuild() {
+    const entries = await listEntries(pool, ctx);
+    const rows = (await pool.query('SELECT * FROM contacts')).rows;
+    const seen = new Map(items.map(target => {
+      const row = rows.find(r => r.id === target.data.id);
+      return [target.key, row ? {
+        byId: row, byNaturalKey: row, fingerprint: 'fp-' + row.id, references: [],
+      } : absent];
+    }));
+    return buildPlan(req, { ...dataset, items }, entries, seen);
+  }
+  const interrupted = {
+    async apply(scoped, op) {
+      if (op.item.data.id === '51') throw new Error('interrupted in second batch');
+      return sql.apply(scoped, op);
+    },
+  };
+  assert.deepEqual(await listEntries(pool, ctx), []);
+  assert.equal((await applyPlan(ctx, await rebuild(), adapters(interrupted))).exitCode, 5);
+  assert.equal((await listEntries(pool, ctx)).length, 50);
+  const rebuilt = await rebuild();
+  assert.equal(rebuilt.orderedOps.filter(op => op.action === 'delete').length, 50);
+  const resumed = retry(ctx);
+  const result = await applyPlan(resumed, rebuilt, adapters(sql));
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.counts.deleted, 0);
+  assert.equal(result.counts.created, 1);
+  assert.equal(resumed.ids.size, 51);
+  assert.equal((await listEntries(pool, ctx)).length, 51);
+  assert.equal((await pool.query('SELECT * FROM contacts')).rowCount, 51);
+}));
+
+for (const change of ['missing', 'replaced']) {
+  test('file cleanup rejects a ' + change + ' target after witness unlink', async t => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'sample-cleanup-'));
+    t.after(() => fs.rm(root, { force: true, recursive: true }));
+    await fixture(async ctx => {
+      ctx.files = { root };
+      const uploader = fileAdapter(scoped => publishFile(scoped, file, bytes));
+      const unlink = fs.unlink;
+      const stop = t.mock.method(fs, 'unlink', async path => {
+        await unlink(path);
+        throw new Error('interrupted after unlink');
+      });
+      assert.equal((await apply(ctx, uploader, create())).exitCode, 5);
+      stop.mock.restore();
+      assert.deepEqual(await fs.readdir(root), [file.file]);
+      assert.equal((await pendingOperations(ctx))[0].state, 'CLEANUP');
+      const target = join(root, file.file);
+      const original = join(root, 'original');
+      await fs.rename(target, original);
+      if (change === 'replaced') await fs.writeFile(target, bytes);
+      assert.equal((await apply(retry(ctx), uploader, create())).exitCode, 5);
+      assert.equal((await pendingOperations(ctx)).length, 1);
+      if (change === 'replaced') {
+        assert.deepEqual(await fs.readFile(target), bytes);
+        await fs.unlink(target);
+      } else {
+        await assert.rejects(fs.stat(target), { code: 'ENOENT' });
+      }
+      await fs.rename(original, target);
+      assert.equal((await apply(retry(ctx), uploader, create())).exitCode, 0);
+      assert.deepEqual(await pendingOperations(ctx), []);
+    });
+  });
+}

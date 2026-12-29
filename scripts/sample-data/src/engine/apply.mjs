@@ -132,10 +132,11 @@ export async function applyPlan(ctx, plan, adapters) {
       }
     }
     const writes = plan.orderedOps.filter(op => op.action !== 'preserve');
-    const previous = await history(ctx, writes, adapters);
+    const { previous, created } = await history(ctx, writes, adapters);
     const pending = new Set();
     const remaining = [];
     for (const op of plan.orderedOps) {
+      if (op.action === 'delete' && created.has(op.item.key)) continue;
       const saved = previous.get(op);
       if (op.action === 'preserve' || saved?.state === 'DONE') {
         remember(ctx, op, saved?.receipt.realId ?? op.entry?.realId);
