@@ -1,8 +1,11 @@
 package com.rikkei.jobs.identity.controller;
 
 import com.rikkei.jobs.identity.client.LmsClient;
+import com.rikkei.jobs.identity.config.exception.ApiException;
+import com.rikkei.jobs.identity.config.exception.ErrorCode;
 import com.rikkei.jobs.identity.dto.request.DevSsoTicketRequest;
 import com.rikkei.jobs.identity.dto.response.DevSsoTicketResponse;
+import com.rikkei.jobs.identity.service.SampleDirectory;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -23,9 +26,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class DevSsoController {
 
     private final LmsClient lmsClient;
+    private final SampleDirectory directory;
 
     @PostMapping("/sso-ticket")
     public DevSsoTicketResponse issue(@Valid @RequestBody DevSsoTicketRequest request) {
-        return lmsClient.issueTicket(request.getLmsUserId());
+        String id = request.getLmsUserId();
+        if (directory.enabled()) {
+            directory.requireLocal();
+            if (SampleDirectory.legacyRole(id) == null && directory.lookup(id).isEmpty()) {
+                throw new ApiException(ErrorCode.INVALID_TICKET);
+            }
+        }
+        return lmsClient.issueTicket(id);
     }
 }

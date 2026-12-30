@@ -5,6 +5,7 @@ import com.rikkei.jobs.identity.config.exception.ErrorCode;
 import com.rikkei.jobs.identity.dto.response.LmsTicketInfo;
 import com.rikkei.jobs.identity.entity.User;
 import com.rikkei.jobs.identity.repository.UserRepository;
+import com.rikkei.jobs.identity.service.SampleDirectory;
 import com.rikkei.jobs.identity.service.SsoUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import java.util.Optional;
 public class SsoUserServiceImpl implements SsoUserService {
 
     private final UserRepository userRepository;
+    private final SampleDirectory directory;
 
     @Override
     @Transactional
@@ -25,6 +27,7 @@ public class SsoUserServiceImpl implements SsoUserService {
 
         Optional<User> byLms = userRepository.findByLmsUserId(info.getLmsUserId());
         if (byLms.isPresent()) {
+            ensureSampleMatches(byLms.get(), info);
             ensureNotAdminLocked(byLms.get());
             return byLms.get();
         }
@@ -36,6 +39,7 @@ public class SsoUserServiceImpl implements SsoUserService {
             if (!existing.getRole().isLmsRole() || existing.getLmsUserId() != null) {
                 throw new ApiException(ErrorCode.INVALID_TICKET);
             }
+            ensureSampleMatches(existing, info);
             ensureNotAdminLocked(existing);
             existing.setLmsUserId(info.getLmsUserId());
             return existing;
@@ -47,6 +51,13 @@ public class SsoUserServiceImpl implements SsoUserService {
         user.setRole(info.getRole());
         user.setLmsUserId(info.getLmsUserId());
         return userRepository.saveAndFlush(user);
+    }
+
+    private void ensureSampleMatches(User existing, LmsTicketInfo info) {
+        if (directory.enabled() && (existing.getRole() != info.getRole()
+                || !existing.getEmail().equalsIgnoreCase(info.getEmail()))) {
+            throw new ApiException(ErrorCode.INVALID_TICKET);
+        }
     }
 
     private void ensureNotAdminLocked(User user) {

@@ -29,7 +29,7 @@ const row = {
 const team = { ...row, lmsUserId: base.users[0].lmsUserId, courseId: base.courses[0].courseId, score: 8 };
 const bundle = { version: 'v1', catalog: { users, courses }, rows: [row] };
 
-async function fixture(t, enabled = true, dev = false) {
+async function fixture(t, enabled = true, dev = false, protectedMode = false) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalog-'));
   const file = path.join(dir, 'enrollments.json');
   fs.writeFileSync(file, JSON.stringify([team]));
@@ -57,6 +57,7 @@ async function fixture(t, enabled = true, dev = false) {
       env: {
         PORT: String(port), SERVICE_KEY: service, LMS_STATE_FILE: file, LMS_GRADING_KEY: grading,
         LMS_SAMPLE_KEY: key, INTERNAL_SERVICE_KEY: internal,
+        ...(protectedMode && { LMS_SAMPLE_PROTECTED_TICKETS: 'true' }),
         ...(samples && { LMS_SAMPLE_ENABLED: 'true' }), ...(dev && { LMS_SAMPLE_DEV_TICKETS: 'true' }),
       },
     });
@@ -272,4 +273,40 @@ test('a modified staged file cannot be published under a verified receipt', asyn
   await assert.rejects(client.activateCatalog('v1'));
   await release();
   assert.equal((await snapshot()).version, 'base');
+});
+
+test('service-only directory returns filtered active samples, with no base accounts or private metadata', async t => {
+  const { request, publish } = await fixture(t, true, true);
+  const route = '/lms/sso/sample-users';
+  const student = { ...person(2), scenario: 'NT-01', classCode: 'private' };
+  assert.equal((await request(route, undefined, { 'X-Service-Key': '' }, 'GET')).status, 401);
+  await publish({ ...bundle, catalog: { users: [person(1), student], courses } });
+  assert.equal((await request(route, undefined, { 'X-Forwarded-For': '192.0.2.1' })).status, 404);
+  const page = async query => (await request(route + '?' + query)).json();
+  assert.deepEqual(await page('size=1&page=1'), { items: [person(2)], total: 2 });
+  assert.deepEqual(await page('role=CANDIDATE&q=0002&scenario=nt-01'), { items: [person(2)], total: 1 });
+  assert.deepEqual(await page('role=ADMIN'), { items: [], total: 0 });
+  assert.deepEqual(await page('id=lms-unlisted-009'), { items: [], total: 0 });
+  assert.deepEqual(await page('id=' + student.lmsUserId), { items: [person(2)], total: 1 });
+  assert.equal((await request(route + '?size=1234567')).status, 400);
+});
+
+test('non-local catalog allows exact lookup only', async t => {
+  const { request, publish } = await fixture(t);
+  await publish(bundle);
+  assert.equal((await request('/lms/sso/sample-users')).status, 404);
+  const exact = await request('/lms/sso/sample-users?id=' + users[0].lmsUserId);
+  assert.deepEqual(await exact.json(), { items: users, total: 1 });
+});
+
+test('protected Campus denies dev access even with both flags set and checks the authenticated role', async t => {
+  const { request, publish } = await fixture(t, true, true, true);
+  await publish(bundle);
+  assert.equal((await request('/lms/sso/sample-users')).status, 404);
+  assert.equal((await request('/lms/sso/tickets', { lmsUserId: 'lms-ad-001' })).status, 404);
+  assert.equal((await request('/lms/sso/tickets', { lmsUserId: 'lms-ad-001', protectedRole: 'ADMIN' })).status, 201);
+  const issue = protectedRole => request('/lms/sso/tickets', { lmsUserId: row.lmsUserId, protectedRole });
+  assert.equal((await issue()).status, 404);
+  assert.equal((await issue('STAFF')).status, 404);
+  assert.equal((await issue('CANDIDATE')).status, 201);
 });

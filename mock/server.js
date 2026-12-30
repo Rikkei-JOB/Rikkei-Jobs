@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { mountJdCv } = require('./jd-cv');
+const { mountPortal, sampleRole, legacy } = require('./lms-portal');
+const { privateAddress } = require('./sample-catalog');
 
 const PORT = process.env.PORT || 9000;
 const SERVICE_KEY = process.env.SERVICE_KEY || 'dev-key';
@@ -34,7 +36,7 @@ base = load();
 function issueTicket(lmsUserId) {
   const ticket = crypto.randomBytes(16).toString('hex');
   const issuedAt = new Date().toISOString();
-  tickets.set(ticket, { lmsUserId, issuedAt });
+  tickets.set(ticket, { lmsUserId, issuedAt, role: findUser(lmsUserId).role });
   // Allow identity-service to enforce expiry and detect replay, then reclaim old tickets.
   setTimeout(() => tickets.delete(ticket), 5 * 60_000).unref();
   return { ticket, issuedAt };
@@ -55,12 +57,13 @@ require('./lms-grading').mountGrading(app, {
   enrollments: () => enrollments,
   update: (body) => applyEnrollmentUpdate(body),
 });
-const resetPortal = require('./lms-portal').mountPortal(app, () => db.users || [], issueTicket);
+const sampleUsers = () => campus.catalog.users || [];
+const resetPortal = mountPortal(app, () => base.users || [], issueTicket, process.env, sampleUsers);
 app.use(express.json());
 
 // Ghi nhật ký mọi request (trừ công cụ /mock/*)
 app.use((req, res, next) => {
-  if (!req.path.startsWith('/mock/')) {
+  if (!req.path.startsWith('/mock/') && req.path !== '/lms/sso/sample-users') {
     requestLog.unshift({
       at: new Date().toISOString(),
       method: req.method,
@@ -114,12 +117,51 @@ const isIsoDate = (v) => isNonEmptyString(v) && !Number.isNaN(Date.parse(v));
 
 // ---------- LMS ----------
 
+const protectedSamples = process.env.LMS_SAMPLE_PROTECTED_TICKETS === 'true';
+const localSamples = process.env.LMS_SAMPLE_DEV_TICKETS === 'true'
+  && !protectedSamples && !process.env.LMS_PORTAL_ORIGIN;
+
+// X-Service-Key is checked above. Exact lookups are also needed for protected/portal exchanges.
+app.get('/lms/sso/sample-users', (req, res) => {
+  if (process.env.LMS_SAMPLE_ENABLED !== 'true' || !privateAddress(req.socket.remoteAddress)
+      || req.get('origin') || req.get('forwarded') || req.get('x-forwarded-for') || req.get('x-forwarded-host')) {
+    return res.sendStatus(404);
+  }
+  const { id, q = '', role = '', scenario = '', page = '0', size = '20' } = req.query;
+  if (id === undefined && !localSamples) return res.sendStatus(404);
+  if ([id ?? '', q, role, scenario, page, size].some(v => typeof v !== 'string' || v.length > 100)
+      || !/^\d{1,6}$/.test(page) || !/^\d{1,3}$/.test(size) || +size < 1 || +size > 100) {
+    return badRequest(res, 'Tham số tìm kiếm không hợp lệ');
+  }
+  const matches = sampleUsers().filter(user => sampleRole(user) && (id !== undefined
+    ? user.lmsUserId === id
+    : (!role || role === user.role)
+      && user.lmsUserId.includes(q.toLowerCase())
+      && (!scenario || [user.scenario].flat().some(s => typeof s === 'string'
+        && s.toLowerCase().includes(scenario.toLowerCase())))));
+  const offset = page * size;
+  const items = matches.slice(offset, offset + Number(size))
+    .map(({ lmsUserId, email, fullName, role }) => ({ lmsUserId, email, fullName, role }));
+  res.set('Cache-Control', 'no-store').json({ items, total: matches.length });
+});
+
+function loginUser(id) {
+  const user = findUser(id);
+  if (!user) return;
+  if (process.env.LMS_SAMPLE_ENABLED !== 'true') return user;
+  if (legacy.has(id)) return legacy.get(id) === user.role ? user : undefined;
+  return sampleRole(user) && sampleUsers().includes(user) ? user : undefined;
+}
+
 // 1. Cấp vé (giả lập bấm nút từ LMS)
 app.post('/lms/sso/tickets', (req, res) => {
   if (process.env.LMS_PORTAL_ORIGIN) return res.sendStatus(404);
-  const user = findUser((req.body || {}).lmsUserId);
-  if (!user || (process.env.LMS_SAMPLE_DEV_TICKETS !== 'true'
-      && campus.catalog.users?.includes(user))) return notFound(res, 'lmsUserId');
+  const user = loginUser(req.body?.lmsUserId);
+  if (!user) return notFound(res, 'lmsUserId');
+  if (process.env.LMS_SAMPLE_ENABLED === 'true') {
+    if (protectedSamples && req.body.protectedRole !== user.role) return notFound(res, 'lmsUserId');
+    if (!legacy.has(user.lmsUserId) && !localSamples && !protectedSamples) return notFound(res, 'lmsUserId');
+  }
   res.status(201).json(issueTicket(user.lmsUserId));
 });
 
@@ -127,8 +169,8 @@ app.post('/lms/sso/tickets', (req, res) => {
 app.post('/lms/sso/verify', (req, res) => {
   const t = tickets.get((req.body || {}).ticket);
   if (!t) return notFound(res, 'ticket');
-  const u = findUser(t.lmsUserId);
-  if (!u) return notFound(res, 'lmsUserId');   // user bị xoá khỏi data.json sau khi cấp vé
+  const u = loginUser(t.lmsUserId);
+  if (!u || u.role !== t.role) return notFound(res, 'lmsUserId');   // user bị xoá khỏi data.json sau khi cấp vé
   res.json({ lmsUserId: u.lmsUserId, email: u.email, fullName: u.fullName, role: u.role, issuedAt: t.issuedAt });
 });
 

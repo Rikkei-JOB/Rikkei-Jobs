@@ -14,7 +14,12 @@ export const MOCK_LMS_USERS: MockLmsUser[] = [
   { lmsUserId: "lms-ad-001", email: "admin1@rikkeijobs.test", fullName: "Đỗ Thanh Hải", role: "ADMIN" },
 ];
 
+export type SamplePage = { items: MockLmsUser[]; total: number };
+export type SampleQuery = { q: string; role: string; scenario: string; page: number; size: number };
+
 export const lmsMockService = {
+  samples: async (params: SampleQuery, signal: AbortSignal) =>
+    (await api.get<SamplePage>("/auth/dev/sample-users", { params, signal })).data,
   signIn: async (lmsUserId: string, password: string) =>
     (await api.post<SsoResult>("/auth/demo/sso", { lmsUserId, password })).data,
   issueTicket: async (lmsUserId: string) =>

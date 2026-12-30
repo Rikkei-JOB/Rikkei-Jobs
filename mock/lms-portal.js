@@ -5,7 +5,11 @@ const path = require('node:path');
 
 const prefix = '/lms-demo';
 const sessionMs = 15 * 60_000;
-const sample = /^lms-(sv-00[123]|(mt|st|ad)-001)$/;
+const legacy = new Map([
+  ['lms-sv-001', 'CANDIDATE'], ['lms-sv-002', 'CANDIDATE'], ['lms-sv-003', 'CANDIDATE'],
+  ['lms-mt-001', 'MENTOR'], ['lms-st-001', 'STAFF'], ['lms-ad-001', 'ADMIN'],
+]);
+const sampleRole = user => ['CANDIDATE', 'MENTOR', 'STAFF'].includes(user.role);
 const hashFormat = /^\$2[aby]\$(10|11|12|13|14)\$[./0-9A-Za-z]{53}$/;
 
 function origin(value) {
@@ -18,7 +22,7 @@ function origin(value) {
 }
 
 // The mock owns its credentials and session. Jobs only receives a short-lived ticket.
-function mountPortal(app, users, issueTicket, config = process.env) {
+function mountPortal(app, users, issueTicket, config = process.env, active = () => []) {
   const router = express.Router();
   app.use(prefix, router);
   if (!config.LMS_PORTAL_ORIGIN) {
@@ -30,14 +34,16 @@ function mountPortal(app, users, issueTicket, config = process.env) {
   const jobs = origin(config.MOCK_WEB_ORIGIN);
   const hash = config.LMS_PORTAL_HASH;
   const adminHash = config.LMS_PORTAL_ADMIN_HASH;
-  if (!hashFormat.test(hash) || (adminHash && (!hashFormat.test(adminHash) || adminHash === hash))) {
+  const staffHash = config.LMS_PORTAL_STAFF_HASH;
+  const hashes = [hash, adminHash, staffHash].filter(Boolean);
+  if (!hash || hashes.some(value => !hashFormat.test(value)) || new Set(hashes).size !== hashes.length) {
     throw new Error('Configure valid, separate LMS demo password hashes.');
   }
   // Optional per-account demo access, provisioned by the operator with an absolute expiry.
   // Also require the regular account to be enabled (including the separate Admin hash).
   const temporary = JSON.parse(config.LMS_PORTAL_TEMPORARY || '{}');
   for (const [id, entry] of Object.entries(temporary)) {
-    if (!sample.test(id) || !hashFormat.test(entry?.hash) || !Number.isSafeInteger(entry.expires)
+    if (!legacy.has(id) || !hashFormat.test(entry?.hash) || !Number.isSafeInteger(entry.expires)
         || entry.expires > Date.now() + 24 * 60 * 60_000) {
       throw new Error('Invalid temporary LMS demo credentials');
     }
@@ -78,10 +84,18 @@ function mountPortal(app, users, issueTicket, config = process.env) {
     const field = (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith(cookie + '='));
     return field?.slice(cookie.length + 1);
   }
+  function accountFor(id) {
+    const matches = u => u.lmsUserId === id || u.email.toLowerCase() === id;
+    return users().find(u => legacy.has(u.lmsUserId) && legacy.get(u.lmsUserId) === u.role && matches(u))
+      || active().find(u => sampleRole(u) && !legacy.has(u.lmsUserId) && matches(u));
+  }
   function sessionUser(req) {
     const current = sessions.get(sessionId(req));
     if (!current || current.until <= Date.now()) return null;
-    return users().find(u => u.lmsUserId === current.id);
+    // Catalog publication replaces the sample objects, even if an ID is reused.
+    const user = accountFor(current.id);
+    if (current.sample && current.sample !== user) return null;
+    return user;
   }
   function clear(req, res) {
     sessions.delete(sessionId(req));
@@ -108,9 +122,10 @@ function mountPortal(app, users, issueTicket, config = process.env) {
         if (typeof account !== 'string' || account.length > 100 || typeof password !== 'string' ||
             !password || bcrypt.truncates(password)) return res.sendStatus(400);
         const id = account.trim().toLowerCase();
-        const found = users().find(u => sample.test(u.lmsUserId) && (u.lmsUserId === id || u.email.toLowerCase() === id));
+        const found = accountFor(id);
         const admin = found?.lmsUserId === 'lms-ad-001';
-        const required = admin ? adminHash : hash;
+        const staff = found?.role === 'STAFF' && !legacy.has(found.lmsUserId);
+        const required = admin ? adminHash : staff ? staffHash : hash;
         const bucket = req.ip + ':' + (found?.lmsUserId || 'unknown');
         const now = Date.now();
         let limit = attempts.get(bucket);
@@ -122,14 +137,18 @@ function mountPortal(app, users, issueTicket, config = process.env) {
         const entry = found && temporary[found.lmsUserId];
         const ok = await bcrypt.compare(password, required || hash)
           || (entry && entry.expires > Date.now() && await bcrypt.compare(password, entry.hash));
-        if (!ok || !found || !required || admin !== (found.role === 'ADMIN')) return res.sendStatus(401);
-        if (admin && await bcrypt.compare(password, hash)) return res.sendStatus(401);
+        if (!ok || !found || !required) return res.sendStatus(401);
+        if ((admin || staff) && await bcrypt.compare(password, hash)) return res.sendStatus(401);
+        if (admin && staffHash && await bcrypt.compare(password, staffHash)) return res.sendStatus(401);
+        // A switch during bcrypt must not issue a ticket for a replacement identity.
+        if (accountFor(id) !== found) return res.sendStatus(401);
         attempts.delete(bucket);
         user = found;
         if (remember === true) {
           sessions.delete(sessionId(req));
           const sid = randomBytes(32).toString('hex');
-          sessions.set(sid, { id: user.lmsUserId, until: Date.now() + sessionMs });
+          const sample = legacy.has(user.lmsUserId) ? null : user;
+          sessions.set(sid, { id: user.lmsUserId, sample, until: Date.now() + sessionMs });
           res.cookie(cookie, sid, { ...options, maxAge: sessionMs });
         } else {
           clear(req, res);
@@ -146,4 +165,4 @@ function mountPortal(app, users, issueTicket, config = process.env) {
   return () => { sessions.clear(); attempts.clear(); };
 }
 
-module.exports = { mountPortal };
+module.exports = { mountPortal, sampleRole, legacy };
