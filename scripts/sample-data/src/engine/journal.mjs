@@ -310,14 +310,24 @@ export async function publishFile(ctx, result, bytes, previousDigest) {
     await fs.rename(staging, proof);
   }
   if (await checksum(proof) !== result.fingerprint) throw new Error('CHECKSUM');
-  const identity = fileIdentity(await stat(proof));
+  const original = await stat(proof);
+  if (!original?.ino) throw new Error('AMBIGUOUS');
+  const identity = fileIdentity(original);
   if (previousDigest) {
     if (!(await stat(target)) || await checksum(target) !== previousDigest) throw new Error('FILE_CHANGED');
     const next = await stat(proof + '.next');
     if (!next) await fs.link(proof, proof + '.next');
     else if (fileIdentity(next) !== identity) throw new Error('AMBIGUOUS');
     await fs.rename(proof + '.next', target);
-  } else await fs.link(proof, target);
+    // NTFS can restore the previous name's creation time on rename. Pin the
+    // resulting identity only after proving both links still name our inode.
+    const [file, witness] = await Promise.all([stat(target), stat(proof)]);
+    if (!file || !witness || file.dev !== original.dev || file.ino !== original.ino
+      || fileIdentity(witness) !== fileIdentity(file)
+      || await checksum(target) !== result.fingerprint) throw new Error('AMBIGUOUS');
+    return { ...result, [publication]: fileIdentity(file) };
+  }
+  await fs.link(proof, target);
   return { ...result, [publication]: identity };
 }
 

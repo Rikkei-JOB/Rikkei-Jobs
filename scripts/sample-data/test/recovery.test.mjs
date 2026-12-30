@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { applyPlan } from '../src/engine/apply.mjs';
 import { plan as buildPlan } from '../src/engine/plan.mjs';
-import { inspectPublication, pendingOperations, publishFile, reconcile } from '../src/engine/journal.mjs';
+import { clearPublication, inspectPublication, pendingOperations, publishFile, reconcile } from '../src/engine/journal.mjs';
 import { installRegistry, listEntries, saveDataset } from '../src/store/registry.mjs';
 import { withDb } from './support/db.mjs';
 
@@ -472,3 +472,38 @@ for (const change of ['missing', 'replaced']) {
     });
   });
 }
+
+test('file updates pin the post-rename birth time and reject a replaced target', async t => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'sample-tunnel-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const target = join(root, file.file);
+  const ctx = { ...dataset, files: { root }, operationKey: 'a'.repeat(64), client: { query: async () => {} } };
+  const rename = fs.rename;
+  const lstat = fs.lstat;
+  let published = false;
+  // NTFS may restore the birth time of a recently removed name on rename.
+  t.mock.method(fs, 'rename', async (from, to) => {
+    await rename(from, to);
+    if (to === target) published = true;
+  });
+  t.mock.method(fs, 'lstat', async (...args) => {
+    const info = await lstat(...args);
+    if (published && info.isFile()) info.birthtimeNs += 1000000n;
+    return info;
+  });
+  await fs.writeFile(target, bytes);
+  const receipt = await publishFile(ctx, file, bytes, file.fingerprint);
+  await clearPublication(ctx, receipt);
+  assert.deepEqual(await fs.readdir(root), [file.file]);
+
+  // Same bytes in a different file must never acquire a receipt.
+  published = false;
+  t.mock.method(fs, 'rename', async (from, to) => {
+    await rename(from, to);
+    if (to === target) {
+      await fs.unlink(target);
+      await fs.writeFile(target, bytes);
+    }
+  });
+  await assert.rejects(publishFile(ctx, file, bytes, file.fingerprint), /AMBIGUOUS/);
+});
