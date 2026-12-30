@@ -2,12 +2,15 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CalendarClock, ChevronDown, GraduationCap } from "lucide-react";
 import { cn } from "cn";
 import { EvaluationForm, EvaluationStatusBadge, type EvaluationFormSource } from "@/app/components/evaluations/evaluation-form";
-import { PersonAvatar, TaskDue } from "@/app/components/evaluations/evaluation-task-parts";
+import { EvaluationCancel, EvaluationToast } from "@/app/components/evaluations/evaluation-task-cancel";
+import { formatDay, isOpenTask, PersonAvatar, TaskDue } from "@/app/components/evaluations/evaluation-task-parts";
 import { LEVEL_CONFIG } from "@/app/components/skills/level-config";
+import { Alert } from "@/app/components/ui/alert";
 import { Button } from "@/app/components/ui/button";
 import { levelOfScore } from "@/config/course-level";
 import { getErrorMessage } from "@/services/api";
@@ -18,6 +21,7 @@ const errorMessage = (error: unknown) => getErrorMessage(error, "Không thể x�
 /** Màn nhập phiếu của mentor đã đăng nhập (DG-04): phiếu bên trái, tóm tắt ứng viên bên phải. */
 export function MentorEvaluationForm({ evaluationId }: { evaluationId: string }) {
   const client = useQueryClient();
+  const router = useRouter();
   const candidate = useEvaluationCandidate(evaluationId);
   const internships = useEvaluationTasks("INTERNSHIP");
   const task = internships.data?.items
@@ -41,7 +45,7 @@ export function MentorEvaluationForm({ evaluationId }: { evaluationId: string })
       </Link>
       <div className="grid items-start gap-6 min-[1200px]:grid-cols-[minmax(0,1fr)_320px]">
         <section className="hr-surface min-w-0 space-y-6 sm:p-6!" aria-label="Phiếu đánh giá">
-          <EvaluationForm source={source} header={(form) => (
+          <EvaluationForm source={source} header={(form, control) => (
             <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
               <div className="flex min-w-0 items-center gap-4">
                 <PersonAvatar name={name ?? ""} large />
@@ -55,12 +59,27 @@ export function MentorEvaluationForm({ evaluationId }: { evaluationId: string })
                   )}
                 </div>
               </div>
-              {form && <EvaluationStatusBadge status={form.status} />}
+              {form && (
+                <div className="flex items-center gap-2">
+                  <EvaluationStatusBadge status={form.status} />
+                  {form.status === "DRAFT" && task && isOpenTask(task.status) && (
+                    <EvaluationCancel task={task} onBefore={(kind) => control.stop(kind === "cancel")}
+                      onFailed={control.resume} onDone={() => router.push("/mentor/evaluations")} />
+                  )}
+                </div>
+              )}
+              {form?.status === "CANCELLED" && task?.cancelledAt && (
+                <Alert className="border-slate-200 bg-slate-50 text-[#334155]">
+                  <p className="font-semibold">Đã hủy ngày {formatDay(task.cancelledAt)}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words">Lý do: {task.cancelReason}</p>
+                </Alert>
+              )}
             </header>
           )} />
         </section>
         <CandidateSummary query={candidate} />
       </div>
+      <EvaluationToast />
     </div>
   );
 }

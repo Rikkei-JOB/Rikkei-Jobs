@@ -40,3 +40,14 @@ Authorization: Bearer {{mentorToken}}
 Content-Type: application/json
 
 {"scores": [{"criterionId": "{{criterionId}}", "score": null, "comment": "Cần luyện thêm về chỉ mục."}], "overallComment": null}
+
+### Hủy bản nháp: xóa phiếu nháp, việc trở về TODO
+DELETE {{api}}/evaluations/{{evaluationId}}
+Authorization: Bearer {{mentorToken}}
+
+### Hủy đánh giá, kể cả khi chưa có phiếu
+POST {{api}}/mentor/evaluation-tasks/cancel
+Authorization: Bearer {{mentorToken}}
+Content-Type: application/json
+
+{"context": "INTERNSHIP", "userId": "{{candidate2Id}}", "batchId": "IOC-JB-2026-12", "reason": "Thực tập sinh nghỉ giữa đợt"}

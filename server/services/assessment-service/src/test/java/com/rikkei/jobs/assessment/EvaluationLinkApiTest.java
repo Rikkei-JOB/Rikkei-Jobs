@@ -110,6 +110,18 @@ class EvaluationLinkApiTest {
     }
 
     @Test
+    void linkCannotReopenACancelledEvaluation() throws Exception {
+        UUID batch = batch("TEST-CANCELLED");
+        String token = token("TEST-CANCELLED");
+        jdbc.update("""
+                insert into assessment.evaluation_task_cancellations(id,user_id,batch_id,mentor_id,reason,cancelled_at,cancelled_by)
+                values (?,?,?,?,'Nghỉ thực tập',current_timestamp,?)
+                """, UUID.randomUUID(), USER, batch, MENTOR, MENTOR);
+        redeemRequest(token).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("EVALUATION_CANCELLED"));
+        assertThat(jdbc.queryForObject("select count(*) from assessment.evaluations where batch_id=?", Integer.class, batch)).isZero();
+    }
+
+    @Test
     void concurrentRedemptionsAndRegularCreationShareOneDraft() throws Exception {
         UUID batchId = batch("TEST-RACE");
         String token = token("TEST-RACE");
@@ -227,7 +239,7 @@ class EvaluationLinkApiTest {
             HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
             server.createContext("/pm/students/lms-sv-tt04/internships", exchange -> send(exchange,
                     java.util.List.of("TEST-A", "TEST-B", "TEST-RACE", "TEST-SUBMITTED", "TEST-EVIDENCE",
-                                    "TEST-UNASSIGNED", "TEST-DIRECT").stream()
+                                    "TEST-UNASSIGNED", "TEST-DIRECT", "TEST-CANCELLED").stream()
                             .map(batch -> Map.of("batchId", batch, "mentorEmail", "mentor@example.test")).toList()));
             server.createContext("/internal/evaluation-identities/candidate", exchange -> send(exchange, Map.of("userId", USER)));
             server.createContext("/internal/users/" + USER, exchange -> send(exchange, Map.of("fullName", "Thực tập sinh TT-04")));

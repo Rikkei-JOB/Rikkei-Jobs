@@ -18,6 +18,8 @@ import com.rikkei.jobs.assessment.entity.EvaluationScoreId;
 import com.rikkei.jobs.assessment.entity.EvaluationStatus;
 import com.rikkei.jobs.assessment.entity.EvaluationTemplate;
 import com.rikkei.jobs.assessment.mapper.EvaluationMapper;
+import com.rikkei.jobs.assessment.repository.EvaluationBatchRepository;
+import com.rikkei.jobs.assessment.repository.EvaluationCancellationRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationCriterionRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationScoreRepository;
@@ -61,6 +63,8 @@ public class EvaluationServiceImpl implements EvaluationService {
 
     private final EvaluationRepository evaluationRepository;
     private final InternshipEvaluationAccess internshipAccess;
+    private final EvaluationBatchRepository batchRepository;
+    private final EvaluationCancellationRepository cancellationRepository;
     private final EvaluationScoreRepository scoreRepository;
     private final EvaluationTemplateRepository templateRepository;
     private final EvaluationCriterionRepository criterionRepository;
@@ -71,6 +75,8 @@ public class EvaluationServiceImpl implements EvaluationService {
     public EvaluationServiceImpl(
             @Lazy EvaluationRepository evaluationRepository,
             InternshipEvaluationAccess internshipAccess,
+            EvaluationBatchRepository batchRepository,
+            EvaluationCancellationRepository cancellationRepository,
             @Lazy EvaluationScoreRepository scoreRepository,
             @Lazy EvaluationTemplateRepository templateRepository,
             @Lazy EvaluationCriterionRepository criterionRepository,
@@ -79,6 +85,8 @@ public class EvaluationServiceImpl implements EvaluationService {
             PublicProfileClient publicProfileClient) {
         this.evaluationRepository = evaluationRepository;
         this.internshipAccess = internshipAccess;
+        this.batchRepository = batchRepository;
+        this.cancellationRepository = cancellationRepository;
         this.scoreRepository = scoreRepository;
         this.templateRepository = templateRepository;
         this.criterionRepository = criterionRepository;
@@ -101,9 +109,7 @@ public class EvaluationServiceImpl implements EvaluationService {
         }
 
         requireMentorEvaluationAccess(evaluation, principal);
-        if (evaluation.getStatus() != EvaluationStatus.DRAFT) {
-            throw new ConflictException(EVALUATION_ALREADY_SUBMITTED);
-        }
+        requireDraft(evaluation);
 
         if (evaluation.getContext() == EvaluationContext.INTERNSHIP) {
             internshipAccess.authorizeSubmission(evaluation.getUserId(), evaluation.getBatchId(), principal.getUserId(),
@@ -207,6 +213,10 @@ public class EvaluationServiceImpl implements EvaluationService {
 
         internshipAccess.authorizeCreation(request.getUserId(), request.getBatchId(), principal.getUserId(),
                 request.getTemplateId(), allowUnconfiguredBatch);
+        // Dòng đợt đang bị khóa nên không có lượt hủy nào chen giữa lần kiểm tra này và lúc tạo phiếu.
+        if (cancellationRepository.exists(request.getUserId(), request.getBatchId(), principal.getUserId())) {
+            throw cancelled();
+        }
         var existing = evaluationRepository.findByUserIdAndInternshipBatchKeyAndMentorId(
                 request.getUserId(), request.getBatchId(), principal.getUserId());
         if (existing.isPresent()) {
@@ -282,9 +292,7 @@ public class EvaluationServiceImpl implements EvaluationService {
         }
 
         requireMentorEvaluationAccess(evaluation, principal);
-        if (evaluation.getStatus() != EvaluationStatus.DRAFT) {
-            throw new ConflictException(EVALUATION_ALREADY_SUBMITTED);
-        }
+        requireDraft(evaluation);
 
         Map<UUID, EvaluationCriterion> criterionById = criterionRepository
                 .findByTemplateId(evaluation.getTemplateId())
@@ -311,6 +319,55 @@ public class EvaluationServiceImpl implements EvaluationService {
         Evaluation saved = evaluationRepository.saveAndFlush(evaluation);
 
         return evaluationMapper.toResponse(saved, savedScores, criterionById);
+    }
+
+    @Override
+    @Transactional
+    public void discardDraft(UUID id, AuthPrincipal principal) {
+        UUID batchId = evaluationRepository.findBatchId(id, principal.getUserId(), EvaluationContext.INTERNSHIP)
+                .orElseThrow(() -> new ResourceNotFoundException(EVALUATION_NOT_FOUND));
+        // Khóa đợt trước, phiếu sau: cùng thứ tự với tạo phiếu và hủy đánh giá.
+        batchRepository.lockForId(batchId);
+        Evaluation evaluation = evaluationRepository.findForUpdateById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(EVALUATION_NOT_FOUND));
+        requireDraft(evaluation);
+        internshipAccess.requireCurrentAssignment(evaluation.getUserId(), batchId, principal.getUserId());
+        cancellationRepository.detachEvaluation(id);
+        // evaluation_scores xóa theo nhờ ON DELETE CASCADE.
+        evaluationRepository.delete(evaluation);
+    }
+
+    @Override
+    @Transactional
+    public void cancelTask(UUID userId, UUID batchId, String reason, AuthPrincipal principal) {
+        UUID mentorId = principal.getUserId();
+        internshipAccess.requireCurrentAssignment(userId, batchId, mentorId);
+        batchRepository.lockForId(batchId);
+        if (cancellationRepository.exists(userId, batchId, mentorId)) {
+            throw cancelled();
+        }
+        Evaluation evaluation = evaluationRepository.findForUpdateByTask(userId, batchId, mentorId).orElse(null);
+        if (evaluation != null) {
+            requireDraft(evaluation);
+            evaluation.setStatus(EvaluationStatus.CANCELLED);
+            evaluationRepository.saveAndFlush(evaluation);
+        }
+        cancellationRepository.insert(userId, batchId, mentorId, evaluation == null ? null : evaluation.getId(),
+                reason, Instant.now());
+    }
+
+    private static void requireDraft(Evaluation evaluation) {
+        if (evaluation.getStatus() == EvaluationStatus.CANCELLED) {
+            throw cancelled();
+        }
+        if (evaluation.getStatus() != EvaluationStatus.DRAFT) {
+            throw new ConflictException(EVALUATION_ALREADY_SUBMITTED);
+        }
+    }
+
+    private static EvaluationLinkException cancelled() {
+        return new EvaluationLinkException(HttpStatus.CONFLICT, "EVALUATION_CANCELLED",
+                "Phiếu đánh giá đã hủy, chỉ xem được");
     }
 
     private static void requireMentorEvaluationAccess(Evaluation evaluation, AuthPrincipal principal) {

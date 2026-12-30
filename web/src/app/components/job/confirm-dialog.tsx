@@ -12,12 +12,14 @@ interface ConfirmDialogProps {
   /** Đang xử lý: khoá cả hai nút và không cho đóng hộp. */
   pending?: boolean
   destructive?: boolean
+  /** Nút xác nhận màu trung tính, cho thao tác còn làm lại được. */
+  neutral?: boolean
   /** Nhãn nút huỷ; mặc định "Huỷ". */
   cancelLabel?: string
 }
 
 /** Hộp xác nhận; chỉ render khi mở (theo mẫu add-hr-dialog). */
-export function ConfirmDialog({ title, description, confirmLabel, onConfirm, onCancel, pending = false, destructive = false, cancelLabel = "Huỷ" }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, description, confirmLabel, onConfirm, onCancel, pending = false, destructive = false, neutral = false, cancelLabel = "Huỷ" }: ConfirmDialogProps) {
   return (
     <Dialog.Root
       open
@@ -34,7 +36,7 @@ export function ConfirmDialog({ title, description, confirmLabel, onConfirm, onC
             <Dialog.Close disabled={pending} render={<Button type="button" variant="outline" />}>
               {cancelLabel}
             </Dialog.Close>
-            <Button type="button" variant={destructive ? "destructive" : "default"} disabled={pending} onClick={onConfirm}>
+            <Button type="button" variant={destructive ? "destructive" : neutral ? "secondary" : "default"} disabled={pending} onClick={onConfirm}>
               {pending ? "Đang xử lý..." : confirmLabel}
             </Button>
           </div>
