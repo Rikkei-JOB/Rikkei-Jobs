@@ -9,7 +9,7 @@ const PORT = process.env.PORT || 9000;
 const SERVICE_KEY = process.env.SERVICE_KEY || 'dev-key';
 const DATA_FILE = process.env.MOCK_DATA_FILE || path.join(__dirname, 'data.json');
 
-let db = {};                  // dữ liệu cố định từ data.json
+let base, db;
 const tickets = new Map();    // ticket -> { lmsUserId, issuedAt }
 const store = require('./lms-state')(process.env.LMS_STATE_FILE);
 const enrollments = store.rows;       // { lmsUserId, courseId, progress, score, status, enrolledAt }
@@ -20,15 +20,16 @@ const requestLog = [];        // 100 request gần nhất
 const ENROLLMENT_STATUSES = ['ENROLLED', 'IN_PROGRESS', 'COMPLETED'];
 
 const load = () => {
-  db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   const localOwner = process.env.MOCK_CV_OWNER_ID;
   if (localOwner) {
-    for (const cv of db.cvs || []) {
+    for (const cv of data.cvs || []) {
       if (cv.ownerId === '30000000-0000-0000-0000-000000000001') cv.ownerId = localOwner;
     }
   }
+  return data;
 };
-load();
+base = load();
 
 function issueTicket(lmsUserId) {
   const ticket = crypto.randomBytes(16).toString('hex');
@@ -40,6 +41,13 @@ function issueTicket(lmsUserId) {
 }
 
 const app = express();
+const campus = require('./sample-catalog').mountCatalog(app, store, () => base, batchMembers, (data, previous) => {
+  const retired = new Set((previous.users || []).map(user => user.lmsUserId));
+  for (const [id, ticket] of tickets) if (retired.has(ticket.lmsUserId)) tickets.delete(id);
+  db = data;
+});
+db = campus.merge(base);
+const frozen = res => res.status(423).json({ code: 'CAMPUS_FROZEN' });
 // Trang chấm của giảng viên phải mount trước mountPortal và trước bộ ghi nhật ký (khóa nằm trong đường dẫn).
 require('./lms-grading').mountGrading(app, {
   users: () => db.users || [],
@@ -110,7 +118,8 @@ const isIsoDate = (v) => isNonEmptyString(v) && !Number.isNaN(Date.parse(v));
 app.post('/lms/sso/tickets', (req, res) => {
   if (process.env.LMS_PORTAL_ORIGIN) return res.sendStatus(404);
   const user = findUser((req.body || {}).lmsUserId);
-  if (!user) return notFound(res, 'lmsUserId');
+  if (!user || (process.env.LMS_SAMPLE_DEV_TICKETS !== 'true'
+      && campus.catalog.users?.includes(user))) return notFound(res, 'lmsUserId');
   res.status(201).json(issueTicket(user.lmsUserId));
 });
 
@@ -145,6 +154,7 @@ app.get('/lms/courses', (req, res) => {
 
 // 6. Ghi danh khoá học
 app.post('/lms/enrollments', (req, res) => {
+  if (store.frozen()) return frozen(res);
   const missing = missingFields(req.body, ['lmsUserId', 'courseId']);
   if (missing.length) return badRequest(res, `Thiếu trường: ${missing.join(', ')}`);
   const { lmsUserId, courseId } = req.body;
@@ -193,6 +203,7 @@ app.get('/pm/batches/:batchId/members', (req, res) => {
 
 // 10. Thêm thành viên vào đợt thực tập
 app.post('/pm/batches/:batchId/members', (req, res) => {
+  if (store.frozen()) return frozen(res);
   const { batchId } = req.params;
   const missing = missingFields(req.body, ['lmsUserId']);
   if (missing.length) return badRequest(res, 'Thiếu trường: lmsUserId');
@@ -233,7 +244,13 @@ app.post('/meet/rooms', (req, res) => {
 
 // ---------- Công cụ test (không cần khoá, backend không gọi) ----------
 
-app.post('/mock/reload', (req, res) => { load(); res.json({ ok: true }); });
+app.post('/mock/reload', (req, res) => {
+  if (store.frozen()) return frozen(res);
+  const data = load();
+  db = campus.merge(data);
+  base = data;
+  res.json({ ok: true });
+});
 
 app.get('/mock/requests', (req, res) => res.json(requestLog));
 
@@ -241,6 +258,7 @@ app.get('/mock/requests', (req, res) => res.json(requestLog));
 // PATCH /mock/enrollments và trang chấm của giảng viên. Trả {enrollment} hoặc {error: {status, code, message}}.
 function applyEnrollmentUpdate(body = {}) {
   const fail = (status, code, message) => ({ error: { status, code, message } });
+  if (store.frozen()) return fail(423, 'CAMPUS_FROZEN', 'Campus đang tạm khóa ghi');
   const e = enrollments.find((x) => x.lmsUserId === body.lmsUserId && x.courseId === body.courseId);
   if (!e) return fail(404, 'NOT_FOUND', 'Lượt ghi danh không tồn tại');
   if (body.progress !== undefined && !(Number.isFinite(body.progress) && body.progress >= 0 && body.progress <= 100)) {
@@ -269,6 +287,7 @@ app.patch('/mock/enrollments', (req, res) => {
 
 // Xoá vé, ghi danh, thành viên đợt, phòng họp và nhật ký request trong bộ nhớ
 app.post('/mock/reset', (req, res) => {
+  if (store.frozen() || process.env.LMS_SAMPLE_ENABLED === 'true' || store.version !== 'base') return frozen(res);
   tickets.clear();
   resetPortal();
   store.clear();
@@ -290,7 +309,8 @@ app.use((err, req, res, next) => {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ code: 'INVALID_JSON', message: 'Body không phải JSON hợp lệ' });
   }
-  console.error(err);
+  if (err.type === 'entity.too.large') return res.sendStatus(413);
+  console.error(err.name);
   res.status(500).json({ code: 'INTERNAL_ERROR', message: 'Lỗi không mong muốn trong mock' });
 });
 
