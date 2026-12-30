@@ -79,28 +79,45 @@ async function inspect(ctx, item) {
   return observeRows(item, entry, rows, conflicts, { sameKey: () => true });
 }
 
-/** @param {InspectionContext} ctx @param {Item} item @param {string} id @param {string[]} parents */
-async function insert(ctx, item, id, parents) {
+/** Only the guarded update path may replace fields. Never adopt an insert collision.
+ * @param {InspectionContext} ctx @param {Item} item @param {string} id @param {string[]} parents
+ * @param {boolean} updating */
+async function write(ctx, item, id, parents, updating) {
   const { client } = ctx;
   const { kind, key, data } = item;
   const [owner, author, branch, reviewer] = parents;
+  // Column names come only from the fixed lists below. Keep ownership, creation times and credentials intact.
+  /** @param {string} fields @param {string} [keyColumn] */
+  const replace = (fields, keyColumn = 'id') => updating
+    ? ' ON CONFLICT (' + keyColumn + ') DO UPDATE SET ' + fields : '';
   if (kind === 'company') {
     const suffix = key.split('/')[2];
     const brand = { demo: 'Mây Lam', testing: 'Sao Hạ', bulk: 'Gió Biển', shared: '' }[item.group];
     const logo = '/companies/logos/' + sampleId(sibling(key, 'companyLogo')) + '.png';
     await client.query(`INSERT INTO company.companies(id,name,tax_code,industry,size,address,city,logo_url,description,created_by,created_at,updated_at)
       VALUES ($1,$2,$3,'Công nghệ thông tin','51-200',$4,'Hà Nội',$5,'Phát triển sản phẩm số và đào tạo lập trình.',$6,
-        $7::timestamptz - interval '12 months',$7::timestamptz - interval '12 months')`,
+        $7::timestamptz - interval '12 months',$7::timestamptz - interval '12 months')
+      ${replace(`name=excluded.name,industry=excluded.industry,size=excluded.size,address=excluded.address,
+        city=excluded.city,logo_url=excluded.logo_url,description=excluded.description,updated_at=excluded.updated_at`)}`,
     [id, 'Công ty Công nghệ ' + brand + ' ' + suffix, tax(key), 'Khu công nghệ ' + brand + ' ' + suffix, logo, owner, data.anchor + 'T08:00:00+07:00']);
   } else if (kind === 'branch') {
     await client.query(`INSERT INTO company.company_branch(id,company_id,name,name_lower,city,address,province_code,created_at,updated_at)
-      SELECT $1,id,'Trụ sở chính','trụ sở chính',city,address,'HA_NOI',created_at,updated_at FROM company.companies WHERE id=$2`,
+      SELECT $1,id,'Trụ sở chính','trụ sở chính',city,address,'HA_NOI',created_at,updated_at FROM company.companies WHERE id=$2
+      ${replace(`name=excluded.name,name_lower=excluded.name_lower,city=excluded.city,address=excluded.address,
+        province_code=excluded.province_code,updated_at=excluded.updated_at`)}`,
     [id, owner]);
   } else if (kind === 'membership') {
     await client.query(`INSERT INTO company.company_hr(user_id,company_id)
-      SELECT id,company_id FROM public.users WHERE id=$1 AND company_id=$2 AND role='HR'`, [owner, author]);
+      SELECT id,company_id FROM public.users WHERE id=$1 AND company_id=$2 AND role='HR'
+      ${replace('company_id=excluded.company_id', 'user_id')}`, [owner, author]);
   } else if (kind === 'hrRequest') {
     // Companies only support ACTIVE/LOCKED. Approval is a separate employer registration in Identity V6/V7.
+    if (updating) {
+      const result = await client.query(`UPDATE public.google_hr_requests r SET company_name=c.name
+        FROM company.companies c WHERE r.id=$1 AND c.id=$2 AND r.company_id=c.id AND r.status='PENDING'`, [id, owner]);
+      if (result.rowCount !== 1) throw new Error('MODIFIED');
+      return;
+    }
     const { password } = /** @type {{password?: string}} */ (ctx.internal);
     if (!password || bcrypt.truncates(password)) throw new Error('INVALID_SAMPLE_SECRET');
     await client.query(`INSERT INTO public.google_hr_requests(id,email,full_name,company_name,company_id,status,password_hash)
@@ -109,18 +126,31 @@ async function insert(ctx, item, id, parents) {
   } else if (kind === 'job') {
     const level = data.level === 'student' ? 'INTERN' : String(data.level).toUpperCase();
     const published = ['APPROVED', 'CLOSED'].includes(String(data.status));
-    await client.query(`INSERT INTO company.jobs(id,company_id,created_by,branch_id,reviewed_by,reviewed_at,
+    const title = data.title ?? data.position + ' – ' + data.project;
+    const requirements = /** @type {string[]} */ (data.skills).join(', ');
+    const result = await client.query(`INSERT INTO company.jobs(id,company_id,created_by,branch_id,reviewed_by,reviewed_at,
       title,position,level,type,quantity,city,address,work_mode,salary_min,salary_max,description,requirements,
       benefits,deadline,status,created_at,updated_at,duration_weeks)
       SELECT $1,$2,$3,b.id,$5,CASE WHEN $5::uuid IS NOT NULL THEN $6::timestamptz - interval '11 months' END,
       $7,$8,$9,$10,5,b.city,b.address,'HYBRID',$11,$12,$13,$14,'Đào tạo chuyên môn và hỗ trợ thiết bị.',
       $15,$16,$6::timestamptz - interval '11 months 1 day',$6,$17 FROM company.company_branch b JOIN company.company_hr h ON h.company_id=b.company_id
-      WHERE b.id=$4 AND b.company_id=$2 AND h.user_id=$3`,
+      WHERE b.id=$4 AND b.company_id=$2 AND h.user_id=$3
+      ${replace(`reviewed_by=excluded.reviewed_by,reviewed_at=excluded.reviewed_at,title=excluded.title,
+        position=excluded.position,level=excluded.level,type=excluded.type,quantity=excluded.quantity,
+        city=excluded.city,address=excluded.address,work_mode=excluded.work_mode,salary_min=excluded.salary_min,
+        salary_max=excluded.salary_max,description=excluded.description,requirements=excluded.requirements,
+        benefits=excluded.benefits,deadline=excluded.deadline,status=excluded.status,updated_at=excluded.updated_at,
+        duration_weeks=excluded.duration_weeks,version=jobs.version+1`)}
+      RETURNING title,status,requirements`,
     [id, owner, author, branch, published ? reviewer : null, data.anchor + 'T08:00:00+07:00',
-      data.position + ' – ' + data.project, data.position, level, level === 'INTERN' ? 'INTERNSHIP' : 'FULLTIME',
-      data.salaryMin, data.salaryMax, data.jd, /** @type {string[]} */ (data.skills).join(', '),
+      title, data.position, level, level === 'INTERN' ? 'INTERNSHIP' : 'FULLTIME',
+      data.salaryMin, data.salaryMax, data.jd, requirements,
       new Date(Date.parse(String(data.anchor)) + 90 * 86400000).toISOString().slice(0, 10), data.status,
       level === 'INTERN' ? 12 : null]);
+    const [saved] = result.rows;
+    if (!saved || saved.status !== data.status || saved.title !== title || saved.requirements !== requirements) {
+      throw new Error('JOB_MISMATCH');
+    }
   } else if (kind === 'jobProvince') {
     await client.query(`INSERT INTO company.job_provinces(job_id,province_code)
       SELECT j.id,b.province_code FROM company.jobs j JOIN company.company_branch b ON b.id=j.branch_id WHERE j.id=$1`, [owner]);
@@ -156,7 +186,11 @@ async function apply(ctx, { item, entry, action }) {
     await client.query(`DELETE FROM ${table} WHERE ${column}=$1`, [id]);
     return entry;
   }
-  if (action === 'create') await insert(scoped, item, id, parents);
+  if (action === 'update' && column === 'job_id') {
+    // The full collection fingerprint above protects every child, including additional team rows.
+    await client.query(`DELETE FROM ${table} WHERE job_id=$1`, [id]);
+  }
+  await write(scoped, item, id, parents, action === 'update');
   const [row] = await read(client, item, id);
   if (!row) throw new Error('MISSING_COMPANY_DATA');
   return { realId: id, fingerprint: fingerprint(row) };

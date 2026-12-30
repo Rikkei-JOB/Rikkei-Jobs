@@ -3,6 +3,45 @@ import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { withStack } from '../support/stack.mjs';
 
+test('versioned jobs refresh title, review, skills and views without replacing the job', () => withStack({
+  kinds: ['company', 'hr', 'staff', 'job'],
+}, async ({ pool, host, manifest, run }) => {
+  const check = async action => {
+    const report = await run(action, action === 'verify');
+    assert.equal(report.exitCode, 0, JSON.stringify(report.conflicts.slice(0, 3)));
+    return report;
+  };
+  await check('seed');
+  const job = manifest.items.find(i => i.kind === 'job' && i.data.status === 'DRAFT');
+  const read = async () => (await pool.query(`SELECT j.id,j.title,j.status,j.reviewed_by,j.version,
+      (SELECT count(*)::int FROM company.job_views WHERE job_id=j.id) AS views,
+      (SELECT array_agg(s.code::text ORDER BY s.code) FROM company.job_skills r
+        JOIN profile.skills s ON s.id=r.skill_id WHERE r.job_id=j.id) AS skills
+    FROM company.jobs j WHERE j.id=$1`, [job.data.id])).rows[0];
+  const before = await read();
+  assert.equal(before.views, 0);
+  host.version = manifest.version = 'v2';
+  Object.assign(job.data, { status: 'APPROVED', project: 'Điều phối kho', skills: ['JAVA', 'GIT', 'SQL'] });
+  assert.ok((await check('update')).counts.byKind.job.updated > 0);
+  const after = await read();
+  assert.equal(after.id, before.id);
+  assert.equal(after.status, 'APPROVED');
+  assert.equal(after.title, job.data.position + ' – Điều phối kho');
+  assert.equal(after.reviewed_by, manifest.items.find(i => i.kind === 'staff').data.id);
+  assert.deepEqual(after.skills, job.data.skills.toSorted());
+  assert.equal(after.views, 12);
+  assert.equal(Number(after.version), Number(before.version) + 1);
+  await check('verify');
+  assert.equal((await check('update')).counts.updated, 0);
+  assert.deepEqual(await read(), after);
+  await pool.query("UPDATE company.jobs SET title='Team' WHERE id=$1", [job.data.id]);
+  host.version = manifest.version = 'v3';
+  const conflict = await run('update');
+  assert.equal(conflict.exitCode, 3);
+  assert.ok(conflict.conflicts.some(c => c.key === job.key && c.code === 'MODIFIED'));
+  assert.equal((await read()).title, 'Team');
+}));
+
 test('mixPublicOnly', () => withStack({
   group: 'all', kinds: ['company', 'hr', 'staff', 'job', 'candidate', 'profile'],
 }, async ({ pool, gateway, host, manifest, run }) => {
