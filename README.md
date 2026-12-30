@@ -155,7 +155,7 @@ Các kết nối LMS, IOC và AI nằm trong package `client/` của service ph�
 
 ### Quy ước AI chung
 
-- Biến `AI_PROVIDER` = `openai` | `gemini` | `claude` | `mock` (mặc định `mock`). Chế độ `mock` không gọi mạng, không cần khoá API: trả câu ghép từ dữ liệu trong prompt (gắn `[Mock]`) để mentor chạy thử. Khoá: `AI_API_KEY`; model: `AI_MODEL` (trống thì dùng mặc định của provider); quá `AI_TIMEOUT_SECONDS` (10) thì dùng câu mặc định.
+- Biến `AI_PROVIDER` = `openai` | `gemini` | `claude` | `mock` (mặc định `mock`). Chế độ `mock` không gọi mạng, không cần khoá API: trả câu ghép từ dữ liệu trong prompt (gắn `[Mock]`) để mentor chạy thử. API key nhập ở Quản trị → Cấu hình AI (cần `AI_KEY_ENCRYPTION_KEY`); model: `AI_MODEL` (trống thì dùng mặc định của provider); quá `AI_TIMEOUT_SECONDS` (10) thì dùng câu mặc định.
 - Mọi lời gọi AI đi qua một service chung: `AiService` của `ai-service`, không gọi thẳng `AiClient`. AI lỗi hoặc quá hạn thì `AiService` trả rỗng, tính năng tự dùng câu mặc định. AI-05 bổ sung che dữ liệu, hạn mức, nhật ký vào service này.
 - Prompt không chứa tên, email, phone của người dùng. Chi tiết AI-01: [docs/api/AI-01-job-recommendations.md](docs/api/AI-01-job-recommendations.md).
 Hiện có client LMS SSO của `identity-service` (`HttpLmsClient`, gọi mock ở cổng 9000, gắn `X-Service-Key`) và client gọi API nội bộ của identity từ `company-service` (DN-01).

@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  */
 public class MockAiClient implements AiClient {
 
-    public static final String RESPONSE = "[Mock] Đây là câu trả lời mẫu, đặt AI_PROVIDER và AI_API_KEY để dùng AI thật.";
+    public static final String RESPONSE = "[Mock] Đây là câu trả lời mẫu, quản trị vào Cấu hình AI nhập nhà cung cấp và API key để dùng AI thật.";
 
     /** Hai mốc của prompt viết CV, CvWriteText dùng chung để prompt và mock không lệch nhau. */
     public static final String CV_DATA = "DỮ LIỆU HỒ SƠ:\n";

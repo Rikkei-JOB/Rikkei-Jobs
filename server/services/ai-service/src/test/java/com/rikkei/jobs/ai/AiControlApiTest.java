@@ -95,7 +95,7 @@ class AiControlApiTest {
     private ResultActions saveConfig(int limit, boolean enabled) throws Exception {
         return mvc.perform(put("/admin/ai-config").header("Authorization", token(ADMIN, Role.ADMIN))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"provider\":\"MOCK\",\"model\":\"\",\"temperature\":0.3,\"maxTokens\":200,"
+                .content("{\"providerName\":\"Mock\",\"model\":\"\",\"temperature\":0.3,\"maxTokens\":200,"
                         + "\"dailyLimitPerUser\":" + limit + ",\"enabled\":" + enabled + "}"));
     }
 
@@ -182,9 +182,8 @@ class AiControlApiTest {
     void configChangeAppliesToNextCallWithoutRestart() throws Exception {
         mvc.perform(get("/admin/ai-config").header("Authorization", token(ADMIN, Role.ADMIN)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.provider").value("MOCK"))
-                .andExpect(jsonPath("$.enabled").value(true))
-                .andExpect(jsonPath("$.providers.length()").value(4));
+                .andExpect(jsonPath("$.providerName").value("Mock"))
+                .andExpect(jsonPath("$.enabled").value(true));
 
         saveConfig(7, true)
                 .andExpect(status().isOk())
@@ -194,7 +193,7 @@ class AiControlApiTest {
 
         ArgumentCaptor<AiOptions> options = ArgumentCaptor.forClass(AiOptions.class);
         verify(aiClient).complete(anyString(), options.capture());
-        assertThat(options.getValue()).isEqualTo(new AiOptions(AiProvider.MOCK, "mock", 0.3, 200));
+        assertThat(options.getValue()).isEqualTo(new AiOptions(AiProvider.MOCK, null, null, "mock", 0.3, 200));
     }
 
     @Test
@@ -242,7 +241,7 @@ class AiControlApiTest {
     void invalidConfigIs400() throws Exception {
         mvc.perform(put("/admin/ai-config").header("Authorization", token(ADMIN, Role.ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"provider\":\"MOCK\",\"temperature\":3,\"maxTokens\":0,\"dailyLimitPerUser\":0,"
+                        .content("{\"providerName\":\"Mock\",\"temperature\":3,\"maxTokens\":0,\"dailyLimitPerUser\":0,"
                                 + "\"enabled\":true}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
@@ -259,7 +258,7 @@ class AiControlApiTest {
             mvc.perform(get("/admin/ai-logs").header("Authorization", t)).andExpect(status().isForbidden());
             mvc.perform(get("/admin/ai-usage/summary").header("Authorization", t)).andExpect(status().isForbidden());
             mvc.perform(put("/admin/ai-config").header("Authorization", t).contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"provider\":\"MOCK\",\"temperature\":0.5,\"maxTokens\":100,"
+                    .content("{\"providerName\":\"Mock\",\"temperature\":0.5,\"maxTokens\":100,"
                             + "\"dailyLimitPerUser\":5,\"enabled\":false}")).andExpect(status().isForbidden());
             mvc.perform(post("/admin/ai-config/test-prompt").header("Authorization", t)
                     .contentType(MediaType.APPLICATION_JSON).content("{\"prompt\":\"hi\"}"))

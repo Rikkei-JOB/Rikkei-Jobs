@@ -12,7 +12,7 @@
 ## 1. Quy ước AI chung
 
 - Biến `AI_PROVIDER` = `openai` | `gemini` | `claude` | `mock` (mặc định `mock`). `mock` không gọi mạng, không cần khoá: `MockAiClient` ghép câu từ điểm khớp và kỹ năng đạt/thiếu trong prompt, gắn `[Mock]`, ví dụ `[Mock] Vị trí này khá phù hợp với bạn (khớp 83%). Điểm mạnh: Java, Spring Boot, Git. Cần bổ sung: SQL, Docker.` Prompt không đúng mẫu thì trả câu cố định `MockAiClient.RESPONSE`.
-- `AI_API_KEY`: khoá của provider đã chọn. `AI_MODEL`: trống thì dùng `gpt-6-luna` / `gemini-2.5-flash-lite` / `claude-haiku-5-5`.
+- API key của provider: nhập ở Quản trị → Cấu hình AI (xem [AI-05](AI-05-kiem-soat-ai.md)). `AI_MODEL`: trống thì dùng `gpt-6-luna` / `gemini-3.1-flash-lite` / `claude-haiku-5-5`.
 - `AI_TIMEOUT_SECONDS` (mặc định 10): quá thời gian thì bỏ kết quả, dùng câu mặc định.
 - **Mọi lời gọi AI đi qua `AiService`** (`ai-service/.../service/AiService.java`), không gọi thẳng `AiClient`. AI-01 dùng `completeAsync(userId, RECOMMEND, prompt)`, không bao giờ ném lỗi: AI lỗi, quá hạn, AI tắt hoặc hết lượt thì trả `Optional.empty()` và dùng câu mặc định. Che dữ liệu, hạn mức, nhật ký: xem [AI-05](AI-05-kiem-soat-ai.md).
 - Thiếu khoá hoặc sai khoá không chặn service khởi động; mọi lời gọi lỗi và tính năng dùng câu mặc định.
@@ -62,7 +62,7 @@ docker compose --env-file .env up -d --build
 
 Đăng nhập ứng viên `lms-sv-001` (tab "Qua LMS"), mở trang chủ `/`: khối "Việc làm phù hợp với bạn" nằm trên "Việc làm nổi bật".
 
-Thử provider thật: đặt trong `.env` `AI_PROVIDER=gemini` (hoặc `openai`, `claude`) và `AI_API_KEY=...`, rồi `docker compose --env-file .env up -d ai-service`. Sai khoá thì danh sách vẫn hiện, lời giải thích là câu mặc định, không có nhãn "Do AI tạo".
+Thử provider thật: đặt `AI_KEY_ENCRYPTION_KEY` trong `.env` (`openssl rand -base64 32`), chạy lại `docker compose --env-file .env up -d ai-service`, rồi vào Quản trị → Cấu hình AI nhập nhà cung cấp, model và API key. Sai khoá thì danh sách vẫn hiện, lời giải thích là câu mặc định, không có nhãn "Do AI tạo".
 
 Chạy tay từng service: như [DN-06 mục 5](DN-06-job-match.md#5-cách-chạy), thêm `mvn -f server/services/ai-service/pom.xml spring-boot:run` (:8088, cần Postgres; đọc `COMPANY_SERVICE_URL`, mặc định `http://localhost:8085`).
 

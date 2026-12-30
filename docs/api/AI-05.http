@@ -15,7 +15,7 @@ PUT {{gw}}/admin/ai-config
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
-{"provider": "MOCK", "model": "", "temperature": 0.7, "maxTokens": 300, "dailyLimitPerUser": 2, "enabled": true}
+{"providerName": "Mock", "model": "", "temperature": 0.7, "maxTokens": 300, "dailyLimitPerUser": 2, "enabled": true}
 
 ### 3. Thu prompt co du lieu ca nhan -> maskedPrompt chi con [EMAIL], [PHONE]. Goi 3 lan: lan 3 tra 429 RATE_LIMITED
 POST {{gw}}/admin/ai-config/test-prompt
@@ -41,7 +41,7 @@ PUT {{gw}}/admin/ai-config
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
-{"provider": "MOCK", "model": "", "temperature": 0.7, "maxTokens": 300, "dailyLimitPerUser": 30, "enabled": false}
+{"providerName": "Mock", "model": "", "temperature": 0.7, "maxTokens": 300, "dailyLimitPerUser": 30, "enabled": false}
 
 ### 8. Trang thai AI cho nguoi dung thuong
 GET {{gw}}/ai/status
@@ -56,4 +56,4 @@ PUT {{gw}}/admin/ai-config
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
-{"provider": "MOCK", "temperature": 3, "maxTokens": 0, "dailyLimitPerUser": 0, "enabled": true}
+{"providerName": "Mock", "temperature": 3, "maxTokens": 0, "dailyLimitPerUser": 0, "enabled": true}

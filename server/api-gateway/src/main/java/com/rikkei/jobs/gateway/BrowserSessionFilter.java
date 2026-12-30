@@ -1,5 +1,6 @@
 package com.rikkei.jobs.gateway;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.*;
@@ -9,6 +10,11 @@ import reactor.core.publisher.Mono;
 @Component
 public class BrowserSessionFilter implements WebFilter {
     private static final String COOKIE = "__Host-rikkei";
+    private final RejectionCors cors;
+
+    public BrowserSessionFilter(@Value("${WEB_BASE_URL:http://localhost:3000}") String webOrigin) {
+        cors = new RejectionCors(webOrigin);
+    }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
@@ -36,6 +42,7 @@ public class BrowserSessionFilter implements WebFilter {
             }
             if (refresh || !reference.matches("web-[a-f0-9-]{36}") || cookie == null
                     || !cookie.getValue().startsWith(reference + ".")) {
+                cors.apply(exchange);
                 exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
                 return exchange.getResponse().setComplete();
             }
