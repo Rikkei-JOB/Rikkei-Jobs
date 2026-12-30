@@ -39,7 +39,7 @@ function validate(ctx, op, adapter) {
 /** Ordered SQL can resolve IDs inside a transaction. Only independent external
  * operations can be run together, in either forward or reverse dependency order.
  * @param {Operation[]} ops @param {Map<string, Writer>} adapters */
-function* batches(ops, adapters) {
+export function* batches(ops, adapters) {
   /** @type {Operation[]} */
   let batch = [];
   let external = false;

@@ -287,3 +287,92 @@ test('a partial barrier failure releases prior freezes and touches no tables', t
     assert.deepEqual(events, ['lock', 'campus', '-campus', 'unlock']);
     assert.equal((await pool.query("SELECT to_regnamespace('sample_data') AS schema")).rows[0].schema, null);
   }));
+
+test('a dependent external call waits for verification of its parent, including on resume', t =>
+  fixture(t, async ({ ctx, run, adapters, events }) => {
+    const parent = adapters.get('remote');
+    const verify = parent.verify;
+    parent.verify = async () => [{ code: 'NOT_ACTIVE' }];
+    let child = null;
+    adapters.set('child', {
+      ...parent,
+      async inspect() {
+        return { byId: child, byNaturalKey: child, fingerprint: child && 'child-receipt', references: [] };
+      },
+      async apply() {
+        events.push('child-create');
+        child = { id: '2' };
+        return { realId: child.id, fingerprint: 'child-receipt' };
+      },
+      async verify() { return []; },
+    });
+    ctx.buildManifest = (req, options) => ({
+      ...options, size: req.size, items: [
+        { key: 'demo/remote/0001', kind: 'remote', group: 'demo', data: { id: '1' }, dependsOn: [] },
+        { key: 'demo/child/0001', kind: 'child', group: 'demo', data: { id: '2' }, dependsOn: ['demo/remote/0001'] },
+      ],
+    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const report = await run('seed');
+      assert.equal(report.exitCode, 5);
+      assert.ok(report.conflicts.some(f => f.code === 'NOT_ACTIVE'));
+      assert.equal(events.includes('child-create'), false);
+    }
+    parent.verify = verify;
+    assert.equal((await run('seed')).exitCode, 0);
+    assert.equal(events.filter(event => event === 'remote-create').length, 1);
+    assert.equal(events.filter(event => event === 'child-create').length, 1);
+  }));
+
+test('journal lock timeout covers external confirmations and recovery and restores pooled settings', t =>
+  fixture(t, async ({ pool, ctx, run, adapters, events }) => {
+    ctx.mixed = true;
+    ctx.lockTimeoutMs = 100;
+    const blocker = await pool.connect();
+    const both = async fn => {
+      const clients = await Promise.all([pool.connect(), pool.connect()]);
+      try {
+        for (const client of clients) await fn(client);
+      } finally {
+        for (const client of clients) client.release();
+      }
+    };
+    const timeout = async client => (await client.query('SHOW lock_timeout')).rows[0].lock_timeout;
+    const previous = async client => assert.equal(await timeout(client), '2s');
+    const api = adapters.get('remote');
+    const { apply, inspect } = api;
+    const observed = [];
+    let blockedAt;
+    try {
+      // A finite outer limit also lets a regression fail without hanging the suite.
+      await both(client => client.query("SET lock_timeout='2s'"));
+      api.apply = async (context, op) => {
+        const result = await apply(context, op);
+        observed.push(await timeout(context.client));
+        await blocker.query('BEGIN');
+        await blocker.query('SELECT 1 FROM sample_data.operations WHERE operation_key=$1 FOR UPDATE',
+          [context.operationKey]);
+        await blocker.query('SELECT 1 FROM sample_data.datasets FOR NO KEY UPDATE');
+        blockedAt = performance.now();
+        return result;
+      };
+      const failed = await run('seed');
+      assert.equal(failed.exitCode, 5);
+      assert.deepEqual(events.slice(-3), ['-files', '-campus', 'unlock']);
+      assert.ok(performance.now() - blockedAt < 1500, 'journal waited for the outer pool timeout');
+      assert.deepEqual(observed, ['100ms']);
+      await both(previous);
+      await blocker.query('ROLLBACK');
+      api.inspect = async context => {
+        if (context.operationKey) observed.push(await timeout(context.client));
+        return inspect(context);
+      };
+      assert.equal((await run('seed')).exitCode, 0);
+      assert.deepEqual(observed, ['100ms', '100ms']);
+      assert.equal(events.filter(event => event === 'remote-create').length, 1);
+      await both(previous);
+    } finally {
+      if (blocker.getTransactionStatus() !== 'I') await blocker.query('ROLLBACK');
+      blocker.release();
+    }
+  }));

@@ -6,7 +6,7 @@ import { beginGuard, withBarriers } from '../store/guard.mjs';
 import {
   activeAttempt, confirmedKeys, finishAttempt, installRegistry, readDataset, saveDataset, startAttempt,
 } from '../store/registry.mjs';
-import { applyPlan } from './apply.mjs';
+import { applyPlan, batches } from './apply.mjs';
 import { snapshot, validateBackup } from './backup.mjs';
 import { history, operationKey, pendingOperations, reconcile, transaction } from './journal.mjs';
 import { fingerprint } from './plan.mjs';
@@ -53,14 +53,30 @@ function fail(report, code, findings) {
   return report;
 }
 
-/** @param {Target} target @param {(client: Client) => Promise<ExecutionReport>} work */
-async function connected(target, work) {
+/** @param {Target} target @param {(client: Client) => Promise<ExecutionReport>} work
+ * @param {number} [journalTimeoutMs] */
+async function connected(target, work, journalTimeoutMs) {
   const client = /** @type {Client & {release: (discard?: boolean) => void}} */ (await target.pool.connect());
+  const configure = "SELECT set_config('lock_timeout',$1,false)";
+  let previous;
   try {
+    if (journalTimeoutMs !== undefined) {
+      // Journal work spans autocommit intents, confirmations and recovery.
+      // A transaction-local setting would expire before the first dispatch.
+      previous = (await client.query('SHOW lock_timeout')).rows[0].lock_timeout;
+      await client.query(configure, [journalTimeoutMs + 'ms']);
+    }
     return await work(client);
   } finally {
-    // A thrown connection error or failed COMMIT may leave an unknown state.
-    client.release(client.getTransactionStatus() !== 'I');
+    let discard = client.getTransactionStatus() !== 'I';
+    if (!discard && previous !== undefined) {
+      try {
+        await client.query(configure, [previous]);
+      } catch {
+        discard = true;
+      }
+    }
+    client.release(discard);
   }
 }
 
@@ -130,8 +146,11 @@ async function stages(job, journal, writes) {
   const { ctx, req, manifest, adapters, rules, host, report } = job;
   const guard = () => beginGuard(ctx.client, [...rules.values()], host.lockTimeoutMs);
   while (writes.length) {
-    const external = !!adapterFor(adapters, writes[0].item.kind).external;
-    const boundary = writes.findIndex(op => !!adapterFor(adapters, op.item.kind).external !== external);
+    // Keep consecutive SQL batches in one transaction. Every independent
+    // external batch must pass verification before any dependents run.
+    const [{ external, batch }] = batches(writes, adapters);
+    const boundary = external ? batch.length
+      : writes.findIndex(op => adapterFor(adapters, op.item.kind).external === true);
     const stage = writes.splice(0, boundary < 0 ? writes.length : boundary);
     const handover = stage.some(op => serviceWrite(adapterFor(adapters, op.item.kind)));
     if (handover) await ctx.client.query('COMMIT');
@@ -201,6 +220,16 @@ async function guarded(job, journal) {
     return fail(report, 3, [{ code: 'PLAN_CHANGED' }]);
   }
 
+  if (attempt) {
+    // A prior receipt can be durable even if its domain verification failed
+    // or the process stopped before verifying it.
+    const done = await confirmedKeys(client, ctx, ctx.attemptId);
+    const external = state.entries.filter(item => adapterFor(adapters, item.kind).external
+      && (done.has(operationKey(ctx, { action: 'create', item }))
+        || done.has(operationKey(ctx, { action: 'update', item }))));
+    const findings = await verify(ctx, external, adapters);
+    if (findings.length) return fail(report, 5, findings);
+  }
   const ops = state.plan.orderedOps;
   const writes = attempt ? await outstanding(job, ops) : ops.filter(op => op.action !== 'preserve');
   if (!attempt && !writes.length) {
@@ -226,7 +255,6 @@ async function guarded(job, journal) {
     const backup = req.action === 'seed' ? undefined : await snapshot({ ...ctx, backup: host.backup });
     report.phase = 'registry';
     await transaction({ ...ctx, client: journal }, async () => {
-      await journal.query("SELECT set_config('lock_timeout',$1,true)", [(host.lockTimeoutMs ?? 5000) + 'ms']);
       await saveDataset(journal, building);
       await startAttempt(journal, ctx, { attemptId: ctx.attemptId, inputDigest, backup });
     });
@@ -311,7 +339,7 @@ async function run(host, req, adapters, scope, report, readOnly) {
       } finally {
         if (client.getTransactionStatus() !== 'I') await client.query('ROLLBACK');
       }
-    }));
+    }, host.lockTimeoutMs ?? 5000));
   });
 }
 
