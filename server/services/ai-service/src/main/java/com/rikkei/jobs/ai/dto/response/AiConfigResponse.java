@@ -1,14 +1,16 @@
 package com.rikkei.jobs.ai.dto.response;
 
-import com.rikkei.jobs.ai.config.AiProvider;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
-/** Cấu hình AI đang dùng; providers cho biết provider nào đã có API key trong biến môi trường. */
+/**
+ * Cấu hình AI đang dùng. baseUrl null khi dùng Mock. keyStorageReady: máy chủ có AI_KEY_ENCRYPTION_KEY nên lưu được API key.
+ * keyLast4: 4 ký tự cuối của key đang dùng được, null khi chưa có; không bao giờ trả cả key.
+ */
 public record AiConfigResponse(
-        AiProvider provider,
+        String providerName,
+        String baseUrl,
         String model,
         BigDecimal temperature,
         int maxTokens,
@@ -16,8 +18,6 @@ public record AiConfigResponse(
         boolean enabled,
         UUID updatedBy,
         Instant updatedAt,
-        List<ProviderOption> providers) {
-
-    public record ProviderOption(AiProvider provider, String defaultModel, boolean keyConfigured) {
-    }
+        boolean keyStorageReady,
+        String keyLast4) {
 }
