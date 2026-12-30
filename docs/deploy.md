@@ -77,6 +77,7 @@ nano .env.production      # điền DOMAIN, ACME_EMAIL, 4 khoá trên, kênh c�
 
 - `.env.production` bị `.gitignore` chặn (`.env.*`). Không commit, không gửi qua chat; ai cần thì vào server đọc.
 - Thiếu khoá bắt buộc thì `docker compose` dừng ngay và báo tên biến. Service còn tự từ chối khởi động nếu khoá trùng giá trị mặc định trong repo (`APP_SECURITY_REQUIRE_STRONG_SECRETS=true`, lớp `StrongSecretsCheck`).
+- `AI_KEY_ENCRYPTION_KEY` (cần khi dùng AI thật): tạo bằng `openssl rand -base64 32`, sau đó nhập API key ở Quản trị → Cấu hình AI. Các biến `AI_API_KEY`, `AI_*_API_KEY` cũ không còn tác dụng. Đổi hoặc mất khoá này thì phải nhập lại API key.
 - Đổi `POSTGRES_PASSWORD` **sau** khi DB đã được tạo thì phải đổi cả trong Postgres (`ALTER USER postgres PASSWORD '...'`), vì mật khẩu chỉ được đặt ở lần khởi tạo volume đầu tiên.
 
 ## 6. Dựng hệ thống

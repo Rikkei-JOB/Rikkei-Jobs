@@ -24,7 +24,10 @@ Spec để ngỏ một số điểm. Nhóm chốt như sau:
 | Tắt AI có ghi log không | Có: `BLOCKED`, `error_message = "AI đang tắt"`. Vượt hạn mức: `BLOCKED`, `"Vượt hạn mức N lượt/ngày"` | Hai lý do cùng là BLOCKED, cột `error_message` phân biệt |
 | `ai_config` | Một dòng duy nhất `id = 1`. Lần đọc đầu tạo từ `AI_PROVIDER`/`AI_MODEL`, nhiệt độ 0.7, 300 token, 30 lượt/ngày (AI-04 hạ từ 50), bật | Cấu hình cũ (trước AI-05) chạy y nguyên |
 | Cache cấu hình | Không cache: đọc DB mỗi lần gọi (1 truy vấn theo khoá chính) | Đổi là có hiệu lực ngay cho mọi instance, không cần xoá cache |
-| API key | Không lưu DB. Đọc từ biến môi trường `AI_OPENAI_API_KEY`, `AI_GEMINI_API_KEY`, `AI_CLAUDE_API_KEY` (hoặc `AI_API_KEY` cho provider trùng `AI_PROVIDER`) | Không lộ secret qua DB/API. Màn cấu hình cảnh báo khi provider chưa có key |
+| Nhà cung cấp | Quản trị tự gõ tên và địa chỉ API, chỉ có **một** cấu hình, đổi thì nhập đè. Dạng API suy ra từ tên miền: OpenAI, Gemini, Claude dùng dạng riêng; hãng khác (`CUSTOM`) dùng dạng tương thích OpenAI. Gõ "Mock" thì không gọi mạng. Màn hình nhận ra hãng theo phần đầu API key rồi điền sẵn tên, địa chỉ, model | Thêm hãng mới không cần sửa code |
+| Địa chỉ API | Chỉ nhận `https`, chặn mạng nội bộ, không theo chuyển hướng. Đổi địa chỉ thì phải nhập key mới | Địa chỉ này nhận cả key lẫn nội dung gửi AI và do máy chủ gọi |
+| API key | Lưu ở `ai_config.key_encrypted`, mã hoá AES-256-GCM bằng `AI_KEY_ENCRYPTION_KEY` (32 byte base64). API chỉ trả 4 ký tự cuối. Thiếu khoá mã hoá thì không lưu được key; đổi khoá thì phải nhập lại key | Đổi key không cần khởi động lại; lộ DB hoặc bản sao lưu không lộ key. Thay quyết định cũ "không lưu DB" từ 30/12/2026 |
+| Kiểm tra trước khi lưu | Bật AI, đổi địa chỉ, model hoặc key thì hỏi thử nhà cung cấp một câu ngắn. Sai → 400, không kết nối được → 503, đều không lưu. Tắt AI hoặc chỉ đổi hạn mức thì không hỏi. Không tính lượt, không ghi `ai_logs` | Gõ sai là mọi tính năng AI lỗi; nhà cung cấp sập vẫn phải tắt được AI |
 | `daily_limit_per_user` | 1–10000. Muốn chặn hết thì tắt AI | Tránh nghĩa mập mờ của 0 |
 | ADMIN có bị tính lượt | Có, như mọi tài khoản | Đơn giản, dùng chính màn thử prompt để kiểm hạn mức |
 | Thêm `feature = TEST` | Có, cho nút "Thử prompt" của quản trị | Cần một chỗ gửi prompt tự do để kiểm che dữ liệu (prompt AI-01 không có dữ liệu cá nhân) |
@@ -37,6 +40,8 @@ Migration `V2__ai_control.sql`, schema `ai`:
 - `ai_config(id=1, provider, model, temperature NUMERIC(3,2) 0–2, max_tokens 1–8192, daily_limit_per_user 1–10000, enabled, updated_by, updated_at)`
 - `ai_logs(id, user_id, feature RECOMMEND|CV|PRACTICE|CHAT|TEST, provider, model, prompt_masked, response, tokens_in, tokens_out, latency_ms, status OK|ERROR|BLOCKED, error_message, created_at)`. Chỉ mục `(created_at)`, `(user_id, created_at)`
 - `ai_usage(user_id, usage_date, count)`, khoá chính `(user_id, usage_date)`. Tăng bằng câu SQL nguyên tử: `INSERT … ON CONFLICT DO NOTHING` rồi `UPDATE … SET count = count + 1 WHERE count < :limit`, nên hai lời gọi đồng thời không cùng lọt qua hạn mức
+
+Migration `V7__ai_custom_provider.sql`: thêm `provider_name`, `base_url`, `key_encrypted`, `key_last4` vào `ai_config`, bỏ bảng `ai_api_keys` của V6 (chuyển key của provider đang dùng sang). `ai_logs.provider` ghi tên quản trị đặt.
 
 ## 3. Luồng một lần gọi (`AiService`)
 
@@ -57,8 +62,8 @@ Ba cách gọi cho tính năng:
 
 | Method | Đường dẫn (qua gateway `/api/v1`) | Vai trò | Ghi chú |
 | --- | --- | --- | --- |
-| GET | `/admin/ai-config` | ADMIN | Cấu hình + `providers[].keyConfigured` |
-| PUT | `/admin/ai-config` | ADMIN | Body `{provider, model, temperature, maxTokens, dailyLimitPerUser, enabled}`. Sai giá trị → 400 `VALIDATION_ERROR` |
+| GET | `/admin/ai-config` | ADMIN | Cấu hình + `keyStorageReady`, `keyLast4` |
+| PUT | `/admin/ai-config` | ADMIN | Body `{providerName, baseUrl, model, apiKey, temperature, maxTokens, dailyLimitPerUser, enabled}`. `apiKey` trống thì giữ key cũ nếu `baseUrl` không đổi. `providerName: "Mock"` thì không cần `baseUrl`, `model`, `apiKey`. Sai → 400; 503 như mục 1 |
 | POST | `/admin/ai-config/test-prompt` | ADMIN | `{prompt}` → `{maskedPrompt, response}`. 429 / 503 như mục 1 |
 | GET | `/admin/ai-logs?feature=&userId=&status=&from=&to=&page=1&size=20` | ADMIN | `{items, total, page, size}`, mới nhất trước. `from`/`to` là ngày `yyyy-MM-dd`, gồm cả hai đầu |
 | GET | `/admin/ai-usage/summary?from=&to=` | ADMIN | `{from, to, total, byDay[], byFeature[]}`. Mặc định 14 ngày, tối đa 92 ngày |
@@ -92,6 +97,7 @@ Không cần seed: dòng `ai_config` tự tạo lần đầu. Dữ liệu nhật
 | 5 | Không phải ADMIN | `nonAdminIs403` | 403 với CANDIDATE, HR, MENTOR, STAFF |
 | 6 | Đổi cấu hình không cần khởi động lại | `configChangeAppliesToNextCallWithoutRestart` | Lần gọi kế tiếp dùng model/nhiệt độ/max token mới |
 | 7 | Mô hình lỗi | `modelErrorIsLoggedAsError` | 503 `AI_UNAVAILABLE`, log `ERROR` kèm lý do |
+| 8 | Tự nhập nhà cung cấp và API key | `AiProviderConfigApiTest`, `AiBaseUrlTest`, `web/e2e/ai05-api-key.spec.ts` | Sai thì không lưu; key lưu mã hoá, không trả về, không gửi sang địa chỉ khác |
 
 ## 8. Ảnh màn hình
 

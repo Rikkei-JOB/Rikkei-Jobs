@@ -415,7 +415,7 @@ paths:
     get:
       tags: [admin]
       summary: Cấu hình AI đang dùng
-      description: Vai trò ADMIN. Một dòng duy nhất; lần đọc đầu tạo từ AI_PROVIDER/AI_MODEL. providers[].keyConfigured cho biết biến môi trường đã có API key (key không lưu DB, không trả về).
+      description: Vai trò ADMIN. Một dòng duy nhất; lần đọc đầu tạo từ AI_PROVIDER/AI_MODEL. API key không bao giờ được trả về, chỉ có keyLast4.
       security: [{ bearerAuth: [] }]
       responses:
         '200':
@@ -426,23 +426,24 @@ paths:
     put:
       tags: [admin]
       summary: Đổi cấu hình AI
-      description: Vai trò ADMIN. Có hiệu lực ngay ở lần gọi AI tiếp theo, không cần khởi động lại. model trống thì dùng model mặc định của provider. enabled=false thì mọi tính năng AI báo "AI đang tạm tắt".
+      description: Vai trò ADMIN. Có hiệu lực ngay ở lần gọi AI tiếp theo, không cần khởi động lại. Khi bật AI, đổi địa chỉ, model hoặc key thì hỏi thử nhà cung cấp trước, lỗi thì không lưu. enabled=false thì mọi tính năng AI báo "AI đang tạm tắt".
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/AiConfigInput' }
-            example: { provider: MOCK, model: '', temperature: 0.7, maxTokens: 300, dailyLimitPerUser: 2, enabled: true }
+            example: { providerName: Groq, baseUrl: 'https://api.groq.com/openai/v1', model: openai/gpt-oss-120b, apiKey: '<API key>', temperature: 0.7, maxTokens: 300, dailyLimitPerUser: 2, enabled: true }
       responses:
         '200':
           description: Cấu hình sau khi lưu
           content: { application/json: { schema: { $ref: '#/components/schemas/AiConfig' } } }
         '400':
-          description: VALIDATION_ERROR - nhiệt độ 0–2 (2 chữ số thập phân), maxTokens 1–8192, dailyLimitPerUser 1–10000, provider OPENAI|GEMINI|CLAUDE|MOCK
+          description: VALIDATION_ERROR - nhiệt độ 0–2 (2 chữ số thập phân), maxTokens 1–8192, dailyLimitPerUser 1–10000; BAD_REQUEST - địa chỉ API không hợp lệ, thiếu hoặc sai model, API key
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { description: 'AI_UNAVAILABLE - chưa kiểm tra được với nhà cung cấp; AI_KEY_STORAGE_UNAVAILABLE - máy chủ chưa đặt AI_KEY_ENCRYPTION_KEY', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /admin/ai-config/test-prompt:
     post:
       tags: [admin]
@@ -467,7 +468,7 @@ paths:
                 type: object
                 required: [maskedPrompt, response]
                 properties: { maskedPrompt: { type: string }, response: { type: string } }
-              example: { maskedPrompt: 'Tôi là An, [EMAIL], [PHONE]', response: '[Mock] Đây là câu trả lời mẫu, đặt AI_PROVIDER và AI_API_KEY để dùng AI thật.' }
+              example: { maskedPrompt: 'Tôi là An, [EMAIL], [PHONE]', response: '[Mock] Đây là câu trả lời mẫu, quản trị vào Cấu hình AI nhập nhà cung cấp và API key để dùng AI thật.' }
         '400': { description: VALIDATION_ERROR - prompt trống hoặc quá 4000 ký tự, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -556,36 +557,35 @@ components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   schemas:
-    AiProvider: { type: string, enum: [OPENAI, GEMINI, CLAUDE, MOCK] }
     AiFeature: { type: string, enum: [RECOMMEND, CV, PRACTICE, CHAT, TEST], description: TEST - quản trị thử prompt }
     AiCallStatus: { type: string, enum: [OK, ERROR, BLOCKED] }
-    AiConfigInput:
+    AiConfigBase:
       type: object
-      required: [provider, temperature, maxTokens, dailyLimitPerUser, enabled]
+      required: [providerName, temperature, maxTokens, dailyLimitPerUser, enabled]
       properties:
-        provider: { $ref: '#/components/schemas/AiProvider' }
-        model: { type: string, maxLength: 100, description: Trống thì dùng model mặc định của provider }
+        providerName: { type: string, maxLength: 60, description: Tên tự gõ. Mock - không gọi mạng }
+        baseUrl: { type: string, maxLength: 300, nullable: true, description: 'https, không trỏ mạng nội bộ. Hãng ngoài OpenAI, Gemini, Claude phải tương thích OpenAI. Bắt buộc trừ Mock' }
+        model: { type: string, maxLength: 100, description: Bắt buộc trừ Mock }
         temperature: { type: number, minimum: 0, maximum: 2 }
         maxTokens: { type: integer, minimum: 1, maximum: 8192 }
         dailyLimitPerUser: { type: integer, minimum: 1, maximum: 10000, description: Lượt gọi mô hình mỗi tài khoản mỗi ngày (giờ Việt Nam) }
         enabled: { type: boolean }
+    AiConfigInput:
+      allOf:
+        - $ref: '#/components/schemas/AiConfigBase'
+        - type: object
+          properties:
+            apiKey: { type: string, format: password, maxLength: 500, writeOnly: true, description: 8–500 ký tự. Trống thì giữ key cũ nếu baseUrl không đổi }
     AiConfig:
       allOf:
-        - $ref: '#/components/schemas/AiConfigInput'
+        - $ref: '#/components/schemas/AiConfigBase'
         - type: object
-          required: [updatedAt, providers]
+          required: [updatedAt, keyStorageReady]
           properties:
             updatedBy: { type: string, format: uuid, nullable: true, description: null - tạo tự động từ biến môi trường }
             updatedAt: { type: string, format: date-time }
-            providers:
-              type: array
-              items:
-                type: object
-                required: [provider, defaultModel, keyConfigured]
-                properties:
-                  provider: { $ref: '#/components/schemas/AiProvider' }
-                  defaultModel: { type: string }
-                  keyConfigured: { type: boolean }
+            keyStorageReady: { type: boolean, description: Máy chủ đã đặt AI_KEY_ENCRYPTION_KEY nên lưu được API key }
+            keyLast4: { type: string, nullable: true, description: 4 ký tự cuối của API key đang dùng }
     AiLog:
       type: object
       required: [id, userId, feature, provider, model, promptMasked, status, createdAt]

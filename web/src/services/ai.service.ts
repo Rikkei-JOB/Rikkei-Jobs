@@ -1,13 +1,13 @@
 import { api } from "@/services/api";
 import type { PageResult } from "@/interface/company";
 
-export type AiProvider = "OPENAI" | "GEMINI" | "CLAUDE" | "MOCK";
 export type AiFeature = "RECOMMEND" | "CV" | "PRACTICE" | "CHAT" | "TEST";
 export type AiCallStatus = "OK" | "ERROR" | "BLOCKED";
 
-/** Cấu hình AI (ai-service /admin/ai-config, AI-05). keyConfigured: biến môi trường đã có API key của provider. */
+/** Cấu hình AI (ai-service /admin/ai-config, AI-05). baseUrl null: đang dùng Mock. keyStorageReady: máy chủ lưu được API key. */
 export interface AiConfig {
-  provider: AiProvider;
+  providerName: string;
+  baseUrl: string | null;
   model: string;
   temperature: number;
   maxTokens: number;
@@ -15,10 +15,13 @@ export interface AiConfig {
   enabled: boolean;
   updatedBy: string | null;
   updatedAt: string;
-  providers: { provider: AiProvider; defaultModel: string; keyConfigured: boolean }[];
+  keyStorageReady: boolean;
+  /** 4 ký tự cuối của key đang dùng, null khi chưa có; API không trả cả key. */
+  keyLast4: string | null;
 }
 
-export type AiConfigInput = Omit<AiConfig, "updatedBy" | "updatedAt" | "providers">;
+/** apiKey trống: giữ key đang lưu, miễn là baseUrl không đổi. */
+export type AiConfigInput = Pick<AiConfig, "providerName" | "model" | "temperature" | "maxTokens" | "dailyLimitPerUser" | "enabled"> & { baseUrl: string; apiKey: string };
 
 /** Một lần gọi AI; prompt và phản hồi đã che email, số điện thoại, CCCD. */
 export interface AiLog {

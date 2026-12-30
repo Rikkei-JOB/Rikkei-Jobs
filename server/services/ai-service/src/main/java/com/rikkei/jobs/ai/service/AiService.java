@@ -102,7 +102,7 @@ public class AiService {
         long start = System.nanoTime();
         // Optional rỗng: mô hình đã trả lời xong hoặc lỗi.
         BlockingQueue<Optional<String>> deltas = new LinkedBlockingQueue<>();
-        AiOptions options = options(cfg);
+        AiOptions options = configService.options(cfg);
         Future<AiReply> model = executor.submit(() -> {
             try {
                 return client.stream(masked, options, d -> deltas.add(Optional.of(d)));
@@ -122,7 +122,7 @@ public class AiService {
                     break;
                 }
                 if (!onDelta.test(delta.get())) {
-                    persist(new AiLog(userId, feature, cfg.getProvider().name(), cfg.getModel(), logged,
+                    persist(new AiLog(userId, feature, cfg.getProviderName(), cfg.getModel(), logged,
                             PiiMasker.mask(delivered.toString()), null, null, elapsedMs(start), AiCallStatus.OK,
                             "Người dùng dừng giữa chừng", Instant.now(clock)));
                     return new StreamReply(delivered.toString().strip(), null);
@@ -168,8 +168,8 @@ public class AiService {
             return CompletableFuture.completedFuture(blocked.get());
         }
 
-        log.info("AI prompt [provider={}, feature={}]: {}", cfg.getProvider(), feature, masked);
-        AiOptions options = options(cfg);
+        log.info("AI prompt [provider={}, feature={}]: {}", cfg.getProviderName(), feature, masked);
+        AiOptions options = configService.options(cfg);
         long start = System.nanoTime();
         return CompletableFuture.supplyAsync(() -> client.complete(masked, options), executor)
                 .orTimeout(props.getTimeoutSeconds(), TimeUnit.SECONDS)
@@ -203,22 +203,18 @@ public class AiService {
         return Optional.empty();
     }
 
-    private static AiOptions options(AiConfig cfg) {
-        return new AiOptions(cfg.getProvider(), cfg.getModel(), cfg.getTemperature().doubleValue(), cfg.getMaxTokens());
-    }
-
     private static int elapsedMs(long start) {
         return (int) TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
     }
 
     private void saveOk(UUID userId, AiFeature feature, AiConfig cfg, String masked, AiReply reply, String text, int ms) {
-        persist(new AiLog(userId, feature, cfg.getProvider().name(), cfg.getModel(), masked, PiiMasker.mask(text),
+        persist(new AiLog(userId, feature, cfg.getProviderName(), cfg.getModel(), masked, PiiMasker.mask(text),
                 reply.tokensIn(), reply.tokensOut(), ms, AiCallStatus.OK, null, Instant.now(clock)));
     }
 
     private void save(UUID userId, AiFeature feature, AiConfig cfg, String masked, Integer ms, AiCallStatus status,
             String reason) {
-        persist(new AiLog(userId, feature, cfg.getProvider().name(), cfg.getModel(), masked, null, null, null, ms,
+        persist(new AiLog(userId, feature, cfg.getProviderName(), cfg.getModel(), masked, null, null, null, ms,
                 status, PiiMasker.mask(reason), Instant.now(clock)));
     }
 
