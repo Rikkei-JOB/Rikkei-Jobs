@@ -34,6 +34,10 @@ public class SsoUserServiceImpl implements SsoUserService {
 
         Optional<User> byEmail = userRepository.findByEmail(email);
         if (byEmail.isPresent()) {
+            // Email và vai trò trùng nhau không chứng minh tài khoản thuộc bộ mẫu.
+            if (directory.enabled() && SampleDirectory.legacyRole(info.getLmsUserId()) == null) {
+                throw new ApiException(ErrorCode.INVALID_TICKET);
+            }
             User existing = byEmail.get();
             // Không cho chiếm tài khoản doanh nghiệp hoặc tài khoản đã gắn với danh tính LMS khác.
             if (!existing.getRole().isLmsRole() || existing.getLmsUserId() != null) {

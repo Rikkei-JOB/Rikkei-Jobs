@@ -14,6 +14,8 @@ import com.rikkei.jobs.identity.service.SampleDirectory.SampleUser;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,11 +30,13 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -184,19 +188,44 @@ class SampleDirectoryTest {
         mvc.perform(request).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("TICKET_ALREADY_USED"));
     }
 
-    @Test
-    void cannotLinkAnExistingAdminByEmail() throws Exception {
-        var admin = new User();
-        admin.setEmail("conflict@sample.rikkeijobs.test");
-        admin.setFullName("Admin");
-        admin.setRole(Role.ADMIN);
-        users.saveAndFlush(admin);
-        var user = new SampleUser("lms-another", admin.getEmail(), "Candidate", Role.CANDIDATE);
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"ADMIN", "CANDIDATE"})
+    void cannotLinkAnExistingAccountByEmail(Role existingRole) throws Exception {
+        var existing = new User();
+        String suffix = existingRole.name().toLowerCase(Locale.ROOT);
+        existing.setEmail("conflict-" + suffix + "@sample.rikkeijobs.test");
+        existing.setFullName("Existing account");
+        existing.setRole(existingRole);
+        users.saveAndFlush(existing);
+
+        String ticket = "conflict-" + existingRole;
+        var user = new SampleUser("lms-another-" + suffix, existing.getEmail(), "Candidate", Role.CANDIDATE);
         when(lms.sampleUsers(Map.of("id", user.lmsUserId()))).thenReturn(Optional.of(new SamplePage(List.of(user), 1)));
-        when(lms.verify("conflict")).thenReturn(Optional.of(new LmsTicketInfo(
+        when(lms.verify(ticket)).thenReturn(Optional.of(new LmsTicketInfo(
                 user.lmsUserId(), user.email(), user.fullName(), user.role(), Instant.now())));
         mvc.perform(post("/auth/sso").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"ticket\":\"conflict\"}")).andExpect(status().isUnauthorized());
+                .content("{\"ticket\":\"" + ticket + "\"}")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_TICKET"));
+
+        var unchanged = users.findById(existing.getId()).orElseThrow();
+        assertNull(unchanged.getLmsUserId());
+        assertEquals(existing.getEmail(), unchanged.getEmail());
+        assertEquals(existing.getFullName(), unchanged.getFullName());
+        assertEquals(existingRole, unchanged.getRole());
         assertTrue(users.findByLmsUserId(user.lmsUserId()).isEmpty());
+    }
+
+    @Test
+    void legacyAccountStillLinksByEmail() throws Exception {
+        var existing = new User();
+        existing.setEmail("candidate3@rikkeijobs.test");
+        existing.setFullName("Original account");
+        existing.setRole(Role.CANDIDATE);
+        users.saveAndFlush(existing);
+        when(lms.verify("original")).thenReturn(Optional.of(new LmsTicketInfo(
+                "lms-sv-003", existing.getEmail(), existing.getFullName(), existing.getRole(), Instant.now())));
+        mvc.perform(post("/auth/sso").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ticket\":\"original\"}")).andExpect(status().isOk());
+        assertEquals(existing.getId(), users.findByLmsUserId("lms-sv-003").orElseThrow().getId());
     }
 }
