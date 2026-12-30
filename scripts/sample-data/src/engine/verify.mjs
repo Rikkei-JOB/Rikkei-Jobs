@@ -107,8 +107,9 @@ export async function verifyStage(ctx, ops, adapters) {
       const entries = new Map(ctx.entries);
       entries.set(key, /** @type {OwnedEntry} */ (op.entry));
       const previous = { ...ctx, entries, ids: new Map(ctx.ids).set(key, op.entry.realId) };
+      /** @type {Observation} */
       const seen = await adapterFor(adapters, op.item.kind).inspect(previous, op.item);
-      if (entry || seen.byId !== null || seen.byNaturalKey !== null || seen.fingerprint !== null
+      if (entry || seen.byId !== null || seen.byNaturalKey !== null || seen.fingerprint !== null || seen.file != null
         || !Array.isArray(seen.references) || seen.references.length) throw new Error('DELETE_FAILED');
     }
   }

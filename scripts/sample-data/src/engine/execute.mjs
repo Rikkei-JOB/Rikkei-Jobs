@@ -8,7 +8,7 @@ import {
 } from '../store/registry.mjs';
 import { applyPlan, batches } from './apply.mjs';
 import { snapshot, validateBackup } from './backup.mjs';
-import { history, operationKey, pendingOperations, reconcile, transaction } from './journal.mjs';
+import { externalDeletes, history, operationKey, pendingOperations, reconcile, transaction } from './journal.mjs';
 import { fingerprint } from './plan.mjs';
 import {
   adapterFor, countChange, countsFor, inspect, measurements, refreshEntries, rulesFor, verify, verifyStage,
@@ -223,7 +223,14 @@ async function guarded(job, journal) {
   if (attempt) {
     // A prior receipt can be durable even if its domain verification failed
     // or the process stopped before verifying it.
+    report.phase = 'recovery';
     const done = await confirmedKeys(client, ctx, ctx.attemptId);
+    const deleted = (await externalDeletes(ctx)).filter(({ item }) => {
+      if (!rules.has(item.kind)) throw new Error('UNGUARDED_DELETE');
+      // Reset may already have replaced this key. Verify its new owner below.
+      return !ctx.entries.has(item.key) || !done.has(operationKey(ctx, { action: 'create', item }));
+    });
+    if (deleted.length) await verifyStage(ctx, deleted, adapters);
     const external = state.entries.filter(item => adapterFor(adapters, item.kind).external
       && (done.has(operationKey(ctx, { action: 'create', item }))
         || done.has(operationKey(ctx, { action: 'update', item }))));
@@ -324,8 +331,13 @@ async function run(host, req, adapters, scope, report, readOnly) {
       ...scope, today, version: host.version, client, attemptId: randomUUID(), entries: new Map(), ids: new Map(),
       files: host.files ?? {}, internal: host.internal ?? {},
     };
+    // Deleted surplus items still need their adapter's SQL and service
+    // barriers while recovery verifies that they are actually absent.
+    report.phase = 'recovery';
+    const attempt = !readOnly && dataset && await activeAttempt(client, ctx);
+    const deleted = attempt ? await externalDeletes({ ...ctx, attemptId: attempt.attemptId }) : [];
     report.phase = 'adapters';
-    const rules = rulesFor([...manifest.items, ...await refreshEntries(ctx)], adapters);
+    const rules = rulesFor([...manifest.items, ...await refreshEntries(ctx), ...deleted.map(op => op.item)], adapters);
     const job = { host, ctx, req, manifest, adapters, rules, dataset, report };
     if (readOnly) {
       report.phase = ['status', 'verify'].includes(req.action) ? req.action : 'preview';

@@ -376,3 +376,48 @@ test('journal lock timeout covers external confirmations and recovery and restor
       blocker.release();
     }
   }));
+
+test('a deleted external child missing from the manifest still protects its parent on retry', t =>
+  fixture(t, async ({ ctx, run, pool, adapters, events, remote }) => {
+    ctx.mixed = true;
+    const build = ctx.buildManifest;
+    ctx.buildManifest = (req, options) => {
+      const manifest = build(req, options);
+      manifest.items = manifest.items.slice(0, req.action === 'seed' ? 2 : 1);
+      return manifest;
+    };
+    await pool.query('CREATE TABLE remote_audit (actor text)');
+    const child = adapters.get('remote');
+    child.rule = { ...child.rule, sources: [{ schema: 'public', name: 'remote_audit' }] };
+    assert.equal((await run('seed')).exitCode, 0);
+    const original = (await listEntries(pool, shared)).find(entry => entry.kind === 'remote');
+    child.apply = async (_, op) => {
+      events.push('reported-delete');
+      return op.entry; // The API acknowledged deletion but the child is still present.
+    };
+    assert.equal((await run('clean')).exitCode, 5);
+    assert.deepEqual((await listEntries(pool, shared)).map(e => e.kind), ['contact']);
+
+    const inspect = child.inspect;
+    const observations = [];
+    child.inspect = async (context, item) => {
+      const { rows } = await context.client.query(`
+        SELECT 1 FROM pg_locks WHERE relation='remote_audit'::regclass AND pid=pg_backend_pid()
+          AND mode='ShareRowExclusiveLock' AND granted`);
+      observations.push({ entry: context.entries.get(item.key), locked: rows.length === 1 });
+      return inspect(context, item);
+    };
+    assert.equal((await run('clean')).exitCode, 5);
+    assert.deepEqual(observations, [{ entry: original, locked: true }]);
+    assert.equal(events.includes('delete'), false);
+    assert.equal((await pool.query("SELECT 1 FROM contacts WHERE id='1'")).rowCount, 1);
+
+    remote.row = null;
+    child.inspect = async (...args) => ({ ...await inspect(...args), file: 'remaining-asset.pdf' });
+    assert.equal((await run('clean')).exitCode, 5);
+    assert.equal(events.includes('delete'), false);
+    child.inspect = inspect;
+    assert.equal((await run('clean')).exitCode, 0);
+    assert.equal(events.filter(event => event === 'reported-delete').length, 1);
+    assert.equal(events.filter(event => event === 'delete').length, 1);
+  }));

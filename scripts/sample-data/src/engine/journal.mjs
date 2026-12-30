@@ -33,7 +33,40 @@ export function operationKey(ctx, op) {
 
 /** @param {ApplyContext} ctx @param {Operation} op @param {boolean} external */
 function metadata(ctx, op, external) {
-  return { attemptId: ctx.attemptId, kind: op.item.kind, digest: fingerprint({ op, external }) };
+  const base = { attemptId: ctx.attemptId, kind: op.item.kind, digest: fingerprint({ op, external }) };
+  if (op.action !== 'delete' || !op.entry) return base;
+  if (!external) return { ...base, external };
+  // An external receipt can commit before the domain verifies deletion.
+  // Keep only registry metadata needed for another lookup, never item.data.
+  const { group, version, dependsOn, file } = /** @type {OwnedEntry} */ (op.entry);
+  return { ...base, external, previous: { group, version, dependsOn, file } };
+}
+
+/** Rebuild the original inspection even if forget() removed the entry and
+ * the current manifest no longer mentions it. Missing evidence blocks retries.
+ * @param {ApplyContext} ctx @returns {Promise<Operation[]>} */
+export async function externalDeletes(ctx) {
+  const { rows } = await ctx.client.query(`
+    SELECT operation_key, version, key, receipt FROM sample_data.operations
+     WHERE env=$1 AND scope_id=$2 AND generation=$3 AND receipt->>'attemptId'=$4
+       AND action='delete' AND state='DONE' AND receipt->>'external' IS DISTINCT FROM 'false'`,
+  [...scope(ctx), ctx.attemptId]);
+  return rows.map(({ operation_key, version, key, receipt }) => {
+    const { kind, realId, fingerprint, previous } = receipt;
+    if (version !== ctx.version || !previous || receipt.external !== true) throw new Error('MISSING_DELETE_EVIDENCE');
+    /** @type {OwnedEntry} */
+    const entry = {
+      env: ctx.env, scopeId: ctx.scopeId, generation: ctx.generation, key, kind, realId, fingerprint,
+      version: previous.version, group: previous.group, dependsOn: previous.dependsOn, data: {},
+    };
+    if (previous.file !== undefined) entry.file = previous.file;
+    /** @type {Operation} */
+    const op = { action: 'delete', item: entry, entry };
+    if (operationKey(ctx, op) !== operation_key || metadata(ctx, op, true).digest !== receipt.digest) {
+      throw new Error('MISMATCHED_DELETE_EVIDENCE');
+    }
+    return op;
+  });
 }
 
 /** @param {Scope & {client: SqlClient}} ctx */
