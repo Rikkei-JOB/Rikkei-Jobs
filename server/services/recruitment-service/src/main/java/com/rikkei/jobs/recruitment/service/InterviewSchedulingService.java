@@ -29,6 +29,7 @@ public class InterviewSchedulingService {
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final InterviewLifecycleService lifecycle;
+    private final SampleDeliveryPolicy delivery;
 
     record Context(Application application,InterviewRound round) {}
     Context locked(AuthPrincipal actor,UUID roundId,boolean hr) {
@@ -155,6 +156,8 @@ public class InterviewSchedulingService {
             """,Boolean.class,c.application().getUserId(),InterviewResourceLock.email(c.round().getInterviewerEmail()),Timestamp.from(slot.getEndAt()),Timestamp.from(slot.getStartAt())));
         if(conflict) throw new ConflictException("Ứng viên hoặc người phỏng vấn đã có lịch trong khung giờ này.");
         var candidate=identities.get(c.application().getUserId());
+        delivery.checkMeet(meet, c.application(), roundId, slot.getCreatedBy(), candidate.email(),
+                c.round().getInterviewerEmail());
         String url=meet.create(c.application().getCompanyId(),slotId,c.round().getName(),slot.getStartAt(),slot.getEndAt());
         if(!slot.getStartAt().isAfter(clock.instant())) throw new ConflictException("Khung giờ đã bắt đầu.");
         var s=new InterviewSchedule();s.setId(UUID.randomUUID());s.setRoundId(roundId);s.setSlotId(slotId);s.setMeetUrl(url);s.setStatus("SCHEDULED");s.setCandidateId(c.application().getUserId());s.setCandidateEmail(InterviewResourceLock.email(candidate.email()));s.setInterviewerEmail(InterviewResourceLock.email(c.round().getInterviewerEmail()));s.setCreatedAt(clock.instant());s.setReminder1hSuppressed(!slot.getStartAt().isAfter(clock.instant().plusSeconds(3600)));schedules.saveAndFlush(s);

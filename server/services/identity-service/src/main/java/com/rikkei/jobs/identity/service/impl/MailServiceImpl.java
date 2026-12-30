@@ -2,41 +2,65 @@ package com.rikkei.jobs.identity.service.impl;
 
 import com.rikkei.jobs.identity.config.AppProperties;
 import com.rikkei.jobs.identity.service.MailService;
-import lombok.RequiredArgsConstructor;
+import com.rikkei.jobs.identity.service.SampleMailPolicy;
+import java.util.Collections;
+import java.util.Locale;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
-import java.util.Locale;
 import org.springframework.stereotype.Service;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MailServiceImpl implements MailService {
 
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final AppProperties properties;
+    private final SampleMailPolicy policy;
     private volatile JavaMailSenderImpl demoSender;
+
+    public MailServiceImpl(ObjectProvider<JavaMailSender> provider, AppProperties properties) {
+        this(provider, properties, new SampleMailPolicy(null, properties, false));
+    }
+
+    @Autowired
+    public MailServiceImpl(ObjectProvider<JavaMailSender> provider, AppProperties properties, SampleMailPolicy policy) {
+        this.mailSenderProvider = provider;
+        this.properties = properties;
+        this.policy = policy;
+    }
+
+    private JavaMailSenderImpl demoSender() {
+        if (demoSender == null) {
+            JavaMailSenderImpl sender = new JavaMailSenderImpl();
+            sender.setHost(properties.getMail().getDemoHost());
+            sender.setPort(properties.getMail().getDemoPort());
+            sender.getJavaMailProperties().setProperty("mail.smtp.connectiontimeout", "5000");
+            sender.getJavaMailProperties().setProperty("mail.smtp.timeout", "10000");
+            sender.getJavaMailProperties().setProperty("mail.smtp.writetimeout", "10000");
+            demoSender = sender;
+        }
+        return demoSender;
+    }
 
     /** Email thuộc miền ảo cấu hình ở app.mail.demo-domains thì gửi vào hộp thư giả (MailHog), còn lại ra SMTP thật. */
     private JavaMailSender senderFor(String to) {
+        var decision = policy.decide(false, Collections.singletonList(to));
+        if (decision == SampleMailPolicy.Decision.BLOCK) return null;
+        if (decision == SampleMailPolicy.Decision.DEMO) {
+            var target = demoSender();
+            return "mailhog".equals(target.getHost()) && target.getPort() == 1025 ? target : null;
+        }
         int at = to == null ? -1 : to.lastIndexOf('@');
         if (at >= 0) {
             String domain = to.substring(at + 1).trim().toLowerCase(Locale.ROOT);
             boolean demo = properties.getMail().getDemoDomains().stream()
                     .anyMatch(d -> d != null && d.trim().equalsIgnoreCase(domain));
-            if (demo) {
-                if (demoSender == null) {
-                    JavaMailSenderImpl sender = new JavaMailSenderImpl();
-                    sender.setHost(properties.getMail().getDemoHost());
-                    sender.setPort(properties.getMail().getDemoPort());
-                    demoSender = sender;
-                }
-                return demoSender;
-            }
+            if (demo) return demoSender();
         }
         return mailSenderProvider.getIfAvailable();
     }
@@ -44,13 +68,12 @@ public class MailServiceImpl implements MailService {
     @Override
     public void sendPasswordReset(String to, String fullName, String link, long validMinutes) {
         if (!properties.getMail().isEnabled()) {
-            // Dev không có SMTP: in link ra log thay vì gửi email.
-            log.info("[mail disabled] Link đặt lại mật khẩu cho {}: {}", to, link);
+            log.info("[mail disabled] Bỏ qua email đặt lại mật khẩu.");
             return;
         }
         JavaMailSender mailSender = senderFor(to);
         if (mailSender == null) {
-            log.warn("Chưa cấu hình JavaMailSender, không gửi được email đặt lại mật khẩu tới {}", to);
+            log.warn("Không thể định tuyến email đặt lại mật khẩu.");
             return;
         }
         try {
@@ -65,7 +88,7 @@ public class MailServiceImpl implements MailService {
                     + "Nếu bạn không yêu cầu, hãy bỏ qua email này.");
             mailSender.send(message);
         } catch (Exception e) {
-            log.warn("Không gửi được email đặt lại mật khẩu tới {}: {}", to, e.getMessage());
+            log.warn("Không gửi được email đặt lại mật khẩu ({})", e.getClass().getSimpleName());
         }
     }
 

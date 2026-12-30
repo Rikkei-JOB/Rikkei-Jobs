@@ -2,11 +2,13 @@ package com.rikkei.jobs.recruitment.service.impl;
 
 import com.rikkei.jobs.recruitment.entity.JobInvitation;
 import com.rikkei.jobs.recruitment.service.InvitationMailSender;
+import com.rikkei.jobs.recruitment.service.SampleDeliveryPolicy;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -26,12 +28,20 @@ public class SmtpInvitationMailSender implements InvitationMailSender {
     private static final DateTimeFormatter DEADLINE = DateTimeFormatter.ofPattern("dd/MM/uuuu");
 
     private final JavaMailSender sender;
+    private final SampleDeliveryPolicy policy;
     private final String from;
     private final String webBaseUrl;
 
+
+    public SmtpInvitationMailSender(JavaMailSender sender, String from, String webBaseUrl) {
+        this(sender, from, webBaseUrl, SampleDeliveryPolicy.disabled());
+    }
+
+    @Autowired
     public SmtpInvitationMailSender(JavaMailSender sender,
         @Value("${app.recruitment.mail-from}") String from,
-        @Value("${app.recruitment.web-base-url:http://localhost:3000}") String webBaseUrl) {
+        @Value("${app.recruitment.web-base-url:http://localhost:3000}") String webBaseUrl, SampleDeliveryPolicy policy) {
+        this.policy = policy;
         this.sender = sender;
         this.from = from;
         this.webBaseUrl = webBaseUrl.replaceAll("/+$", "");
@@ -40,7 +50,8 @@ public class SmtpInvitationMailSender implements InvitationMailSender {
     @Override
     public void send(UUID notificationId, String email, JobInvitation invitation) {
         try {
-            var message = new MimeMessage(sender.createMimeMessage().getSession()) {
+            JavaMailSender transport = policy.invitation(sender, invitation, email);
+            var message = new MimeMessage(transport.createMimeMessage().getSession()) {
                 @Override protected void updateMessageID() throws MessagingException {
                     setHeader("Message-ID", "<" + notificationId + "@rikkei-jobs.local>");
                 }
@@ -58,7 +69,7 @@ public class SmtpInvitationMailSender implements InvitationMailSender {
                 + "\n\n" + invitation.getMessage()
                 + "\n\nXem và phản hồi: " + webBaseUrl + "/candidate/invitations"
                 + "\nBạn có thể từ chối lời mời, hoặc tắt nhận lời mời từ công ty này, ngay trên trang đó.");
-            sender.send(message);
+            transport.send(message);
         } catch (MessagingException ex) {
             throw new MailPreparationException("Không thể chuẩn bị email lời mời ứng tuyển.", ex);
         }

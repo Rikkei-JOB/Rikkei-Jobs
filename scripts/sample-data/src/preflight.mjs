@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
  * @property {string} campus
  * @property {string} mailHost
  * @property {number} mailPort
+ * @property {boolean} sampleDeliveryEnabled Enabled on identity, recruitment and AI.
  * @property {boolean} mailhogHealthy
  * @property {boolean} mockHealthy
  * @property {string} meetProvider
@@ -102,6 +103,7 @@ export async function preflight(target, req) {
     check('SERVICE_UNHEALTHY', host.healthy);
     check('PORTS_EXPOSED', host.internalOnly);
     check('CAMPUS_UNSAFE', host.campus === 'mock');
+    check('SAMPLE_DELIVERY_DISABLED', host.sampleDeliveryEnabled);
     check('MAIL_UNSAFE', host.mailHost === 'mailhog' && host.mailPort === 1025 && host.mailhogHealthy);
     check('MOCK_UNSAFE', host.mockHealthy === true && host.meetProvider === 'mock'
       && host.meetUrl === 'http://mock:9000' && host.aiProvider === 'mock');

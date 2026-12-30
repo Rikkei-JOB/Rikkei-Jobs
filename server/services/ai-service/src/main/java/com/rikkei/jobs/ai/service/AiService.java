@@ -4,6 +4,8 @@ import com.rikkei.jobs.ai.client.AiClient;
 import com.rikkei.jobs.ai.client.AiOptions;
 import com.rikkei.jobs.ai.client.AiReply;
 import com.rikkei.jobs.ai.client.ChatPrompt;
+import com.rikkei.jobs.ai.client.MockAiClient;
+import com.rikkei.jobs.ai.config.AiProvider;
 import com.rikkei.jobs.ai.config.AiProperties;
 import com.rikkei.jobs.ai.entity.AiCallStatus;
 import com.rikkei.jobs.ai.entity.AiConfig;
@@ -28,7 +30,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
@@ -51,6 +56,9 @@ public class AiService {
             .withZone(AiUsageService.ZONE);
 
     private final AiClient client;
+    private final AiClient sampleClient = new MockAiClient();
+    private final JdbcTemplate jdbc;
+    private final boolean samplesEnabled;
     private final AiProperties props;
     private final AiConfigService configService;
     private final AiUsageService usageService;
@@ -59,13 +67,41 @@ public class AiService {
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     public AiService(AiClient client, AiProperties props, AiConfigService configService, AiUsageService usageService,
-            AiLogRepository logs, Clock clock) {
+            AiLogRepository logs, Clock clock, JdbcTemplate jdbc, @Value("${sample.data.enabled:false}") boolean samplesEnabled) {
+        this.jdbc = jdbc;
+        this.samplesEnabled = samplesEnabled;
         this.client = client;
         this.props = props;
         this.configService = configService;
         this.usageService = usageService;
         this.logs = logs;
         this.clock = clock;
+    }
+
+    private record Route(AiClient client, AiConfig config) {}
+
+    // Resolve per request. Never mutate the managed ai_config entity.
+    private Route route(UUID userId) {
+        AiConfig current = configService.current();
+        if (!samplesEnabled) return new Route(client, current);
+        try {
+            Boolean sample = jdbc.queryForObject("""
+                    SELECT e.real_id IS NOT NULL OR u.email LIKE '%@sample.rikkeijobs.test'
+                      FROM public.users u
+                      LEFT JOIN sample_data.ai_delivery e ON e.real_id = CAST(u.id AS text)
+                     WHERE u.id = ?
+                    """, Boolean.class, userId);
+            if (Boolean.FALSE.equals(sample)) return new Route(client, current);
+            if (Boolean.TRUE.equals(sample)) {
+                AiConfig config = new AiConfig(current.getId(), AiProvider.MOCK, AiProvider.MOCK.defaultModel(),
+                        current.getTemperature(), current.getMaxTokens(), current.getDailyLimitPerUser(),
+                        current.isEnabled(), current.getUpdatedBy(), current.getUpdatedAt());
+                return new Route(sampleClient, config);
+            }
+        } catch (DataAccessException unavailable) {
+            // A missing account or unreadable registry must never select a real provider.
+        }
+        return new Route(null, current);
     }
 
     /** Gọi bất đồng bộ để nơi gọi chạy nhiều prompt song song; mỗi lời gọi chờ tối đa timeout-seconds. */
@@ -91,10 +127,11 @@ public class AiService {
      * huỷ mô hình và trả về phần đã giao được, có thể rỗng. Lỗi thì ném {@link AiBlockedException}, kể cả khi đã giao một phần.
      */
     public StreamReply stream(UUID userId, AiFeature feature, ChatPrompt prompt, Predicate<String> onDelta) {
-        AiConfig cfg = configService.current();
+        Route route = route(userId);
+        AiConfig cfg = route.config();
         ChatPrompt masked = prompt.map(PiiMasker::mask);
         String logged = masked.asText();
-        Optional<AiResult> blocked = blocked(userId, feature, cfg, logged);
+        Optional<AiResult> blocked = blocked(userId, feature, route, logged);
         if (blocked.isPresent()) {
             throw blockedException(blocked.get());
         }
@@ -105,7 +142,7 @@ public class AiService {
         AiOptions options = options(cfg);
         Future<AiReply> model = executor.submit(() -> {
             try {
-                return client.stream(masked, options, d -> deltas.add(Optional.of(d)));
+                return route.client().stream(masked, options, d -> deltas.add(Optional.of(d)));
             } finally {
                 deltas.add(Optional.empty());
             }
@@ -161,17 +198,18 @@ public class AiService {
     }
 
     public CompletableFuture<AiResult> callAsync(UUID userId, AiFeature feature, String prompt) {
-        AiConfig cfg = configService.current();
+        Route route = route(userId);
+        AiConfig cfg = route.config();
         String masked = PiiMasker.mask(prompt);
-        Optional<AiResult> blocked = blocked(userId, feature, cfg, masked);
+        Optional<AiResult> blocked = blocked(userId, feature, route, masked);
         if (blocked.isPresent()) {
             return CompletableFuture.completedFuture(blocked.get());
         }
 
-        log.info("AI prompt [provider={}, feature={}]: {}", cfg.getProvider(), feature, masked);
+        log.info("AI prompt [provider={}, feature={}]", cfg.getProvider(), feature);
         AiOptions options = options(cfg);
         long start = System.nanoTime();
-        return CompletableFuture.supplyAsync(() -> client.complete(masked, options), executor)
+        return CompletableFuture.supplyAsync(() -> route.client().complete(masked, options), executor)
                 .orTimeout(props.getTimeoutSeconds(), TimeUnit.SECONDS)
                 .handle((reply, error) -> {
                     int ms = elapsedMs(start);
@@ -189,7 +227,13 @@ public class AiService {
     }
 
     /** AI tắt hoặc hết lượt thì ghi BLOCKED và trả lý do; rỗng nghĩa là đã giữ một lượt, được gọi mô hình. */
-    private Optional<AiResult> blocked(UUID userId, AiFeature feature, AiConfig cfg, String masked) {
+    private Optional<AiResult> blocked(UUID userId, AiFeature feature, Route route, String masked) {
+        AiConfig cfg = route.config();
+        if (route.client() == null) {
+            String reason = "Không xác định được nhà cung cấp AI.";
+            save(userId, feature, cfg, masked, null, AiCallStatus.BLOCKED, reason);
+            return Optional.of(new AiResult(Outcome.ERROR, null, masked, reason));
+        }
         if (!cfg.isEnabled()) {
             save(userId, feature, cfg, masked, null, AiCallStatus.BLOCKED, "AI đang tắt");
             return Optional.of(new AiResult(Outcome.DISABLED, null, masked, AiBlockedException.DISABLED_MESSAGE));

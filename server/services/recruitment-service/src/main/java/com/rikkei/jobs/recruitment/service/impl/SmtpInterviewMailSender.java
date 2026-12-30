@@ -4,6 +4,7 @@ import com.rikkei.jobs.recruitment.entity.InterviewNotificationOutbox;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.MailPreparationException;
@@ -13,13 +14,29 @@ import jakarta.mail.internet.MimeMessage;
 @Component
 public class SmtpInterviewMailSender implements InterviewMailSender {
     private final JavaMailSender sender;
+    private final SampleDeliveryPolicy policy;
     private final InterviewCalendarWriter calendar;
     private final String from,web;
-    public SmtpInterviewMailSender(JavaMailSender sender,InterviewCalendarWriter calendar,@Value("${app.recruitment.mail-from}") String from,@Value("${app.recruitment.web-base-url}") String web){this.sender=sender;this.calendar=calendar;this.from=from;this.web=web;}
+
+    public SmtpInterviewMailSender(JavaMailSender sender, InterviewCalendarWriter calendar, String from, String web) {
+        this(sender, calendar, from, web, SampleDeliveryPolicy.disabled());
+    }
+
+    @Autowired
+    public SmtpInterviewMailSender(JavaMailSender sender, InterviewCalendarWriter calendar,
+        @Value("${app.recruitment.mail-from}") String from,
+        @Value("${app.recruitment.web-base-url}") String web, SampleDeliveryPolicy policy) {
+        this.policy = policy;
+        this.sender = sender;
+        this.calendar = calendar;
+        this.from = from;
+        this.web = web;
+    }
     public void send(InterviewNotificationOutbox n) {
         try {
             var p=calendar.payload(n);
-            MimeMessage msg=new MimeMessage(sender.createMimeMessage().getSession()) {
+            JavaMailSender transport = policy.interview(sender, n, p);
+            MimeMessage msg=new MimeMessage(transport.createMimeMessage().getSession()) {
                 @Override protected void updateMessageID() throws jakarta.mail.MessagingException {setHeader("Message-ID","<"+n.getId()+"@rikkei-jobs.local>");}
             };
             var helper=new MimeMessageHelper(msg,true,"UTF-8");helper.setFrom(from);helper.setTo(n.getRecipient());
@@ -30,7 +47,7 @@ public class SmtpInterviewMailSender implements InterviewMailSender {
             text+="\nXem lịch: "+web+(n.getRecipient().equalsIgnoreCase(p.candidateEmail())?"/candidate/interviews":"/hr/interviews");
             helper.setText(text,false);
             if("CONFIRMATION".equals(n.getType()) || "CANCELLATION".equals(n.getType())) helper.addAttachment("interview.ics",new ByteArrayResource(calendar.write(n)),"text/calendar; charset=UTF-8; method="+("CANCELLATION".equals(n.getType())?"CANCEL":"REQUEST"));
-            sender.send(msg);
+            transport.send(msg);
         }catch(jakarta.mail.MessagingException ex){throw new MailPreparationException("Không chuẩn bị được email phỏng vấn.",ex);}
     }
 }

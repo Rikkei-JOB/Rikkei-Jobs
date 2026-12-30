@@ -54,7 +54,7 @@ export async function compatibleTarget(pool) {
     inspectHost: async () => ({
       release: '1.0.0-SNAPSHOT', revision: 'a'.repeat(40), writesEnabled: true,
       healthy: true, internalOnly: true,
-      campus: 'mock', mailHost: 'mailhog', mailPort: 1025, mailhogHealthy: true,
+      campus: 'mock', sampleDeliveryEnabled: true, mailHost: 'mailhog', mailPort: 1025, mailhogHealthy: true,
       mockHealthy: true, meetProvider: 'mock', meetUrl: 'http://mock:9000', aiProvider: 'mock',
       volumesReady: true, availableBytes: 1000, backupToolsReady: true,
     }),

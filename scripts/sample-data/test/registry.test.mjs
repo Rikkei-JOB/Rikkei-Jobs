@@ -47,7 +47,7 @@ test('missing host evidence, insufficient space and unsafe integrations block wr
   const target = await compatibleTarget(pool);
   const evidence = await target.inspectHost();
   for (const [field, value] of Object.entries({
-    availableBytes: 999, mailHost: 'outside.invalid', mailPort: 25, mailhogHealthy: false,
+    availableBytes: 999, sampleDeliveryEnabled: false, mailHost: 'outside.invalid', mailPort: 25, mailhogHealthy: false,
     meetUrl: 'https://outside.invalid', meetProvider: 'real', aiProvider: 'real', mockHealthy: false,
     healthy: false, internalOnly: false, campus: 'real', volumesReady: false, backupToolsReady: false,
     release: 'wrong', revision: 'b'.repeat(40), writesEnabled: false,
@@ -140,4 +140,23 @@ test('operation keys are unique per generation and error details never enter the
   await saveDataset(pool, { ...dataset, generation: 2 });
   await insert(2);
   await assert.rejects(pool.query('UPDATE sample_data.operations SET error_code = $1', ['raw details']), { code: '23514' });
+}));
+
+test('delivery projections are read-only and expose only the required kinds and ownership fields', () => withDb(async pool => {
+  await installRegistry(pool);
+  await saveDataset(pool, dataset);
+  await record(pool, entry);
+  await record(pool, { ...entry, key: 'demo/job/0001', kind: 'job', realId: '456' });
+  await record(pool, { ...entry, key: 'demo/company/0001', kind: 'company', realId: '789' });
+  const views = await pool.query(`
+    SELECT table_name, is_updatable FROM information_schema.views
+     WHERE table_schema='sample_data' AND table_name LIKE '%_delivery' ORDER BY table_name`);
+  assert.deepEqual(views.rows.map(row => row.table_name), ['ai_delivery', 'identity_delivery', 'recruitment_delivery']);
+  assert.ok(views.rows.every(row => row.is_updatable === 'NO'));
+  assert.deepEqual((await pool.query('SELECT * FROM sample_data.ai_delivery')).rows, [{ real_id: '123' }]);
+  const mail = await pool.query('SELECT * FROM sample_data.identity_delivery ORDER BY kind');
+  assert.deepEqual(mail.rows.map(row => row.kind), ['candidate', 'company']);
+  assert.deepEqual(Object.keys(mail.rows[0]), ['kind', 'real_id', 'dataset']);
+  assert.deepEqual(JSON.parse(mail.rows[0].dataset), ['demo', 'shared', 1]);
+  assert.equal((await pool.query('SELECT * FROM sample_data.recruitment_delivery')).rowCount, 3);
 }));

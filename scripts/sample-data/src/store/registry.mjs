@@ -15,8 +15,10 @@ import { readFile } from 'node:fs/promises';
  * @param {SqlClient} client
  */
 export async function installRegistry(client) {
-  const ddl = await readFile(new URL('../../sql/001-registry.sql', import.meta.url), 'utf8');
-  await client.query(ddl);
+  for (const name of ['001-registry.sql', '002-sample-views.sql']) {
+    const ddl = await readFile(new URL(`../../sql/${name}`, import.meta.url), 'utf8');
+    await client.query(ddl);
+  }
 }
 
 /** @param {SqlClient} client */
