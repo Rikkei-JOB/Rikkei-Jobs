@@ -42,13 +42,24 @@ export function assets({ files, internal }) {
       validate(pdf);
       return pdf;
     },
-    /** @param {string} applicationId @param {Buffer} pdf */
-    async storeSnapshot(applicationId, pdf) {
+    /** @param {string} applicationId @param {Buffer} pdf
+     * @param {ExternalContext} [scope] @param {string} [previous] */
+    async storeSnapshot(applicationId, pdf, scope, previous) {
       validate(pdf);
       const file = uuid(applicationId) + '.pdf';
+      if (scope) {
+        const receipt = { file: 'recruitment_cvs/' + file, realId: applicationId, fingerprint: digest(pdf) };
+        return publishFile(scope, receipt, pdf, previous);
+      }
       const tmp = join(files.recruitment_cvs, '.' + randomUUID());
-      await fs.writeFile(tmp, pdf, { flag: 'wx', mode: 0o600, flush: true });
+      const handle = await fs.open(tmp, 'wx', 0o600);
       try {
+        try {
+          await handle.writeFile(pdf);
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
         await fs.link(tmp, join(files.recruitment_cvs, file));
         return { file, realId: applicationId, fingerprint: digest(pdf) };
       } finally {
@@ -95,6 +106,12 @@ function logo(id) {
 /** Resource keys and their dependencies are persisted, including for surplus deletes.
  * @param {Item} item */
 function location(item) {
+  if (item.kind === 'snapshot') {
+    const realId = sampleId(item.dependsOn[0]);
+    const cv = sampleId(item.dependsOn[2]);
+    const owner = sampleId(item.dependsOn[2].replace('/cv/', '/profile/'));
+    return { realId, owner, cv, file: 'recruitment_cvs/' + realId + '.pdf' };
+  }
   const realId = sampleId(item.key);
   const owner = sampleId(item.dependsOn[0].replace('/cv/', '/profile/'));
   const cv = sampleId(item.dependsOn[0]);
@@ -169,6 +186,8 @@ async function apply(ctx, { action, item, entry }) {
   await locate(ctx, file, true);
   const bytes = await stagedFile(scoped, file) ?? (item.kind === 'profileImage' ? avatar(realId)
     : item.kind === 'companyLogo' ? logo(realId)
+    : item.kind === 'snapshot' ? await fs.readFile(await locate(ctx,
+      entry ? file : 'mock/cvs/' + owner + '/' + cv + '.pdf', false))
     : await assets(/** @type {Host} */ (ctx)).renderPdf(owner, cv));
   const fingerprint = digest(bytes);
   // A PDF may vary on re-render. Pin the exact bytes before publishing the first link.
@@ -178,6 +197,9 @@ async function apply(ctx, { action, item, entry }) {
       AND state IN ('PENDING','RECOVERY_REQUIRED')`,
   [scoped.env, scoped.scopeId, scoped.generation, scoped.operationKey, fingerprint]);
   if (!intent.rowCount) throw new Error('NO_INTENT');
+  if (item.kind === 'snapshot') {
+    return assets(/** @type {Host} */ (ctx)).storeSnapshot(realId, bytes, scoped, entry?.fingerprint);
+  }
   return publishFile(scoped, { realId, file, fingerprint }, bytes, entry?.fingerprint);
 }
 
@@ -185,7 +207,7 @@ async function apply(ctx, { action, item, entry }) {
 async function verify(ctx, entry) {
   const seen = await inspect(ctx, entry);
   return seen.fingerprint === entry.fingerprint && seen.file === /** @type {Entry & FileReceipt} */ (entry).file &&
-    entry.realId === sampleId(entry.key) ? [] : [{ code: 'ASSET_MISMATCH' }];
+    entry.realId === location(entry).realId ? [] : [{ code: 'ASSET_MISMATCH' }];
 }
 
 const empty = async () => [];
