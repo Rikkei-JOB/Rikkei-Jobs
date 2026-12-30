@@ -106,7 +106,8 @@ public class SampleDeliveryPolicy {
                    OR (e.kind = 'job' AND e.real_id = j.id::text)
                    OR (e.kind = 'candidate' AND e.real_id = u.id::text)
                    OR (e.kind = 'hr' AND (e.real_id IN (author.id::text, ?::text)
-                       OR e.real_id IN (SELECT created_by::text FROM recruitment.interview_slots WHERE round_id = ?)))
+                       OR EXISTS (SELECT 1 FROM recruitment.interview_slots t
+                                   WHERE t.round_id = ? AND e.real_id IN (t.created_by::text, t.cancelled_by::text))))
                    OR (e.kind = 'application' AND e.real_id = ?::text)
                    OR (e.kind = 'interview' AND e.real_id IN (?::text, ?::text))
                  WHERE j.id = ? AND j.company_id = ?
@@ -167,13 +168,14 @@ public class SampleDeliveryPolicy {
                 || !Objects.equals(n.getScheduleId(), p.scheduleId())) throw blocked();
         try {
             var source = jdbc.queryForObject("""
-                    SELECT a.id, a.user_id, a.job_id, a.company_id
+                    SELECT a.id, a.user_id, a.job_id, a.company_id, s.cancelled_by
                       FROM recruitment.interview_rounds r
                       JOIN recruitment.applications a ON a.id = r.application_id
+                      LEFT JOIN recruitment.interview_schedules s ON s.round_id = r.id AND s.id = ?
                      WHERE r.id = ?
                     """, (rs, row) -> new Source(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
-                            rs.getObject(3, UUID.class), rs.getObject(4, UUID.class), null, n.getRoundId(),
-                            n.getScheduleId()), n.getRoundId());
+                            rs.getObject(3, UUID.class), rs.getObject(4, UUID.class), rs.getObject(5, UUID.class),
+                            n.getRoundId(), n.getScheduleId()), n.getScheduleId(), n.getRoundId());
             if (source == null) throw blocked();
             // One outbox row per recipient. Always inspect both attendees from
             // the persisted invitation, even on a retry or a delayed reminder.

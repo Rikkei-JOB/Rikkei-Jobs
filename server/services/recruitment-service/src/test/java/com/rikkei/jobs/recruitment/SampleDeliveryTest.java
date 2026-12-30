@@ -50,8 +50,8 @@ class SampleDeliveryTest {
                 CREATE TABLE recruitment.application_notification_outbox(application_id uuid, recipient text);
                 CREATE TABLE recruitment.interview_notification_outbox(round_id uuid, event_key text, type text, recipient text);
                 CREATE TABLE recruitment.interview_rounds(id uuid, application_id uuid, interviewer_email text);
-                CREATE TABLE recruitment.interview_slots(id uuid, round_id uuid, created_by uuid);
-                CREATE TABLE recruitment.interview_schedules(id uuid, round_id uuid, slot_id uuid);
+                CREATE TABLE recruitment.interview_slots(id uuid, round_id uuid, created_by uuid, cancelled_by uuid);
+                CREATE TABLE recruitment.interview_schedules(id uuid, round_id uuid, slot_id uuid, cancelled_by uuid);
                 """);
         Path sql = Path.of("../../../scripts/sample-data/sql");
         jdbc.execute(Files.readString(sql.resolve("001-registry.sql")));
@@ -70,7 +70,7 @@ class SampleDeliveryTest {
     @AfterEach
     void clear() {
         jdbc.execute("TRUNCATE public.users, company.jobs, recruitment.applications, recruitment.interview_rounds, "
-                + "sample_data.entries, sample_data.edges");
+                + "recruitment.interview_slots, recruitment.interview_schedules, sample_data.entries, sample_data.edges");
     }
 
     private void register(String kind, UUID id) {
@@ -113,6 +113,43 @@ class SampleDeliveryTest {
                 "candidate", "candidate@example.test", TEAM, null, null, null));
         assertThrows(MailSendException.class, () ->
                 new SmtpInterviewMailSender(realSender, calendar, TEAM, "http://web", policy).send(n));
+        verifyNoInteractions(realSender);
+    }
+
+    @Test
+    void sampleHrCancellingOrdinaryScheduleBlocksCancellation() {
+        UUID schedule = UUID.randomUUID();
+        UUID slot = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        jdbc.update("INSERT INTO recruitment.interview_slots VALUES (?, ?, ?, null)", slot, round, hr);
+        jdbc.update("INSERT INTO recruitment.interview_schedules VALUES (?, ?, ?, ?)", schedule, round, slot, actor);
+        checkCancellation("CANCELLATION", schedule, actor);
+    }
+
+    @Test
+    void sampleHrRemovingOrdinarySlotsBlocksProposalUpdate() {
+        UUID actor = UUID.randomUUID();
+        jdbc.update("INSERT INTO recruitment.interview_slots VALUES (?, ?, ?, ?)", UUID.randomUUID(), round, hr, actor);
+        checkCancellation("PROPOSAL_UPDATED", null, actor);
+    }
+
+    private void checkCancellation(String type, UUID schedule, UUID actor) {
+        String candidate = "candidate@example.test";
+        jdbc.update("UPDATE public.users SET email=? WHERE id=?", candidate, user);
+        jdbc.update("INSERT INTO public.users VALUES (?, ?, ?)", actor, "hr@sample.rikkeijobs.test", company);
+        var n = new InterviewNotificationOutbox();
+        n.setRoundId(round);
+        n.setScheduleId(schedule);
+        n.setRecipient(candidate);
+        n.setType(type);
+        var payload = new InterviewNotificationPayload(schedule, round, "round", "company",
+                "candidate", candidate, TEAM, null, null, null);
+        var calendar = mock(InterviewCalendarWriter.class);
+        when(calendar.payload(n)).thenReturn(payload);
+        var sender = new SmtpInterviewMailSender(realSender, calendar, TEAM, "http://web", policy);
+        assertSame(realSender, policy.interview(realSender, n, payload));
+        register("hr", actor);
+        assertThrows(MailSendException.class, () -> sender.send(n));
         verifyNoInteractions(realSender);
     }
 
