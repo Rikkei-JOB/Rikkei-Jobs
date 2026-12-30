@@ -1,22 +1,96 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Ban, FileX2, MoreHorizontal } from "lucide-react";
+import { create } from "zustand";
 import { formatDay } from "@/app/components/evaluations/evaluation-task-parts";
 import { ConfirmDialog } from "@/app/components/job/confirm-dialog";
 import { FormDialog } from "@/app/components/profile/form-dialog";
+import { Alert } from "@/app/components/ui/alert";
 import { Button } from "@/app/components/ui/button";
 import { Textarea } from "@/app/components/ui/textarea";
 import type { EvaluationTask } from "@/interface/evaluation";
+import { getErrorMessage } from "@/services/api";
+import { useCancelEvaluation } from "@/services/evaluation.service";
 
-export type CancelKind = "discard" | "cancel";
+type CancelKind = "discard" | "cancel";
+
+const TOAST_MS = 5_000;
+
+type Toast = { variant: "success" | "destructive"; message: string };
+
+/** Ở ngoài component để thông báo còn hiện khi dòng vừa hủy biến mất hoặc khi trang phiếu quay về danh sách. */
+const useToast = create<{ toast: Toast | null }>(() => ({ toast: null }));
+
+export function EvaluationToast() {
+  const toast = useToast((state) => state.toast);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => useToast.setState({ toast: null }), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  return toast && (
+    <Alert variant={toast.variant} className="fixed right-4 bottom-4 z-40 w-[calc(100%-2rem)] max-w-sm shadow-lg">{toast.message}</Alert>
+  );
+}
+
+/** Menu "⋯" cùng hộp xác nhận, dùng ở danh sách và trang phiếu. */
+export function EvaluationCancel({ task, disabled = false, onBefore, onFailed, onDone }: {
+  task: EvaluationTask;
+  disabled?: boolean;
+  /** Chạy trước khi gọi API; trả false thì không hủy. */
+  onBefore?(kind: CancelKind): Promise<boolean>;
+  onFailed?(): void;
+  onDone?(): void;
+}) {
+  const cancel = useCancelEvaluation();
+  const [kind, setKind] = useState<CancelKind | null>(null);
+  const [pending, setPending] = useState(false);
+  // State chỉ đổi ở lần render sau, không kịp chặn cú bấm đúp.
+  const busy = useRef(false);
+
+  async function confirm(reason: string | null) {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    try {
+      if (onBefore && !await onBefore(reason === null ? "discard" : "cancel")) {
+        useToast.setState({ toast: { variant: "destructive", message: "Chưa lưu được nội dung vừa nhập nên chưa hủy. Kiểm tra lại phiếu rồi thử lại." } });
+        return;
+      }
+      await cancel.mutateAsync({ task, reason });
+      useToast.setState({ toast: { variant: "success", message: reason === null
+        ? `Đã hủy bản nháp của ${task.candidateName}. Bạn có thể bắt đầu đánh giá lại.`
+        : `Đã hủy đánh giá ${task.candidateName}.` } });
+      onDone?.();
+    } catch (cause) {
+      useToast.setState({ toast: { variant: "destructive", message: getErrorMessage(cause, "Không hủy được phiếu. Vui lòng thử lại.") } });
+      onFailed?.();
+    } finally {
+      busy.current = false;
+      setPending(false);
+      setKind(null);
+    }
+  }
+
+  return (
+    <>
+      <TaskCancelMenu task={task} disabled={disabled || pending}
+        onSelect={(next) => { useToast.setState({ toast: null }); setKind(next); }} />
+      {kind === "discard" && <DiscardDraftDialog pending={pending} onConfirm={() => void confirm(null)} onClose={() => setKind(null)} />}
+      {kind === "cancel" && (
+        <CancelEvaluationDialog task={task} pending={pending} onConfirm={(reason) => void confirm(reason)} onClose={() => setKind(null)} />
+      )}
+    </>
+  );
+}
 
 const REASON_LIMIT = 500;
 const itemClass = "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-sm outline-none data-[highlighted]:bg-muted [&_svg]:size-4";
 
-/** Menu "⋯" cạnh nút chính: hủy bản nháp (chỉ phiếu nháp) và hủy đánh giá. */
-export function TaskCancelMenu({ task, disabled, onSelect }: {
+/** Hủy bản nháp chỉ có ở phiếu nháp. */
+function TaskCancelMenu({ task, disabled, onSelect }: {
   task: EvaluationTask;
   disabled: boolean;
   onSelect(kind: CancelKind): void;
@@ -45,7 +119,7 @@ export function TaskCancelMenu({ task, disabled, onSelect }: {
   );
 }
 
-export function DiscardDraftDialog({ pending, onConfirm, onClose }: {
+function DiscardDraftDialog({ pending, onConfirm, onClose }: {
   pending: boolean;
   onConfirm(): void;
   onClose(): void;
@@ -57,7 +131,7 @@ export function DiscardDraftDialog({ pending, onConfirm, onClose }: {
   );
 }
 
-export function CancelEvaluationDialog({ task, pending, onConfirm, onClose }: {
+function CancelEvaluationDialog({ task, pending, onConfirm, onClose }: {
   task: EvaluationTask;
   pending: boolean;
   onConfirm(reason: string): void;

@@ -52,10 +52,17 @@ const clock = () => new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit",
 }).format(new Date());
 
+/** Cho phần đầu trang dừng tự lưu trước khi hủy phiếu và mở lại khi hủy không thành. */
+export interface EvaluationFormControl {
+  /** Chờ lượt lưu đang chạy; saveFirst thì lưu nốt nội dung vừa nhập, trả false (không dừng) khi lưu lỗi. */
+  stop(saveFirst: boolean): Promise<boolean>;
+  resume(): void;
+}
+
 /** Màn nhập phiếu: thanh trượt 0–100, tự lưu nháp mỗi 30 giây và khi rời ô, xác nhận trước khi gửi. */
 export function EvaluationForm({ source, header }: {
   source: EvaluationFormSource;
-  header(form: Evaluation | null): ReactNode;
+  header(form: Evaluation | null, control: EvaluationFormControl): ReactNode;
 }) {
   const [form, setForm] = useState<Evaluation | null>(null);
   const [fields, setFields] = useState<Fields>({});
@@ -86,7 +93,8 @@ export function EvaluationForm({ source, header }: {
   }).length ?? 0;
   const complete = scored === total;
 
-  useUnsavedWarning(dirty);
+  const [stopped, setStopped] = useState(false);
+  useUnsavedWarning(dirty && !stopped);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -112,6 +120,7 @@ export function EvaluationForm({ source, header }: {
   // Lượt lưu đọc bản mới nhất qua ref: bộ đếm 30 giây và lượt lưu đang chờ không giữ dữ liệu cũ.
   const latest = useRef({ draft, draftKey, dirty, invalid });
   const queue = useRef<Promise<boolean>>(Promise.resolve(true));
+  const stoppedRef = useRef(false);
   useEffect(() => {
     latest.current = { draft, draftKey, dirty, invalid };
   });
@@ -120,6 +129,7 @@ export function EvaluationForm({ source, header }: {
   function save(): Promise<boolean> {
     queue.current = queue.current.then(async () => {
       const current = latest.current;
+      if (stoppedRef.current) return true;
       if (!current.dirty || !current.draft) return true;
       if (current.invalid) return false;
       setSaving(true);
@@ -139,6 +149,21 @@ export function EvaluationForm({ source, header }: {
     });
     return queue.current;
   }
+
+  function setStop(value: boolean) {
+    stoppedRef.current = value;
+    setStopped(value);
+  }
+
+  const control: EvaluationFormControl = {
+    async stop(saveFirst) {
+      if (saveFirst && !await save()) return false;
+      setStop(true);
+      await queue.current;
+      return true;
+    },
+    resume: () => setStop(false),
+  };
 
   const autosave = useRef(save);
   useEffect(() => {
@@ -189,7 +214,7 @@ export function EvaluationForm({ source, header }: {
 
   return (
     <>
-      {header(form)}
+      {header(form, control)}
       {!form && !error && <p role="status" className="text-sm text-muted-foreground">Đang tải phiếu đánh giá…</p>}
       {form && (
         <form onSubmit={(event) => event.preventDefault()} onBlur={() => void save()}

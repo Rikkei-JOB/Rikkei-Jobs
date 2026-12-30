@@ -1,21 +1,20 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { ClipboardCheck } from "lucide-react";
-import { CancelEvaluationDialog, CancelledTaskDialog, DiscardDraftDialog, TaskCancelMenu, type CancelKind } from "@/app/components/evaluations/evaluation-task-cancel";
+import { CancelledTaskDialog, EvaluationCancel, EvaluationToast } from "@/app/components/evaluations/evaluation-task-cancel";
 import { formatDay, isOpenTask, PersonAvatar, TaskDue } from "@/app/components/evaluations/evaluation-task-parts";
 import { isPastDay } from "@/app/components/mentor/mentor-utils";
 import { FormDialog } from "@/app/components/profile/form-dialog";
-import { Alert } from "@/app/components/ui/alert";
 import { Button } from "@/app/components/ui/button";
 import { SelectMenu } from "@/app/components/ui/select-menu";
 import { TaskBanner } from "@/app/components/ui/task-banner";
 import type { EvaluationTask, EvaluationTaskStatus } from "@/interface/evaluation";
 import { getErrorMessage } from "@/services/api";
-import { evaluationService, useCancelEvaluation, useEvaluationTasks, useOpenEvaluationTask } from "@/services/evaluation.service";
+import { evaluationService, useEvaluationTasks, useOpenEvaluationTask } from "@/services/evaluation.service";
 import "@/app/components/mentor/mentor.css";
 
 const STATUS: Record<EvaluationTaskStatus, { label: string; tone: string; action: string }> = {
@@ -34,7 +33,6 @@ const EMPTY: Record<View, string> = {
 };
 
 const PAGE_SIZE = 20;
-const TOAST_MS = 5_000;
 
 const taskKey = (task: EvaluationTask) => `${task.userId}:${task.batchId}`;
 
@@ -49,17 +47,7 @@ function EvaluationTaskListContent() {
   const open = useOpenEvaluationTask();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [choosing, setChoosing] = useState<EvaluationTask | null>(null);
-  const cancel = useCancelEvaluation();
-  // isPending chỉ đổi ở lần render sau, không kịp chặn cú bấm đúp.
-  const cancelBusy = useRef(false);
-  const [cancelling, setCancelling] = useState<{ task: EvaluationTask; kind: CancelKind } | null>(null);
   const [viewing, setViewing] = useState<EvaluationTask | null>(null);
-  const [toast, setToast] = useState<{ variant: "success" | "destructive"; message: string } | null>(null);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   const { data, error, isPending, refetch } = useEvaluationTasks("INTERNSHIP");
   const all = data?.items ?? [];
@@ -95,28 +83,12 @@ function EvaluationTaskListContent() {
     open.mutate({ task, templateId }, { onSuccess: (form) => router.push(`/mentor/evaluations/${form.id}`) });
   }
 
-  async function confirmCancel(reason: string | null) {
-    if (!cancelling || cancelBusy.current) return;
-    cancelBusy.current = true;
-    try {
-      await cancel.mutateAsync({ task: cancelling.task, reason });
-      setToast({ variant: "success", message: reason === null
-        ? `Đã hủy bản nháp của ${cancelling.task.candidateName}. Bạn có thể bắt đầu đánh giá lại.`
-        : `Đã hủy đánh giá ${cancelling.task.candidateName}.` });
-    } catch (cause) {
-      setToast({ variant: "destructive", message: getErrorMessage(cause, "Không hủy được phiếu. Vui lòng thử lại.") });
-    }
-    cancelBusy.current = false;
-    setCancelling(null);
-  }
-
   function action(task: EvaluationTask) {
     if (!isOpenTask(task.status)) return primaryAction(task);
     return (
       <div className="inline-flex items-center justify-end gap-2">
         {primaryAction(task)}
-        <TaskCancelMenu task={task} disabled={open.isPending || cancel.isPending}
-          onSelect={(kind) => { setToast(null); setCancelling({ task, kind }); }} />
+        <EvaluationCancel task={task} disabled={open.isPending} />
       </div>
     );
   }
@@ -257,17 +229,8 @@ function EvaluationTaskListContent() {
           onClose={() => { if (!open.isPending) { open.reset(); setChoosing(null); } }}
           onStart={(templateId) => start(choosing, templateId)} />
       )}
-      {cancelling?.kind === "discard" && (
-        <DiscardDraftDialog pending={cancel.isPending} onConfirm={() => void confirmCancel(null)} onClose={() => setCancelling(null)} />
-      )}
-      {cancelling?.kind === "cancel" && (
-        <CancelEvaluationDialog task={cancelling.task} pending={cancel.isPending}
-          onConfirm={(reason) => void confirmCancel(reason)} onClose={() => setCancelling(null)} />
-      )}
       {viewing && <CancelledTaskDialog task={viewing} onClose={() => setViewing(null)} />}
-      {toast && (
-        <Alert variant={toast.variant} className="fixed right-4 bottom-4 z-40 w-[calc(100%-2rem)] max-w-sm shadow-lg">{toast.message}</Alert>
-      )}
+      <EvaluationToast />
     </div>
   );
 }

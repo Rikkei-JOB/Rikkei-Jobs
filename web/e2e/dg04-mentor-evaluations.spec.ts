@@ -398,6 +398,63 @@ test("hủy việc chưa có phiếu trên mobile, xem chi tiết và báo lỗi
   await expect(page.getByRole("dialog", { name: "Phiếu đã hủy" })).toContainText("Chuyển sang đợt khác");
 });
 
+test("trong trang phiếu: hủy bản nháp dừng tự lưu, về danh sách và không cảnh báo chưa lưu", async ({ page }) => {
+  const state = await fixtures(page);
+  state.status = "DRAFT";
+  state.failSave = true;
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => { dialogs.push(dialog.type()); void dialog.accept(); });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`/mentor/evaluations/${formA}`);
+  await score(page, "Lập trình Java").fill("70");
+  await menuOf(page, "Nguyễn Minh An").click();
+  await expect(page.getByRole("alert").filter({ hasText: "Lưu thất bại" })).toBeVisible();
+
+  // Hủy đánh giá phải giữ nội dung vừa nhập: chưa lưu được thì chưa hủy.
+  await page.getByRole("menuitem", { name: "Hủy đánh giá" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("Nghỉ thực tập");
+  await page.getByRole("button", { name: "Xác nhận hủy" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Chưa lưu được nội dung vừa nhập" })).toBeVisible();
+  expect(state.cancelCalls).toBe(0);
+
+  await menuOf(page, "Nguyễn Minh An").click();
+  await page.getByRole("menuitem", { name: "Hủy bản nháp" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Hủy bản nháp" }).click();
+  await expect(page).toHaveURL("/mentor/evaluations");
+  await expect(page.getByRole("status").filter({ hasText: "Đã hủy bản nháp của Nguyễn Minh An" })).toBeVisible();
+  await expect(page.getByText("Còn 2 phiếu chưa gửi")).toBeVisible();
+  expect(dialogs).toEqual([]);
+});
+
+test("trong trang phiếu: hủy đánh giá lưu nội dung vừa nhập, lỗi thì vẫn chấm tiếp được", async ({ page }) => {
+  const state = await fixtures(page);
+  state.status = "DRAFT";
+  state.failCancel = true;
+  await page.goto(`/mentor/evaluations/${formA}`);
+  await score(page, "Lập trình Java").fill("70");
+  const cancel = async () => {
+    await menuOf(page, "Nguyễn Minh An").click();
+    await page.getByRole("menuitem", { name: "Hủy đánh giá" }).click();
+    await page.getByRole("dialog").getByRole("textbox").fill("Nghỉ thực tập");
+    await page.getByRole("button", { name: "Xác nhận hủy" }).click();
+  };
+  await cancel();
+  await expect(page.getByRole("alert").filter({ hasText: "Phiếu đã gửi, không thể sửa" })).toBeVisible();
+  // Tự lưu chạy lại sau khi hủy không thành.
+  await score(page, "Lập trình Java").fill("75");
+  await score(page, "Lập trình Java").blur();
+  await expect.poll(() => state.scores[0]?.score).toBe(75);
+
+  state.failCancel = false;
+  await cancel();
+  await expect(page).toHaveURL("/mentor/evaluations");
+  await expect(page.getByRole("button", { name: "Đã hủy (1)" })).toBeVisible();
+  expect(state.scores[0].score).toBe(75);
+  await page.goto(`/mentor/evaluations/${formA}`);
+  await expect(page.getByText("Đã hủy · Chỉ xem")).toBeVisible();
+  await expect(menuOf(page, "Nguyễn Minh An")).toHaveCount(0);
+});
+
 test("Mentor only sees internship tasks from old interview links", async ({ page }) => {
   await fixtures(page);
   const interviewRequests: string[] = [];

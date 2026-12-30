@@ -50,6 +50,7 @@ mentor2 chỉ là email trong dữ liệu, không có tài khoản đăng nhập
 
 - **Hủy bản nháp** (`DELETE /evaluations/{id}`) xóa phiếu nháp và điểm. Việc trở về TODO, giữ phân công và hạn, mentor chọn lại mẫu nếu đợt chưa có mẫu mặc định.
 - **Hủy đánh giá** (`POST /mentor/evaluation-tasks/cancel`) bắt buộc lý do, tối đa 500 ký tự. Đây là trạng thái cuối, chưa có khôi phục.
+- Hai thao tác nằm trong menu `⋯` ở danh sách và ở đầu trang phiếu. Trong trang phiếu, hủy đánh giá lưu nốt nội dung vừa nhập trước; chưa lưu được thì không hủy. Phiếu mở bằng link lms-pm không có menu này.
 - Thông tin hủy lưu ở `evaluation_task_cancellations` (V9), khóa theo mentor, thực tập sinh và đợt. Việc TODO chưa có phiếu nên `evaluation_id` để trống. Phiếu nháp thì giữ nguyên nội dung và chuyển `evaluations.status` thành `CANCELLED`.
 - Việc đã hủy không mở, tạo, lưu hay gửi lại được: API trả `409 EVALUATION_CANCELLED`, kể cả khi mở bằng link lms-pm (TT-04).
 - Tạo phiếu, hủy bản nháp và hủy đánh giá khóa dòng đợt trước rồi mới khóa dòng phiếu. Lưu và gửi khóa dòng phiếu. Gửi và hủy cùng lúc thì chỉ một yêu cầu thành công.
