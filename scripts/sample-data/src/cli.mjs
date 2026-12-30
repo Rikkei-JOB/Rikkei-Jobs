@@ -67,6 +67,12 @@ export async function main(argv, actor, execute) {
     return 2;
   }
 
+  // Until a complete, trusted launcher is installed, only the disposable harness calls apply directly.
+  if (!request.dryRun) {
+    console.log(JSON.stringify(publicReport({ exitCode: 4, phase: 'adapters', conflicts: [{ code: 'INCOMPLETE_ADAPTERS' }] })));
+    return 4;
+  }
+
   let output;
   try {
     output = publicReport(await execute(request));

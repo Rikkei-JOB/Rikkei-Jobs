@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { populatePeople } from './domain/people.mjs';
 import { groups, profileLevels, quotas } from './quotas.mjs';
 
 /** @import { Item, Manifest, Request } from './types.mjs' */
@@ -138,6 +139,7 @@ export function buildManifest(req, { version, seed, anchor }) {
   seededOrder(items.filter(item => item.kind === 'profile'), seed).forEach((profile, i) => {
     profile.data.level = levels[i];
   });
+  populatePeople(items);
   const selected = items.filter(item => req.group === 'all' || item.group === req.group || item.group === 'shared');
   return { version, seed, anchor, size, items: selected.sort(byKey) };
 }
