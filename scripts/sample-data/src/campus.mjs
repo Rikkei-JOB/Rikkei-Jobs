@@ -92,3 +92,21 @@ export function createCampus({ url, key, expectedVersion = 'base' }) {
     },
   };
 }
+
+/** Build the sample-only overlay from verified Jobs rows. No independent grade generator.
+ * @param {import('./store/registry.mjs').SqlClient} client @param {Manifest} manifest */
+export async function learningCatalog(client, manifest) {
+  const ids = manifest.items.filter(i => i.kind === 'course').map(i => i.data.id);
+  const { rows: courses } = await client.query(`SELECT m.lms_course_id AS "courseId",m.course_name AS name,
+    ARRAY[s.code] AS skills,'Cơ bản' AS level FROM learning.skill_course_mappings m
+    JOIN profile.skills s ON s.id=m.skill_id WHERE m.id=ANY($1::uuid[]) ORDER BY m.lms_course_id`, [ids]);
+  if (courses.length !== ids.length) throw new Error('COURSE_MISMATCH');
+  const users = manifest.items.filter(i => i.kind === 'candidate');
+  const { rows } = await client.query(`SELECT e.user_id,e.lms_course_id AS "courseId",e.progress,e.status,
+    (e.score/10)::float AS score,e.enrolled_at AS "enrolledAt" FROM learning.enrollments e
+    JOIN learning.skill_course_mappings m USING(skill_id,lms_course_id)
+    WHERE m.id=ANY($1::uuid[]) AND e.user_id=ANY($2::uuid[]) ORDER BY e.id`, [ids, users.map(i => i.data.id)]);
+  const byId = new Map(users.map(i => [i.data.id, campusIdentity(i).lmsUserId]));
+  return { courses, rows: rows.map(({ user_id, ...row }) =>
+    ({ ...row, enrolledAt: row.enrolledAt.toISOString(), lmsUserId: byId.get(user_id) })) };
+}

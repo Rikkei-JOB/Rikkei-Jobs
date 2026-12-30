@@ -1,3 +1,4 @@
+import { addEvidence, verifyEvidence } from './assessment.mjs';
 import { avatar, fileAdapter } from '../assets.mjs';
 import { fingerprint, observeRows } from '../engine/plan.mjs';
 import { sampleId } from './people.mjs';
@@ -9,8 +10,8 @@ import { sampleId } from './people.mjs';
 const empty = async () => [];
 const sections = ['SUMMARY', 'SKILLS', 'EDUCATION', 'PROJECTS', 'CERTIFICATES', 'INTERNSHIP', 'LANGUAGES'];
 const children = ['educations', 'languages', 'certificates', 'portfolio_projects', 'skill_evidences',
-  'skill_scores', 'skill_profile_states', 'uploaded_files'];
-const references = ['score_adjustments', 'user_badges', 'data_reports', 'external_records', 'internships', 'sync_runs'];
+  'skill_scores', 'user_badges', 'skill_profile_states', 'uploaded_files'];
+const references = ['score_adjustments', 'data_reports', 'external_records', 'internships', 'sync_runs'];
 
 /** @param {string} key @param {string} kind */
 const replace = (key, kind) => key.replace(/\/[^/]+\//, '/' + kind + '/');
@@ -119,7 +120,8 @@ async function profile(client, item, id, anchor) {
     INSERT INTO profile.skill_scores(user_id,skill_id,verified_score,level,updated_at)
     SELECT user_id,skill_id,score,CASE WHEN score>=85 THEN 'EXCELLENT' WHEN score>=70 THEN 'GOOD'
       ELSE 'FAIR' END,recorded_at FROM evidence`,
-  [id, skills, skills.map(code => sampleId(item.key + '/exam/' + code)), score, created]);
+  [id, skills, skills.map(code => sampleId(item.key + '/exam/' + code)),
+    item.data.qualified ? 94 : score, item.data.examAt ?? created]);
   if (evidence.rowCount !== skills.length) throw new Error('MISSING_SKILL');
 }
 
@@ -153,6 +155,7 @@ async function apply(ctx, { action, item, entry }) {
   const created = dataset.anchor + 'T09:00:00+07:00';
   if (item.kind === 'profile') {
     await profile(client, item, id, dataset.anchor);
+    if (item.data.evaluationId) await addEvidence(client, item, id);
   } else if (item.kind === 'workProfile') {
     const mentor = item.data.role === 'mentor';
     await client.query(`INSERT INTO profile.work_profiles(user_id,title,organization,years_experience,expertise,updated_at)
@@ -181,6 +184,9 @@ async function verify(ctx, entry) {
   const owner = ctx.ids.get(entry.dependsOn[0]);
   const actual = entry.kind === 'cv' ? byId?.user_id : byId?.id;
   if (!byId || !owner || actual !== owner || current !== entry.fingerprint) return [{ code: 'PROFILE_MISMATCH' }];
+  if (entry.kind === 'profile' && entry.dependsOn.some(k => k.includes('/evaluationScores/'))) {
+    return verifyEvidence(/** @type {InspectionContext} */ (ctx), owner);
+  }
   return [];
 }
 
@@ -229,7 +235,7 @@ export function registerProfile(registry) {
   const adapter = { inspect, apply, verify };
   registry.set('profile', { ...adapter, resources, rule: {
     ...base, table: { schema: 'profile', name: 'candidate_profiles', id: 'user_id' }, crossDomain: links,
-    sources: [...children, ...references, 'cvs', 'portfolio_media', 'skills'].map(name => ({ schema: 'profile', name })),
+    sources: [...children, ...references, 'cvs', 'portfolio_media', 'skills', 'score_weights', 'badges'].map(name => ({ schema: 'profile', name })),
   } });
   registry.set('workProfile', { ...adapter, rule: {
     ...base, table: { schema: 'profile', name: 'work_profiles', id: 'user_id' },

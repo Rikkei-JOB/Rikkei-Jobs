@@ -1,3 +1,5 @@
+import { registerAssessment } from './assessment.mjs';
+import { registerLearning } from './learning.mjs';
 import { registerRecruitment } from './recruitment.mjs';
 import { registerCompany } from './company.mjs';
 import { registerSearch } from './search.mjs';
@@ -12,5 +14,7 @@ export function adapters() {
   registerCompany(registry);
   registerSearch(registry);
   registerRecruitment(registry);
+  registerAssessment(registry);
+  registerLearning(registry);
   return registry;
 }
