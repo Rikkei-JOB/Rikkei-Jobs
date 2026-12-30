@@ -55,6 +55,8 @@ class AssessmentRouteIntegrationTest {
             "admin/evaluation-templates,assessment",
             "admin/evaluation-templates/" + ID + ",assessment",
             "evaluations/" + ID + ",assessment",
+            "mentor/evaluation-tasks,assessment",
+            "mentor/evaluation-tasks/cancel,assessment",
             "profiles/" + ID + "/evaluations,assessment",
             "profiles/" + ID + "/skills,profile",
             "me/self-assessment/template,assessment",

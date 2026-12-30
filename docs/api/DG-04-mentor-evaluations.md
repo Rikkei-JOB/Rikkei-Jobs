@@ -28,7 +28,7 @@ mentor2 chỉ là email trong dữ liệu, không có tài khoản đăng nhập
 
 ## Cách hoạt động
 
-- `GET /mentor/evaluation-tasks?context=INTERNSHIP` dựng danh sách từ phân công trong Profile. `remaining` là số phiếu chưa gửi. Truy vấn `INTERVIEW` trả 403.
+- `GET /mentor/evaluation-tasks?context=INTERNSHIP` dựng danh sách từ phân công trong Profile. `remaining` là số phiếu còn phải làm (TODO, DRAFT). Truy vấn `INTERVIEW` trả 403.
 - Hạn gửi phiếu là hết ngày thứ 7 sau `end_date` theo giờ Việt Nam.
 - `POST /mentor/evaluation-tasks` mở phiếu đã có hoặc tạo phiếu nháp. Người không thuộc mentor trả `404`. Đợt chưa có mẫu mặc định trả `400` nếu thiếu `templateId`.
 - Khi đợt chưa có mẫu mặc định, mentor có thể dùng mẫu thực tập đang hoạt động để mở và gửi phiếu trên DG-04. Mẫu được lưu trên phiếu. Khi đợt có mẫu mặc định, phiếu nháp phải dùng mẫu đó. Mở mới và gửi phiếu đều kiểm tra lại phân công trong lms-pm. Mở phiếu bằng link TT-04 cần mẫu đã cấu hình cho đợt.
@@ -37,7 +37,25 @@ mentor2 chỉ là email trong dữ liệu, không có tài khoản đăng nhập
 - Cảnh báo rời trang có ở tải lại, đóng tab, liên kết trong ứng dụng và nút Back. Riêng nút Back cần trình duyệt có Navigation API.
 - Tên kỹ năng trên phiếu lấy từ danh mục công khai `GET /skills`. Không tải được thì phiếu hiện mã kỹ năng.
 - Phiếu quá hạn khi đã qua ngày hạn theo giờ Việt Nam mà chưa gửi. Nhãn này chỉ nhắc, không chặn gửi.
-- Danh sách mặc định chỉ hiện phiếu cần làm, hạn sớm nhất lên đầu. Phiếu đã gửi ở `?view=sent`, hạn mới nhất lên đầu, mỗi lần hiện 20 phiếu. Thanh tiến độ chỉ có khi lọc một đợt.
+- Danh sách mặc định chỉ hiện phiếu cần làm, hạn sớm nhất lên đầu. Phiếu đã gửi ở `?view=sent`, hạn mới nhất lên đầu, mỗi lần hiện 20 phiếu. Phiếu đã hủy ở `?view=cancelled`, mới hủy lên đầu. Thanh tiến độ chỉ có khi lọc một đợt và không tính phiếu đã hủy.
+
+## Hủy bản nháp và hủy đánh giá
+
+| Trạng thái | Thao tác |
+|---|---|
+| Chưa làm (TODO) | Bắt đầu, Hủy đánh giá |
+| Nháp (DRAFT) | Tiếp tục, Hủy bản nháp, Hủy đánh giá |
+| Đã gửi (SUBMITTED) | Xem phiếu |
+| Đã hủy (CANCELLED) | Xem chi tiết |
+
+- **Hủy bản nháp** (`DELETE /evaluations/{id}`) xóa phiếu nháp và điểm. Việc trở về TODO, giữ phân công và hạn, mentor chọn lại mẫu nếu đợt chưa có mẫu mặc định.
+- **Hủy đánh giá** (`POST /mentor/evaluation-tasks/cancel`) bắt buộc lý do, tối đa 500 ký tự. Đây là trạng thái cuối, chưa có khôi phục.
+- Thông tin hủy lưu ở `evaluation_task_cancellations` (V9), khóa theo mentor, thực tập sinh và đợt. Việc TODO chưa có phiếu nên `evaluation_id` để trống. Phiếu nháp thì giữ nguyên nội dung và chuyển `evaluations.status` thành `CANCELLED`.
+- Việc đã hủy không mở, tạo, lưu hay gửi lại được: API trả `409 EVALUATION_CANCELLED`, kể cả khi mở bằng link lms-pm (TT-04).
+- Tạo phiếu, hủy bản nháp và hủy đánh giá khóa dòng đợt trước rồi mới khóa dòng phiếu. Lưu và gửi khóa dòng phiếu. Gửi và hủy cùng lúc thì chỉ một yêu cầu thành công.
+- Hủy không ghi bằng chứng kỹ năng nên không đổi hồ sơ năng lực.
+
+Dữ liệu để thử: chạy [seed-cancel-cases.sql](../../scripts/dg04/seed-cancel-cases.sql), rồi đăng ký phân công với mock theo ghi chú cuối file.
 
 Các phiếu phỏng vấn cũ được lưu lịch sử. Mentor truy cập trực tiếp bằng ID nhận 404. Đường dẫn `/mentor/schedule` và `/mentor/reviews` đưa Mentor về `/mentor/evaluations`.
 

@@ -6,8 +6,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CalendarClock, ChevronDown, GraduationCap } from "lucide-react";
 import { cn } from "cn";
 import { EvaluationForm, EvaluationStatusBadge, type EvaluationFormSource } from "@/app/components/evaluations/evaluation-form";
-import { PersonAvatar, TaskDue } from "@/app/components/evaluations/evaluation-task-parts";
+import { formatDay, PersonAvatar, TaskDue } from "@/app/components/evaluations/evaluation-task-parts";
 import { LEVEL_CONFIG } from "@/app/components/skills/level-config";
+import { Alert } from "@/app/components/ui/alert";
 import { Button } from "@/app/components/ui/button";
 import { levelOfScore } from "@/config/course-level";
 import { getErrorMessage } from "@/services/api";
@@ -56,6 +57,12 @@ export function MentorEvaluationForm({ evaluationId }: { evaluationId: string })
                 </div>
               </div>
               {form && <EvaluationStatusBadge status={form.status} />}
+              {form?.status === "CANCELLED" && task?.cancelledAt && (
+                <Alert className="border-slate-200 bg-slate-50 text-[#334155]">
+                  <p className="font-semibold">Đã hủy ngày {formatDay(task.cancelledAt)}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words">Lý do: {task.cancelReason}</p>
+                </Alert>
+              )}
             </header>
           )} />
         </section>

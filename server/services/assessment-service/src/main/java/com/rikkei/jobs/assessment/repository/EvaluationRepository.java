@@ -24,6 +24,16 @@ public interface EvaluationRepository extends JpaRepository<Evaluation, UUID> {
 
     List<Evaluation> findByMentorIdAndContext(UUID mentorId, EvaluationContext context);
 
+    /** Chỉ đọc mã đợt, không nạp entity: lần khóa phiếu ngay sau đó phải đọc trạng thái mới nhất. */
+    @Query("select e.batchId from Evaluation e where e.id = :id and e.mentorId = :mentorId and e.context = :context")
+    Optional<UUID> findBatchId(@Param("id") UUID id, @Param("mentorId") UUID mentorId,
+                               @Param("context") EvaluationContext context);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Evaluation e where e.userId = :userId and e.internshipBatchKey = :batchId and e.mentorId = :mentorId")
+    Optional<Evaluation> findForUpdateByTask(@Param("userId") UUID userId, @Param("batchId") UUID batchId,
+                                             @Param("mentorId") UUID mentorId);
+
     /** SELECT ... FOR UPDATE: hai lần submit đồng thời chạy lần lượt. Chỉ gọi trong transaction. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Evaluation e where e.id = :id")

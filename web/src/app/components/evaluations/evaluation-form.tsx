@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { CheckCircle2, MessageSquarePlus } from "lucide-react";
+import { Ban, CheckCircle2, MessageSquarePlus, type LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import { ConfirmDialog } from "@/app/components/job/confirm-dialog";
 import { BADGE, TONE } from "@/app/components/profile/display";
@@ -73,8 +73,9 @@ export function EvaluationForm({ source, header }: {
   const [openComments, setOpenComments] = useState<string[]>([]);
   const skillNames = useSkillNames().data;
 
-  const submitted = form?.status === "SUBMITTED";
-  const draft = form && !submitted ? draftFrom(form, fields, overall) : null;
+  // Chỉ bản nháp sửa được; phiếu đã gửi và đã hủy đều chỉ xem.
+  const readOnly = Boolean(form && form.status !== "DRAFT");
+  const draft = form && !readOnly ? draftFrom(form, fields, overall) : null;
   const draftKey = draft ? JSON.stringify(draft) : savedDraft;
   const dirty = draftKey !== savedDraft;
   const invalid = form?.criteria.some(({ criterionId }) => scoreInvalid(fields[criterionId]?.score)) ?? false;
@@ -205,7 +206,7 @@ export function EvaluationForm({ source, header }: {
                   score={fields[criterion.criterionId]?.score ?? ""}
                   comment={fields[criterion.criterionId]?.comment ?? ""}
                   commentOpen={openComments.includes(criterion.criterionId)}
-                  readOnly={submitted}
+                  readOnly={readOnly}
                   disabled={submitting}
                   onScore={(value) => updateField(criterion.criterionId, "score", value)}
                   onComment={(value) => updateField(criterion.criterionId, "comment", value)}
@@ -214,7 +215,7 @@ export function EvaluationForm({ source, header }: {
               ))}
             </div>
           </section>
-          {submitted ? (
+          {readOnly ? (
             <section className="space-y-2 rounded-xl bg-[var(--page-background)] p-4">
               <h2 className="text-lg font-semibold text-[var(--heading)]">Nhận xét chung</h2>
               <p className="whitespace-pre-wrap break-words text-sm">{overall || "Chưa có nhận xét chung."}</p>
@@ -226,7 +227,7 @@ export function EvaluationForm({ source, header }: {
                 rows={4} onChange={(event) => setOverall(event.target.value)} />
             </label>
           )}
-          {!submitted && (
+          {!readOnly && (
             <div className="sticky bottom-0 z-10 -mx-4 -mb-4 space-y-3 rounded-b-xl border-t bg-[var(--surface)] p-4 shadow-[0_-8px_24px_rgb(15_23_42/0.06)] sm:-mx-6 sm:-mb-6 sm:px-6">
               {missingWarned && !complete && <p role="alert" className="text-sm font-medium text-destructive">Nhập đủ điểm cho các tiêu chí trước khi gửi phiếu.</p>}
               {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
@@ -251,7 +252,7 @@ export function EvaluationForm({ source, header }: {
           )}
         </form>
       )}
-      {error && (!form || submitted) && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && (!form || readOnly) && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {confirming && (
         <ConfirmDialog
           title="Gửi phiếu đánh giá?"
@@ -343,12 +344,18 @@ function CriterionRow({ id, name, description, score, comment, commentOpen, read
   );
 }
 
+const STATUS_BADGE: Record<Evaluation["status"], { label: string; tone: string; icon?: LucideIcon }> = {
+  DRAFT: { label: "Bản nháp", tone: TONE.warning },
+  SUBMITTED: { label: "Đã gửi · Chỉ xem", tone: TONE.success, icon: CheckCircle2 },
+  CANCELLED: { label: "Đã hủy · Chỉ xem", tone: TONE.neutral, icon: Ban },
+};
+
 export function EvaluationStatusBadge({ status }: { status: Evaluation["status"] }) {
-  const submitted = status === "SUBMITTED";
+  const { label, tone, icon: Icon } = STATUS_BADGE[status];
   return (
-    <span className={cn(BADGE, "shrink-0 px-3 py-1 font-semibold", submitted ? TONE.success : TONE.warning)}>
-      {submitted && <CheckCircle2 className="size-3.5" aria-hidden="true" />}
-      {submitted ? "Đã gửi · Chỉ xem" : "Bản nháp"}
+    <span className={cn(BADGE, "shrink-0 px-3 py-1 font-semibold", tone)}>
+      {Icon && <Icon className="size-3.5" aria-hidden="true" />}
+      {label}
     </span>
   );
 }
