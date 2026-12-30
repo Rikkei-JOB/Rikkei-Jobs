@@ -137,6 +137,7 @@ function mountCatalog(app, store, base, members, changed, config = process.env) 
   const enabled = config.LMS_SAMPLE_ENABLED === 'true';
   const hidden = (_req, res) => res.sendStatus(404);
   if (!enabled) {
+    if (store.version !== 'base') throw new Error('Restore the base catalog before disabling samples');
     router.use(hidden);
     return { catalog: {}, merge: data => data };
   }

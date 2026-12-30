@@ -50,17 +50,24 @@ async function fixture(t, enabled = true, dev = false) {
     await stop();
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  async function restart() {
+  async function restart(samples = enabled) {
     await stop();
     child = spawn(process.execPath, ['server.js'], {
       cwd: path.resolve(__dirname, '..'), windowsHide: true,
       env: {
         PORT: String(port), SERVICE_KEY: service, LMS_STATE_FILE: file, LMS_GRADING_KEY: grading,
         LMS_SAMPLE_KEY: key, INTERNAL_SERVICE_KEY: internal,
-        ...(enabled && { LMS_SAMPLE_ENABLED: 'true' }), ...(dev && { LMS_SAMPLE_DEV_TICKETS: 'true' }),
+        ...(samples && { LMS_SAMPLE_ENABLED: 'true' }), ...(dev && { LMS_SAMPLE_DEV_TICKETS: 'true' }),
       },
     });
-    await Promise.race([once(child.stdout, 'data'), once(child, 'exit').then(() => assert.fail('mock exited'))]);
+    let errors = '';
+    child.stderr.on('data', chunk => { errors += chunk; });
+    await Promise.race([once(child.stdout, 'data'), once(child, 'close').then(() => {
+      if (errors.includes('Restore the base catalog before disabling samples')) {
+        throw new Error('restore base required');
+      }
+      assert.fail('mock exited');
+    })]);
   }
   await restart();
   const request = (route, body, headers, method = body ? 'POST' : 'GET') => fetch(url + route, {
@@ -82,6 +89,22 @@ async function fixture(t, enabled = true, dev = false) {
   }
   return { file, request, restart, api, client, snapshot, grade, publish, url };
 }
+
+test('disabling samples requires restoring the base catalog before restart', async t => {
+  const { publish, client, file, restart, snapshot, request, api } = await fixture(t);
+  await publish(bundle);
+  const before = await snapshot();
+  await assert.rejects(restart(false), /restore base required/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), before.rows);
+  await restart();
+  assert.deepEqual(await snapshot(), before);
+  const release = await client.freezeCampus();
+  try { await client.restoreCatalog('base'); } finally { await release(); }
+  await restart(false);
+  assert.equal((await api('snapshot', { expectedVersion: 'base' })).status, 404);
+  assert.deepEqual(await (await request('/lms/enrollments/' + team.lmsUserId)).json(), [team]);
+  assert.deepEqual(await (await request('/lms/enrollments/' + row.lmsUserId)).json(), []);
+});
 
 test('surviveRestart', async t => {
   const { request, client, restart, snapshot, grade, file } = await fixture(t);
