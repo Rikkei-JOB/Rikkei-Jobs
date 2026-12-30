@@ -10,9 +10,12 @@
   },
   "dependencies": {
     "bcryptjs": "3.0.3",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "pngjs": "7.0.0"
   },
   "devDependencies": {
-    "@testcontainers/postgresql": "12.2.4"
+    "@testcontainers/postgresql": "12.2.4",
+    "@types/pngjs": "6.0.5",
+    "pdfjs-dist": "6.5.438"
   }
 }

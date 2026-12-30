@@ -286,3 +286,23 @@ test('internal profiles endpoint returns phone with valid internal key', async (
   await expectError(await mock.request('/internal/profiles/invalid-uuid/phone', { headers: internalHeaders }), 400, 'VALIDATION_ERROR');
 });
 
+
+test('sample CV uses the authenticated owner directory and never falls back to sample.pdf', async t => {
+  const fs = require('node:fs/promises');
+  const dir = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'jd-cv-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const data = path.join(dir, 'catalog.json');
+  await fs.writeFile(path.join(dir, 'state.json'), '[]');
+  await fs.writeFile(data, JSON.stringify({ users: [], cvs: [{ id: CV, ownerId: OWNER, sample: true }] }));
+  const configured = await startMock({ MOCK_DATA_FILE: data, LMS_STATE_FILE: path.join(dir, 'state.json') });
+  t.after(configured.close);
+  const get = claims => configured.request('/profile/cvs/' + CV + '/pdf', { headers: candidateHeaders(claims) });
+  await expectError(await get({ sub: OTHER }), 403, 'FORBIDDEN');
+  await expectError(await get(), 503, 'CV_STORAGE_UNAVAILABLE');
+  const owner = path.join(dir, 'cvs', OWNER);
+  await fs.mkdir(owner, { recursive: true });
+  const pdf = Buffer.from('%PDF-1.4\nowner\n%%EOF');
+  await fs.writeFile(path.join(owner, CV + '.pdf'), pdf);
+  assert.deepEqual(Buffer.from(await (await get()).arrayBuffer()), pdf);
+  await expectError(await get({ sub: OTHER }), 403, 'FORBIDDEN');
+});

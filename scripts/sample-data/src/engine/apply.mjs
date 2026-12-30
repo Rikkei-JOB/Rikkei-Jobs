@@ -96,11 +96,19 @@ async function externalBatch(ctx, batch, adapters, report, pending) {
   const results = await Promise.allSettled(jobs.map(async job => job.writer.apply(job.scoped, job.op)));
   for (const [index, result] of results.entries()) {
     if (result.status === 'rejected') continue;
-    const { op, scoped } = jobs[index];
+    const { op, scoped, writer } = jobs[index];
     await transaction(ctx, () => confirm(ctx, op, result.value));
     remember(ctx, op, result.value.realId);
     count(report, op, false);
     await clearPublication(scoped, result.value);
+    if (writer.fileOnly) {
+      const { byId, byNaturalKey, file, fingerprint } = /** @type {import('./journal.mjs').Evidence} */ (
+        await writer.inspect(ctx, op.item));
+      if (op.action === 'delete' ? byId || byNaturalKey || file || fingerprint
+        : !byId || result.value.file !== file || result.value.fingerprint !== fingerprint) {
+        throw new Error('FILE_CHANGED');
+      }
+    }
   }
   if (results.some(r => r.status === 'rejected')) throw new Error('EXTERNAL_INCOMPLETE');
 }

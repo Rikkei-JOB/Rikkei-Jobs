@@ -11,12 +11,13 @@ import { fingerprint } from './plan.mjs';
  * @typedef {Context & Scope & {version: string, attemptId: string,
  *   client: SqlClient & {getTransactionStatus: () => string}, files: {root?: string}}} ApplyContext
  * @typedef {ApplyContext & {operationKey: string}} ExternalContext
- * @typedef {Adapter & {external?: boolean}} Writer
+ * @typedef {Adapter & {external?: boolean, fileOnly?: boolean}} Writer
  * @typedef {Observed & {absent?: boolean, proof?: Receipt & {operationKey: string, [publication]?: string}, file?: string}} Evidence
  * @typedef {Receipt & {file: string}} FileReceipt
  */
 
 const publication = Symbol('file publication');
+const removal = Symbol('file removal');
 
 /** @param {Scope} ctx */
 const scope = ctx => [ctx.env, ctx.scopeId, ctx.generation];
@@ -34,6 +35,10 @@ export function operationKey(ctx, op) {
 /** @param {ApplyContext} ctx @param {Operation} op @param {boolean} external */
 function metadata(ctx, op, external) {
   const base = { attemptId: ctx.attemptId, kind: op.item.kind, digest: fingerprint({ op, external }) };
+  if (external && op.action === 'update' && op.entry) {
+    return { ...base, previous: { version: op.entry.version, fingerprint: op.entry.fingerprint,
+      dependsOn: op.entry.dependsOn, file: /** @type {OwnedEntry} */ (op.entry).file } };
+  }
   if (op.action !== 'delete' || !op.entry) return base;
   if (!external) return { ...base, external };
   // An external receipt can commit before the domain verifies deletion.
@@ -49,7 +54,7 @@ export async function externalDeletes(ctx) {
   const { rows } = await ctx.client.query(`
     SELECT operation_key, version, key, receipt FROM sample_data.operations
      WHERE env=$1 AND scope_id=$2 AND generation=$3 AND receipt->>'attemptId'=$4
-       AND action='delete' AND state='DONE' AND receipt->>'external' IS DISTINCT FROM 'false'`,
+       AND action='delete' AND state IN ('DONE','CLEANUP') AND receipt->>'external' IS DISTINCT FROM 'false'`,
   [...scope(ctx), ctx.attemptId]);
   return rows.map(({ operation_key, version, key, receipt }) => {
     const { kind, realId, fingerprint, previous } = receipt;
@@ -74,7 +79,7 @@ export async function pendingOperations(ctx) {
   if (!await readDataset(ctx.client, ctx)) return [];
   const { rows } = await ctx.client.query(`
     SELECT operation_key AS "operationKey", receipt->>'attemptId' AS "attemptId",
-           receipt->>'kind' AS kind, key, action, version, state
+           receipt->>'kind' AS kind, receipt->'previous' AS previous, key, action, version, state
       FROM sample_data.operations
      WHERE env=$1 AND scope_id=$2 AND generation=$3 AND state <> 'DONE'
      ORDER BY operation_key`, scope(ctx));
@@ -159,6 +164,7 @@ export async function confirm(ctx, op, result) {
        AND state IN ('PENDING','RECOVERY_REQUIRED')`,
   [...scope(ctx), operationKey(ctx, op), {
     realId, fingerprint, file, fileIdentity: publication in result ? result[publication] : undefined,
+    removed: removal in result || undefined,
   }, publication in result ? 'CLEANUP' : 'DONE']);
   if (!rowCount) throw new Error('NO_INTENT');
 }
@@ -203,8 +209,10 @@ export async function reconcile(ctx, op) {
   if (saved.state === 'DONE') return 'done';
   try {
     if (saved.state === 'CLEANUP') {
-      await clearPublication(scoped, { ...saved.receipt, [publication]: saved.receipt.fileIdentity });
-      ctx.ids.set(op.item.key, saved.receipt.realId);
+      await clearPublication(scoped, { ...saved.receipt, [publication]: saved.receipt.fileIdentity,
+        [removal]: saved.receipt.removed });
+      if (op.action === 'delete') ctx.ids.delete(op.item.key);
+      else ctx.ids.set(op.item.key, saved.receipt.realId);
       return 'done';
     }
     const result = outcome(scoped, op, await adapter.inspect(scoped, op.item));
@@ -226,15 +234,24 @@ export async function reconcile(ctx, op) {
   return 'ambiguous';
 }
 
-/** Only a trusted, frozen volume and an adapter-supplied single filename.
+/** Only trusted, frozen volumes and safe relative components.
  * @param {ExternalContext} ctx @param {string} file */
-function paths(ctx, file) {
-  if (!ctx.files.root || !/^[a-f0-9]{64}$/.test(ctx.operationKey)
-    || !/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/.test(file)) throw new Error('INVALID_PATH');
-  return {
-    target: join(ctx.files.root, file),
-    proof: join(ctx.files.root, '.' + ctx.operationKey + '.pending'),
-  };
+async function paths(ctx, file) {
+  const parts = file.split('/');
+  if (!/^[a-f0-9]{64}$/.test(ctx.operationKey)
+    || parts.some(part => !/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/.test(part))) throw new Error('INVALID_PATH');
+  const name = /** @type {string} */ (parts.pop());
+  const volume = parts.shift() ?? 'root';
+  const root = /** @type {Record<string,string>} */ (ctx.files)[volume];
+  if (!root || !['root', 'mock', 'profile_files', 'company_uploads', 'recruitment_cvs'].includes(volume)) {
+    throw new Error('INVALID_PATH');
+  }
+  let directory = root;
+  for (const part of parts) {
+    directory = join(directory, part);
+    if (!(await fs.lstat(directory)).isDirectory()) throw new Error('INVALID_PATH');
+  }
+  return { target: join(directory, name), proof: join(directory, '.' + ctx.operationKey + '.pending') };
 }
 
 /** @param {string} path */
@@ -260,12 +277,28 @@ async function checksum(path) {
   return createHash('sha256').update(await fs.readFile(path)).digest('hex');
 }
 
+/** Retrieve bytes staged before an interrupted link. PDF rendering embeds timestamps,
+ * so a fresh render is not reliable evidence of the previous attempt.
+ * @param {ExternalContext} ctx @param {string} file */
+export async function stagedFile(ctx, file) {
+  const { proof } = await paths(ctx, file);
+  const path = await stat(proof) ? proof : proof + '.tmp';
+  if (!await stat(path)) return;
+  const { rows: [intent] } = await ctx.client.query(`
+    SELECT receipt->>'expectedDigest' AS expected FROM sample_data.operations
+    WHERE env=$1 AND scope_id=$2 AND generation=$3 AND operation_key=$4`,
+  [...scope(ctx), ctx.operationKey]);
+  const bytes = await fs.readFile(path);
+  if (createHash('sha256').update(bytes).digest('hex') !== intent?.expected) throw new Error('CHECKSUM');
+  return bytes;
+}
+
 /** A verified temporary file becomes an operation-specific witness. Publish
- * via an exclusive hard link (atomic and cannot replace an existing file).
- * @param {ExternalContext} ctx @param {FileReceipt} result @param {Uint8Array} bytes */
-export async function publishFile(ctx, result, bytes) {
-  const { target, proof } = paths(ctx, result.file);
-  if (await stat(target)) throw new Error('FILE_EXISTS');
+ * via an exclusive hard link. Replacement requires the original registered digest.
+ * @param {ExternalContext} ctx @param {FileReceipt} result @param {Uint8Array} bytes @param {string} [previousDigest] */
+export async function publishFile(ctx, result, bytes, previousDigest) {
+  const { target, proof } = await paths(ctx, result.file);
+  if (!previousDigest && await stat(target)) throw new Error('FILE_EXISTS');
   if (!await stat(proof)) {
     const staging = proof + '.tmp';
     const previous = await stat(staging);
@@ -278,13 +311,19 @@ export async function publishFile(ctx, result, bytes) {
   }
   if (await checksum(proof) !== result.fingerprint) throw new Error('CHECKSUM');
   const identity = fileIdentity(await stat(proof));
-  await fs.link(proof, target);
+  if (previousDigest) {
+    if (!(await stat(target)) || await checksum(target) !== previousDigest) throw new Error('FILE_CHANGED');
+    const next = await stat(proof + '.next');
+    if (!next) await fs.link(proof, proof + '.next');
+    else if (fileIdentity(next) !== identity) throw new Error('AMBIGUOUS');
+    await fs.rename(proof + '.next', target);
+  } else await fs.link(proof, target);
   return { ...result, [publication]: identity };
 }
 
 /** @param {ExternalContext} ctx @param {FileReceipt} result @returns {Promise<Evidence>} */
 export async function inspectPublication(ctx, result) {
-  const { target, proof } = paths(ctx, result.file);
+  const { target, proof } = await paths(ctx, result.file);
   const [file, witness] = await Promise.all([stat(target), stat(proof)]);
   const empty = { byId: null, byNaturalKey: null, fingerprint: null, references: [] };
   if (!file) return { ...empty, absent: !witness || await checksum(proof) === result.fingerprint };
@@ -297,15 +336,37 @@ export async function inspectPublication(ctx, result) {
   };
 }
 
+/** Keep the owned file as proof until the deletion receipt commits.
+ * @param {ExternalContext} ctx @param {FileReceipt} result */
+export async function removeFile(ctx, result) {
+  const { target, proof } = await paths(ctx, result.file);
+  if (await stat(proof) || !(await stat(target)) || await checksum(target) !== result.fingerprint) {
+    throw new Error('FILE_CHANGED');
+  }
+  await fs.rename(target, proof);
+  return removalProof(ctx, result);
+}
+
+/** @param {ExternalContext} ctx @param {FileReceipt} result */
+export async function removalProof(ctx, result) {
+  const { target, proof } = await paths(ctx, result.file);
+  const identity = fileIdentity(await stat(proof));
+  if (await stat(target) || await checksum(proof) !== result.fingerprint) throw new Error('AMBIGUOUS');
+  return { ...result, [publication]: identity, [removal]: true, operationKey: ctx.operationKey };
+}
+
 /** @param {ExternalContext} ctx @param {Receipt} result */
 export async function clearPublication(ctx, result) {
   if (!(publication in result)) return;
   if (!result.file) throw new Error('AMBIGUOUS');
-  const { target, proof } = paths(ctx, result.file);
+  const { target, proof } = await paths(ctx, result.file);
   // The witness may already have been unlinked when a process stopped.
   // Require the originally committed file, even for a byte-identical replacement.
   const [file, witness] = await Promise.all([stat(target), stat(proof)]);
-  if (fileIdentity(file) !== result[publication] || (witness && fileIdentity(witness) !== result[publication])
+  if (removal in result && result[removal]) {
+    if (file || (witness && (fileIdentity(witness) !== result[publication]
+      || await checksum(proof) !== result.fingerprint))) throw new Error('AMBIGUOUS');
+  } else if (fileIdentity(file) !== result[publication] || (witness && fileIdentity(witness) !== result[publication])
     || await checksum(target) !== result.fingerprint) throw new Error('AMBIGUOUS');
   if (witness) await fs.unlink(proof);
   await ctx.client.query(`

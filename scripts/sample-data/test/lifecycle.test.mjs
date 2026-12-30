@@ -421,3 +421,44 @@ test('a deleted external child missing from the manifest still protects its pare
     assert.equal(events.filter(event => event === 'reported-delete').length, 1);
     assert.equal(events.filter(event => event === 'delete').length, 1);
   }));
+
+test('interrupted file updates and clean recover the original operation even after registry changes', t =>
+  fixture(t, async ({ ctx, pool, adapters, run }) => {
+    const { fileAdapter } = await import('../src/assets.mjs');
+    const { sampleId } = await import('../src/domain/people.mjs');
+    const { readFile, writeFile } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    ctx.files = ctx.backup.volumes;
+    const key = 'demo/profileImage/0001';
+    const file = join(ctx.files.profile_files, sampleId(key) + '.png');
+    const build = ctx.buildManifest;
+    ctx.buildManifest = (req, options) => {
+      const manifest = build(req, options);
+      manifest.items.push({ key, kind: 'profileImage', group: 'demo', dependsOn: [manifest.items[0].key],
+        data: { id: sampleId(key) } });
+      return manifest;
+    };
+    adapters.set('profileImage', { ...fileAdapter, async apply(context, op) {
+      await fileAdapter.apply(context, op);
+      throw new Error('lost reply');
+    } });
+    assert.equal((await run('seed')).exitCode, 5);
+    adapters.set('profileImage', fileAdapter);
+    const image = await readFile(file);
+    await writeFile(file, 'team');
+    assert.equal((await run('seed')).exitCode, 5);
+    assert.equal(await readFile(file, 'utf8'), 'team');
+    await writeFile(file, image);
+    assert.equal((await run('seed')).exitCode, 0);
+    ctx.version = 'v2';
+    for (const action of ['update', 'clean']) {
+      await pool.query(`CREATE OR REPLACE FUNCTION fail_cleanup() RETURNS trigger AS $$
+        BEGIN RAISE EXCEPTION 'simulated interruption'; END; $$ LANGUAGE plpgsql;
+        CREATE TRIGGER fail_cleanup BEFORE UPDATE ON sample_data.operations
+        FOR EACH ROW WHEN (OLD.state='CLEANUP' AND NEW.state='DONE') EXECUTE FUNCTION fail_cleanup()`);
+      assert.equal((await run(action)).exitCode, 5);
+      await pool.query('DROP TRIGGER fail_cleanup ON sample_data.operations');
+      assert.equal((await run(action)).exitCode, 0, action);
+    }
+    await assert.rejects(readFile(file), { code: 'ENOENT' });
+  }));

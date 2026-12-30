@@ -115,15 +115,23 @@ async function resume({ ctx, manifest, adapters, dataset }, journal, attempt) {
   if (dataset?.version !== ctx.version) throw new Error('VERSION_MISMATCH');
   if (attempt.backup) await validateBackup(attempt.backup);
   const desired = new Map(manifest.items.map(item => [item.key, item]));
+  const removed = pending.some(row => row.action === 'delete' && row.state === 'CLEANUP')
+    ? await externalDeletes(ctx) : [];
   for (const change of pending) {
-    const entry = ctx.entries.get(change.key);
+    /** @type {import('../types.mjs').Entry | undefined} */
+    let entry = ctx.entries.get(change.key);
+    if (change.state === 'CLEANUP') {
+      if (change.action === 'delete') entry = removed.find(op => op.item.key === change.key)?.entry;
+      else if (change.action === 'update') entry = { ...entry, ...change.previous };
+      else entry = undefined;
+    }
     const item = change.action === 'delete' ? entry : desired.get(change.key);
     const adapter = adapters.get(change.kind);
     if (change.attemptId !== ctx.attemptId || change.version !== ctx.version || !adapter?.external
       || !item || item.kind !== change.kind || !['create', 'update', 'delete'].includes(change.action)) {
       throw new Error('MISMATCHED_OPERATION');
     }
-    const op = { action: change.action, item, entry: change.state === 'CLEANUP' ? undefined : entry };
+    const op = { action: change.action, item, entry };
     const state = await reconcile({ ...ctx, client: journal, adapter }, op);
     if (state === 'ambiguous') throw new Error('AMBIGUOUS');
   }
@@ -149,7 +157,22 @@ async function stages(job, journal, writes) {
     // Keep consecutive SQL batches in one transaction. Every independent
     // external batch must pass verification before any dependents run.
     const [{ external, batch }] = batches(writes, adapters);
-    const boundary = external ? batch.length
+    // Keep the SQL guard during independent file writes. Each pair of files still
+    // has its own intents, confirmations and post-write verification.
+    const first = batch[0];
+    let independent = batch.length;
+    if (external && adapterFor(adapters, first.item.kind).fileOnly) {
+      const keys = new Set(batch.map(op => op.item.key));
+      const parents = new Set(batch.flatMap(op => op.item.dependsOn));
+      for (const next of writes.slice(independent)) {
+        if (next.item.kind !== first.item.kind || next.action !== first.action || keys.has(next.item.key)
+          || parents.has(next.item.key) || next.item.dependsOn.some(key => keys.has(key))) break;
+        keys.add(next.item.key);
+        next.item.dependsOn.forEach(key => parents.add(key));
+        independent++;
+      }
+    }
+    const boundary = external ? independent
       : writes.findIndex(op => adapterFor(adapters, op.item.kind).external === true);
     const stage = writes.splice(0, boundary < 0 ? writes.length : boundary);
     const handover = stage.some(op => serviceWrite(adapterFor(adapters, op.item.kind)));
@@ -324,7 +347,11 @@ async function run(host, req, adapters, scope, report, readOnly) {
     const today = (host.today ?? todayInVietnam)();
     const explicit = req.action === 'reset' || (!dataset && req.action === 'seed');
     const anchor = (explicit && req.anchor) || dataset?.anchor || today;
-    const manifest = (host.buildManifest ?? buildManifest)(req, { version: host.version, seed: host.seed, anchor });
+    const base = (host.buildManifest ?? buildManifest)(req, { version: host.version, seed: host.seed, anchor });
+    // Physical assets need their own dependency edges and durable receipts, separate from business quotas.
+    const kinds = new Set(base.items.map(item => item.kind));
+    const extra = [...kinds].flatMap(kind => adapters.get(kind)?.resources?.(base) ?? []);
+    const manifest = { ...base, items: [...base.items, ...extra] };
     if (manifest.version !== host.version || manifest.anchor !== anchor) throw new Error('MISMATCHED_MANIFEST');
     /** @type {InspectionContext} */
     const ctx = {

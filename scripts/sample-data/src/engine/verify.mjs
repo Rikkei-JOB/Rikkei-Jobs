@@ -7,7 +7,7 @@ import { plan } from './plan.mjs';
 /** @import { GuardRule } from '../store/guard.mjs' */
 /** @import { ApplyContext, Evidence, Writer } from './journal.mjs' */
 /**
- * @typedef {Writer & {rule: GuardRule, writesSql?: boolean}} DomainAdapter
+ * @typedef {Writer & {rule: GuardRule, writesSql?: boolean, resources?: (manifest: Manifest) => Item[]}} DomainAdapter
  * @typedef {Map<string, DomainAdapter>} Adapters
  * @typedef {ApplyContext & {entries: Map<string, OwnedEntry>, today: string}} InspectionContext
  * @typedef {Evidence & {bytes?: number, scheduledAt?: string}} Observation

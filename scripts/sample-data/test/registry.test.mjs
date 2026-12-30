@@ -151,8 +151,12 @@ test('delivery projections are read-only and expose only the required kinds and 
   const views = await pool.query(`
     SELECT table_name, is_updatable FROM information_schema.views
      WHERE table_schema='sample_data' AND table_name LIKE '%_delivery' ORDER BY table_name`);
-  assert.deepEqual(views.rows.map(row => row.table_name), ['ai_delivery', 'identity_delivery', 'recruitment_delivery']);
+  assert.deepEqual(views.rows.map(row => row.table_name), ['ai_delivery', 'identity_delivery', 'profile_delivery', 'recruitment_delivery']);
   assert.ok(views.rows.every(row => row.is_updatable === 'NO'));
+  await record(pool, { ...entry, key: 'demo/profile/0001', kind: 'profile', dependsOn: [entry.key] });
+  await record(pool, { ...entry, key: 'demo/cv/0001', kind: 'cv', realId: 'abc', dependsOn: ['demo/profile/0001'] });
+  assert.deepEqual((await pool.query('SELECT * FROM sample_data.profile_delivery')).rows,
+    [{ owner_id: '123', cv_id: 'abc' }]);
   assert.deepEqual((await pool.query('SELECT * FROM sample_data.ai_delivery')).rows, [{ real_id: '123' }]);
   const mail = await pool.query('SELECT * FROM sample_data.identity_delivery ORDER BY kind');
   assert.deepEqual(mail.rows.map(row => row.kind), ['candidate', 'company']);
