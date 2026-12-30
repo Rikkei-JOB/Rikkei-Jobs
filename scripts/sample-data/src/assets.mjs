@@ -79,13 +79,27 @@ export function avatar(id) {
   return PNG.sync.write(png);
 }
 
+/** @param {string} id */
+function logo(id) {
+  const seed = createHash('sha256').update(id).digest();
+  const png = new PNG({ width: 128, height: 128 });
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+    const radius = Math.abs(x - 64) + Math.abs(y - 64);
+    const mark = radius < 18 || (radius > 28 && radius < 50 && Math.abs(x - 64) > 4);
+    png.data.set(mark ? [255, 255, 255, 255] : [25 + seed[0] % 100, 45 + seed[1] % 90, 90 + seed[2] % 140, 255],
+      4 * (128 * y + x));
+  }
+  return PNG.sync.write(png);
+}
+
 /** Resource keys and their dependencies are persisted, including for surplus deletes.
  * @param {Item} item */
 function location(item) {
   const realId = sampleId(item.key);
   const owner = sampleId(item.dependsOn[0].replace('/cv/', '/profile/'));
   const cv = sampleId(item.dependsOn[0]);
-  const file = item.kind === 'profileImage' ? 'profile_files/' + realId + '.png' : 'mock/cvs/' + owner + '/' + cv + '.pdf';
+  const file = item.kind === 'companyLogo' ? 'company_uploads/' + realId + '.png'
+    : item.kind === 'profileImage' ? 'profile_files/' + realId + '.png' : 'mock/cvs/' + owner + '/' + cv + '.pdf';
   return { realId, owner, cv, file };
 }
 
@@ -154,6 +168,7 @@ async function apply(ctx, { action, item, entry }) {
   if (action === 'delete') return removeFile(scoped, /** @type {Entry & FileReceipt} */ (entry));
   await locate(ctx, file, true);
   const bytes = await stagedFile(scoped, file) ?? (item.kind === 'profileImage' ? avatar(realId)
+    : item.kind === 'companyLogo' ? logo(realId)
     : await assets(/** @type {Host} */ (ctx)).renderPdf(owner, cv));
   const fingerprint = digest(bytes);
   // A PDF may vary on re-render. Pin the exact bytes before publishing the first link.

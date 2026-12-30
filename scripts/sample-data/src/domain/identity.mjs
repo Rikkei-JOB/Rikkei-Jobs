@@ -11,11 +11,18 @@ const roles = ['candidate', 'mentor', 'staff'];
 const empty = async () => [];
 
 /** @param {Item} item */
+function account(item) {
+  if (item.kind !== 'hr') return campusIdentity(item);
+  if (!/^(demo|testing|bulk)\/hr\/\d{4}$/.test(item.key)) throw new Error('INVALID_HR');
+  return { email: item.key.replaceAll('/', '-') + '@sample.rikkeijobs.test', role: 'HR', lmsUserId: null };
+}
+
+/** @param {Item} item */
 function identity(item) {
-  const expected = campusIdentity(item);
+  const expected = account(item);
   const { email, role, fullName, lmsCode, id, status } = item.data;
   if (id !== sampleId(item.key) || email !== expected.email || role !== expected.role ||
-      lmsCode !== expected.lmsUserId || typeof fullName !== 'string' || !fullName.trim() ||
+      (lmsCode ?? null) !== expected.lmsUserId || typeof fullName !== 'string' || !fullName.trim() ||
       !['ACTIVE', 'LOCKED'].includes(String(status))) throw new Error('INVALID_IDENTITY');
   return { ...expected, fullName, id, status };
 }
@@ -45,7 +52,10 @@ async function inspect(ctx, item) {
   const { rows } = await client.query(`
     SELECT * FROM public.users WHERE id=$1 OR lower(btrim(email))=lower(btrim($2))
       OR lower(lms_user_id)=lower($3)`, [entry?.realId ?? id, email, lmsCode]);
-  return observeRows(item, entry, rows, [], {
+  const conflicts = item.kind === 'hr' ? (await client.query(
+    "SELECT 'public.google_hr_requests.email' AS relation FROM public.google_hr_requests WHERE lower(btrim(email))=$1",
+    [account(item).email])).rows : [];
+  return observeRows(item, entry, rows, conflicts, {
     sameKey: row => lmsCode != null && String(row.lms_user_id).toLowerCase() === String(lmsCode).toLowerCase(),
   });
 }
@@ -65,21 +75,23 @@ async function apply(ctx, { action, item, entry }) {
     }
   }
   const { id, email, fullName, role, lmsUserId, status } = identity(item);
-  const values = [id, email, fullName, role, lmsUserId, status];
+  const company = role === 'HR' ? ctx.ids.get(item.dependsOn[0]) : null;
+  if (role === 'HR' && (!company || company !== item.data.companyId)) throw new Error('MISSING_COMPANY');
+  const values = [id, email, fullName, role, lmsUserId, status, company];
   // Do not rotate credentials when a version changes. Match Spring's BCryptPasswordEncoder defaults.
   let result;
   if (action === 'create') {
     const { password } = internal;
     if (!password || bcrypt.truncates(password)) throw new Error('INVALID_SAMPLE_SECRET');
     result = await client.query(`
-      INSERT INTO public.users(id,email,full_name,role,lms_user_id,status,locked_at,password_hash)
-      VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $6::varchar='LOCKED' THEN now() END,$7) RETURNING *`,
+      INSERT INTO public.users(id,email,full_name,role,lms_user_id,status,locked_at,company_id,password_hash)
+      VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $6::varchar='LOCKED' THEN now() END,$7,$8) RETURNING *`,
     [...values, await bcrypt.hash(password, 10)]);
   } else {
     result = await client.query(`
       UPDATE public.users SET full_name=$3,status=$6,
         locked_at=CASE WHEN $6::varchar='LOCKED' THEN coalesce(locked_at,now()) END
-      WHERE id=$1 AND email=$2 AND role=$4 AND lms_user_id=$5 RETURNING *`, values);
+      WHERE id=$1 AND email=$2 AND role=$4 AND lms_user_id IS NOT DISTINCT FROM $5 AND company_id IS NOT DISTINCT FROM $7 RETURNING *`, values);
   }
   const [user] = result.rows;
   if (!user) throw new Error('IDENTITY_MISMATCH');
@@ -89,9 +101,10 @@ async function apply(ctx, { action, item, entry }) {
 /** @param {Context} ctx @param {Entry} entry */
 async function verify(ctx, entry) {
   const client = /** @type {SqlClient} */ (ctx.client);
-  const expected = campusIdentity(entry);
+  const expected = account(entry);
   const { rows: [row] } = await client.query('SELECT * FROM public.users WHERE id=$1', [entry.realId]);
   return row && row.id === sampleId(entry.key) && row.email === expected.email &&
+    (entry.kind !== 'hr' || row.company_id === ctx.ids.get(entry.dependsOn[0])) &&
     row.role === expected.role && row.lms_user_id === expected.lmsUserId &&
     (row.status === 'LOCKED') === Boolean(row.locked_at) && fingerprint(row) === entry.fingerprint
     ? [] : [{ code: 'IDENTITY_MISMATCH' }];
@@ -115,5 +128,5 @@ export function registerIdentity(registry) {
     sources: [{ schema: 'public', name: 'google_hr_requests' }, { schema: 'profile', name: 'candidate_profiles' }],
     crossDomain, campus: empty, files: empty, runs: empty,
   };
-  for (const kind of roles) registry.set(kind, { rule, inspect, apply, verify });
+  for (const kind of [...roles, 'hr']) registry.set(kind, { rule, inspect, apply, verify });
 }

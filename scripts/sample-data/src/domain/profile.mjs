@@ -85,7 +85,7 @@ async function profile(client, item, id, anchor) {
     INSERT INTO profile.candidate_profiles(user_id,full_name,email,phone,address,avatar_url,headline,summary,
       program,class_code,course_name,visibility,updated_at,consent_at)
     SELECT id,full_name,email,$3,$4,$5,$6,$7,'Công nghệ thông tin',$8,$9,
-      CASE WHEN $10 THEN 'PUBLIC' ELSE 'PRIVATE' END,$11,CASE WHEN $10 THEN $11::timestamptz END
+      CASE WHEN $10 THEN 'PUBLIC' ELSE 'PRIVATE' END,clock_timestamp(),CASE WHEN $10 THEN $11::timestamptz END
     FROM public.users WHERE id=$1 AND full_name=$2 AND role='CANDIDATE'`,
   [id, fullName, phone, incomplete ? null : 'Khu học tập Minh Hải, Hà Nội', '/api/v1/files/' + file,
     position, incomplete ? null : jd, 'IT-' + number, position, isPublic, created]);
@@ -107,7 +107,7 @@ async function profile(client, item, id, anchor) {
     [sampleId(item.key + '/project'), id, project, position, jd, skills.join(', '), anchor]);
   }
   await client.query(`INSERT INTO profile.skill_profile_states(user_id,consented,approved,skills_changed_at)
-    VALUES ($1,$2,$2,$3)`, [id, isPublic, created]);
+    VALUES ($1,$2,$2,clock_timestamp())`, [id, isPublic]);
   const evidence = await client.query(`
     WITH evidence AS (
       INSERT INTO profile.skill_evidences(id,user_id,skill_id,source,source_ref,title,score,weight,recorded_at,verified)

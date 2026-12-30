@@ -347,7 +347,8 @@ async function run(host, req, adapters, scope, report, readOnly) {
     const today = (host.today ?? todayInVietnam)();
     const explicit = req.action === 'reset' || (!dataset && req.action === 'seed');
     const anchor = (explicit && req.anchor) || dataset?.anchor || today;
-    const base = (host.buildManifest ?? buildManifest)(req, { version: host.version, seed: host.seed, anchor });
+    // Resource expansion may attach physical dependencies to business items.
+    const base = structuredClone((host.buildManifest ?? buildManifest)(req, { version: host.version, seed: host.seed, anchor }));
     // Physical assets need their own dependency edges and durable receipts, separate from business quotas.
     const kinds = new Set(base.items.map(item => item.kind));
     const extra = [...kinds].flatMap(kind => adapters.get(kind)?.resources?.(base) ?? []);

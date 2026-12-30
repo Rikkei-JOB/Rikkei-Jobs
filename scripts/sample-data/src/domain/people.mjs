@@ -61,6 +61,18 @@ export function populatePeople(items) {
   const index = new Map(items.map(item => [item.key, item]));
   for (const item of items) {
     item.data.id = sampleId(item.key);
+    if (item.kind === 'hr') {
+      const [group, , n] = item.key.split('/');
+      const names = ['Nguyễn Ánh Dương', 'Lê Thanh Hằng', 'Trần Ngọc Hà', 'Đỗ Mai Linh'];
+      Object.assign(item.data, { companyId: sampleId(item.dependsOn[0]), role: 'HR', status: 'ACTIVE',
+        fullName: names[(Number(n) - 1) % names.length], email: group + '-hr-' + n + '@sample.rikkeijobs.test' });
+    }
+    if (item.kind === 'company' || item.kind === 'job') {
+      const key = item.kind === 'company' ? item.key : item.dependsOn[0];
+      item.data.companyId = sampleId(key);
+      item.data.branchId = sampleId(key.replace('/company/', '/branch/'));
+      if (item.kind === 'job') item.data.jobId = item.data.id;
+    }
     if (['candidate', 'mentor', 'staff'].includes(item.kind)) Object.assign(item.data, person(item));
   }
   for (const item of items) {

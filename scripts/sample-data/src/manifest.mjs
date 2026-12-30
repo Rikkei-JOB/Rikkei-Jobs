@@ -115,15 +115,19 @@ export function buildManifest(req, { version, seed, anchor }) {
       const author = hr[i % hr.length];
       return [author.dependsOn[0], author.key];
     });
-    for (const job of jobs) job.data.readOnlyRefs = ['positions', 'skills'];
+    jobs.forEach((job, i) => {
+      job.data.readOnlyRefs = ['positions', 'skills'];
+      job.data.status = ['DRAFT', 'PENDING', 'CLOSED'][jobs.length - i - 1] ?? 'APPROVED';
+    });
+    const published = jobs.filter(job => job.data.status === 'APPROVED' || job.data.status === 'CLOSED');
 
     // Leave some candidates without applications. In each subsequent pass
     // an applicant advances to a different job while retaining their own CV.
     const active = Math.min(people.length - 1, Math.floor(quota.application[g] * 0.8));
     const applications = add('application', quota.application[g], i => {
       const person = i % active;
-      const job = (person + Math.floor(i / active)) % jobs.length;
-      return [people[person].key, cvs[person].key, jobs[job].key];
+      const job = (person + Math.floor(i / active)) % published.length;
+      return [people[person].key, cvs[person].key, published[job].key];
     });
     seededOrder(applications, seed).forEach((application, i) => {
       application.data.date = dates[i % dates.length];
