@@ -94,21 +94,21 @@ test('gradeOnce', () => withStack({ kinds, group: 'all' }, async ({
   assert.equal(learner.enrollments[0].progress, row.progress);
   const campus = await fetch(urls.mock + '/lms/enrollments/' + row.lmsUserId, { headers });
   assert.deepEqual(await campus.json(), [row]);
-  const evidenceCount = async (id, code) => (await sql(`SELECT e.id FROM profile.skill_evidences e
+  const evidence = async (id, code) => sql(`SELECT e.score::float AS score FROM profile.skill_evidences e
     JOIN learning.enrollments l ON e.user_id=l.user_id AND e.source_ref='DT02:'||l.id
-    WHERE e.user_id=$1 AND l.lms_course_id=$2 AND e.source='LMS' AND e.skill_id=l.skill_id AND e.score=92`,
-  [id, code])).length;
-  assert.equal(await evidenceCount(user, course), 0);
+    WHERE e.user_id=$1 AND l.lms_course_id=$2 AND e.source='LMS' AND e.skill_id=l.skill_id`,
+  [id, code]);
+  assert.deepEqual(await evidence(user, course), []);
   const grade = await fetch(urls.mock + '/mock/enrollments', { method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...row, progress: 100, score: 9.2, status: 'COMPLETED' }) });
   assert.equal(grade.status, 200);
   for (let i = 0; i < 2; i++) await high('me/enrollments/refresh', 'POST');
-  assert.equal(await evidenceCount(user, course), 1);
+  assert.deepEqual(await evidence(user, course), [{ score: 92 }]);
   assert.deepEqual(await sql(`SELECT status,progress,score::int FROM learning.enrollments
     WHERE user_id=$1 AND lms_course_id=$2`, [user, course]), [{ status: 'COMPLETED', progress: 100, score: 92 }]);
   assert.notEqual((await run('seed')).exitCode, 0);
-  assert.equal(await evidenceCount(user, course), 1);
+  assert.deepEqual(await evidence(user, course), [{ score: 92 }]);
   assert.deepEqual((await mappings()).filter(m => baseline.some(b => b.id === m.id)), baseline);
   assert.deepEqual(await sql('SELECT * FROM profile.score_weights ORDER BY source'), weights);
   const saved = await fetch(urls.mock + '/lms/enrollments/lms-sv-001', { headers });

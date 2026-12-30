@@ -1,3 +1,5 @@
+import { registerInternships } from './internships.mjs';
+import { registerAi } from './ai.mjs';
 import { registerAssessment } from './assessment.mjs';
 import { registerLearning } from './learning.mjs';
 import { registerRecruitment } from './recruitment.mjs';
@@ -16,5 +18,7 @@ export function adapters() {
   registerRecruitment(registry);
   registerAssessment(registry);
   registerLearning(registry);
+  registerInternships(registry);
+  registerAi(registry);
   return registry;
 }

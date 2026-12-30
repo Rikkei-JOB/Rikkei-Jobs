@@ -11,7 +11,7 @@ const empty = async () => [];
 const sections = ['SUMMARY', 'SKILLS', 'EDUCATION', 'PROJECTS', 'CERTIFICATES', 'INTERNSHIP', 'LANGUAGES'];
 const children = ['educations', 'languages', 'certificates', 'portfolio_projects', 'skill_evidences',
   'skill_scores', 'user_badges', 'skill_profile_states', 'uploaded_files'];
-const references = ['score_adjustments', 'data_reports', 'external_records', 'internships', 'sync_runs'];
+const references = ['score_adjustments', 'data_reports', 'external_records', 'sync_runs'];
 
 /** @param {string} key @param {string} kind */
 const replace = (key, kind) => key.replace(/\/[^/]+\//, '/' + kind + '/');
@@ -194,6 +194,7 @@ async function verify(ctx, entry) {
 async function links(client, entry) {
   const { rows } = await client.query(`
     SELECT 'profile.cvs' AS relation,'cv' AS kind,id::text AS "realId" FROM profile.cvs WHERE user_id=$1
+    UNION ALL SELECT 'profile.internships','internship',id::text FROM profile.internships WHERE user_id=$1
     UNION ALL SELECT 'profile.portfolio_media',NULL,NULL FROM profile.portfolio_media m
       JOIN profile.portfolio_projects p ON p.id=m.project_id WHERE p.user_id=$1
     UNION ALL SELECT 'profile.data_reports',NULL,NULL FROM profile.data_reports d
@@ -235,7 +236,7 @@ export function registerProfile(registry) {
   const adapter = { inspect, apply, verify };
   registry.set('profile', { ...adapter, resources, rule: {
     ...base, table: { schema: 'profile', name: 'candidate_profiles', id: 'user_id' }, crossDomain: links,
-    sources: [...children, ...references, 'cvs', 'portfolio_media', 'skills', 'score_weights', 'badges'].map(name => ({ schema: 'profile', name })),
+    sources: [...children, ...references, 'internships', 'cvs', 'portfolio_media', 'skills', 'score_weights', 'badges'].map(name => ({ schema: 'profile', name })),
   } });
   registry.set('workProfile', { ...adapter, rule: {
     ...base, table: { schema: 'profile', name: 'work_profiles', id: 'user_id' },

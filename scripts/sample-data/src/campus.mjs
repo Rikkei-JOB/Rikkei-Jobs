@@ -110,3 +110,24 @@ export async function learningCatalog(client, manifest) {
   return { courses, rows: rows.map(({ user_id, ...row }) =>
     ({ ...row, enrolledAt: row.enrolledAt.toISOString(), lmsUserId: byId.get(user_id) })) };
 }
+
+/** Mirror verified IOC placements only. Do not expose evaluation credentials.
+ * @param {import('./store/registry.mjs').SqlClient} client @param {Manifest} manifest */
+export async function internshipCatalog(client, manifest) {
+  const demo = ['demo/application/0002','demo/mentor/0001','demo/candidate/0002'];
+  const [app, mentor, candidate] = demo.map(key => manifest.items.find(i => i.key === key));
+  if (!app || !mentor || !candidate) return { batches: [], internships: {} };
+  const { rows } = await client.query(`SELECT i.batch_id AS "batchId",i.batch_name AS "batchName",
+    i.group_name AS "groupName",i.topic_name AS "topicName",i.topic_code AS "topicCode",
+    i.start_date::text AS "startDate",i.end_date::text AS "endDate",i.mentor_email AS "mentorEmail",
+    i.final_score::float AS "finalScore",jsonb_agg(jsonb_build_object('taskId',t.external_task_id,
+      'title',t.title,'acceptedScore',t.accepted_score,'acceptedAt',t.accepted_at) ORDER BY t.external_task_id) AS tasks
+    FROM profile.internships i JOIN profile.internship_tasks t ON t.internship_id=i.id
+    JOIN recruitment.internship_placements p USING(user_id,batch_id)
+    JOIN assessment.internship_batch_links b ON b.pm_batch_id=i.batch_id
+    WHERE p.application_id=$1 AND p.status='PLACED' AND i.user_id=$2 AND i.mentor_email=$3 GROUP BY i.id`,
+  [app.data.id, candidate.data.id, campusIdentity(mentor).email]);
+  if (rows.length !== 1) throw new Error('INTERNSHIP_MISMATCH');
+  const { batchId, batchName } = rows[0];
+  return { batches: [{ batchId, batchName }], internships: { [campusIdentity(candidate).lmsUserId]: rows } };
+}

@@ -80,7 +80,7 @@ export function registerSearch(registry) {
       ['recruitment.contact_requests', 'job_id', 'contactRequest'], ['company.company_actions', 'target_id'],
       ['recruitment.internship_placements', 'job_id', 'placement'],
       ['ai.chat_conversations', 'job_id', 'conversation'], ['ai.interview_practices', 'job_id', 'practice'],
-      ['ai.ai_drafts', 'target_job_id', 'draft'], ['ai.job_recommendations', 'job_id'],
+      ['ai.ai_drafts', 'target_job_id', 'draft'], ['ai.job_recommendations', 'job_id', 'recommendation', 'user_id'],
       ['learning.candidate_targets', 'job_id', 'target', 'user_id']],
     candidate: [['company.shortlists', 'user_id'], ['company.candidate_index', 'user_id'],
       ['company.match_scores', 'user_id'], ['company.job_views', 'user_id'], ['recruitment.job_invitations', 'user_id', 'jobInvitation'],
