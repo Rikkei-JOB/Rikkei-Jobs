@@ -15,9 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
-import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsUtils;
-import org.springframework.web.cors.reactive.DefaultCorsProcessor;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
@@ -34,8 +32,7 @@ public class GatewayRateLimitFilter implements WebFilter {
     private final RequestWindow window;
     private final int limit;
     private final Mono<List<InetAddress>> trusted;
-    private final CorsConfiguration cors = new CorsConfiguration();
-    private final DefaultCorsProcessor processor = new DefaultCorsProcessor();
+    private final RejectionCors cors;
 
     public GatewayRateLimitFilter(
             @Value("${gateway.rate-limit.per-minute}") int limit,
@@ -51,10 +48,7 @@ public class GatewayRateLimitFilter implements WebFilter {
                         .timeout(Duration.ofSeconds(2))
                         .onErrorReturn(List.of())
                         .cache(Duration.ofSeconds(30));
-        cors.setAllowedOrigins(List.of(webOrigin));
-        cors.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        cors.setAllowCredentials(true);
-        cors.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER, "X-RateLimit-Limit", "X-RateLimit-Remaining"));
+        cors = new RejectionCors(webOrigin);
     }
 
     @Override
@@ -74,10 +68,7 @@ public class GatewayRateLimitFilter implements WebFilter {
             headers.set("X-RateLimit-Remaining", Integer.toString(decision.remaining()));
             if (decision.allowed()) return chain.filter(exchange);
 
-            // Route-level CORS does not run when the request is rejected here.
-            if (cors.checkOrigin(request.getHeaders().getOrigin()) != null) {
-                processor.process(cors, exchange);
-            }
+            cors.apply(exchange);
             response.setStatusCode(HttpStatus.TOO_MANY_REQUESTS);
             headers.set(HttpHeaders.RETRY_AFTER, Long.toString(decision.retrySeconds()));
             headers.setCacheControl("no-store");
