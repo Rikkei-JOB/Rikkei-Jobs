@@ -7,6 +7,8 @@ process.env.NEXT_PUBLIC_CV_API_PATH ??= "/profile/cvs";
 
 export default defineConfig({
   testDir: "./e2e",
+  // Disposable stacks require the dedicated, trace-free sample configuration.
+  testIgnore: /sample-(access|shared)\.spec\.ts$/,
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

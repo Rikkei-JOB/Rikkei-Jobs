@@ -18,15 +18,14 @@ import { sessions } from './session.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 /** @param {string} source @param {string} target */
 const mount = (source, target) => ['--mount', 'type=bind,src=' + source.replaceAll('\\','/') + ',dst=' + target + ',readonly'];
-/** @param {string[]} args */
-const docker = (args, input = '') => dockerCommand({}, args, input);
 /** @param {Project} project */
 const labels = project => ({ ...project.labels, 'jobs.sample.edge': project.name });
 /** @param {Project} p */
 const names = p => ({ edge: p.name + '-edge', network: p.name + '-ingress', directory: join(p.directory, 'grant') });
 
-/** @param {Project} project @param {'container'|'network'} type @param {string} name */
-async function owned(project, type, name) {
+/** @param {(args:string[])=>Promise<string>} docker
+ * @param {Project} project @param {'container'|'network'} type @param {string} name */
+async function owned(docker, project, type, name) {
   const ids = await docker([type, 'ls', ...(type === 'container' ? ['-a'] : []),
     '--filter','name=^/?' + name + '$','--format','{{.ID}}']);
   if (!ids) return false;
@@ -53,21 +52,25 @@ function probe(origin, port) {
 // before changing READY, permissions, or tester credentials, including recovery.
 /** @param {RouteHost} host */
 export function routeManager(host) {
+  /** @param {string[]} args */
+  const docker = (args, input = '') => (host.docker ?? dockerCommand)({}, args, input);
   /** @param {Run} run */
   async function unpublishRoute(run) {
     const project = projectSpec(run, host);
     const { edge, network, directory } = names(project);
-    const current = await owned(project,'container',edge);
+    const current = await owned(docker,project,'container',edge);
     await rm(join(directory, 'ready'), { force: true });
+    // Hold the loopback port until every public route has been withdrawn.
+    // On reload failure leave the revoked edge and bridge for a safe retry.
+    if (run.env !== 'local') await host.proxy('remove',project);
     if (current) {
       if (current.State.Running) await docker(['stop','--timeout','65',current.Id]);
       const [stopped] = JSON.parse(await docker(['inspect',current.Id]));
       if (stopped.State.ExitCode === 137) throw new Error('EDGE_DRAIN_TIMEOUT');
       await docker(['rm',current.Id]);
     }
-    const bridge = await owned(project,'network',network);
+    const bridge = await owned(docker,project,'network',network);
     if (bridge) await docker(['network','rm',bridge.Id]);
-    if (run.env !== 'local') await host.proxy('remove',project);
   }
 
   /** @param {Run} run */
@@ -86,7 +89,7 @@ export function routeManager(host) {
     if (running.length !== services.length || !services.every(name => running.includes(name))) {
       throw new Error('INCOMPLETE_PROJECT');
     }
-    if (await owned(project,'network',network) || await owned(project,'container',edge)) throw new Error('EDGE_EXISTS');
+    if (await owned(docker,project,'network',network) || await owned(docker,project,'container',edge)) throw new Error('EDGE_EXISTS');
     await mkdir(directory, { recursive: true, mode: 0o755 });
     if (!(await lstat(directory)).isDirectory()) throw new Error('INVALID_GRANT');
     // The project parent stays 0700. Only the marker is mounted for UID 10001.

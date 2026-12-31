@@ -83,3 +83,43 @@ test('revoking the grant or losing readiness blocks an existing browser session'
   assert.equal(await get('/'), 403);
   assert.equal((await submit()).status, 403);
 });
+
+test('failed proxy withdrawal revokes the grant and holds the port until a successful retry', async t => {
+  const { routeManager } = await import('../edge/routes.mjs');
+  const { projectSpec, services } = await import('../src/runs/project.mjs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { access, mkdir, mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const stateDir = await mkdtemp(join(tmpdir(), 'sample-route-'));
+  t.after(() => rm(stateDir, { recursive: true, force: true }));
+  const images = Object.fromEntries(services.map(name => [name, name + '@sha256:' + 'a'.repeat(64)]));
+  const scenario = { ...run, env: 'demo', release: { images } };
+  const host = { env: scenario.env, domain: 'sample.example', stateDir };
+  const project = projectSpec(scenario, host);
+  const grant = join(project.directory, 'grant', 'ready');
+  await mkdir(join(project.directory, 'grant'), { recursive: true });
+  await writeFile(grant, randomUUID());
+  const labels = { ...project.labels, 'jobs.sample.edge': project.name };
+  const events = [];
+  let fail = true;
+  const routes = routeManager({
+    ...host,
+    async proxy(action) {
+      await assert.rejects(access(grant), { code: 'ENOENT' });
+      events.push(action);
+      if (fail) throw new Error('RELOAD_FAILED');
+    },
+    async docker(_, [kind, action]) {
+      if (action === 'ls') return kind;
+      if (action === 'inspect') return JSON.stringify([{ Id: kind, Config: { Labels: labels },
+        State: { Running: true }, Labels: labels }]);
+      if (kind === 'inspect') return JSON.stringify([{ State: { ExitCode: 0 } }]);
+      events.push(kind === 'network' ? 'remove bridge' : kind);
+    },
+  });
+  await assert.rejects(routes.unpublishRoute(scenario), /RELOAD_FAILED/);
+  assert.deepEqual(events, ['remove']);
+  fail = false;
+  await routes.unpublishRoute(scenario);
+  assert.deepEqual(events, ['remove', 'remove', 'stop', 'rm', 'remove bridge']);
+});

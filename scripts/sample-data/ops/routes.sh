@@ -30,10 +30,32 @@ case "$action" in
     chmod 644 "$tmp"
     mv -- "$tmp" "$route"
     ;;
-  remove) rm -f -- "$route";;
+  remove)
+    if [[ $proxy == nginx ]]; then
+      # nginx -s only sends a signal. Old workers can keep using the former
+      # upstream on existing connections until graceful shutdown completes.
+      read -r master < /run/nginx.pid
+      [[ $master =~ ^[1-9][0-9]*$ ]]
+      old_workers=$(pgrep -P "$master" -f '^nginx: worker process')
+    fi
+    rm -f -- "$route"
+    ;;
   *) exit 2;;
 esac
 if ! "${check[@]}" || ! "${reload[@]}"; then
   rm -f -- "$route"
+  exit 1
+fi
+if [[ $action == remove && $proxy == nginx ]]; then
+  for ((attempt=0; attempt<65; attempt++)); do
+    live=0
+    for pid in $old_workers; do
+      if [[ -d /proc/$pid ]]; then live=1; break; fi
+    done
+    if ((live == 0)) && pgrep -P "$master" -f '^nginx: worker process$' >/dev/null; then
+      exit 0
+    fi
+    sleep 1
+  done
   exit 1
 fi
