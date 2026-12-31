@@ -97,7 +97,17 @@ async function locked(host, actor, req, registry, runId) {
   if (run.state === 'CLEANED') return action === 'clean' || action === 'seed'
     ? result(run,run.state) : failed(run,'NOT_READY',3);
   let job = run.lifecycle;
-  if (job && job.action !== action) return failed(run,'RECOVERY_REQUIRED',5);
+  if (job && job.action !== action) {
+    // Withdrawal finished, but a last-minute edit invalidated the update.
+    // Only an explicit reset or clean may replace this intent. Keep the
+    // original generation offline and back it up before any retirement.
+    if (job.action !== 'update' || job.phase !== 'modified' || run.state !== 'RECOVERY_REQUIRED'
+        || !['reset','clean'].includes(action)) return failed(run,'RECOVERY_REQUIRED',5);
+    if (dryRun) return result(run,'recovery');
+    const target = action === 'reset' ? replacement(run,action,host,req) : undefined;
+    await save('DRAINING',job = {action,phase:'drain',target});
+  }
+  if (job?.phase === 'modified') return failed(run,'MODIFIED',3);
   if (dryRun && job) return result(run,'recovery');
   if (!job) {
     if (action === 'seed') {
@@ -132,7 +142,11 @@ async function locked(host, actor, req, registry, runId) {
     if (job.phase === 'drain') {
       if (action === 'update') {
         const review = await driver.check(run,action,job.target);
-        if (review.exitCode) throw new Error('MODIFIED');
+        if (review.exitCode === 3) {
+          await save('RECOVERY_REQUIRED',{action,phase:'modified'});
+          return result(run,'recovery',review);
+        }
+        if (review.exitCode) throw new Error('UPDATE_CHECK_FAILED');
       }
       await driver.drain(run);
       await save('DRAINING',job = {...job,phase:'backup'});

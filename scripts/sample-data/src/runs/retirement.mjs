@@ -189,6 +189,31 @@ export function projectDriver(host) {
     provision:(run,recordResources) => provision(run,{...host,recordResources}),
     /** @param {Run} run */
     async resume(run) {
+      const project = projectSpec(run,host);
+      requireOwned(isDeepStrictEqual(project.resources,run.resources));
+      requireOwned((await lstat(host.stateDir)).isDirectory());
+      try {
+        requireOwned((await lstat(join(host.stateDir,'runs'))).isDirectory());
+        requireOwned((await lstat(project.directory)).isDirectory());
+      } catch (err) {
+        if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) throw err;
+        // Intent is durable before the first mkdir. Only retry as a fresh
+        // launch if neither labels nor reserved names indicate any project.
+        const docker = (/** @type {string[]} */ args) => (host.docker ?? dockerCommand)({},args);
+        const actual = await inventory({project,docker},true);
+        requireOwned(Object.values(actual).every(list => !list.length));
+        for (const [type,suffix] of [['container','-edge'],['network','-ingress']]) {
+          requireOwned(!await docker([type,'ls',...(type === 'container' ? ['-a'] : []),
+            '--filter','name=^/?'+project.name+suffix+'$','-q']));
+        }
+        // Recheck admission against fresh measurements. Another crash
+        // between release and admission leaves the same empty intent.
+        try { releaseReservation(project); } catch (error) {
+          if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+        }
+        await provision(run,{...host,recordResources:async () => {}});
+        return;
+      }
       const cmd = await commands(run,host);
       await inventory(cmd);
       const path = join(cmd.project.directory,'catalog.json');

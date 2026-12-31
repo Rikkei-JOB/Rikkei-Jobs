@@ -6,6 +6,10 @@ import { installRegistry } from '../src/store/registry.mjs';
 import { executeRun, deliver } from '../src/runs/lifecycle.mjs';
 import { runRegistry } from '../src/runs/registry.mjs';
 import { services, projectSpec } from '../src/runs/project.mjs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { projectDriver } from '../src/runs/retirement.mjs';
+import { admit } from '../src/runs/capacity.mjs';
 import { tmpdir } from 'node:os';
 
 const actor = { subject: 'alice', permissions: ['read','manage:run'], environments: ['local'] };
@@ -114,8 +118,23 @@ test('lateEvent, failed withdrawals, backup and rebuild recovery', t => withDb(a
   failure=undefined;
   assert.equal((await call('update')).version,'v2');
   assert.equal((await read()).snapshot.version,'v2');
+  const beforeRace = await read();
+  trace.length=0;
+  host.version='v3';
+  let reviews = 0;
+  const check = host.driver.check;
+  host.driver.check = async (run,action) => action === 'update' && ++reviews > 1
+    ? {exitCode:3,conflicts:[{code:'MODIFIED'}]} : check(run,action);
+  assert.equal((await call('update')).exitCode,3);
+  assert.equal((await read()).state,'RECOVERY_REQUIRED');
+  assert.equal((await read()).generation,beforeRace.generation);
+  assert.equal((await read()).version,'v2');
+  assert.deepEqual(trace,['lock','update','withdraw']);
+  assert.equal((await call('clean',true)).exitCode,0);
+  assert.equal((await read()).lifecycle.action,'update');
   failure='retire';
   const failed = await call('clean');
+  assert.deepEqual(trace.slice(-3),['drain','backup','retire']);
   assert.equal(failed.exitCode,5);
   assert.doesNotMatch(JSON.stringify(failed),/secret/);
   failure=undefined;
@@ -128,3 +147,40 @@ test('lateEvent, failed withdrawals, backup and rebuild recovery', t => withDb(a
   assert.equal(history.rows.at(-1).phase,'complete');
   assert.ok(history.rows.some(r => r.backup?.bytes === 99 && r.generation === 1));
 }));
+
+test('resume after inventory intent with no directory or Docker writes', async t => {
+  const stateDir=await mkdtemp(join(tmpdir(),'sample-intent-'));
+  t.after(() => rm(stateDir,{recursive:true,force:true}));
+  const vector=n => ({ram:n,cpu:n,disk:n});
+  const host={stateDir,env:'local',domain:'localhost',revision:'a'.repeat(40),
+    capacity:{local:{peak:vector(1),limit:vector(10),reserve:vector(1),startupMs:1000}},
+    measure:async () => vector(10),recordResources:async () => assert.fail('already recorded')};
+  const run={runId:'12345678-1234-4321-8123-123456789abc',owner:'alice',generation:1,env:'local',state:'BUILDING',
+    release:{images:Object.fromEntries(services.map(s => [s,'example/image@sha256:'+'a'.repeat(64)]))}};
+  const project=projectSpec(run,host);
+  run.resources=project.resources;
+  admit(project,vector(10));
+  let foreign=true, launches=0, seeds=0;
+  host.docker=async (_,args) => {
+    if (args[0]==='compose') {
+      if (args.includes('config')) return JSON.stringify({
+        networks:{default:{internal:true,name:project.network}},
+        volumes:project.volumes.map(name => ({name})),
+        services:Object.fromEntries(services.map(key => [key,{image:run.release.images[key],labels:project.labels}])),
+      });
+      if (args.includes('up')) { launches++; return ''; }
+      if (args.includes('exec')) {
+        seeds++;
+        return JSON.stringify({runId:run.runId,generation:1,catalog:'a'.repeat(64)});
+      }
+      assert.fail('unexpected compose operation');
+    }
+    assert.equal(args[1],'ls');
+    return foreign && args[0]==='volume' && args.includes('name='+project.name) ? project.volumes[0] : '';
+  };
+  await assert.rejects(projectDriver(host).resume(run),/UNOWNED_PROJECT/);
+  foreign=false;
+  await projectDriver(host).resume(run);
+  assert.equal(launches,1);
+  assert.equal(seeds,1);
+});
