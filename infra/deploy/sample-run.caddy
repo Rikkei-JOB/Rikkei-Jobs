@@ -1,0 +1,9 @@
+# Import at top level on the same host.
+@HOST@ {
+    tls /etc/jobs-samples/tls/fullchain.pem /etc/jobs-samples/tls/key.pem
+    log_skip
+    request_body {
+        max_size 6MB
+    }
+    reverse_proxy 127.0.0.1:@PORT@
+}

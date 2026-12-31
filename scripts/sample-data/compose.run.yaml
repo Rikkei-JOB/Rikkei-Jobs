@@ -1,4 +1,5 @@
-# Standalone project. The edge is the only permitted ingress.
+# Standalone project. edge/routes.mjs joins the verified network only after READY.
+# The separate edge publishes a random loopback port on its own ingress bridge.
 x-owner: &owner
   jobs.sample.run: ${RUN_ID:?}
   jobs.sample.generation: ${GENERATION:?}

@@ -69,6 +69,8 @@ export function projectSpec(run, host) {
     { kind: 'project', name }, { kind: 'network', name: network }, { kind: 'directory', name: directory },
     { kind: 'database', name: name + '/jobs' }, { kind: 'log', name: join(directory, 'journal.jsonl') },
     { kind: 'reservation', name },
+    { kind: 'edge', name: name + '-edge' }, { kind: 'ingress', name: name + '-ingress' },
+    { kind: 'route', name: origin },
     ...volumes.map(name => ({ kind: 'volume', name })),
     ...services.flatMap(service => ['container', 'log'].map(kind => ({ kind, name: name + '-' + service + '-1' }))),
     ...['interview', 'learning-refresh', 'job-auto-close', 'search-warm', 'seed'].map(task => ({ kind: 'task', name: name + '/' + task })),
