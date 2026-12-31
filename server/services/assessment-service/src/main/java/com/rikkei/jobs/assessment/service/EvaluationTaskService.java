@@ -2,6 +2,7 @@ package com.rikkei.jobs.assessment.service;
 
 import com.rikkei.jobs.assessment.client.EvaluationTaskClient;
 import com.rikkei.jobs.assessment.config.ExternalUnavailableException;
+import com.rikkei.jobs.assessment.dto.request.CancelEvaluationTaskRequest;
 import com.rikkei.jobs.assessment.dto.request.CreateEvaluationRequest;
 import com.rikkei.jobs.assessment.dto.request.OpenEvaluationTaskRequest;
 import com.rikkei.jobs.assessment.dto.response.EvaluationCandidateResponse;
@@ -11,10 +12,11 @@ import com.rikkei.jobs.assessment.dto.response.EvaluationTaskListResponse.Item;
 import com.rikkei.jobs.assessment.dto.response.EvaluationTaskListResponse.Status;
 import com.rikkei.jobs.assessment.entity.Evaluation;
 import com.rikkei.jobs.assessment.entity.EvaluationContext;
-import com.rikkei.jobs.assessment.entity.EvaluationStatus;
 import com.rikkei.jobs.assessment.entity.EvaluationTemplate;
 import com.rikkei.jobs.assessment.repository.EvaluationBatchRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationBatchRepository.Batch;
+import com.rikkei.jobs.assessment.repository.EvaluationCancellationRepository;
+import com.rikkei.jobs.assessment.repository.EvaluationCancellationRepository.Cancellation;
 import com.rikkei.jobs.assessment.repository.EvaluationRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationTemplateRepository;
 import com.rikkei.jobs.common.config.exception.BadRequestException;
@@ -47,16 +49,19 @@ public class EvaluationTaskService {
     private final EvaluationRepository evaluations;
     private final EvaluationBatchRepository batches;
     private final EvaluationTemplateRepository templates;
+    private final EvaluationCancellationRepository cancellations;
 
     /** @Lazy như các service khác: test không có DB (AssessmentPingControllerTest) vẫn dựng được context. */
     public EvaluationTaskService(EvaluationTaskClient client, EvaluationService evaluationService,
                                  @Lazy EvaluationRepository evaluations, EvaluationBatchRepository batches,
-                                 @Lazy EvaluationTemplateRepository templates) {
+                                 @Lazy EvaluationTemplateRepository templates,
+                                 EvaluationCancellationRepository cancellations) {
         this.client = client;
         this.evaluationService = evaluationService;
         this.evaluations = evaluations;
         this.batches = batches;
         this.templates = templates;
+        this.cancellations = cancellations;
     }
 
     public EvaluationTaskListResponse list(
@@ -65,21 +70,18 @@ public class EvaluationTaskService {
             throw new ForbiddenException("Mentor không có quyền truy cập đánh giá phỏng vấn.");
         }
         List<Item> items = internshipTasks(batchId, mentor.getUserId(), authorization).stream()
-                .sorted(Comparator.comparing((Item item) -> item.status() == Status.SUBMITTED)
+                .sorted(Comparator.comparing((Item item) -> !item.status().open())
                         .thenComparing(Item::dueAt, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(Item::candidateName))
                 .toList();
         return new EvaluationTaskListResponse(
-                items, items.stream().filter(item -> item.status() != Status.SUBMITTED).count());
+                items, items.stream().filter(item -> item.status().open()).count());
     }
 
     /** Mở phiếu của một việc: trả phiếu đã có, hoặc tạo phiếu nháp theo mẫu của đợt / mẫu mentor chọn. */
     public EvaluationResponse open(OpenEvaluationTaskRequest request, AuthPrincipal mentor, String authorization) {
-        Item task = list(request.context(), null, mentor, authorization).items().stream()
-                .filter(item -> item.userId().equals(request.userId()) && item.batchId().equals(request.batchId()))
-                .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người cần đánh giá"));
-        if (task.evaluationId() != null) {
+        Item task = find(request.context(), request.userId(), request.batchId(), mentor, authorization);
+        if (task.evaluationId() != null && task.status() != Status.CANCELLED) {
             return evaluationService.get(task.evaluationId(), mentor);
         }
         UUID templateId = task.templateId() != null ? task.templateId() : request.templateId();
@@ -95,6 +97,19 @@ public class EvaluationTaskService {
             // Hai tab cùng mở một phiếu: tab kia vừa tạo xong, lần gọi này trả lại phiếu đó.
             return evaluationService.createForTask(draft, mentor);
         }
+    }
+
+    /** Hủy một việc TODO hoặc DRAFT; service phiếu kiểm lại phân công và trạng thái dưới khóa. */
+    public void cancel(CancelEvaluationTaskRequest request, AuthPrincipal mentor, String authorization) {
+        Item task = find(request.context(), request.userId(), request.batchId(), mentor, authorization);
+        evaluationService.cancelTask(task.userId(), batches.ensure(task.batchId()).id(), request.reason(), mentor);
+    }
+
+    private Item find(EvaluationContext context, UUID userId, String batchId, AuthPrincipal mentor, String authorization) {
+        return list(context, null, mentor, authorization).items().stream()
+                .filter(item -> item.userId().equals(userId) && item.batchId().equals(batchId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người cần đánh giá"));
     }
 
     public EvaluationCandidateResponse candidate(UUID evaluationId, AuthPrincipal mentor, String authorization) {
@@ -117,17 +132,23 @@ public class EvaluationTaskService {
         Map<String, Batch> batchByCode = batches.findAll().stream()
                 .collect(Collectors.toMap(Batch::pmCode, Function.identity()));
         var forms = evaluations.findByMentorIdAndContext(mentorId, EvaluationContext.INTERNSHIP);
+        var cancelled = cancellations.findByMentorId(mentorId);
         Set<UUID> activeTemplates = activeTemplates(EvaluationContext.INTERNSHIP);
         return rows.stream().map(row -> {
             Batch batch = batchByCode.get(row.batchId());
             Evaluation form = batch == null ? null : forms.stream()
                     .filter(e -> e.getUserId().equals(row.userId()) && batch.id().equals(e.getBatchId()))
                     .findFirst().orElse(null);
+            Cancellation cancellation = batch == null ? null : cancelled.stream()
+                    .filter(c -> c.userId().equals(row.userId()) && batch.id().equals(c.batchId()))
+                    .findFirst().orElse(null);
             return new Item(EvaluationContext.INTERNSHIP, row.userId(), name(names.get(row.userId())), row.batchId(), null,
                     row.batchName() == null ? row.batchId() : row.batchName(), row.topicName(), dueAt(row.endDate(), INTERNSHIP_DUE_DAYS),
-                    status(form), form == null ? null : form.getId(),
+                    status(form, cancellation), form == null ? null : form.getId(),
                     form != null ? form.getTemplateId()
-                            : defaultTemplate(batch == null ? null : batch.templateId(), activeTemplates));
+                            : defaultTemplate(batch == null ? null : batch.templateId(), activeTemplates),
+                    cancellation == null ? null : cancellation.reason(),
+                    cancellation == null ? null : cancellation.cancelledAt());
         }).toList();
     }
 
@@ -144,11 +165,11 @@ public class EvaluationTaskService {
         return active.size() == 1 ? active.iterator().next() : null;
     }
 
-    private static Status status(Evaluation form) {
-        if (form == null) {
-            return Status.TODO;
+    private static Status status(Evaluation form, Cancellation cancellation) {
+        if (cancellation != null) {
+            return Status.CANCELLED;
         }
-        return form.getStatus() == EvaluationStatus.SUBMITTED ? Status.SUBMITTED : Status.DRAFT;
+        return form == null ? Status.TODO : Status.valueOf(form.getStatus().name());
     }
 
     private static String name(EvaluationTaskClient.User user) {

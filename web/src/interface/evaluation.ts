@@ -1,6 +1,6 @@
 export type EvaluationContext = "INTERNSHIP" | "INTERVIEW";
 
-export type EvaluationTaskStatus = "TODO" | "DRAFT" | "SUBMITTED";
+export type EvaluationTaskStatus = "TODO" | "DRAFT" | "SUBMITTED" | "CANCELLED";
 
 /** Một người mentor cần đánh giá (DG-04): thực tập sinh của một đợt hoặc ứng viên của một vòng phỏng vấn. */
 export interface EvaluationTask {
@@ -16,6 +16,9 @@ export interface EvaluationTask {
   evaluationId: string | null;
   /** null: mentor phải tự chọn mẫu phiếu khi bắt đầu. */
   templateId: string | null;
+  /** Chỉ có khi status là CANCELLED. */
+  cancelReason: string | null;
+  cancelledAt: string | null;
 }
 
 export interface EvaluationTaskList {
@@ -56,7 +59,7 @@ export interface EvaluationDraft {
 /** Phiếu đánh giá đầy đủ tiêu chí, dùng cho màn nhập phiếu (DG-01). */
 export interface Evaluation extends EvaluationDraft {
   id: string;
-  status: "DRAFT" | "SUBMITTED";
+  status: "DRAFT" | "SUBMITTED" | "CANCELLED";
   criteria: { criterionId: string; skillCode: string; description: string; weight: number }[];
 }
 

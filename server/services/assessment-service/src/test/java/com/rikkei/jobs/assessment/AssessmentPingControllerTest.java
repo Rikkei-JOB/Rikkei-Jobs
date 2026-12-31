@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rikkei.jobs.assessment.repository.EvaluationBatchRepository;
+import com.rikkei.jobs.assessment.repository.EvaluationCancellationRepository;
 import com.rikkei.jobs.assessment.repository.EvaluationLinkRepository;
 import com.rikkei.jobs.assessment.service.EvaluationLinkService;
 import com.rikkei.jobs.common.config.security.jwt.JwtProperties;
@@ -28,6 +29,7 @@ class AssessmentPingControllerTest {
     @Autowired MockMvc mvc;
     @Autowired JwtUtils jwt;
     @MockBean EvaluationBatchRepository evaluationBatches;
+    @MockBean EvaluationCancellationRepository evaluationCancellations;
     @MockBean EvaluationLinkRepository evaluationLinks;
     @MockBean EvaluationLinkService evaluationLinkService;
 
