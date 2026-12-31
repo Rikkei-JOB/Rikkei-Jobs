@@ -224,17 +224,18 @@ class StaffJobReviewApiTest extends CompanyApiTestSupport {
                 .andExpect(status().isNotFound());
         mvc.perform(get("/staff/jobs")).andExpect(status().isUnauthorized());
         mvc.perform(get("/staff/jobs").header("Authorization", "Bearer " + token(Role.HR))).andExpect(status().isForbidden());
-        // Quản trị (ADMIN) vẫn XEM được hàng chờ / chi tiết JD (ma trận quyền NT-01).
+        // Quản trị (ADMIN) KHÔNG truy cập /staff/jobs/** nữa — kể cả xem: mọi endpoint trả 403.
         String adminAuth = "Bearer " + token(Role.ADMIN);
-        mvc.perform(get("/staff/jobs/summary").header("Authorization", adminAuth)).andExpect(status().isOk());
-        mvc.perform(get("/staff/jobs/" + pending.getId()).header("Authorization", adminAuth)).andExpect(status().isOk());
+        mvc.perform(get("/staff/jobs").header("Authorization", adminAuth)).andExpect(status().isForbidden());
+        mvc.perform(get("/staff/jobs/summary").header("Authorization", adminAuth)).andExpect(status().isForbidden());
+        mvc.perform(get("/staff/jobs/" + pending.getId()).header("Authorization", adminAuth)).andExpect(status().isForbidden());
         mvc.perform(post("/staff/jobs/" + pending.getId() + "/approve").header("Authorization", "Bearer " + token(Role.CANDIDATE)))
                 .andExpect(status().isForbidden());
         Job approved = jobs.findAll().stream().filter(j -> j.getStatus() == JobStatus.APPROVED).findFirst().orElseThrow();
         mvc.perform(post("/staff/jobs/" + approved.getId() + "/close").header("Authorization", "Bearer " + token(Role.HR))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Vi phạm\"}"))
                 .andExpect(status().isForbidden());
-        // Nhưng ADMIN KHÔNG duyệt / trả lại / đóng JD được nữa: cả ba thao tác trả 403.
+        // ADMIN cũng không duyệt / trả lại / đóng JD được: cả ba thao tác trả 403.
         mvc.perform(post("/staff/jobs/" + pending.getId() + "/approve").header("Authorization", adminAuth))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/staff/jobs/" + pending.getId() + "/reject").header("Authorization", adminAuth)

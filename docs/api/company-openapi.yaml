@@ -8,7 +8,7 @@ servers:
     description: Qua gateway (gateway bỏ /api/v1, company-service phục vụ /staff/companies/..., /staff/jobs/..., /companies/..., /jobs/... và /public/...)
 tags:
   - name: staff
-    description: Cán bộ tuyển dụng (role STAFF). /staff/companies/** chỉ STAFF; ADMIN chỉ dùng được /staff/jobs/** (xem tag staff-job).
+    description: Cán bộ tuyển dụng (role STAFF). /staff/companies/** và /staff/jobs/** đều chỉ STAFF; ADMIN không truy cập cả hai nhóm (403).
   - name: company
     description: HR quản lý công ty của chính mình (role HR)
   - name: job
@@ -16,7 +16,7 @@ tags:
   - name: public-job
     description: 'Trang việc làm công khai (UI-01), không cần đăng nhập, ở /public/**. Một JD hiện với ứng viên khi và chỉ khi status = APPROVED, deadline >= hôm nay theo Asia/Ho_Chi_Minh (hoặc không ghi hạn nộp) và công ty ACTIVE - quy tắc viết một chỗ ở PublicJobSpecifications.visible. Điểm khớp (matchScore, sort=match) chưa làm.'
   - name: staff-job
-    description: Cán bộ duyệt / trả lại / đóng JD (role STAFF hoặc ADMIN; hàng chờ và duyệt / trả lại của UI-01, đóng JD của DN-07). Mỗi thao tác ghi reviewedBy/At và một dòng lịch sử company_actions trong cùng transaction (phần DN-07). JD nháp không hiện với cán bộ - không có trong danh sách / summary và xem chi tiết trả 404, nhưng duyệt / trả lại / đóng một JD nháp trả 409 INVALID_JOB_STATUS (JD có thật, chỉ sai trạng thái).
+    description: Cán bộ duyệt / trả lại / đóng JD (chỉ role STAFF; ADMIN không truy cập, kể cả xem; hàng chờ và duyệt / trả lại của UI-01, đóng JD của DN-07). Mỗi thao tác ghi reviewedBy/At và một dòng lịch sử company_actions trong cùng transaction (phần DN-07). JD nháp không hiện với cán bộ - không có trong danh sách / summary và xem chi tiết trả 404, nhưng duyệt / trả lại / đóng một JD nháp trả 409 INVALID_JOB_STATUS (JD có thật, chỉ sai trạng thái).
   - name: match
     description: Điểm khớp ứng viên với JD theo kỹ năng (DN-06). CANDIDATE xem của mình, HR/STAFF xem của ứng viên. Công thức ở docs/matching.md.
   - name: internal
@@ -388,7 +388,7 @@ paths:
       tags: [staff-job]
       summary: Cán bộ xem hàng chờ / danh sách JD (UI-01)
       description: |
-        Vai trò STAFF hoặc ADMIN. Không bao giờ có JD nháp. status tuỳ chọn (bỏ trống = mọi trạng thái trừ DRAFT, dùng cho tab "JD của công ty"
+        Vai trò chỉ STAFF (ADMIN không truy cập). Không bao giờ có JD nháp. status tuỳ chọn (bỏ trống = mọi trạng thái trừ DRAFT, dùng cho tab "JD của công ty"
         của DN-07); status=DRAFT trả 400 "Cán bộ không xem được JD nháp.". q tìm theo tiêu đề, vị trí hoặc tên công ty (không phân biệt hoa thường).
         companyId tuỳ chọn. Sắp: status = PENDING theo updatedAt tăng dần (gửi sớm nhất trước, hàng chờ), còn lại updatedAt giảm dần, rồi id.
         Mọi công ty, kể cả công ty bị khoá (companyStatus cho biết). page từ 1, size tối đa 100.
@@ -416,7 +416,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '403':
-          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          description: FORBIDDEN (không phải STAFF; ADMIN cũng bị từ chối) hoặc MUST_CHANGE_PASSWORD
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -424,7 +424,7 @@ paths:
     get:
       tags: [staff-job]
       summary: Cán bộ xem số JD theo trạng thái (UI-01)
-      description: Vai trò STAFF hoặc ADMIN. Số JD toàn hệ thống theo trạng thái, đủ 4 khoá PENDING, APPROVED, REJECTED, CLOSED (không tính DRAFT); màn Duyệt JD lấy số trên tab từ đây.
+      description: Vai trò chỉ STAFF (ADMIN không truy cập). Số JD toàn hệ thống theo trạng thái, đủ 4 khoá PENDING, APPROVED, REJECTED, CLOSED (không tính DRAFT); màn Duyệt JD lấy số trên tab từ đây.
       security: [{ bearerAuth: [] }]
       responses:
         '200':
@@ -438,7 +438,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '403':
-          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          description: FORBIDDEN (không phải STAFF; ADMIN cũng bị từ chối) hoặc MUST_CHANGE_PASSWORD
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -447,7 +447,7 @@ paths:
       tags: [staff-job]
       summary: Cán bộ xem chi tiết JD (UI-01)
       description: |
-        Vai trò STAFF hoặc ADMIN. Mọi trạng thái trừ DRAFT, mọi công ty (kể cả công ty bị khoá - company.status = LOCKED là nguồn của nhãn
+        Vai trò chỉ STAFF (ADMIN không truy cập). Mọi trạng thái trừ DRAFT, mọi công ty (kể cả công ty bị khoá - company.status = LOCKED là nguồn của nhãn
         "Công ty đang bị khoá" trên giao diện). reviewedBy là userId của cán bộ xử lý gần nhất (duyệt, trả lại hoặc đóng), null khi chưa ai xử lý;
         tên cán bộ xem ở GET /staff/companies/{id}/history.
       security: [{ bearerAuth: [] }]
@@ -470,7 +470,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '403':
-          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          description: FORBIDDEN (không phải STAFF; ADMIN cũng bị từ chối) hoặc MUST_CHANGE_PASSWORD
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -484,7 +484,7 @@ paths:
       tags: [staff-job]
       summary: Cán bộ duyệt JD (UI-01, lịch sử của DN-07)
       description: |
-        Vai trò STAFF hoặc ADMIN. Không có body. Chỉ PENDING → APPROVED; xoá rejectReason, ghi reviewedBy = cán bộ, reviewedAt = bây giờ, và một
+        Vai trò chỉ STAFF (ADMIN không truy cập). Không có body. Chỉ PENDING → APPROVED; xoá rejectReason, ghi reviewedBy = cán bộ, reviewedAt = bây giờ, và một
         dòng lịch sử công ty APPROVE_JD (reason null, phần DN-07 thêm vào). Hạn nộp trước hôm nay (Asia/Ho_Chi_Minh) → 409 JOB_EXPIRED. JD của
         công ty bị khoá vẫn duyệt được nhưng chỉ hiện ở trang việc làm khi công ty được mở khoá. Lỗi trạng thái không ghi lịch sử.
       security: [{ bearerAuth: [] }]
@@ -507,7 +507,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '403':
-          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          description: FORBIDDEN (không phải STAFF; ADMIN cũng bị từ chối) hoặc MUST_CHANGE_PASSWORD
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -525,7 +525,7 @@ paths:
     post:
       tags: [staff-job]
       summary: Cán bộ trả lại JD (UI-01, lịch sử của DN-07)
-      description: Vai trò STAFF hoặc ADMIN. Chỉ PENDING → REJECTED. Lý do bắt buộc (cắt khoảng trắng, 1-1000 ký tự), lưu vào rejectReason (HR thấy trên form DN-02 và gửi duyệt lại được) và lịch sử REJECT_JD (DN-07).
+      description: Vai trò chỉ STAFF (ADMIN không truy cập). Chỉ PENDING → REJECTED. Lý do bắt buộc (cắt khoảng trắng, 1-1000 ký tự), lưu vào rejectReason (HR thấy trên form DN-02 và gửi duyệt lại được) và lịch sử REJECT_JD (DN-07).
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -552,7 +552,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '403':
-          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          description: FORBIDDEN (không phải STAFF; ADMIN cũng bị từ chối) hoặc MUST_CHANGE_PASSWORD
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -571,7 +571,7 @@ paths:
       tags: [staff-job]
       summary: Cán bộ đóng JD đang tuyển (DN-07)
       description: |
-        Vai trò STAFF hoặc ADMIN. Chỉ APPROVED → CLOSED (đóng do vi phạm). Lý do bắt buộc như trả lại, chỉ ghi vào lịch sử CLOSE_JD;
+        Vai trò chỉ STAFF (ADMIN không truy cập). Chỉ APPROVED → CLOSED (đóng do vi phạm). Lý do bắt buộc như trả lại, chỉ ghi vào lịch sử CLOSE_JD;
         rejectReason không đổi. Thao tác này ghi đè reviewedBy/reviewedAt bằng người đóng và thời điểm đóng - người duyệt trước đó chỉ còn
         trong lịch sử công ty. CLOSED là trạng thái cuối: HR không sửa và không gửi duyệt lại JD này được (DN-02).
       security: [{ bearerAuth: [] }]
@@ -599,7 +599,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '403':
-          description: FORBIDDEN (không phải STAFF/ADMIN) hoặc MUST_CHANGE_PASSWORD
+          description: FORBIDDEN (không phải STAFF; ADMIN cũng bị từ chối) hoặc MUST_CHANGE_PASSWORD
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

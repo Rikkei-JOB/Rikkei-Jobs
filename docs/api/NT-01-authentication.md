@@ -48,7 +48,7 @@ Quyền kiểm ở **API**, không chỉ ẩn trên giao diện. Mỗi vai trò 
 | Đồng ý / rút đồng ý công khai | Có | – | – | – | – |
 | Duyệt hồ sơ, sửa phần tự khai | – | – | – | Có | Có |
 | Đăng, sửa JD | – | Của mình | – | Có | Có |
-| Duyệt JD | – | – | – | Có | Có |
+| Duyệt JD | – | – | – | Có | – |
 | Tìm ứng viên đã công khai | – | Có | – | Có | Có |
 | Ứng tuyển, rút ứng tuyển | Có | – | – | – | – |
 | Phỏng vấn, offer | – | JD của mình | Ghi kết quả vòng được mời | Xem, hỗ trợ | Xem |
