@@ -1,3 +1,4 @@
+import { registryInstalled } from '../store/registry.mjs';
 import { protect } from './learning-store.mjs';
 
 /** @import { Adapters } from '../engine/verify.mjs' */
@@ -222,7 +223,7 @@ export async function externalLinks(ctx, items) {
   const { client, env, scopeId, generation, entries } = ctx;
   const links = new Map();
   const scope = [env, scopeId, generation];
-  if (entries.size) {
+  if (entries.size || await registryInstalled(client)) {
     const { rows } = await client.query(`SELECT DISTINCT real_id FROM sample_data.entries
       WHERE env=$1 AND (scope_id<>$2 OR generation<>$3)`, scope);
     const outside = new Set(rows.map(r => r.real_id));

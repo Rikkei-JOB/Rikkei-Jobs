@@ -209,6 +209,13 @@ test('all contract scenarios are dependency-closed on both sizes', async () => {
     const manifest = buildManifest({ group: 'all', size }, { seed: 'sample', version: 'v1', anchor: '2026-12-31' });
     for (const id of Object.keys(flows)) {
       const m = scenario(id, manifest);
+      if (id === 'NT-02') {
+        const actor = m.items.find(i => i.key === 'demo/hr/0001');
+        const target = m.items.find(i => i.key === 'testing/job/0001');
+        assert.ok(actor?.data.companyId && target?.data.companyId, size);
+        assert.notEqual(actor.data.companyId, target.data.companyId);
+        assert.equal(target.data.status, 'APPROVED');
+      }
       assert.ok(m.items.every(i => i.kind !== 'admin'));
       assert.ok(m.items.some(i => i.kind === 'staff'));
       assert.ok(m.items.length < manifest.items.length);
@@ -292,4 +299,27 @@ test('Campus grades, new enrollments and other generations are never adopted', a
   assert.ok((await links()).has(course.key));
   snapshot.rows = [];
   assert.ok((await links()).has(user.key));
+});
+
+test('an empty initial scope refuses ownership by another scope or generation', async () => {
+  const { withDb } = await import('../support/db.mjs');
+  const { installRegistry, saveDataset, record, listEntries } = await import('../../src/store/registry.mjs');
+  const { externalLinks } = await import('../../src/domain/references.mjs');
+  await withDb(async client => {
+    const scope = { env: 'local', scopeId: 'shared', generation: 1 };
+    const item = { key: 'demo/job/0001', kind: 'job', data: { id: randomUUID() }, group: 'demo', dependsOn: [] };
+    const check = async current => externalLinks({
+      ...current, client, entries: new Map((await listEntries(client, current)).map(row => [row.key, row])),
+    }, [item]);
+    assert.equal((await check(scope)).size, 0);
+    await installRegistry(client);
+    assert.equal((await check(scope)).size, 0);
+    await saveDataset(client, { ...scope, version: 'v1', seed: 'sample', anchor: '2026-12-31', size: 'compact', state: 'READY' });
+    await record(client, { ...scope, ...item, version: 'v1', realId: item.data.id, fingerprint: 'initial' });
+    for (const current of [{ ...scope, scopeId: randomUUID() }, { ...scope, generation: 2 }]) {
+      assert.deepEqual(await listEntries(client, current), []);
+      assert.equal((await check(current)).get(item.key)?.channel, 'runs');
+    }
+    assert.equal((await check({ ...scope, env: 'demo' })).size, 0);
+  });
 });

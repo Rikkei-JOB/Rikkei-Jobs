@@ -11,7 +11,7 @@ Cột cuối chỉ tới bài kiểm tra trong [suite live](../../scripts/sample
 | Mã | Vai trò và bước | Kết quả | Kiểm tra |
 |---|---|---|---|
 | NT-01 | UV, MT, CB, HR, QT đăng nhập rồi mở trang chính | Mỗi người vào đúng không gian | shared |
-| NT-02 | HR gọi trang cán bộ và tìm theo JD công ty khác | Bị chặn, không lộ ứng viên | company |
+| NT-02 | HR demo/hr/0001 gọi trang cán bộ và tìm theo JD testing/job/0001 của công ty khác | Bị chặn, không lộ ứng viên | company |
 | NT-05 | UV vào LMS hai lần, so ID | Một người dùng | identity |
 | NT-08 | HR xuất Excel danh sách ứng viên | Không lộ liên hệ | Thủ công |
 | NT-11 | Mỗi vai trò mở điều hướng và kiểm tra giao diện | Đúng mục theo quyền | Thủ công |

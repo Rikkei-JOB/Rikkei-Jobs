@@ -22,7 +22,7 @@ export async function installRegistry(client) {
 }
 
 /** @param {SqlClient} client */
-async function installed(client) {
+export async function registryInstalled(client) {
   const { rows } = await client.query("SELECT to_regnamespace('sample_data') IS NOT NULL AS present");
   return rows[0].present;
 }
@@ -53,7 +53,7 @@ export async function saveDataset(client, dataset) {
 
 /** @param {SqlClient} client @param {Scope} scope @returns {Promise<Dataset | null>} */
 export async function readDataset(client, scope) {
-  if (!await installed(client)) return null;
+  if (!await registryInstalled(client)) return null;
   // pg decodes a date as a local Date by default. Keep the civil date intact.
   const { rows } = await client.query(`
     SELECT env, scope_id AS "scopeId", generation, version, seed,
@@ -68,7 +68,7 @@ export async function readDataset(client, scope) {
 
 /** @param {SqlClient} client @param {Scope} scope @returns {Promise<OwnedEntry[]>} */
 export async function listEntries(client, scope) {
-  if (!await installed(client)) return [];
+  if (!await registryInstalled(client)) return [];
   // Before the first seed commits, the planner has no cardinality statistics.
   // Read both sets in one snapshot, without a nested scan of all edges per key.
   const { rows } = await client.query(`

@@ -17,7 +17,7 @@ const ai = ['demo/cv/0002', 'demo/job/0002'];
 // in data.readOnlyRefs, never as writable items or cloned admin accounts.
 /** @type {Record<string, string[]>} */
 export const flows = {
-  'NT-01': [cv, mentor, hr], 'NT-02': [cv, mentor, hr], 'NT-05': [cv],
+  'NT-01': [cv, mentor, hr], 'NT-02': [cv, mentor, hr, 'testing/job/0001'], 'NT-05': [cv],
   'NT-08': [cv, mentor, hr], 'NT-11': [cv, mentor, hr], 'NT-12': [hr], 'NT-16': board,
   'HS-01': [cv], 'HS-02': [...learning, 'demo/course/0002'], 'HS-03': [cv], 'HS-04': [cv], 'HS-05': board,
   'DN-01': ['testing/hr/0002'], 'DN-02': board, 'DN-03': board,
