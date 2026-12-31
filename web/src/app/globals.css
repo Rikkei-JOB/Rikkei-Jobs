@@ -196,6 +196,12 @@ body:has(.candidate-brand) {
     border-bottom: 1px solid #FECDD3;
   }
 
+  .auth-theme main:has(> .login-page) {
+    background: var(--surface);
+    border-color: var(--surface-border);
+    min-height: calc(100svh - 4rem);
+  }
+
   .ptit-hero-dots {
     background-image: radial-gradient(rgba(180, 35, 45, 0.14) 1.25px, transparent 1.25px);
     background-size: 18px 18px;

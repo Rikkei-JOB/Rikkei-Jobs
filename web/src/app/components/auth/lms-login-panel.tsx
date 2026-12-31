@@ -25,11 +25,11 @@ export function LmsLoginPanel() {
   const [portalError, setPortalError] = React.useState(false)
   if (env.lmsPortal) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-6">
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Đăng nhập bằng tài khoản Campus LMS do Rikkei Jobs cấp. Sau khi xác thực, bạn sẽ tự động quay lại đây.
+          Dành cho sinh viên, ứng viên, mentor và cán bộ.
         </p>
-        <Button type="button" size="lg" className="w-full" onClick={() => {
+        <Button type="button" size="lg" className="min-h-12 w-full rounded-lg" onClick={() => {
           try { startPortal() } catch { setPortalError(true) }
         }}>
           <GraduationCap aria-hidden="true" />
@@ -41,14 +41,14 @@ export function LmsLoginPanel() {
   }
   const hasLms = Boolean(env.lmsLoginUrl)
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <p className="text-sm leading-relaxed text-muted-foreground">
         {env.lmsMockProtected
           ? "Nhập mật khẩu được cấp rồi chọn tài khoản để tiếp tục."
-          : "Dành cho sinh viên, ứng viên, thực tập sinh IOC, Mentor và cán bộ. Xác thực một cửa bằng tài khoản LMS, không cần tạo mật khẩu mới."}
+          : "Dành cho sinh viên, ứng viên, mentor và cán bộ."}
       </p>
       {hasLms || !env.lmsMockEnabled ? (
-        <Button type="button" size="lg" className="w-full" disabled={!hasLms} onClick={() => window.location.assign(env.lmsLoginUrl)}>
+        <Button type="button" size="lg" className="min-h-12 w-full rounded-lg" disabled={!hasLms} onClick={() => window.location.assign(env.lmsLoginUrl)}>
           <GraduationCap aria-hidden="true" />
           Đăng nhập bằng LMS
         </Button>
