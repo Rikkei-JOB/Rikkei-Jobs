@@ -52,9 +52,10 @@ async function foreignKeys(client, table) {
  * @param {SqlClient} client
  * @param {Entry} entry
  * @param {Map<string, Rule>} rules Trusted adapter metadata keyed by kind.
+ * @param {Map<string, ForeignKey[]>} [metadata] Fresh per inspection under the same locks or read snapshot.
  * @returns {Promise<Edge[]>}
  */
-export async function references(client, entry, rules) {
+export async function references(client, entry, rules, metadata = new Map()) {
   const rule = rules.get(entry.kind);
   if (!rule || rule.table === undefined || channels.some(name => typeof rule[name] !== 'function')) {
     throw new Error('MISSING_REFERENCE_RULE');
@@ -65,7 +66,10 @@ export async function references(client, entry, rules) {
   if (rule.table !== null) {
     const target = rule.table;
     const id = quote(target.id);
-    for (const fk of await foreignKeys(client, target)) {
+    const name = qualified(target);
+    const keys = metadata.get(name) ?? await foreignKeys(client, target);
+    metadata.set(name, keys);
+    for (const fk of keys) {
       const sources = [...rules].filter(([, source]) =>
         source.table?.schema === fk.schema && source.table.name === fk.name);
       // An unknown or ambiguous source cannot be claimed by matching an ID.

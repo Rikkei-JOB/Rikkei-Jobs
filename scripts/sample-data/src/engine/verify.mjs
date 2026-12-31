@@ -1,5 +1,7 @@
 import { listEntries, safeErrorCode } from '../store/registry.mjs';
 import { references } from '../store/references.mjs';
+import { audited, auditSchema, auditRules, externalLinks } from '../domain/references.mjs';
+import { quotas, groups } from '../quotas.mjs';
 import { plan } from './plan.mjs';
 
 /** @import { Context, Entry, Finding, Item, Manifest, Metrics, Operation, Report, Request } from '../types.mjs' */
@@ -48,28 +50,61 @@ export async function refreshEntries(ctx) {
 /** @param {Request} req @param {Item} item */
 const selected = (req, item) => req.group === 'all' || item.group === 'shared' || item.group === req.group;
 
+// The same order applies to every subsequence on recovery. Keep the original
+// order for other integrations and whenever a dependency crosses backwards.
+const assets = ['companyLogo', 'profileImage', 'profilePdf', 'snapshot'];
+/** @param {Operation[]} ops @param {Adapters} adapters */
+export function orderSeed(ops, adapters) {
+  const ranks = new Map();
+  for (const { item, action } of ops) {
+    if (action !== 'create' && action !== 'preserve') return ops;
+    const adapter = adapterFor(adapters, item.kind);
+    const rank = assets.indexOf(item.kind) + 1;
+    if (adapter.external && !(adapter.fileOnly && rank) || rank && !adapter.fileOnly ||
+        item.dependsOn.some(key => ranks.get(key) > rank)) return ops;
+    ranks.set(item.key, rank);
+  }
+  return ops.toSorted((a, b) => ranks.get(a.item.key) - ranks.get(b.item.key));
+}
+
 /** @param {InspectionContext} ctx @param {Request} req @param {Manifest} manifest
  * @param {Adapters} adapters @param {Map<string, GuardRule>} rules */
 export async function inspect(ctx, req, manifest, adapters, rules) {
+  if (audited.has(adapters)) {
+    auditRules(adapters);
+    await auditSchema(ctx.client);
+  }
   const entries = await refreshEntries(ctx);
   /** @type {Map<string, Item>} */
   const all = new Map(ctx.entries);
   for (const item of manifest.items) all.set(item.key, item);
   /** @type {Map<string, Observation>} */
   const observed = new Map();
+  const metadata = new Map();
+  const outside = audited.has(adapters) ? await externalLinks(ctx, [...all.values()]) : new Map();
   for (const [key, item] of all) {
     if (!rules.has(item.kind)) throw new Error('MISSING_ADAPTER');
     const entry = ctx.entries.get(key);
     const seen = await adapterFor(adapters, item.kind).inspect(ctx, item);
+    if (outside.has(key)) seen.references.push(outside.get(key));
     if (entry && Array.isArray(seen?.references)) {
-      const edges = await references(ctx.client, entry, rules);
+      const edges = await references(ctx.client, entry, rules, metadata);
       observed.set(key, { ...seen, references: [...seen.references, ...edges] });
     } else {
       observed.set(key, seen);
     }
   }
+  const result = plan(req, manifest, entries, observed);
+  // Subset adapter fixtures exercise individual domains. Only a complete
+  // shared configuration can be published by the catalog writer.
+  if (req.action === 'verify' && req.scope === 'shared' && req.group === 'all' &&
+      audited.has(adapters) && Object.keys(quotas[manifest.size]).every(k => manifest.items.some(i => i.kind === k)) &&
+      !result.conflicts.length) {
+    result.conflicts.push(...await checkShared({ ...ctx, manifest }));
+  }
+  if (req.action === 'seed') result.orderedOps = orderSeed(result.orderedOps, adapters);
   return {
-    plan: plan(req, manifest, entries, observed), observed,
+    plan: result, observed,
     entries: entries.filter(item => selected(req, item)),
     targets: manifest.items.filter(item => selected(req, item)),
   };
@@ -164,4 +199,38 @@ export function measurements(report, state, today) {
     }
   }
   report.counts = counts;
+}
+
+/** Read inside the executor's existing snapshot, never issue tickets or export documents.
+ * @param {InspectionContext & {manifest: Manifest}} ctx @returns {Promise<Finding[]>} */
+export async function checkShared({ client, manifest, entries }) {
+  const expected = quotas[manifest.size];
+  const invalid = [{ code: 'INCOMPLETE_CATALOG' }];
+  const counts = new Map();
+  for (const item of manifest.items) {
+    const entry = entries.get(item.key);
+    if (!entry || entry.kind !== item.kind || entry.group !== item.group || entry.version !== manifest.version ||
+        entry.realId !== item.data.id || entry.dependsOn.length !== item.dependsOn.length ||
+        item.dependsOn.some((dep, i) => dep !== entry.dependsOn[i] || !entries.has(dep))) return invalid;
+    const bucket = item.group + '/' + item.kind;
+    counts.set(bucket, (counts.get(bucket) ?? 0) + 1);
+  }
+  if (entries.size !== manifest.items.length || counts.get('shared/staff') !== 1) return invalid;
+  for (const [kind, quota] of Object.entries({ ...expected, profile: expected.candidate, cv: expected.candidate,
+    profilePdf: expected.candidate, profileImage: expected.candidate, snapshot: expected.application })) {
+    if (quota.some((n, i) => counts.get(groups[i] + '/' + kind) !== n)) return invalid;
+  }
+  const apps = manifest.items.filter(i => i.kind === 'application').map(i => i.data.id);
+  const { rows: [stats] } = await client.query(`SELECT
+    count(DISTINCT a.status)::int AS stages,
+    count(DISTINCT o.status)::int AS offers,
+    count(DISTINCT date_trunc('month',a.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh'))::int AS months,
+    bool_or(s.status='SCHEDULED' AND t.start_at > $2::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AS scheduled
+    FROM recruitment.applications a LEFT JOIN recruitment.offers o ON o.application_id=a.id
+    LEFT JOIN recruitment.interview_rounds r ON r.application_id=a.id
+    LEFT JOIN recruitment.interview_schedules s ON s.round_id=r.id
+    LEFT JOIN recruitment.interview_slots t ON t.id=s.slot_id
+    WHERE a.id=ANY($1::uuid[])`, [apps, manifest.anchor]);
+  return stats.stages === 7 && stats.offers === 5 && stats.months === 12 && stats.scheduled
+    ? [] : [{ code: 'INCOMPLETE_HISTORY' }];
 }

@@ -69,20 +69,30 @@ export async function readDataset(client, scope) {
 /** @param {SqlClient} client @param {Scope} scope @returns {Promise<OwnedEntry[]>} */
 export async function listEntries(client, scope) {
   if (!await installed(client)) return [];
+  // Before the first seed commits, the planner has no cardinality statistics.
+  // Read both sets in one snapshot, without a nested scan of all edges per key.
   const { rows } = await client.query(`
-    SELECT env, scope_id AS "scopeId", generation, key, kind, group_name AS "group",
-           real_id AS "realId", fingerprint, version, file,
-           ARRAY(SELECT depends_on FROM sample_data.edges d
-                   WHERE d.env=e.env AND d.scope_id=e.scope_id AND d.generation=e.generation
-                     AND d.key=e.key ORDER BY ordinal) AS "dependsOn"
-      FROM sample_data.entries e WHERE env=$1 AND scope_id=$2 AND generation=$3
-     ORDER BY key COLLATE "C"`, scopeValues(scope));
+    SELECT * FROM (
+      SELECT env, scope_id AS "scopeId", generation, key, kind, group_name AS "group",
+             real_id AS "realId", fingerprint, version, file, NULL::text[] AS "dependsOn"
+        FROM sample_data.entries WHERE env=$1 AND scope_id=$2 AND generation=$3
+      UNION ALL
+      SELECT NULL, NULL, NULL, key, NULL, NULL, NULL, NULL, NULL, NULL, array_agg(depends_on ORDER BY ordinal)
+        FROM sample_data.edges WHERE env=$1 AND scope_id=$2 AND generation=$3 GROUP BY key
+    ) scoped ORDER BY key COLLATE "C", kind NULLS LAST`, scopeValues(scope));
+  const entries = [];
   for (const row of rows) {
+    if (row.kind === null) {
+      const owner = entries.at(-1);
+      if (owner?.key !== row.key) throw new Error('MISSING_OWNER');
+      owner.dependsOn = row.dependsOn;
+      continue;
+    }
     if (row.file === null) delete row.file;
     // Never copy business rows or credentials into the ownership ledger.
-    row.data = {};
+    entries.push({ ...row, data: {}, dependsOn: [] });
   }
-  return rows;
+  return entries;
 }
 
 /**
