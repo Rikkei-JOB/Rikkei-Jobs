@@ -12,7 +12,7 @@
 
 ## 1. Mục tiêu
 
-- **Cán bộ (`STAFF`, và `ADMIN` với phần JD)** kiểm soát JD trước khi ứng viên thấy: hàng chờ, duyệt, trả lại (bắt buộc lý do), đóng JD đang tuyển (bắt buộc lý do).
+- **Cán bộ (`STAFF`)** kiểm soát JD trước khi ứng viên thấy: hàng chờ, duyệt, trả lại (bắt buộc lý do), đóng JD đang tuyển (bắt buộc lý do). Quản trị (`ADMIN`) **không** truy cập màn này (xem mục 4.4).
 - **Khoá / mở khoá công ty** vi phạm: HR của công ty bị khoá không đăng nhập được (kể cả token đang còn hạn), JD của công ty biến khỏi trang việc làm; mở khoá là mọi thứ trở lại.
 - **Lịch sử thao tác** của cán bộ trên từng công ty: người làm, thời điểm, hành động, JD, lý do.
 - **Job hằng ngày** tự đóng JD đang tuyển đã quá hạn nộp.
@@ -24,7 +24,7 @@ Trong lúc làm DN-07, task **UI-01** đã merge vào `test` phần trùng phạ
 | Phần | Thuộc về |
 | --- | --- |
 | Trang việc làm công khai `GET /public/jobs`, `GET /public/jobs/{id}`, `GET /public/companies[/{id}]`, quy tắc "ứng viên thấy JD nào"; trang web `/jobs`, `/jobs/{jobId}`, `/companies`, `/companies/{companyId}` | **UI-01** |
-| Hàng chờ và màn duyệt của cán bộ: `GET /staff/jobs`, `GET /staff/jobs/summary`, `GET /staff/jobs/{id}`, `POST /staff/jobs/{id}/approve` và `/reject` (`STAFF_OR_ADMIN`); trang `/staff/jobs`, `/staff/jobs/[id]` | **UI-01** |
+| Hàng chờ và màn duyệt của cán bộ: `GET /staff/jobs`, `GET /staff/jobs/summary`, `GET /staff/jobs/{id}`, `POST /staff/jobs/{id}/approve` và `/reject` (UI-01 ban đầu là `STAFF_OR_ADMIN`, nay **chỉ `STAFF`** — xem mục 4.4); trang `/staff/jobs`, `/staff/jobs/[id]` | **UI-01** |
 | `POST /staff/jobs/{id}/close` kèm lý do + nút "Đóng JD" trên màn duyệt | **DN-07** |
 | Ghi `company_actions` (`APPROVE_JD`, `REJECT_JD`, `CLOSE_JD`) cho mọi thao tác JD của cán bộ | **DN-07** |
 | Mã lỗi `JOB_EXPIRED`, `ReasonRules` (lý do bắt buộc, trim, 1–1000 ký tự) | **DN-07** |
@@ -97,19 +97,19 @@ Qua gateway `http://localhost:8080/api/v1` (route `company` thêm `/api/v1/staff
 | `GET /public/jobs/{id}` (UI-01) | công khai | 200 `PublicJobDetail` | 404 `NOT_FOUND` (mọi trường hợp không hiện) |
 | `GET /public/companies`, `GET /public/companies/{id}` (UI-01) | công khai | 200 `PublicCompanyItem[]` / `PublicCompanyDetail` | 404 (không có hoặc công ty bị khoá) |
 | `GET /jobs/{id}` | `HR` | 200 `JobResponse` (chi tiết JD của công ty mình, DN-02) | 404 |
-| `GET /staff/jobs?status=&q=&companyId=&page=&size=` (UI-01) | `STAFF`, `ADMIN` | 200 `PageResponse<StaffJobItem>` | 400 (gồm `status=DRAFT`) |
-| `GET /staff/jobs/summary` (UI-01) | `STAFF`, `ADMIN` | 200 `{total, byStatus}` | — |
-| `GET /staff/jobs/{id}` (UI-01) | `STAFF`, `ADMIN` | 200 `StaffJobDetail` | 404 (gồm JD nháp) |
-| `POST /staff/jobs/{id}/approve` (UI-01 + lịch sử DN-07) | `STAFF`, `ADMIN` | 200 `StaffJobDetail`, `APPROVED` | 404 (id không có), 409 `INVALID_JOB_STATUS` (gồm JD nháp) / `JOB_EXPIRED` / `CONFLICT` |
-| `POST /staff/jobs/{id}/reject` body `{reason}` (UI-01 + lịch sử DN-07) | `STAFF`, `ADMIN` | 200 `StaffJobDetail`, `REJECTED` | 400 `VALIDATION_ERROR` (`errors.reason`), 404 (id không có), 409 (gồm JD nháp) |
-| `POST /staff/jobs/{id}/close` body `{reason}` (**DN-07**) | `STAFF`, `ADMIN` | 200 `StaffJobDetail`, `CLOSED` | 400, 404 (id không có), 409 (gồm JD nháp) |
+| `GET /staff/jobs?status=&q=&companyId=&page=&size=` (UI-01) | `STAFF` | 200 `PageResponse<StaffJobItem>` | 400 (gồm `status=DRAFT`) |
+| `GET /staff/jobs/summary` (UI-01) | `STAFF` | 200 `{total, byStatus}` | — |
+| `GET /staff/jobs/{id}` (UI-01) | `STAFF` | 200 `StaffJobDetail` | 404 (gồm JD nháp) |
+| `POST /staff/jobs/{id}/approve` (UI-01 + lịch sử DN-07) | `STAFF` | 200 `StaffJobDetail`, `APPROVED` | 404 (id không có), 409 `INVALID_JOB_STATUS` (gồm JD nháp) / `JOB_EXPIRED` / `CONFLICT` |
+| `POST /staff/jobs/{id}/reject` body `{reason}` (UI-01 + lịch sử DN-07) | `STAFF` | 200 `StaffJobDetail`, `REJECTED` | 400 `VALIDATION_ERROR` (`errors.reason`), 404 (id không có), 409 (gồm JD nháp) |
+| `POST /staff/jobs/{id}/close` body `{reason}` (**DN-07**) | `STAFF` | 200 `StaffJobDetail`, `CLOSED` | 400, 404 (id không có), 409 (gồm JD nháp) |
 | `POST /staff/companies/{id}/lock` body `{reason}` (**DN-07**) | `STAFF` | 200 `StaffCompanyDetail` (kèm `lock`) | 400, 404, 409 `CONFLICT`, 503 `EXTERNAL_UNAVAILABLE` |
 | `POST /staff/companies/{id}/unlock` (**DN-07**) | `STAFF` | 200 `StaffCompanyDetail` (`lock` null) | 404, 409 `CONFLICT`, 503 |
 | `GET /staff/companies/{id}/history?page=&size=` (**DN-07**) | `STAFF` | 200 `PageResponse<CompanyActionItem>` | 400, 404 |
 
 Mọi endpoint cần token còn có 401 `UNAUTHORIZED`, 403 `FORBIDDEN` (sai vai trò), 403 `MUST_CHANGE_PASSWORD`. Id trên đường dẫn không phải UUID → 400 `BAD_REQUEST`.
 
-**Quyền `STAFF` so với `ADMIN`:** `/staff/jobs/**` là `STAFF_OR_ADMIN` (theo ma trận quyền [NT-01](NT-01-authentication.md)), nên quản trị **duyệt / trả lại / đóng được JD**. Còn `/staff/companies/**` của DN-05/DN-07 (danh sách, chi tiết công ty, khoá / mở khoá, lịch sử thao tác, thêm HR) **chỉ `STAFF`**: token ADMIN gọi những đường này nhận 403 `FORBIDDEN`. Giao diện quản trị không có mục doanh nghiệp nên chênh lệch này không lộ ra trên web.
+**Quyền `STAFF` so với `ADMIN`:** cả `/staff/jobs/**` và `/staff/companies/**` của DN-05/DN-07 (danh sách, chi tiết công ty, khoá / mở khoá, lịch sử thao tác, thêm HR) đều **chỉ `STAFF`**: token ADMIN gọi bất kỳ đường nào trong hai nhóm này đều nhận 403 `FORBIDDEN` (kể cả các endpoint *đọc* của `/staff/jobs/**`). Ma trận quyền [NT-01](NT-01-authentication.md) đã bỏ "Duyệt JD" ở cột Quản trị. Trước đây `/staff/jobs/**` là `STAFF_OR_ADMIN` (nền UI-01) nhưng đã siết lại còn `STAFF` theo yêu cầu nghiệp vụ. Giao diện quản trị cũng không còn mục JD nên chênh lệch này không lộ ra trên web.
 
 ### 3.1 Quy tắc "ứng viên thấy JD nào"
 
@@ -300,7 +300,7 @@ Sau khi seed: trang việc làm `/jobs` có **9** JD (`…0003`, `…0006`, `…
 | 7 | Khoá / mở khoá (tiêu chí 3) | 6b, 6d–6h, 7a–7d | `LOCKED`, dòng `LOCK`, identity nhận đúng HR (lô ≤ 100) `locked: true`; JD của A biến mất khỏi `/public/jobs`, JD của B còn; HR của A → 401 ở company-service (kể cả `/public/**`) và identity, đăng nhập 403; mở khoá → hiện lại, đăng nhập được | `StaffCompanyLockApiTest`, `HrLockedFilterTest` |
 | 8 | Khoá sai | 6a, 6c, 7b | khoá khi đã khoá / mở khi đang hoạt động → 409; thiếu lý do → 400; identity lỗi → 503, công ty không đổi, không có lịch sử; lô lỗi giữa chừng được gọi bù; không có HR → không gọi identity | `StaffCompanyLockApiTest` (`lockTwiceOrUnlockActiveIs409`, `blankLockReasonRejected`, `identityDownLeavesCompanyUntouched`, `partialBatchFailureCompensates`, `timedOutBatchIsCompensated`, `lockCompanyWithoutHrSkipsIdentity`) |
 | 9 | Lịch sử (tiêu chí 4) | 6i | mới nhất trước, có `staff.fullName`, `job.title`, `reason`; identity lỗi → 200, `fullName` null; phân trang | `CompanyHistoryApiTest` |
-| 10 | Vai trò | 3e, 3f | token HR/CANDIDATE gọi `/staff/jobs/**` → 403 (**ADMIN được phép**); token HR/CANDIDATE/ADMIN gọi lock/unlock/history/chi tiết công ty → 403 | `StaffJobReviewApiTest`, `StaffCompanyLockApiTest`, `CompanyHistoryApiTest`, `CompanyAuthorizationTest` |
+| 10 | Vai trò | 3e, 3f | token HR/CANDIDATE/**ADMIN** gọi `/staff/jobs/**` (kể cả các endpoint đọc) → 403; token HR/CANDIDATE/ADMIN gọi lock/unlock/history/chi tiết công ty → 403 | `StaffJobReviewApiTest`, `StaffCompanyLockApiTest`, `CompanyHistoryApiTest`, `CompanyAuthorizationTest` |
 | 11 | Khoá đồng thời, commit lỗi | — | hai lần khoá cùng lúc → một 200, một 409, một dòng `LOCK`; commit lỗi sau khi identity đã nhận → gọi bù | `StaffCompanyLockApiTest` (`concurrentLockSerialized`, `rollbackAfterIdentityCompensates`) |
 | 12 | Duyệt JD của công ty bị khoá | — | `APPROVED` nhưng không có ở `GET /public/jobs` tới khi mở khoá | `StaffCompanyLockApiTest.approvedJobOfLockedCompanyStaysHiddenUntilUnlock` |
 | 13 | Job tự đóng | — | `APPROVED` hạn hôm qua → `CLOSED`; hạn hôm nay giữ; `PENDING` quá hạn giữ; chạy hai lần không lỗi | `JobAutoCloseSchedulerTest` |

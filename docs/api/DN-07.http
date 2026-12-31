@@ -7,7 +7,7 @@
 #
 # Nen tang la UI-01: trang viec lam cong khai nam o GET /public/jobs, /public/jobs/{id}, /public/companies[/{id}];
 # chi tiet JD cua HR van la GET /jobs/{id} (DN-02). Hang cho + duyet / tra lai la /staff/jobs** cua UI-01
-# (quyen STAFF hoac ADMIN); DN-07 them POST /staff/jobs/{id}/close, ghi lich su company_actions va ma JOB_EXPIRED.
+# (chi quyen STAFF; ADMIN khong truy cap /staff/jobs/** nua, ke ca xem); DN-07 them POST /staff/jobs/{id}/close, ghi lich su company_actions va ma JOB_EXPIRED.
 # Can bo khong thay JD nhap: danh sach / summary bo JD DRAFT va GET /staff/jobs/{id} tra 404.
 # Nhung approve / reject / close tren mot JD DRAFT dang ton tai tra 409 INVALID_JOB_STATUS (tieu chi 5);
 # 404 chi danh cho id khong co trong DB.
@@ -102,11 +102,11 @@ Authorization: Bearer {{staffSso.response.body.accessToken}}
 GET {{gw}}/staff/jobs/{{jdDraftA}}
 Authorization: Bearer {{staffSso.response.body.accessToken}}
 
-### 3e. Token HR goi API can bo -> 403 FORBIDDEN (token ADMIN thi DUOC: /staff/jobs/** la STAFF_OR_ADMIN)
+### 3e. Token HR goi API can bo -> 403 FORBIDDEN (/staff/jobs/** chi STAFF)
 GET {{gw}}/staff/jobs
 Authorization: Bearer {{hr1Login.response.body.accessToken}}
 
-### 3f. Token ADMIN: /staff/jobs/** DUOC (STAFF_OR_ADMIN) nhung /staff/companies/** -> 403 FORBIDDEN (chi STAFF).
+### 3f. Token ADMIN: /staff/jobs/** va /staff/companies/** deu -> 403 FORBIDDEN (ca hai chi STAFF; ADMIN khong duyet JD).
 # Lay token admin1 (SSO, lms-ad-001) nhu muc 1a/1b roi doi lmsUserId thanh "lms-ad-001", dung token do cho hai request duoi.
 # @name adminTicket
 POST {{gw}}/auth/dev/sso-ticket
@@ -121,7 +121,7 @@ Content-Type: application/json
 
 { "ticket": "{{adminTicket.response.body.ticket}}" }
 
-### 3f-3. ADMIN xem hang cho -> 200 (duoc phep)
+### 3f-3. ADMIN xem hang cho -> 403 FORBIDDEN (/staff/jobs/** chi STAFF, ADMIN khong con truy cap)
 GET {{gw}}/staff/jobs?status=PENDING
 Authorization: Bearer {{adminSso.response.body.accessToken}}
 
