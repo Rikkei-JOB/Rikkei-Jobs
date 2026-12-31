@@ -1,0 +1,29 @@
+services:
+  tool:
+    image: ${SAMPLE_TOOL:?}
+    pull_policy: never
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [business]
+    tmpfs: ["/tmp:mode=1777"]
+    volumes:
+      - profile_files:/data/profile_files
+      - company_uploads:/data/company_uploads
+      - recruitment_cvs:/data/recruitment_cvs
+      - type: bind
+        source: ${SAMPLE_CAMPUS:?}
+        target: /data/mock
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${SAMPLE_BACKUP:?}
+        target: /backup
+        bind: {create_host_path: false}
+networks:
+  business: {external: true, name: "${SAMPLE_PROJECT:?}_rikkei-network"}
+volumes:
+  profile_files: {external: true, name: "${SAMPLE_PROJECT:?}_profile_files"}
+  company_uploads: {external: true, name: "${SAMPLE_PROJECT:?}_company_uploads"}
+  recruitment_cvs: {external: true, name: "${SAMPLE_PROJECT:?}_recruitment_cvs"}

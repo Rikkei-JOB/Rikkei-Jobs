@@ -56,13 +56,20 @@ async function checksum(path) {
 }
 
 /** Walk only actual directories, never paths read from a manifest.
- * @param {string} source @param {string} [target] */
-async function inventory(source, target) {
+ * @param {string} source @param {string} [target] @param {boolean} [campus] */
+async function inventory(source, target, campus = false) {
   /** @type {Array<{path: string, bytes: number, sha256?: string}>} */
   const entries = [];
   /** @param {string} path */
   async function visit(path) {
     const file = join(source, path);
+    // The live lease is renewed every ten seconds. Never restore an old
+    // authorization token or let renewal invalidate a consistent archive.
+    if (campus && /^sample-catalog\/lease\.json(?:\.tmp)?$/.test(path)) {
+      const lease = await fs.lstat(file, { throwIfNoEntry: false });
+      if (lease && (!lease.isFile() || lease.nlink !== 1)) throw incomplete();
+      return;
+    }
     if ((await fs.lstat(file)).isDirectory()) {
       if (target) await fs.mkdir(join(target, path), { mode: 0o700 });
       entries.push({ path: path + '/', bytes: 0 });
@@ -87,6 +94,19 @@ function checkCampus(data) {
   if (!Buffer.isBuffer(data)) throw incomplete();
   const { catalog, rows } = JSON.parse(data.toString('utf8'));
   if (!catalog || typeof catalog !== 'object' || !Array.isArray(rows)) throw incomplete();
+}
+
+/** The Campus API reports the live rows. The deployment backs up the file.
+ * Both must describe the same enrollments, including in-memory changes.
+ * @param {string} directory @param {Buffer} data */
+export async function verifyCampusFile(directory, data) {
+  checkCampus(data);
+  const path = join(directory, 'enrollments.json');
+  const stat = await fs.lstat(path);
+  if (!stat.isFile() || stat.nlink !== 1 || await fs.realpath(path) !== path ||
+      !isDeepStrictEqual(JSON.parse(await fs.readFile(path, 'utf8')), JSON.parse(data.toString()).rows)) {
+    throw incomplete();
+  }
 }
 
 /** @param {Buffer} data */
@@ -125,7 +145,7 @@ export async function snapshot(ctx, scope = ctx) {
     const assets = {};
     let bytes = campus.length;
     for (const [name, source] of paths) {
-      assets[name] = await inventory(source, join(staging, name));
+      assets[name] = await inventory(source, join(staging, name), name === 'mock');
       for (const entry of assets[name]) bytes += entry.bytes;
     }
     await sources.postgres('dump', dump);
@@ -136,7 +156,7 @@ export async function snapshot(ctx, scope = ctx) {
 
     bytes += database.bytes;
     for (const [name, source] of paths) {
-      if (!isDeepStrictEqual(assets[name], await inventory(source))) throw incomplete();
+      if (!isDeepStrictEqual(assets[name], await inventory(source, undefined, name === 'mock'))) throw incomplete();
     }
     if (!campus.equals(await sources.snapshotCampus())) throw incomplete();
 

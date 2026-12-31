@@ -56,9 +56,10 @@ function publicReport(report) {
  * @param {Actor} actor
  * @param {(request: Request) => Promise<Report>} execute
  * @param {import('./runs/lifecycle.mjs').RunHost} [runHost] Trusted host coordinator. No client is opened for the other scope.
+ * @param {boolean} [installed] Only the installed, locked shared tool passes true.
  * @returns {Promise<number>}
  */
-export async function main(argv, actor, execute, runHost) {
+export async function main(argv, actor, execute, runHost, installed = false) {
   let request;
   try {
     request = parseRequest(argv, actor);
@@ -68,9 +69,9 @@ export async function main(argv, actor, execute, runHost) {
     return 2;
   }
 
-  // Until a complete, trusted launcher is installed, only the disposable harness calls apply directly.
+  // Arbitrary callbacks and fixtures have no shared write access by default.
   const isolated = request.scope === 'run' && runHost;
-  if (!request.dryRun && !isolated) {
+  if (!request.dryRun && !isolated && !(installed && request.scope === 'shared')) {
     console.log(JSON.stringify(publicReport({ exitCode: 4, phase: 'adapters', conflicts: [{ code: 'INCOMPLETE_ADAPTERS' }] })));
     return 4;
   }
