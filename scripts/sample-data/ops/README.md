@@ -9,12 +9,37 @@ Mỗi đích dùng một bản cài cố định ngoài cây ứng dụng và m�
 
 ## Bộ chung
 
-Dùng project có mạng mặc định `<project>_rikkei-network` và ba volume Compose sẵn có profile_files, company_uploads, recruitment_cvs. Cấu hình thủ công tệp compose.samples.yaml sau các tệp Compose hiện hành, kể cả compose.release.yaml. Kiểm tra bằng `docker compose … config --quiet` với cùng project và tệp biến riêng. Giữ các cờ bảo vệ gửi thư, AI và đăng nhập khi phục vụ mẫu. Overlay tắt các tác vụ ghi định kỳ trong cửa sổ bảo trì. Sau khi mở lại, có thể bật lại lịch đã kiểm tra theo quy trình vận hành. Không thêm tool vào danh sách service deploy.
+Dùng project có mạng mặc định `<project>_rikkei-network` và ba volume Compose sẵn có profile_files, company_uploads, recruitment_cvs. Đặt compose.samples.yaml sau các tệp Compose nền và trước compose.release.yaml do deploy sinh ra. Đặt proxyService theo tên service thật, nginx trên EC2 hoặc caddy cho compose.prod.yaml. Kiểm tra bằng `docker compose … config --quiet` với cùng project và tệp biến riêng. Giữ các cờ bảo vệ gửi thư, AI và đăng nhập khi phục vụ mẫu. Overlay tắt các tác vụ ghi định kỳ trong cửa sổ bảo trì. Sau khi mở lại, có thể bật lại lịch đã kiểm tra theo quy trình vận hành. Không thêm tool vào danh sách service deploy.
 
-- SAMPLE_CAMPUS và campusDir cùng trỏ tới một thư mục riêng ngoài runtime, có enrollments.json đúng với trạng thái đang phục vụ. Chuyển trạng thái cũ theo quy trình stage-campus trước khi đổi mount. Khi đã dừng ghi, dùng bản sao đã kiểm tra và cấp UID 10001 quyền đọc ghi cây này cho mock và đọc cho tool. Không thay đổi quyền thư mục cũ của UID 1000 khi chưa có phương án chuyển lại. Giữ cùng mount và UID khi đổi release. Kho sample-catalog nằm bên cạnh enrollments.json. backupDir tách riêng, tồn tại sẵn, riêng tư, UID 10001 đọc ghi. Không dùng symlink.
+### Chuyển giao Campus trên EC2
+
+1. Tạm dừng CD và tác vụ ghi, đợi khóa deploy trống. Nếu mock còn lưu trong bộ nhớ, hoàn tất stage-campus và chuyển sang release hỗ trợ lưu tệp theo runbook EC2 trước. Bước đó dùng UID 1000. Giữ LMS_LEGACY_IMAGE_ID gốc. Không chạy lại stage-campus khi đã chuyển sang UID 10001.
+2. Dừng nhận yêu cầu, đợi xử lý xong, đối chiếu dữ liệu đang phục vụ với enrollments.json và dừng mock. Sao lưu riêng toàn bộ cây Campus, gồm sample-catalog nếu đã có. Chuyển quyền sở hữu cây gốc đã kiểm tra sang 10001:10001 cho mock và tool. Giữ thư mục riêng tư ngoài runtime, không symlink. Dùng **một** thư mục đang hoạt động, không chia bản sao cho seed và deploy. backupDir phải là thư mục khác, riêng tư và UID 10001 đọc ghi được.
+3. Giữ nguyên thư mục đó trong LMS_STATE_DIR tại /etc/rikkei-jobs/release.conf, SAMPLE_CAMPUS trong COMPOSE_ENV_FILE và campusDir trong ops/host.json. Cấp trình điều phối tin cậy quyền đọc cấu hình root có sẵn, không mở quyền đọc công khai. Ví dụ dưới đây bổ sung vào cấu hình thực của runbook, giữ nguyên RUNTIME_DIR, PUBLIC_URL và các giá trị đã kiểm chứng khác.
+
+```bash
+STATE_DIR=/var/lib/rikkei-release
+LMS_STATE_DIR=/var/lib/rikkei-release/campus
+COMPOSE_PROJECT=rikkei
+NGINX_SERVICE=nginx
+COMPOSE_ENV_FILE=/etc/rikkei-jobs/production.env
+COMPOSE_FILES=(compose.yaml compose.override.yaml /opt/jobs-samples/ec2-v1/compose.samples.yaml)
+```
+
+4. Cập nhật cả đường dẫn cuối COMPOSE_FILES khi đổi bản cài điều phối. Không đưa compose.release.yaml vào mảng này. Script deploy và rollback tự thêm nó cuối cùng. Đặt SAMPLE_CAMPUS=/var/lib/rikkei-release/campus trong tệp biến ví dụ trên. Tạo lại thủ công các service chịu thay đổi với đúng project, các tệp trên và cuối cùng là compose.release.yaml hiện tại, giữ nguyên image đã duyệt. Deploy chỉ tạo lại service đổi image nên không thể dùng nó để tự kích hoạt overlay.
+5. Trước khi mở ghi hoặc bật lại CD, kiểm tra lệnh bên dưới tại bản cài, thay đường dẫn và tên project theo máy. Kiểm tra này cũng chạy tự động trước mỗi lệnh shared trên EC2. Nó đối chiếu cấu hình gốc và cấu hình sau khi ghép overlay phát hành. Trình điều phối còn kiểm tra bind đang chạy, UID và nội dung enrollments.json so với snapshot trong bộ nhớ. Kiểm tra lại sau mỗi rollout và rollback.
+
+```bash
+bash ops/check-campus.sh /var/lib/rikkei-release /var/lib/rikkei-release/campus rikkei nginx
+```
+
+6. Khi rollback giữa hai bản tương thích, giữ overlay và UID 10001 cùng mount hiện tại. Nếu cần trở lại bản cũ chỉ hỗ trợ UID 1000 hoặc bộ nhớ, dừng ghi và CD, tắt công cụ mẫu, sao lưu và đối chiếu dữ liệu **mới nhất** trước khi bỏ overlay và chuyển quyền cây đang dùng về 1000:1000. Chỉ hoàn nguyên sau khi đã xác minh phiên bản cũ xử lý được dữ liệu hiện tại. Dùng quy trình restore của runbook với mock cũ và đối chiếu lại ghi danh, điểm, thời gian trước khi mở ghi. Không thay bằng bản sao cũ. Không dùng tag rollback để seed.
+
+### Vận hành bộ chung
+
 - Cấp LMS_SAMPLE_KEY riêng, LMS_PORTAL_ORIGIN, LMS_PORTAL_HASH, LMS_PORTAL_STAFF_HASH qua cấu hình bảo mật. Giữ thông tin cổng cũ và khóa quản trị riêng. Cấu hình LMS_SERVICE_KEY và INTERNAL_SERVICE_KEY khớp giữa các service. Giữ MailHog nội bộ và provider mock. Kiểm tra đường đăng nhập portal thực tế, lịch sử Flyway và preview trước khi ghi.
-- Trước apply, ngừng nhận yêu cầu, chờ hết yêu cầu đang xử lý rồi dừng caddy của project bằng Compose. Đóng các lối vào khác, bao gồm công cụ quản lý DB, proxy ngoài và người ghi trực tiếp. Giữ gateway nội bộ hoạt động. Chỉ sau khi đã kiểm tra mới đặt maintenance và allowWrites thành true trong cấu hình đã cài. Giữ điều kiện này đến hết thao tác. Khóa deploy không ngăn thao tác Docker trực tiếp của quản trị viên.
-- Thêm `--apply` vào lệnh đã kiểm tra. Sau khi thành công chạy `bash ops/execute.sh verify --env local --size compact` với đúng đích và nhóm đã nạp. Đặt lại maintenance=false, mở lại Caddy sau kiểm tra. Khi có lỗi hãy giữ cửa sổ bảo trì, kiểm tra registry và backup, chỉ thử lại cùng yêu cầu sau khi xác minh nguyên nhân. Không phục hồi đè lên DB chung. Chạy lại cùng lệnh nếu công bố Campus bị gián đoạn sau khi SQL đã hoàn tất.
+- Trước apply, ngừng nhận yêu cầu, chờ hết yêu cầu đang xử lý rồi dừng proxyService của project (nginx hoặc caddy) bằng Compose. Đóng các lối vào khác, bao gồm công cụ quản lý DB, proxy ngoài và người ghi trực tiếp. Giữ gateway nội bộ hoạt động. Chỉ sau khi đã kiểm tra mới đặt maintenance và allowWrites thành true trong cấu hình đã cài. Giữ điều kiện này đến hết thao tác. Khóa deploy không ngăn thao tác Docker trực tiếp của quản trị viên.
+- Thêm `--apply` vào lệnh đã kiểm tra. Sau khi thành công chạy `bash ops/execute.sh verify --env local --size compact` với đúng đích và nhóm đã nạp. Đặt lại maintenance=false, mở lại đúng proxy sau kiểm tra. Khi có lỗi hãy giữ cửa sổ bảo trì, kiểm tra registry và backup, chỉ thử lại cùng yêu cầu sau khi xác minh nguyên nhân. Không phục hồi đè lên DB chung. Chạy lại cùng lệnh nếu công bố Campus bị gián đoạn sau khi SQL đã hoàn tất.
 - Để kiểm tra tìm kiếm sau công bố, đăng nhập HR mẫu đã được cấp quyền, chọn tin APPROVED do chính HR đó tạo và mở danh sách ứng viên. Lần gọi GET /api/v1/jobs/{id}/candidates?size=1 có thể bắt đầu đồng bộ. Tải lại sau khi đồng bộ, kiểm tra ứng viên công khai phù hợp xuất hiện, ứng viên riêng tư không xuất hiện. Đây là hoạt động nghiệp vụ tạo phiên và liên kết chỉ mục, có thể khiến thao tác dọn bị chặn do tham chiếu ngoài bộ mẫu.
 
 ## Bản sao

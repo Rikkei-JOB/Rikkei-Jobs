@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { relative } from 'node:path';
 import { java, dockerCommand } from './runs/project.mjs';
 import { checkedPath } from './host.mjs';
@@ -13,7 +14,7 @@ const mock = 'http://mock:9000';
 /** @param {unknown} ok */
 const safe = ok => { if (!ok) throw new Error('UNSAFE_DEPLOYMENT'); };
 const internal = [...java,'mock','postgres','mailhog'];
-const optional = ['caddy','db-manager','redis','rabbitmq','web'];
+const optional = ['db-manager','redis','rabbitmq','web'];
 const assets = {
   profile_files:['profile-service','/app/data/profile-files'],
   company_uploads:['company-service','/app/data/uploads'],
@@ -22,16 +23,18 @@ const assets = {
 
 /** @param {Config} config @param {Request} req @param {Release} release @param {any[]} containers */
 export function inspectStack(config, req, release, containers) {
+  const proxy = config.proxyService ?? (config.env === 'ec2' ? 'nginx' : 'caddy');
+  safe(proxy === 'nginx' || proxy === 'caddy');
   const services = new Map();
   for (const c of containers) {
     const labels = c.Config.Labels;
     const key = labels['com.docker.compose.service'];
     safe(labels['com.docker.compose.project'] === config.project && !services.has(key)
-      && [...internal,...optional].includes(key) && c.State.Running && !c.State.Paused
+      && [...internal,...optional,proxy].includes(key) && c.State.Running && !c.State.Paused
       && c.HostConfig.NetworkMode !== 'host');
     if (release.ids[key]) safe(c.Image === release.ids[key]);
-    if (!req.dryRun || key !== 'caddy') safe(!Object.values(c.NetworkSettings.Ports ?? {}).some(p=>p?.length));
-    if (!req.dryRun) safe(key !== 'caddy' && Object.keys(c.NetworkSettings.Networks).length === 1
+    if (!req.dryRun || key !== proxy) safe(!Object.values(c.NetworkSettings.Ports ?? {}).some(p=>p?.length));
+    if (!req.dryRun) safe(key !== proxy && Object.keys(c.NetworkSettings.Networks).length === 1
       && c.NetworkSettings.Networks[config.project+'_rikkei-network']);
     services.set(key,c);
   }
@@ -41,7 +44,9 @@ export function inspectStack(config, req, release, containers) {
   for (const [name,[key,target]] of Object.entries(assets)) {
     safe(mount(key,target)?.Name === config.project+'_'+name);
   }
-  safe(mount('mock','/campus')?.Source === config.campusDir);
+  const bind = mount('mock','/campus');
+  safe(bind?.Type === 'bind' && bind.RW && bind.Source === config.campusDir
+    && services.get('mock').Config.User === '10001:10001');
   /** @param {string} key */
   function env(key) {
     return Object.fromEntries(services.get(key).Config.Env.map((/** @type {string} */ line)=>{
@@ -71,7 +76,7 @@ export function inspectStack(config, req, release, containers) {
       && app.MAIL_DEMO_HOST === 'mailhog' && app.MAIL_DEMO_PORT === '1025'
       && (!app.LMS_BASE_URL || app.LMS_BASE_URL === mock));
   }
-  // A write window requires drained ingress (the operator stops Caddy)
+  // A write window requires drained ingress (the operator stops the configured proxy)
   // and no asynchronous writers. Previews and verification remain online.
   if (!req.dryRun) safe(config.maintenance === true && recruitment.INTERVIEW_JOBS_ENABLED === 'false'
     && recruitment.RECRUITMENT_OUTBOX_ENABLED === 'false' && company.JOB_AUTO_CLOSE_ENABLED === 'false'
@@ -95,6 +100,10 @@ export async function shared(config, actor, argv, req, release) {
   for (const dir of [backupDir,campusDir]) await checkedPath(dir,true);
   safe(relative(backupDir,campusDir).startsWith('../') && relative(campusDir,backupDir).startsWith('../'));
   if (!req.dryRun) safe(typeof password === 'string' && password.length >= 16 && Buffer.byteLength(password) <= 72);
+  if (env === 'ec2') {
+    await promisify(execFile)('bash',['ops/check-campus.sh',config.stateDir,campusDir,project,
+      config.proxyService ?? 'nginx'],{cwd:root,env:{PATH:process.env.PATH,HOME:process.env.HOME}});
+  }
   const credentials = inspectStack(config,req,release,await inspectNetwork(project));
   const input = {argv,actor:{subject:actor.subject,permissions:actor.permissions,environments:actor.environments},
     env,version,revision,seed,password,requiredBytes,allowWrites,...credentials};

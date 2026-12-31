@@ -72,7 +72,7 @@ test('the Campus lease can renew during a long backup and is never restored',asy
 
 test('stack checks allow online preview and require maintenance, internal ports and mocks for writes', async () => {
   const {inspectStack} = await import('../../src/shared-host.mjs');
-  const cfg = {...config,maintenance:true,campusDir:'/catalog'};
+  const cfg = {...config,maintenance:true,campusDir:'/catalog',proxyService:'caddy'};
   const release = {ids:current.image_ids};
   const env = {
     POSTGRES_HOST:'postgres',POSTGRES_DB:'fixture',POSTGRES_USER:'fixture',POSTGRES_PASSWORD:'fixture',
@@ -86,17 +86,29 @@ test('stack checks allow online preview and require maintenance, internal ports 
     SEARCH_WARM_ENABLED:'false',LEARNING_REFRESH_ENABLED:'false',
   };
   const stack = [...java,'mock','postgres','mailhog','caddy'].map(key=>({
-    Config:{Labels:{'com.docker.compose.project':'fixture','com.docker.compose.service':key},
+    Config:{User:'10001:10001',Labels:{'com.docker.compose.project':'fixture','com.docker.compose.service':key},
       Env:Object.entries(env).map(parts=>parts.join('='))},State:{Running:true},HostConfig:{},
     NetworkSettings:{Networks:{'fixture_rikkei-network':{}},Ports:key==='caddy'?{'443/tcp':[{}]}:{}},Image:digest,
-    Mounts:[{Destination:'/campus',Source:'/catalog'},{Destination:'/app/data/profile-files',Name:'fixture_profile_files'},
+    Mounts:[{Type:'bind',RW:true,Destination:'/campus',Source:'/catalog'},{Destination:'/app/data/profile-files',Name:'fixture_profile_files'},
       {Destination:'/app/data/uploads',Name:'fixture_company_uploads'},
       {Destination:'/app/data/cv-snapshots',Name:'fixture_recruitment_cvs'}],
   }));
   const run = dryRun=>inspectStack(cfg,{dryRun},release,stack);
   assert.ok(run(true));
   assert.throws(()=>run(false));
+  stack.at(-1).Config.Labels['com.docker.compose.service'] = 'nginx';
+  assert.throws(()=>run(true));
+  cfg.proxyService = 'nginx';
+  assert.ok(run(true));
+  assert.throws(()=>run(false));
   stack.pop();
+  const campus = stack.find(c=>c.Config.Labels['com.docker.compose.service']==='mock');
+  campus.Config.User = '1000:1000';
+  assert.throws(()=>run(false));
+  campus.Config.User = '10001:10001';
+  campus.Mounts[0].Source = '/stale';
+  assert.throws(()=>run(true));
+  campus.Mounts[0].Source = '/catalog';
   assert.ok(run(false));
   // Exercise the real compose command and its stdin boundary without a
   // daemon. The transport can neither see credentials on argv nor write

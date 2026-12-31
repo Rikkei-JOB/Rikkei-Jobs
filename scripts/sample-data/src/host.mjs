@@ -21,7 +21,7 @@ const pg = createRequire(import.meta.url)('pg');
  *   infrastructure:Record<string,string>,env:Request['env'],actors:Operator[],version:string,
  *   seed:string,domain:string,capacity:Record<string,import('./runs/capacity.mjs').Budget>,
  *   registry:Record<string,string>,allowWrites:boolean,requiredBytes:Record<string,number>,
- *   maintenance:boolean,backupDir:string,campusDir:string,password:string}} Config
+ *   proxyService?:'nginx'|'caddy',maintenance:boolean,backupDir:string,campusDir:string,password:string}} Config
  * @typedef {{images:Record<string,string>,ids:Record<string,string>}} Release */
 const root = fileURLToPath(new URL('../', import.meta.url));
 const pinned = /^[a-z0-9][a-z0-9./_:-]*@sha256:[a-f0-9]{64}$/;

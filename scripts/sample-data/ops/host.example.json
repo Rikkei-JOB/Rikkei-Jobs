@@ -1,5 +1,6 @@
 {
   "env": "local",
+  "proxyService": "caddy",
   "project": "rikkei-jobs",
   "stateDir": "/var/lib/jobs/local",
   "campusDir": "/var/lib/jobs/campus",
