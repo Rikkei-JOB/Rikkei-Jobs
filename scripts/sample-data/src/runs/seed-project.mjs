@@ -6,6 +6,7 @@ import { adapters } from '../domain/index.mjs';
 import { identityCatalog } from '../domain/identity.mjs';
 import { cvCatalog } from '../domain/profile.mjs';
 import { syncSearch } from '../domain/search.mjs';
+import { fingerprint } from '../engine/plan.mjs';
 import { execute } from '../engine/execute.mjs';
 import { installRegistry } from '../store/registry.mjs';
 import { java } from './project.mjs';
@@ -78,6 +79,23 @@ export function projectHost(run, pool, expectedVersion = 'base') {
   };
 }
 
+// Fingerprint business rows after warming search. A generation upgrade
+// must reject even changes outside the managed A4 rows.
+/** @param {Pool} pool @param {ReturnType<typeof createCampus>} campus */
+export async function baselineFor(pool,campus) {
+  const { rows } = await pool.query(`SELECT format('%I.%I',schemaname,tablename) AS relation
+    FROM pg_tables WHERE schemaname IN ('public','ai','assessment','profile','recruitment','learning','company')
+    ORDER BY 1`);
+  const hashes = [];
+  for (const {relation} of rows) {
+    const { rows:[row] } = await pool.query(`SELECT encode(sha256(convert_to(
+      coalesce(string_agg(h,'' ORDER BY h),''),'UTF8')),'hex') AS digest
+      FROM (SELECT encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') h FROM ${relation} t) q`);
+    hashes.push([relation,row.digest]);
+  }
+  return fingerprint({hashes,campus:JSON.parse((await campus.snapshotCampus()).toString())});
+}
+
 /** @param {Run} run */
 async function seed(run) {
   if (run.runId !== process.argv[2] || String(run.generation) !== process.argv[3] ||
@@ -87,11 +105,21 @@ async function seed(run) {
     const host = projectHost(run, pool);
     const registry = adapters();
     await installRegistry(pool);
-    await pool.query(`INSERT INTO sample_data.runs
+    const {rows:[prior]} = await pool.query(`INSERT INTO sample_data.runs AS current
       (env,run_id,generation,owner,request_id,scenario,version,anchor,state,digest,release,snapshot,catalog_refs,resources)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'BUILDING',$9,$10,$11,$12,$13)`,
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'BUILDING',$9,$10,$11,$12,$13)
+      ON CONFLICT (env,run_id) DO UPDATE SET state=current.state
+      WHERE current.owner=excluded.owner AND current.generation=excluded.generation
+        AND current.snapshot=excluded.snapshot AND current.release=excluded.release
+        AND current.digest=excluded.digest AND current.resources=excluded.resources
+      RETURNING state,lifecycle`,
     [run.env,runId,generation,run.owner,run.requestId,run.scenario,run.version,anchor,run.digest,
       JSON.stringify(run.release),JSON.stringify(snapshot),JSON.stringify(run.references),JSON.stringify(run.resources)]);
+    if (prior?.state === 'READY' && prior.lifecycle?.receipt) {
+      process.stdout.write(JSON.stringify(prior.lifecycle.receipt));
+      return;
+    }
+    if (prior?.state !== 'BUILDING') throw new Error('STALE_RUN');
     for (const action of /** @type {const} */ (['seed','verify'])) {
       const report = await execute(host, { env: run.env, scope: 'run', group: 'all', size: snapshot.size,
         action, anchor, runId, dryRun: action === 'verify' }, registry);
@@ -115,11 +143,12 @@ async function seed(run) {
       await syncSearch({ client: pool, internal: host.internal, env: run.env, scopeId: runId, generation },
         job.data.companyId);
     }
-    const ready = await pool.query(`UPDATE sample_data.runs SET state='READY'
+    const receipt = { runId, generation, catalog: bundle.version, baseline: await baselineFor(pool,campus) };
+    const ready = await pool.query(`UPDATE sample_data.runs SET state='READY',lifecycle=$4
       WHERE env=$1 AND run_id=$2 AND generation=$3 AND state='BUILDING'
-        AND NOT EXISTS (SELECT 1 FROM public.users WHERE role='ADMIN')`, [run.env,runId,generation]);
+        AND NOT EXISTS (SELECT 1 FROM public.users WHERE role='ADMIN')`, [run.env,runId,generation,{receipt}]);
     if (ready.rowCount !== 1) throw new Error('UNSAFE_PROJECT');
-    process.stdout.write(JSON.stringify({ runId, generation, catalog: bundle.version }));
+    process.stdout.write(JSON.stringify(receipt));
   });
 }
 

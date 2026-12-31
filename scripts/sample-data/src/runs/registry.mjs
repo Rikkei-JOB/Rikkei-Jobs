@@ -10,12 +10,12 @@ import { authorize } from './auth.mjs';
  * @typedef {{kind: string, name: string}} Resource
  * @typedef {{env: Environment, runId: string, generation: number, owner: string, scenario: string,
  *   requestId: string, version: string, anchor: string, digest: string, release: Release,
- *   snapshot: Manifest, references: string[], resources: Resource[], state: string}} Run
+ *   snapshot: Manifest, references: string[], resources: Resource[], state: string, lifecycle?: any, origin?: string}} Run
  */
 
 const columns = `env, run_id AS "runId", generation, owner, scenario, request_id AS "requestId",
   version, to_char(anchor,'YYYY-MM-DD') AS anchor, digest, release, snapshot,
-  catalog_refs AS "references", resources, state`;
+  catalog_refs AS "references", resources, state, lifecycle, origin`;
 const transitions = new Map([
   ['RESERVED', ['BUILDING', 'RECOVERY_REQUIRED']],
   ['BUILDING', ['READY', 'RECOVERY_REQUIRED']],
@@ -29,7 +29,7 @@ const fields = new Set(['id', 'companyId', 'branchId', 'jobId', 'email', 'role',
   'salaryMax', 'jd', 'isPublic', 'incomplete', 'readOnlyRefs', 'date']);
 
 /** @param {string} id @param {Manifest} manifest @returns {Manifest} */
-function snapshotFor(id, manifest) {
+export function snapshotFor(id, manifest) {
   const { version, seed, anchor, size, items } = scenario(id, manifest);
   return { version, seed, anchor, size, items: items.map(({ key, kind, group, dependsOn, data }) => ({
     key, kind, group, dependsOn,
@@ -56,6 +56,7 @@ export function runRegistry(client, release) {
       WHERE env=$1 AND run_id=$2`, [env, runId]);
     if (!rows.length) throw new Error('DENIED');
     authorize(actor, rows[0], action);
+    if (action === 'open' && rows[0].lifecycle?.phase === 'withdraw') throw new Error('NOT_READY');
     return rows[0];
   }
 

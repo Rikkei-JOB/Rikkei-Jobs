@@ -55,9 +55,10 @@ function publicReport(report) {
  * @param {string[]} argv
  * @param {Actor} actor
  * @param {(request: Request) => Promise<Report>} execute
+ * @param {import('./runs/lifecycle.mjs').RunHost} [runHost] Trusted host coordinator. No client is opened for the other scope.
  * @returns {Promise<number>}
  */
-export async function main(argv, actor, execute) {
+export async function main(argv, actor, execute, runHost) {
   let request;
   try {
     request = parseRequest(argv, actor);
@@ -68,14 +69,32 @@ export async function main(argv, actor, execute) {
   }
 
   // Until a complete, trusted launcher is installed, only the disposable harness calls apply directly.
-  if (!request.dryRun) {
+  const isolated = request.scope === 'run' && runHost;
+  if (!request.dryRun && !isolated) {
     console.log(JSON.stringify(publicReport({ exitCode: 4, phase: 'adapters', conflicts: [{ code: 'INCOMPLETE_ADAPTERS' }] })));
     return 4;
   }
 
   let output;
   try {
-    output = publicReport(await execute(request));
+    if (isolated) {
+      const { executeRun } = await import('./runs/lifecycle.mjs');
+      const report = await executeRun(isolated, actor, request);
+      output = publicReport(report);
+      if (report.exitCode === 0 && report.scenario) {
+        Object.assign(output, {
+          scenario: safeLabel(report.scenario),
+          anchor: safeLabel(report.anchor, /^\d{4}-\d{2}-\d{2}$/),
+          roles: report.roles,
+          origin: safeLabel(report.origin, /^https?:\/\/jobs-[a-f0-9-]{36}-g[1-9]\d*\.[a-z0-9.-]+(?::\d{1,5})?$/),
+          instructions: report.phase === 'READY'
+            ? 'Mở địa chỉ bản sao, đăng nhập bằng tài khoản kiểm thử rồi chọn vai trò của kịch bản.'
+            : undefined,
+        });
+      }
+    } else {
+      output = publicReport(await execute(request));
+    }
   } catch {
     output = publicReport({ exitCode: 5, phase: 'execute', conflicts: [{ code: 'EXECUTION_FAILED' }] });
   }

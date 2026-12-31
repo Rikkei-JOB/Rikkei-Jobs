@@ -89,7 +89,14 @@ export async function inspect(ctx, req, manifest, adapters, rules) {
     if (outside.has(key)) seen.references.push(outside.get(key));
     if (entry && Array.isArray(seen?.references)) {
       const edges = await references(ctx.client, entry, rules, metadata);
-      observed.set(key, { ...seen, references: [...seen.references, ...edges] });
+      const links = [...seen.references, ...edges];
+      // Only a freshly checked private generation can attest to the exact
+      // login session and derived search rows produced by its own warmup.
+      const pristine = req.scope === 'run' && req.dryRun &&
+        'pristine' in ctx.internal && ctx.internal.pristine === true;
+      const derived = /^(public\.login_sessions|company\.(candidate_index|match_scores|candidate_sync_state))(\.|$)/;
+      observed.set(key, { ...seen, references: pristine
+        ? links.filter(edge => !('relation' in edge && typeof edge.relation === 'string' && derived.test(edge.relation))) : links });
     } else {
       observed.set(key, seen);
     }

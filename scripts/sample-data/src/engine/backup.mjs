@@ -13,8 +13,9 @@ import { fingerprint } from './plan.mjs';
 /** @import { Operation, Receipt } from '../types.mjs' */
 /** @import { Scope, OwnedEntry } from '../store/registry.mjs' */
 /**
+ * @typedef {Scope & {attemptId: string, version:string}} SnapshotScope
  * @typedef {{root: string, sha256: string, bytes: number}} Backup
- * @typedef {{root: string, volumes: Record<string, string>, snapshotCampus: () => Promise<Buffer>,
+ * @typedef {{root: string, metadata?: object, volumes: Record<string, string>, snapshotCampus: () => Promise<Buffer>,
  *   postgres: (mode: 'dump' | 'check', file: string) => Promise<void>}} Sources
  * @typedef {Writer & {compensate: (ctx: ApplyContext, op: Operation, receipt: Receipt,
  *   backup: Backup) => Promise<void>}} Recoverable
@@ -24,7 +25,7 @@ const volumes = ['profile_files', 'company_uploads', 'recruitment_cvs', 'mock'];
 const incomplete = () => new Error('INCOMPLETE');
 const recovery = () => new Error('RECOVERY_REQUIRED');
 
-/** @param {ApplyContext} ctx */
+/** @param {SnapshotScope} ctx */
 function identity({ env, scopeId, generation, version, attemptId }) {
   if (!['local', 'demo', 'staging', 'ec2'].includes(env)
     || !(scopeId === 'shared' || runIdPattern.test(scopeId))
@@ -95,7 +96,7 @@ const digest = data => createHash('sha256').update(data).digest('hex');
  * Called under the executor's write barrier. The host supplies the four
  * frozen mounts, a private destination, the live Campus export, and a
  * transport running scripts/snapshot.sh in the PostgreSQL container.
- * @param {ApplyContext & {backup: Sources}} ctx @param {Scope} [scope]
+ * @param {SnapshotScope & {backup: Sources}} ctx @param {Scope} [scope]
  * @returns {Promise<Backup>}
  */
 export async function snapshot(ctx, scope = ctx) {
@@ -140,7 +141,7 @@ export async function snapshot(ctx, scope = ctx) {
     if (!campus.equals(await sources.snapshotCampus())) throw incomplete();
 
     const manifest = Buffer.from(JSON.stringify({
-      format: 1, ...meta, database, campus: { sha256: digest(campus), bytes: campus.length }, assets,
+      format: 1, ...meta, metadata: sources.metadata, database, campus: { sha256: digest(campus), bytes: campus.length }, assets,
     }));
     await fs.writeFile(join(staging, 'manifest.json'), manifest, { mode: 0o600, flag: 'wx', flush: true });
     const backup = { root: staging, sha256: digest(manifest), bytes: bytes + manifest.length };
@@ -154,8 +155,8 @@ export async function snapshot(ctx, scope = ctx) {
   }
 }
 
-/** @param {Backup} backup */
-async function verifiedManifest(backup) {
+/** @param {Backup} backup @param {object} [expected] */
+async function verifiedManifest(backup, expected) {
   try {
     const root = await directory(backup.root);
     const path = join(root, 'manifest.json');
@@ -163,6 +164,7 @@ async function verifiedManifest(backup) {
     const data = await fs.readFile(path);
     if (digest(data) !== backup.sha256) throw incomplete();
     const manifest = JSON.parse(data.toString('utf8'));
+    if (expected !== undefined && !isDeepStrictEqual(manifest.metadata, expected)) throw incomplete();
     if (manifest.format !== 1
       || !isDeepStrictEqual(manifest.database, await checksum(join(root, 'database.dump')))
       || !isDeepStrictEqual(manifest.campus, await checksum(join(root, 'campus.json')))) throw incomplete();
@@ -175,9 +177,9 @@ async function verifiedManifest(backup) {
   }
 }
 
-/** @param {Backup} backup */
-export async function validateBackup(backup) {
-  await verifiedManifest(backup);
+/** @param {Backup} backup @param {object} [expected] */
+export async function validateBackup(backup, expected = undefined) {
+  await verifiedManifest(backup, expected);
 }
 
 /** @param {Evidence} seen @param {Receipt | undefined} expected */

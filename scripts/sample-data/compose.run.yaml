@@ -114,6 +114,7 @@ services:
       retries: 20
   mock:
     <<: *base
+    init: true
     image: ${IMAGE_MOCK:?}
     mem_limit: 96m
     cpus: 0.2
@@ -143,6 +144,7 @@ services:
       retries: 20
   runner:
     <<: *base
+    init: true
     image: ${IMAGE_RUNNER:?}
     mem_limit: 192m
     cpus: 0.6
