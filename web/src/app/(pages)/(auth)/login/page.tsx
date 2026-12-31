@@ -14,7 +14,7 @@ export default function LoginPage() {
   useRedirectIfAuthenticated()
 
   return (
-    <div className="login-page grid w-full grid-cols-[minmax(0,440px)] items-center justify-center gap-6 lg:grid-cols-[minmax(0,600px)_440px] lg:gap-16 xl:gap-24">
+    <div className="login-page grid w-full grid-cols-[minmax(0,400px)] items-center justify-center gap-6 lg:grid-cols-[minmax(0,600px)_400px] lg:gap-16 xl:gap-24">
       <LoginShowcase />
       <section aria-labelledby="login-title">
         <h1 id="login-title" className="mb-6 text-2xl font-bold tracking-tight text-heading sm:text-3xl">
