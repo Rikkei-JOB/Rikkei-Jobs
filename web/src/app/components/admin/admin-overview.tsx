@@ -3,12 +3,11 @@
 import { ListError } from "@/app/components/ui/list-feedback";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, FileCheck2, FileWarning, GraduationCap, Inbox, Lock, ShieldCheck, Sparkles, UserCog, UserSearch, Users } from "lucide-react";
+import { ArrowRight, FileWarning, GraduationCap, Inbox, Lock, ShieldCheck, Sparkles, UserCog, UserSearch, Users } from "lucide-react";
 import { TaskBanner } from "@/app/components/ui/task-banner";
 import { ROLE_LABEL } from "@/config/roles";
 import { useAdminUserSummary, useAdminUsers, useDataReports, useSkillCatalogAdmin } from "@/hooks/use-admin";
 import { useAuthStore } from "@/hooks/use-auth-store";
-import { useStaffJobSummary } from "@/hooks/use-staff-jobs";
 import type { Role } from "@/interface/auth";
 import { hrApplicationService } from "@/services/hr-application.service";
 import { formatDateTime } from "./admin-format";
@@ -23,7 +22,6 @@ export function AdminOverview() {
   const user = useAuthStore(state => state.user);
   const users = useAdminUserSummary();
   const locked = useAdminUsers({ status: "LOCKED", page: 1, size: 5 });
-  const jobs = useStaffJobSummary();
   const skills = useSkillCatalogAdmin();
   const reports = useDataReports("OPEN", 1, 5);
   const applications = useQuery({ queryKey: ["admin", user?.id ?? null, "applications-total"], enabled: Boolean(user),
@@ -33,7 +31,6 @@ export function AdminOverview() {
   const groups = new Set((skills.data ?? []).map(skill => skill.group)).size;
   const stats = [
     { label: "Tài khoản", value: users.data?.total, sub: users.data ? `${users.data.locked} tài khoản đang khoá` : "", icon: Users, href: "/admin/users", tone: "blue" },
-    { label: "JD chờ duyệt", value: jobs.data?.byStatus.PENDING, sub: jobs.data ? `${jobs.data.byStatus.APPROVED} JD đang tuyển` : "", icon: FileCheck2, href: "/admin/jobs", tone: "amber" },
     { label: "Đơn ứng tuyển", value: applications.data, sub: "Trên toàn nền tảng", icon: UserSearch, href: "/admin/applications", tone: "green" },
     { label: "Kỹ năng", value: skills.data?.length, sub: skills.data ? `${groups} nhóm kỹ năng` : "", icon: Sparkles, href: "/admin/skills", tone: "violet" },
   ];
