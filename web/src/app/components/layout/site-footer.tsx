@@ -28,6 +28,7 @@ const COLUMNS = [
 const QUICK_LINKS = [
   { href: "/jobs", label: "Việc làm IT" },
   { href: "/companies", label: "Công ty" },
+  { href: "/privacy", label: "Chính sách bảo mật" },
 ]
 
 /**
@@ -108,7 +109,13 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
 
         <div className="mt-10 flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 Rikkei Jobs Platform. Bảo lưu mọi quyền.</p>
-          <p>Tuyển dụng dựa trên năng lực thực · Đổi mới Sáng tạo &amp; Sự nghiệp</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <Link href="/privacy" className="transition-colors hover:text-white hover:underline hover:underline-offset-4">
+              Chính sách bảo mật / Privacy Policy
+            </Link>
+            <span aria-hidden="true" className="hidden text-slate-600 sm:inline">·</span>
+            <p>Tuyển dụng dựa trên năng lực thực · Đổi mới Sáng tạo &amp; Sự nghiệp</p>
+          </div>
         </div>
       </div>
     </footer>
