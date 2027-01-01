@@ -7,6 +7,7 @@ import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { FormField } from "@/app/components/auth/form-field";
 import { CompanyLogoField } from "@/app/components/company/company-logo-field";
+import { ImageGalleryField } from "@/app/components/media/image-gallery-field";
 import { RichTextEditor } from "@/app/components/rich-text/rich-text-editor";
 import { zodResolver } from "@/helper/zod-resolver";
 import { useUpdateMyCompany } from "@/hooks/use-my-company";
@@ -47,7 +48,7 @@ function toFormValues(company: Company): CompanyProfileValues {
   };
 }
 
-const FIELDS = ["name", "industry", "size", "address", "city", "website", "description"] as const;
+const FIELDS = ["name", "industry", "size", "address", "city", "website", "description", "images"] as const;
 const CONTACT_FIELDS: readonly string[] = ["address", "city", "website"];
 
 export function CompanyProfileForm({ company, disabled, tab, onTabChange, onDirtyChange }: CompanyProfileFormProps) {
@@ -68,6 +69,7 @@ export function CompanyProfileForm({ company, disabled, tab, onTabChange, onDirt
   }, [isDirty, onDirtyChange]);
   const [savedAt, setSavedAt] = React.useState<Date | null>(null);
   const [formError, setFormError] = React.useState<string | null>(null);
+  const [uploadingImages, setUploadingImages] = React.useState(false);
 
   // Đồng bộ form khi dữ liệu từ server (hoặc sau khi đổi logo) thay đổi, nhưng giữ các ô HR đang sửa dở.
   React.useEffect(() => {
@@ -80,6 +82,7 @@ export function CompanyProfileForm({ company, disabled, tab, onTabChange, onDirt
   }
 
   function onSubmit(values: CompanyProfileValues) {
+    if (uploadingImages) return;
     setSavedAt(null);
     setFormError(null);
     update.mutate(toUpdatePayload(values), {
@@ -163,6 +166,24 @@ export function CompanyProfileForm({ company, disabled, tab, onTabChange, onDirt
             )}
           />
         </FormField>
+        <FormField label="Ảnh giới thiệu công ty" htmlFor="images" error={errors.images?.message}>
+          <Controller
+            name="images"
+            control={control}
+            render={({ field }) => (
+              <ImageGalleryField
+                id="images"
+                altPrefix="Ảnh giới thiệu công ty"
+                value={field.value ?? []}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                disabled={disabled}
+                invalid={Boolean(errors.images)}
+                onUploadingChange={setUploadingImages}
+              />
+            )}
+          />
+        </FormField>
       </section>
 
       <section className={tab === "contact" ? cardClass : "hidden"}>
@@ -188,7 +209,9 @@ export function CompanyProfileForm({ company, disabled, tab, onTabChange, onDirt
 
       <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-3 shadow-sm">
         <div role="status" className="text-xs">
-          {isDirty ? (
+          {uploadingImages ? (
+            <span className="text-muted-foreground">Đang tải ảnh lên, chờ xong rồi lưu</span>
+          ) : isDirty ? (
             <span className="text-amber-700">Có thay đổi chưa lưu</span>
           ) : savedAt && !update.isPending ? (
             <span className="text-emerald-700">Đã lưu lúc {savedAt.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>
@@ -199,7 +222,7 @@ export function CompanyProfileForm({ company, disabled, tab, onTabChange, onDirt
             </p>
           ) : null}
         </div>
-        <Button type="submit" disabled={disabled || update.isPending}>
+        <Button type="submit" disabled={disabled || update.isPending || uploadingImages}>
           {update.isPending ? (
             <>
               <span
