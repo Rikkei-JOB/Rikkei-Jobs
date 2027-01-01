@@ -20,6 +20,11 @@ function getReducedMotionServerSnapshot() {
   return false
 }
 
+// Server và lần hydrate đầu trả false, sau hydrate trả true: đánh dấu slide đã gắn sự kiện.
+function subscribeNothing() {
+  return () => {}
+}
+
 // Nguồn dữ liệu duy nhất của slide; sau này có thể thay bằng dữ liệu admin.
 // Nguồn ảnh Rikkei Education:
 // https://rikkei.edu.vn/rikkei-education-va-datacom-day-manh-ket-noi-tim-kiem-nhan-luc-cong-nghe-tre-tai-viet-nam/
@@ -40,6 +45,7 @@ export function LoginShowcase() {
     getReducedMotionSnapshot,
     getReducedMotionServerSnapshot,
   )
+  const hydrated = useSyncExternalStore(subscribeNothing, () => true, () => false)
   const touch = useRef<number | null>(null)
   const paused = hovering || focusWithin
 
@@ -66,6 +72,7 @@ export function LoginShowcase() {
       </p>
       <section
         aria-label="Ảnh hoạt động Rikkei Jobs"
+        data-ready={hydrated ? "true" : undefined}
         className="relative aspect-[3/2] w-full touch-pan-y touch-pinch-zoom overflow-hidden rounded-xl bg-muted lg:aspect-[6/5] lg:min-h-[440px] lg:rounded-2xl"
         onMouseEnter={() => setHovering(true)}
         onMouseLeave={() => setHovering(false)}
@@ -98,7 +105,8 @@ export function LoginShowcase() {
             className={`object-cover transition-opacity duration-500 motion-reduce:transition-none ${index === i ? "opacity-100" : "opacity-0"}`}
           />
         ))}
-        <div role="group" aria-label="Chọn ảnh" className="absolute inset-x-0 bottom-3 flex justify-center">
+        {/* Viên nền tối giữ chấm đủ tương phản (≥ 3:1) cả trên ảnh sáng. */}
+        <div role="group" aria-label="Chọn ảnh" className="absolute bottom-3 left-1/2 flex -translate-x-1/2 rounded-full bg-black/50 px-1">
           {slides.map(({ file }, i) => {
             const active = index === i
             return (
@@ -108,11 +116,11 @@ export function LoginShowcase() {
                 aria-label={`Ảnh ${i + 1} trên ${slides.length}`}
                 aria-current={active ? "true" : undefined}
                 onClick={() => select(i)}
-                className="flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-full px-1.5 focus-visible:bg-black/25 focus-visible:outline-2 focus-visible:outline-white"
+                className="flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-full px-1.5 focus-visible:outline-2 focus-visible:outline-white"
               >
                 <span
                   aria-hidden="true"
-                  className={`h-2 rounded-full shadow-xs ring-1 ring-black/20 transition-all duration-300 motion-reduce:transition-none ${active ? "w-[22px] bg-white" : "w-2 bg-white/60"}`}
+                  className={`h-2 rounded-full transition-all duration-300 motion-reduce:transition-none ${active ? "w-[22px] bg-white" : "w-2 bg-white/80"}`}
                 />
               </button>
             )

@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     "Chính sách bảo mật dữ liệu và sử dụng Google API Services User Data của nền tảng Rikkei Jobs.",
 };
 
-const UPDATED_AT = "31/12/2026";
+const UPDATED_AT = "01/01/2027";
 const SUPPORT_EMAIL = "support@rikkeijobs.edu.vn";
 
 export default function PrivacyPolicyPage() {

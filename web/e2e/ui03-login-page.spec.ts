@@ -14,11 +14,9 @@ async function expectNoHorizontalOverflow(page: Page) {
 async function expectActive(page: Page, n: number) {
   await expect(dot(page, n)).toHaveAttribute("aria-current", "true");
 }
+// Slide đặt data-ready sau khi hydrate xong (sau effect hẹn giờ tự chuyển), nên sự kiện và timer đã sẵn sàng.
 async function waitForHydration(page: Page) {
-  await expect.poll(() => page.evaluate(() => {
-    const b = document.querySelector('[aria-label="Ảnh 1 trên 3"]');
-    return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps"));
-  })).toBe(true);
+  await expect(slide(page)).toHaveAttribute("data-ready", "true");
 }
 
 test.describe("UI-03 nền trang login", () => {
@@ -88,6 +86,8 @@ test.describe("UI-03 chấm slide", () => {
     const g = (await page.getByRole("group", { name: "Chọn ảnh" }).boundingBox())!;
     const s = (await slide(page).boundingBox())!;
     expect(Math.abs(g.x + g.width / 2 - (s.x + s.width / 2))).toBeLessThanOrEqual(4);
+    // Nhóm chấm có nền tối riêng để không chìm trên ảnh sáng.
+    expect(await page.getByRole("group", { name: "Chọn ảnh" }).evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
     for (const n of [1, 2, 3]) {
       const b = (await dot(page, n).boundingBox())!;
       expect(b.width).toBeGreaterThanOrEqual(24);
@@ -120,7 +120,9 @@ test.describe("UI-03 tự chuyển", () => {
     await waitForHydration(page);
     await page.clock.fastForward(4_000); await expectActive(page, 1);
     await page.clock.fastForward(2_000); await expectActive(page, 2);
-    await page.clock.fastForward(10_000); await expectActive(page, 1);
+    // fastForward chỉ bắn mỗi timer tối đa một lần: tua từng nhịp 5 giây.
+    await page.clock.fastForward(5_000); await expectActive(page, 3);
+    await page.clock.fastForward(5_000); await expectActive(page, 1);
   });
   test("rê chuột thì dừng, rời đi thì chạy tiếp", async ({ page }) => {
     await page.goto("/login");
