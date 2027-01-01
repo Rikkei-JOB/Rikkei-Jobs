@@ -116,9 +116,11 @@ POST /companies/images/sign   (@PreAuthorize(Roles.HR))
 ### 5.3 Nhận & lưu URL (backend)
 
 - Thêm `List<String> images` vào `JobRequest` và `UpdateCompanyRequest` (JSON như trường thường).
-- Validate (util dùng chung, ví dụ `CloudinaryImages`): tối đa **8** phần tử; mỗi URL ≤ 500 ký tự;
-  mỗi URL khớp **đúng host Cloudinary của nhóm**:
-  `^https://res\.cloudinary\.com/<cloudName>/image/upload/.+\.(jpg|jpeg|png)$` (cloudName từ config).
+- Validate (util dùng chung `CloudinaryImages`): tối đa **8** phần tử; mỗi URL ≤ 500 ký tự; không phần tử trùng;
+  mỗi URL khớp **đúng host Cloudinary của nhóm** (cloudName từ config, bọc `Pattern.quote`):
+  `^https://res\.cloudinary\.com/<cloudName>/image/upload/[A-Za-z0-9_\-./,]+\.(jpg|jpeg|png)$`
+  và **không chứa `..`**. Tập ký tự đóng chặn `?`, `#`, khoảng trắng, dấu nháy. Cấm `..` vì trình duyệt chuẩn hoá
+  `.../image/upload/../../<cloud-khác>/...` thành URL của cloud khác mà vẫn qua regex.
   Sai → 400 `VALIDATION_ERROR`, `errors.images`.
 - `create`/`update` JD và `updateMine` công ty ghi mảng vào cột `images` trong cùng transaction.
   > Quyết định builder: `images == null` (không gửi) = **giữ nguyên**; `[]` = **xoá hết**; ghi rõ trong
