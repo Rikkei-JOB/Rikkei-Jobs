@@ -12,7 +12,8 @@ import java.util.UUID;
 /**
  * Chi tiết JD: mọi cột của jobs trừ created_by/version, kèm branchName tra từ chi nhánh nếu có
  * và provinces (theo thứ tự danh mục). city/address/branchId/branchName là dữ liệu cũ, chỉ đọc.
- * rejectReason chỉ khác null khi REJECTED; skills sắp bắt buộc trước rồi minScore giảm dần.
+ * rejectReason chỉ khác null khi REJECTED; skills sắp bắt buộc trước rồi minScore giảm dần;
+ * images: ảnh của JD theo thứ tự hiển thị.
  */
 public record JobResponse(
         UUID id,
@@ -39,5 +40,6 @@ public record JobResponse(
         Instant reviewedAt,
         Instant createdAt,
         Instant updatedAt,
-        List<JobSkillResponse> skills, String preferredBatch, Integer durationWeeks) {
+        List<JobSkillResponse> skills, String preferredBatch, Integer durationWeeks,
+        List<String> images) {
 }
