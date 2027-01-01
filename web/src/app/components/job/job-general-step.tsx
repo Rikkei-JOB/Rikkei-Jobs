@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form"
+import { ImageGalleryField } from "@/app/components/media/image-gallery-field"
 import { ProvinceMultiSelect } from "@/app/components/province/province-multi-select"
 import { RichTextEditor } from "@/app/components/rich-text/rich-text-editor"
 import { SelectMenu } from "@/app/components/ui/select-menu"
@@ -34,10 +35,13 @@ function formatSalary(value: string): string | null {
 export function JobGeneralStep({
   form,
   legacyCity,
+  onUploadingChange,
 }: {
   form: UseFormReturn<JobFormValues>
   /** Địa điểm cũ (city) của JD chưa có tỉnh; null với JD mới. */
   legacyCity: string | null
+  /** Báo form cha còn ảnh đang tải để khoá nút lưu. */
+  onUploadingChange?: (uploading: boolean) => void
 }) {
   const {
     register,
@@ -203,6 +207,25 @@ export function JobGeneralStep({
               disabled={fieldsetDisabled}
               invalid={Boolean(errors.description)}
               maxLength={MAX_DESCRIPTION_LENGTH}
+            />
+          )}
+        />
+      </FormField>
+
+      <FormField label="Ảnh của JD" htmlFor="job-images" error={errors.images?.message}>
+        <Controller
+          name="images"
+          control={control}
+          render={({ field: f }) => (
+            <ImageGalleryField
+              id="job-images"
+              altPrefix="Ảnh của JD"
+              value={f.value ?? []}
+              onChange={f.onChange}
+              onBlur={f.onBlur}
+              disabled={fieldsetDisabled}
+              invalid={Boolean(errors.images)}
+              onUploadingChange={onUploadingChange}
             />
           )}
         />
