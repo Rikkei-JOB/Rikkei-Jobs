@@ -9,6 +9,7 @@ import com.rikkei.jobs.common.config.exception.ResourceNotFoundException;
 import com.rikkei.jobs.common.dto.response.PageResponse;
 import com.rikkei.jobs.common.util.HtmlSanitizer;
 import com.rikkei.jobs.company.client.SkillCatalogClient;
+import com.rikkei.jobs.company.config.AppProperties;
 import com.rikkei.jobs.company.config.exception.CompanyErrorCode;
 import com.rikkei.jobs.company.config.exception.CompanyException;
 import com.rikkei.jobs.company.config.exception.JobValidationException;
@@ -33,10 +34,12 @@ import com.rikkei.jobs.company.repository.MatchScoreRepository;
 import com.rikkei.jobs.company.service.CompanyService;
 import com.rikkei.jobs.company.service.JobService;
 import com.rikkei.jobs.company.service.ProvinceService;
+import com.rikkei.jobs.company.util.CloudinaryImages;
 import com.rikkei.jobs.company.util.JobRules;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -76,6 +79,7 @@ public class JobServiceImpl implements JobService {
     private final SkillCatalogClient skillCatalog;
     private final JobMapper jobMapper;
     private final Clock clock;
+    private final AppProperties appProperties;
 
     @Override
     @Transactional
@@ -89,6 +93,7 @@ public class JobServiceImpl implements JobService {
         job.setCreatedBy(hrUserId);
         job.setStatus(JobStatus.DRAFT);
         applyGeneral(job, req);
+        job.setImages(req.getImages() == null ? new ArrayList<>() : new ArrayList<>(req.getImages()));
         job.setCity(cityOf(provinces));
         Job saved = jobRepository.saveAndFlush(job);
         jobProvinceRepository.saveAll(toProvinceEntities(saved.getId(), codesOf(provinces)));
@@ -106,6 +111,10 @@ public class JobServiceImpl implements JobService {
         Job job = editableJob(company, jobId);
         validateSave(req, authorization);
         applyGeneral(job, req);
+        // images null = client không gửi ảnh → giữ nguyên; mảng (kể cả rỗng) thì thay.
+        if (req.getImages() != null) {
+            job.setImages(new ArrayList<>(req.getImages()));
+        }
         // provinceCodes null = client không gửi tỉnh (ví dụ chỉ sửa tiêu đề) → giữ nguyên tỉnh, city và branch cũ.
         // Chỉ thay khi client gửi mảng (kể cả mảng rỗng = xoá hết tỉnh).
         List<String> codes = null;
@@ -268,6 +277,8 @@ public class JobServiceImpl implements JobService {
             throw new JobValidationException(Map.of("preferredBatch", "Mã đợt không được để trống"));
         }
         Map<String, String> errors = new LinkedHashMap<>(JobRules.saveErrors(req, JobRules.today(clock)));
+        CloudinaryImages.firstError(req.getImages(), appProperties.getCloudinary().getCloudName())
+                .ifPresent(msg -> errors.put("images", msg));
         if (req.getSkills() != null && !errors.containsKey(SKILLS)) {
             String error = skillsError(req.getSkills());
             if (error != null) {
