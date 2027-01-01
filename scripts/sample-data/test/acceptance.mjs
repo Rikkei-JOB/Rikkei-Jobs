@@ -1,3 +1,4 @@
+import { passingTests, remaining } from './support/criteria.mjs';
 import { spawnSync } from 'node:child_process';
 import { quotas, groups } from '../src/quotas.mjs';
 import { fileURLToPath } from 'node:url';
@@ -39,16 +40,12 @@ function check(name, command, args, validate, directory = cwd) {
 function node(name, files, required, validate = () => {}, flags = []) {
   check(name, process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=1',
     ...flags, ...files.map(f => tests + f + '.test.mjs')], (text, data) => {
-    data.tests = Number(/^# tests (\d+)/m.exec(text)?.[1]);
-    if (!data.tests || !/^# skipped 0\s*$/m.test(text) || !/^# todo 0\s*$/m.test(text) ||
-        Number(/^# pass (\d+)/m.exec(text)?.[1]) !== data.tests ||
-        required.some(title => !text.includes(' - ' + title))) throw new Error(name + '_MISSING_TEST');
+    data.tests = passingTests(name, text, required);
     validate(text, data);
   });
 }
 
 try {
-  const { remaining } = await import('./support/criteria.mjs');
   remaining({ report, node, check, tests, size });
   node('shared', ['live/shared'], ['allRoles ' + size, 'logins and PDF ownership', 'browser flows'], (text, data) => {
     const metrics = JSON.parse(/SHARED_METRICS (\{[^\n]+\})/.exec(text)?.[1] ?? '{}');
@@ -66,6 +63,7 @@ try {
   }, ['--test-name-pattern=^allRoles ' + size + '$']);
   report.criteria[1] = 'shared';
   report.criteria[2] = 'shared, access';
+  report.criteria[3] = 'shared, recovery, safety, host';
   report.criteria[7] = 'shared, independent';
   if (Object.keys(report.criteria).length !== 7 || !Object.values(report.criteria).every(Boolean)) {
     throw new Error('INCOMPLETE');

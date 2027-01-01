@@ -1,5 +1,16 @@
 import assert from 'node:assert/strict';
 
+export function passingTests(name, text, required) {
+  const total = Number(/^# tests (\d+)/m.exec(text)?.[1]);
+  const passed = [...text.matchAll(/^\s*ok \d+ - (.+)$/gm)].map(match => match[1]);
+  if (!total || !/^# skipped 0\s*$/m.test(text) || !/^# todo 0\s*$/m.test(text) ||
+      Number(/^# pass (\d+)/m.exec(text)?.[1]) !== total ||
+      required.some(prefix => !passed.some(title => title.startsWith(prefix)))) {
+    throw new Error(name + '_MISSING_TEST');
+  }
+  return total;
+}
+
 export function remaining({ report, node, check, tests }) {
   report.limits.push('The shared control uses the demo group with report dependencies online. Runs use 96 MiB heaps and staggered starts alongside it.',
     'Capacity is measured separately with two simultaneous private projects before routing.',
@@ -14,6 +25,10 @@ export function remaining({ report, node, check, tests }) {
     'a custom snapshot restores the DB', 'brokenSnapshot', 'lateReference', 'rollback before a SQL stage',
     'missing adapters or barriers', 'retrySameOwner', 'CLI and Actions produce identical plans',
     'conflicts, unmet prerequisites', 'missing evidence or inadequate capacity',
+    'seed twice, update, reset and clean keep dry-run counts, immutable anchor and team data',
+    'a busy source blocks writes, pg_dump reads while FK and cross-domain writers are blocked',
+    'compensation uses committed receipts in reverse order and refuses edits, references or borrowed ownership',
+    'a checked SQL inverse restores only a deleted record from its backup inside a transaction',
   ]);
   const bash = process.env.SAMPLE_TEST_BASH ?? 'bash';
   check('workflow', bash, [tests + 'workflow.test.sh'], text => assert.match(text, /workflow checks passed/));
@@ -37,6 +52,5 @@ export function remaining({ report, node, check, tests }) {
     assert.doesNotMatch(text, /\d+ skipped/);
   }, new URL('../../../../web/', import.meta.url));
   node('recovery', ['live/shared'], ['recover interrupted stages'], undefined, ['--test-name-pattern=^recover interrupted stages']);
-  report.criteria[3] = 'recovery, safety, host';
   report.criteria[4] = 'recovery, safety, independent';
 }
