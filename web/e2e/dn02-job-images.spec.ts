@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Request, type Route } from "@playwright/test";
 import type { Job, JobSkill, JobStatus } from "../src/interface/job";
+import { GALLERY_TRANSFORM, THUMB_TRANSFORM, cloudinaryVariant } from "../src/schemas/image.schema";
 
 const A = "https://res.cloudinary.com/demo/image/upload/v1/rikkei-jobs/intro/a.png";
 const B = "https://res.cloudinary.com/demo/image/upload/v1/rikkei-jobs/intro/b.png";
@@ -270,7 +271,7 @@ test.describe("DN-02 ảnh của JD", () => {
       await expect(page.locator("li[data-image-tile]").first()).toContainText("Ảnh đại diện");
 
       const preview = page.getByRole("complementary", { name: "Xem trước như ứng viên" });
-      await expect(preview.locator(`img[src="${B}"]`)).toBeVisible();
+      await expect(preview.locator(`img[src="${cloudinaryVariant(B, THUMB_TRANSFORM)}"]`)).toBeVisible();
       await expect(preview.getByText("Trang JD có 2 ảnh")).toBeVisible();
 
       await saveButton(page).click();
@@ -410,7 +411,7 @@ test.describe("DN-02 ảnh của JD", () => {
     await expect(cards).toHaveCount(3);
     const covers = (index: number) => cards.nth(index).locator('img[src^="https://res.cloudinary.com"]');
 
-    await expect(covers(0)).toHaveAttribute("src", A);
+    await expect(covers(0)).toHaveAttribute("src", cloudinaryVariant(A, THUMB_TRANSFORM));
     await expect(covers(1)).toHaveCount(0);
     // Chắc chắn ảnh lỗi đã thực sự được tải rồi mới bị ẩn.
     await expect.poll(() => brokenRequests).toBeGreaterThan(0);
@@ -427,8 +428,8 @@ test.describe("DN-02 ảnh của JD", () => {
     await page.goto(`/jobs/${job.id}`);
 
     await expect(page.getByRole("heading", { name: "Hình ảnh", exact: true })).toBeVisible();
-    await expect(formImage(page, 1)).toHaveAttribute("src", B);
-    await expect(formImage(page, 2)).toHaveAttribute("src", A);
+    await expect(page.locator('img[alt="Ảnh của JD 1"]')).toHaveAttribute("src", cloudinaryVariant(B, GALLERY_TRANSFORM));
+    await expect(page.locator('img[alt="Ảnh của JD 2"]')).toHaveAttribute("src", cloudinaryVariant(A, GALLERY_TRANSFORM));
   });
 
   test("trangJD_khongCoImages_khongHienKhoi", async ({ page }) => {

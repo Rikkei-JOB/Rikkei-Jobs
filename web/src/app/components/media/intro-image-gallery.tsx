@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CLOUDINARY_IMAGE_URL } from "@/schemas/image.schema";
+import { CLOUDINARY_IMAGE_URL, GALLERY_TRANSFORM, cloudinaryVariant } from "@/schemas/image.schema";
 
 interface IntroImageGalleryProps {
   images?: string[] | null;
@@ -31,7 +31,7 @@ export function IntroImageGallery({ images, altPrefix, className }: IntroImageGa
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={url}
+              src={cloudinaryVariant(url, GALLERY_TRANSFORM)}
               alt={`${altPrefix} ${index + 1}`}
               loading="lazy"
               decoding="async"

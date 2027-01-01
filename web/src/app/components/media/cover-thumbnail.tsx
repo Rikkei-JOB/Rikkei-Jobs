@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CLOUDINARY_IMAGE_URL } from "@/schemas/image.schema";
+import { CLOUDINARY_IMAGE_URL, THUMB_TRANSFORM, cloudinaryVariant } from "@/schemas/image.schema";
 
 interface CoverThumbnailProps {
   url?: string | null;
@@ -19,7 +19,7 @@ export function CoverThumbnail({ url, className }: CoverThumbnailProps) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={url}
+      src={cloudinaryVariant(url, THUMB_TRANSFORM)}
       alt=""
       aria-hidden="true"
       loading="lazy"

@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Request, type Route } from "@playwright/test";
+import { GALLERY_TRANSFORM, cloudinaryVariant } from "../src/schemas/image.schema";
 
 const companyId = "40000000-0000-0000-0000-000000000003";
 const createdAt = "2026-11-25T02:00:00Z";
@@ -465,9 +466,9 @@ test("congKhai_coAnh_hienDungThuTu", async ({ page }) => {
   const publicFirst = page.locator('img[alt="Ảnh giới thiệu công ty 1"]');
   const publicSecond = page.locator('img[alt="Ảnh giới thiệu công ty 2"]');
   await expect(publicFirst).toBeVisible();
-  await expect(publicFirst).toHaveAttribute("src", B);
+  await expect(publicFirst).toHaveAttribute("src", cloudinaryVariant(B, GALLERY_TRANSFORM));
   await expect(publicSecond).toBeVisible();
-  await expect(publicSecond).toHaveAttribute("src", A);
+  await expect(publicSecond).toHaveAttribute("src", cloudinaryVariant(A, GALLERY_TRANSFORM));
 
   // Kiểm tra trang xem trước của HR.
   await page.goto("/hr/company/preview");
@@ -475,9 +476,9 @@ test("congKhai_coAnh_hienDungThuTu", async ({ page }) => {
   const previewFirst = page.locator('img[alt="Ảnh giới thiệu công ty 1"]');
   const previewSecond = page.locator('img[alt="Ảnh giới thiệu công ty 2"]');
   await expect(previewFirst).toBeVisible();
-  await expect(previewFirst).toHaveAttribute("src", B);
+  await expect(previewFirst).toHaveAttribute("src", cloudinaryVariant(B, GALLERY_TRANSFORM));
   await expect(previewSecond).toBeVisible();
-  await expect(previewSecond).toHaveAttribute("src", A);
+  await expect(previewSecond).toHaveAttribute("src", cloudinaryVariant(A, GALLERY_TRANSFORM));
 });
 
 test("congKhai_anhLoi_biAn", async ({ page }) => {
@@ -490,7 +491,7 @@ test("congKhai_anhLoi_biAn", async ({ page }) => {
 
   const secondImage = page.locator('img[alt="Ảnh giới thiệu công ty 2"]');
   await expect(secondImage).toBeVisible();
-  await expect(secondImage).toHaveAttribute("src", A);
+  await expect(secondImage).toHaveAttribute("src", cloudinaryVariant(A, GALLERY_TRANSFORM));
   await expect(page.locator('img[alt="Ảnh giới thiệu công ty 1"]')).toHaveCount(0);
 });
 
