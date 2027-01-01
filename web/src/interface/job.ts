@@ -43,6 +43,8 @@ export interface Job {
   createdAt: string;
   updatedAt: string;
   skills: JobSkill[];
+  /** Ảnh của JD theo thứ tự hiển thị, [0] là ảnh đại diện; thiếu ở dữ liệu cũ/fixture, đọc bằng `?? []`. */
+  images?: string[];
 }
 
 /** Một dòng trong GET /companies/me/jobs. */
@@ -75,6 +77,8 @@ export interface JobPayload {
   benefits: string | null;
   deadline: string | null;
   skills: JobSkill[];
+  /** Luôn gửi cả mảng; `[]` là xoá hết ảnh. */
+  images: string[];
 }
 
 /** GET /companies/me/jobs/summary: số JD theo trạng thái cho các thẻ ở đầu danh sách. */
