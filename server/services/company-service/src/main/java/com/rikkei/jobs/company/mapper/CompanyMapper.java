@@ -2,12 +2,14 @@ package com.rikkei.jobs.company.mapper;
 
 import com.rikkei.jobs.company.dto.response.CompanyResponse;
 import com.rikkei.jobs.company.entity.Company;
+import java.util.List;
 import org.springframework.stereotype.Component;
 
 @Component
 public class CompanyMapper {
 
     public CompanyResponse toResponse(Company company) {
+        List<String> images = company.getImages() == null ? List.of() : List.copyOf(company.getImages());
         return CompanyResponse.builder()
                 .id(company.getId())
                 .name(company.getName())
@@ -19,6 +21,7 @@ public class CompanyMapper {
                 .website(company.getWebsite())
                 .logoUrl(company.getLogoUrl())
                 .description(company.getDescription())
+                .images(images)
                 .status(company.getStatus())
                 .createdAt(company.getCreatedAt())
                 .updatedAt(company.getUpdatedAt())

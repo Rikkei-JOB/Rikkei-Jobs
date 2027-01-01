@@ -209,9 +209,10 @@ public class PublicJobServiceImpl implements PublicJobService {
         Company c = companyRepository.findById(companyId)
                 .filter(found -> found.getStatus() == CompanyStatus.ACTIVE)
                 .orElseThrow(() -> new ResourceNotFoundException(COMPANY_NOT_FOUND));
+        List<String> images = c.getImages() == null ? List.of() : List.copyOf(c.getImages());
         return new PublicCompanyDetail(c.getId(), c.getName(), c.getLogoUrl(), c.getIndustry(), c.getSize(),
                 c.getCity(), c.getAddress(), c.getWebsite(), c.getDescription(),
-                openJobCounts().getOrDefault(c.getId(), 0L));
+                openJobCounts().getOrDefault(c.getId(), 0L), images);
     }
 
     private Map<UUID, Long> openJobCounts() {
