@@ -95,7 +95,7 @@ export function registerAi(registry) {
       m(n,role,content) ORDER BY n`, ({ data: d }) => [d.chat,d.answer,d.at], true);
   registerRows(registry, 'aiLogs', 'ai.ai_logs', 'user_id',
     'feature,provider,model,prompt_masked,response,status,created_at',
-    `feature,'MOCK','mock',prompt,response,'OK',$3 FROM jsonb_to_recordset($2::jsonb)
+    `feature,'Mock','mock',prompt,response,'OK',$3 FROM jsonb_to_recordset($2::jsonb)
       l(feature text,prompt text,response text)`, ({ data: d }) => [d.logs,d.at], true);
   registerRows(registry, 'aiUsage', 'ai.ai_usage', 'user_id', 'usage_date,count',
     "($2::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,$3", ({ data: d }) => [d.at,d.count], true);

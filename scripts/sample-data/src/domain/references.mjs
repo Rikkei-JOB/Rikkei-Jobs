@@ -73,6 +73,7 @@ ai.practice_questions:id,practice_id
 assessment.evaluation_criteria:id,template_id
 assessment.evaluation_links:batch_id,evaluation_id,id,user_id
 assessment.evaluation_scores:criterion_id,evaluation_id
+assessment.evaluation_task_cancellations:batch_id,cancelled_by,evaluation_id,id,mentor_id,user_id
 assessment.evaluation_templates:id
 assessment.evaluations:batch_id,id,internship_batch_key,interview_round_id,mentor_id,template_id,user_id
 assessment.internship_batch_links:evaluation_batch_id,template_id
@@ -196,6 +197,9 @@ export function registerReferences(registry) {
   // actors and secondary references are not covered by FK introspection.
   for (const role of ['candidate', 'mentor', 'staff', 'hr']) {
     protect(registry, role, [
+      ['assessment.evaluation_task_cancellations', 'user_id'],
+      ['assessment.evaluation_task_cancellations', 'mentor_id'],
+      ['assessment.evaluation_task_cancellations', 'cancelled_by'],
       ['profile.work_profiles', 'user_id', 'workProfile', 'user_id'],
       ['profile.sync_runs', 'triggered_by'], ['profile.data_reports', 'resolved_by'],
       ['profile.profile_reviews', 'actor_id'], ['profile.profile_edits', 'staff_id'],

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { adapters } from '../src/domain/index.mjs';
 import { compatibleTarget, withDb } from './support/db.mjs';
 import { preflight, preflightReport } from '../src/preflight.mjs';
 import {
@@ -13,6 +14,19 @@ const entry = {
   ...scope, version: 'v1', key: 'demo/candidate/0001', kind: 'candidate', group: 'demo',
   realId: '123', fingerprint: 'initial', dependsOn: [], data: {},
 };
+
+test('cancellation history protects the intern, mentor and cancelling account', async () => {
+  const registry = adapters();
+  for (const role of ['candidate', 'mentor', 'staff', 'hr']) {
+    const queries = [];
+    await registry.get(role).rule.crossDomain({
+      async query(sql) { queries.push(sql); return { rows: [] }; },
+    }, { ...entry, kind: role });
+    for (const field of ['user_id', 'mentor_id', 'cancelled_by']) {
+      assert.ok(queries.some(sql => sql.includes('FROM assessment.evaluation_task_cancellations WHERE ' + field + '=$1')));
+    }
+  }
+});
 
 test('noSideEffects: dry-run and status inspect in READ ONLY without installing a schema', () => withDb(async pool => {
   const target = await compatibleTarget(pool);

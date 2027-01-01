@@ -39,8 +39,8 @@ import { createHash } from 'node:crypto';
 // triples for each service's db/migration. Identity uses the public schema.
 const release = '1.0.0-SNAPSHOT';
 const fingerprints = {
-  ai: '63a1bf2cb58d2a2051b70db1a50940f7db6629f9706ecc35198be424bec76b96',
-  assessment: '305fa02c84315f27caa26004c366527956bd480be04d0126fcad619613eb172f',
+  ai: '6aff0f91697980a72da4e64b77894d60fe4b222f1ecc455e243b88d0ea6eac74',
+  assessment: '850f44a68263480839a07f6e3da447e4a347efeb7dbc8dbc69b6fc46de9cd019',
   company: 'a73a1c77e9ee4214b6cd834efb74c6dec40c4b6668a99bb0f4057e932ced418c',
   public: 'ec7e1aeb4ac98c32f7c3593c3da9385399a57f0c08f9e42c342397c66017d442',
   learning: '7ae984702fe7552863a847c91626830d04c0f882270f277845b751cac4a13f24',

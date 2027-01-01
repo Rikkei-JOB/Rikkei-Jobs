@@ -116,7 +116,7 @@ test('expiredEvaluation and simulated AI', () => withStack({ group: 'demo' }, as
   await sql('UPDATE ai.ai_config SET enabled=false');
   assert.equal((await chat()).status, 503);
   const logs = await sql('SELECT * FROM ai.ai_logs WHERE user_id=$1', [id]);
-  const realProviderCalls = logs.filter(l => l.status !== 'BLOCKED' && l.provider !== 'MOCK').length;
+  const realProviderCalls = logs.filter(l => l.status !== 'BLOCKED' && l.provider !== 'Mock').length;
   const maskedLog = logs.map(l => l.prompt_masked).join(' ');
   assert.equal(realProviderCalls, 0);
   assert.equal(maskedLog.includes(rawEmail), false);
