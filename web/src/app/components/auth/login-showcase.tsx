@@ -1,7 +1,24 @@
 "use client"
 
 import Image from "next/image"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+
+const AUTOPLAY_MS = 5000
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
+
+function subscribeReducedMotion(onChange: () => void) {
+  const media = window.matchMedia(REDUCED_MOTION_QUERY)
+  media.addEventListener("change", onChange)
+  return () => media.removeEventListener("change", onChange)
+}
+
+function getReducedMotionSnapshot() {
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches
+}
+
+function getReducedMotionServerSnapshot() {
+  return false
+}
 
 // Nguồn dữ liệu duy nhất của slide; sau này có thể thay bằng dữ liệu admin.
 // Nguồn ảnh Rikkei Education:
@@ -15,14 +32,27 @@ const slides: { file: string; alt: string; position: string }[] = [
 
 export function LoginShowcase() {
   const [index, setIndex] = useState(0)
+  const [hovering, setHovering] = useState(false)
+  const [focusWithin, setFocusWithin] = useState(false)
+  const [stopped, setStopped] = useState(false)
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot,
+  )
   const touch = useRef<number | null>(null)
+  const paused = hovering || focusWithin
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setIndex((index + 1) % slides.length), 3000)
+    if (paused || stopped || reducedMotion) return
+    const timer = window.setTimeout(() => {
+      setIndex((current) => (current + 1) % slides.length)
+    }, AUTOPLAY_MS)
     return () => window.clearTimeout(timer)
-  }, [index])
+  }, [index, paused, stopped, reducedMotion])
 
   function select(n: number) {
+    setStopped(true)
     setIndex(((n % slides.length) + slides.length) % slides.length)
   }
 
@@ -37,9 +67,19 @@ export function LoginShowcase() {
       <section
         aria-label="Ảnh hoạt động Rikkei Jobs"
         className="relative aspect-[3/2] w-full touch-pan-y touch-pinch-zoom overflow-hidden rounded-xl bg-muted lg:aspect-[6/5] lg:min-h-[440px] lg:rounded-2xl"
+        onMouseEnter={() => setHovering(true)}
+        onMouseLeave={() => setHovering(false)}
+        onFocus={() => setFocusWithin(true)}
+        onBlur={(event) => {
+          const next = event.relatedTarget
+          if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+            setFocusWithin(false)
+          }
+        }}
         onTouchStart={(event) => { touch.current = event.touches.length === 1 ? event.touches[0].clientX : null }}
+        onTouchCancel={() => { touch.current = null }}
         onTouchEnd={(event) => {
-          if (touch.current === null) return
+          if (touch.current === null || event.changedTouches.length === 0) return
           const delta = event.changedTouches[0].clientX - touch.current
           if (Math.abs(delta) > 40) select(index + (delta < 0 ? 1 : -1))
           touch.current = null

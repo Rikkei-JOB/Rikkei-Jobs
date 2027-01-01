@@ -14,6 +14,12 @@ async function expectNoHorizontalOverflow(page: Page) {
 async function expectActive(page: Page, n: number) {
   await expect(dot(page, n)).toHaveAttribute("aria-current", "true");
 }
+async function waitForHydration(page: Page) {
+  await expect.poll(() => page.evaluate(() => {
+    const b = document.querySelector('[aria-label="Ảnh 1 trên 3"]');
+    return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps"));
+  })).toBe(true);
+}
 
 test.describe("UI-03 nền trang login", () => {
   test("vùng chính có gradient và lớp chấm", async ({ page }) => {
@@ -90,6 +96,7 @@ test.describe("UI-03 chấm slide", () => {
   });
   test("bấm chấm đổi ảnh", async ({ page }) => {
     await page.goto("/login");
+    await waitForHydration(page);
     await dot(page, 3).click();
     await expectActive(page, 3);
     await expect(dot(page, 1)).not.toHaveAttribute("aria-current", "true");
@@ -102,5 +109,57 @@ test.describe("UI-03 chấm slide", () => {
     await page.goto("/login");
     expect((await slide(page).boundingBox())!.height).toBeGreaterThan(200);
     await expect(page.getByRole("heading", { level: 2, name: SLOGAN })).toBeVisible();
+  });
+});
+
+test.describe("UI-03 tự chuyển", () => {
+  test.beforeEach(async ({ page }) => { await page.clock.install(); });
+
+  test("tự chuyển sau 5 giây và quay vòng", async ({ page }) => {
+    await page.goto("/login");
+    await waitForHydration(page);
+    await page.clock.fastForward(4_000); await expectActive(page, 1);
+    await page.clock.fastForward(2_000); await expectActive(page, 2);
+    await page.clock.fastForward(10_000); await expectActive(page, 1);
+  });
+  test("rê chuột thì dừng, rời đi thì chạy tiếp", async ({ page }) => {
+    await page.goto("/login");
+    await waitForHydration(page);
+    await slide(page).hover();
+    await page.clock.fastForward(6_000); await expectActive(page, 1);
+    await page.mouse.move(0, 0);
+    await page.clock.fastForward(6_000); await expectActive(page, 2);
+  });
+  test("focus vào chấm thì dừng", async ({ page }) => {
+    await page.goto("/login");
+    await waitForHydration(page);
+    await dot(page, 1).focus();
+    await page.clock.fastForward(6_000); await expectActive(page, 1);
+  });
+  test("bấm chấm thì ngừng hẳn", async ({ page }) => {
+    await page.goto("/login");
+    await waitForHydration(page);
+    await dot(page, 2).click();
+    await page.mouse.move(0, 0);
+    await dot(page, 2).blur();
+    await page.clock.fastForward(20_000); await expectActive(page, 2);
+  });
+  test("giảm chuyển động thì không tự chuyển", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/login");
+    await waitForHydration(page);
+    await page.clock.fastForward(20_000); await expectActive(page, 1);
+    await dot(page, 3).click(); await expectActive(page, 3);
+  });
+});
+
+test.describe("UI-03 vuốt", () => {
+  test.use({ hasTouch: true });
+  test("vuốt sang trái chuyển ảnh kế", async ({ page }) => {
+    await page.goto("/login");
+    await waitForHydration(page);
+    await slide(page).dispatchEvent("touchstart", { touches: [{ identifier: 0, clientX: 300, clientY: 200 }] });
+    await slide(page).dispatchEvent("touchend", { changedTouches: [{ identifier: 0, clientX: 200, clientY: 200 }] });
+    await expectActive(page, 2);
   });
 });
