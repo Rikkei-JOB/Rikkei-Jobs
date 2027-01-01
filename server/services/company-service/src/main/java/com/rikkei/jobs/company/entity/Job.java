@@ -11,10 +11,14 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "jobs")
@@ -74,6 +78,11 @@ public class Job {
 
     @Column(columnDefinition = "TEXT")
     private String benefits;
+
+    /** Ảnh của JD (DN-02): mảng URL Cloudinary, phần tử [0] là ảnh đại diện trên thẻ JD. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
+    private List<String> images = new ArrayList<>();
 
     private LocalDate deadline;
 
