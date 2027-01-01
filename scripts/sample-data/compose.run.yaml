@@ -1,0 +1,257 @@
+# Standalone project. edge/routes.mjs joins the verified network only after READY.
+# The separate edge publishes a random loopback port on its own ingress bridge.
+x-owner: &owner
+  jobs.sample.run: ${RUN_ID:?}
+  jobs.sample.generation: ${GENERATION:?}
+  jobs.sample.owner: ${OWNER_HASH:?}
+x-scope: &scope
+  RUN_ID: ${RUN_ID:?}
+  GENERATION: ${GENERATION:?}
+x-base: &base
+  labels: *owner
+  pull_policy: never
+  logging:
+    driver: local
+    options:
+      max-size: 2m
+      max-file: "2"
+      labels: jobs.sample.run,jobs.sample.generation
+x-env: &env
+  <<: *scope
+  JAVA_TOOL_OPTIONS: -Xms32m -Xmx128m -XX:ActiveProcessorCount=2 -XX:MaxMetaspaceSize=192m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Duser.timezone=Asia/Ho_Chi_Minh
+  MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+  DEV_DATA_ENABLED: "false"
+  PROFILE_DEMO_DATA_ENABLED: "false"
+  INTERVIEW_JOBS_ENABLED: "false"
+  RECRUITMENT_OUTBOX_ENABLED: "false"
+  JOB_AUTO_CLOSE_ENABLED: 'false'
+  SEARCH_WARM_ENABLED: 'false'
+  LEARNING_REFRESH_ENABLED: "false"
+  WEB_BASE_URL: ${RUN_ORIGIN:?}
+  POSTGRES_HOST: postgres
+  POSTGRES_DB: jobs
+  POSTGRES_USER: ${DB_USER:?}
+  POSTGRES_PASSWORD: ${DB_SECRET:?}
+  JWT_SECRET: ${TOKEN_SECRET:?}
+  EVALUATION_SESSION_SECRET: ${EVAL_SECRET:?}
+  INTERNAL_SERVICE_KEY: ${SERVICE_SECRET:?}
+  SAMPLE_DATA_ENABLED: "true"
+  SESSION_CHECK_ENABLED: "true"
+  LMS_SAMPLE_ENABLED: "true"
+  LMS_DEV_TICKETS_ENABLED: "false"
+  LMS_SAMPLE_DEV_TICKETS: "false"
+  LMS_BASE_URL: http://mock:9000
+  LMS_PM_URL: http://mock:9000
+  LMS_SERVICE_KEY: ${LMS_SECRET:?}
+  PM_EVALUATION_SERVICE_KEY: ${LMS_SECRET:?}
+  RIKKEI_MEET_SERVICE_KEY: ${LMS_SECRET:?}
+  RIKKEI_MEET_URL: http://mock:9000
+  MEET_PROVIDER: mock
+  AI_PROVIDER: mock
+  MAIL_HOST: mailhog
+  MAIL_PORT: "1025"
+  MAIL_DEMO_HOST: mailhog
+  MAIL_DEMO_PORT: "1025"
+  IDENTITY_SERVICE_URL: http://identity-service:8081
+  PROFILE_SERVICE_URL: http://profile-service:8082
+  RECRUITMENT_SERVICE_URL: http://recruitment-service:8083
+  LEARNING_SERVICE_URL: http://learning-service:8084
+  COMPANY_SERVICE_URL: http://company-service:8085
+  MATCH_SERVICE_URL: http://company-service:8085
+  INTERNSHIP_SERVICE_URL: http://internship-service:8086
+  ASSESSMENT_SERVICE_URL: http://assessment-service:8087
+  AI_SERVICE_URL: http://ai-service:8088
+
+x-java: &java
+  <<: *base
+  mem_limit: 280m
+  cpus: 0.65
+  depends_on:
+    postgres: {condition: service_healthy}
+    mailhog: {condition: service_started}
+    mock: {condition: service_started}
+  healthcheck:
+    test: [CMD-SHELL, 'wget -qO /dev/null http://127.0.0.1:$$SERVER_PORT/actuator/health && wget -qO /dev/null http://127.0.0.1:$$SERVER_PORT/actuator/health/readiness']
+    interval: 3s
+    timeout: 5s
+    start_period: 90s
+    retries: 10
+
+services:
+  postgres:
+    <<: *base
+    image: ${IMAGE_POSTGRES:?}
+    mem_limit: 192m
+    cpus: 0.5
+    command: [postgres, -c, shared_buffers=32MB]
+    environment:
+      <<: *scope
+      POSTGRES_DB: jobs
+      POSTGRES_USER: ${DB_USER:?}
+      POSTGRES_PASSWORD: ${DB_SECRET:?}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h localhost -U "$$POSTGRES_USER" -d jobs']
+      interval: 2s
+      retries: 30
+  mailhog:
+    <<: *base
+    image: ${IMAGE_MAILHOG:?}
+    mem_limit: 48m
+    cpus: 0.1
+    environment: *scope
+  web:
+    <<: *base
+    image: ${IMAGE_WEB:?}
+    mem_limit: 192m
+    cpus: 0.4
+    environment: *scope
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, http://127.0.0.1:3000/]
+      interval: 5s
+      retries: 20
+  mock:
+    <<: *base
+    init: true
+    image: ${IMAGE_MOCK:?}
+    mem_limit: 96m
+    cpus: 0.2
+    user: 10001:10001
+    depends_on:
+      runner: {condition: service_healthy}
+    environment:
+      <<: *scope
+      PORT: "9000"
+      LMS_STATE_FILE: /campus/enrollments.json
+      MOCK_DATA_FILE: /campus/empty.json
+      SERVICE_KEY: ${LMS_SECRET:?}
+      INTERNAL_SERVICE_KEY: ${SERVICE_SECRET:?}
+      JWT_SECRET: ${TOKEN_SECRET:?}
+      LMS_SAMPLE_KEY: ${CATALOG_SECRET:?}
+      LMS_SAMPLE_ENABLED: "true"
+      LMS_SAMPLE_PROTECTED_TICKETS: "true"
+      LMS_PORTAL_ORIGIN: ${RUN_ORIGIN:?}
+      MOCK_WEB_ORIGIN: ${RUN_ORIGIN:?}
+      LMS_PORTAL_HASH: ${PORTAL_HASH:?}
+      LMS_PORTAL_STAFF_HASH: ${STAFF_HASH:?}
+    volumes:
+      - mock:/campus
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, http://127.0.0.1:9000/mock/requests]
+      interval: 3s
+      retries: 20
+  runner:
+    <<: *base
+    init: true
+    image: ${IMAGE_RUNNER:?}
+    mem_limit: 192m
+    cpus: 0.6
+    working_dir: /tool
+    command:
+      - sh
+      - -ec
+      - |
+        if [ ! -f /data/mock/empty.json ]; then
+          echo '{}' > /data/mock/empty.json
+          echo '[]' > /data/mock/enrollments.json
+        fi
+        chown 10001:10001 /data/* /data/mock/*
+        touch /tmp/ready
+        exec sleep infinity
+    healthcheck:
+      test: [CMD, test, -f, /tmp/ready]
+      interval: 2s
+      retries: 20
+    environment:
+      <<: *scope
+      DB_USER: ${DB_USER:?}
+      DB_SECRET: ${DB_SECRET:?}
+      SERVICE_SECRET: ${SERVICE_SECRET:?}
+      CATALOG_SECRET: ${CATALOG_SECRET:?}
+      LMS_SECRET: ${LMS_SECRET:?}
+      SAMPLE_PASSWORD: ${SAMPLE_PASSWORD:?}
+      REVISION: ${REVISION:?}
+    volumes:
+      - ./ops/run-project.sh:/tool/run-project.sh:ro
+      - ./src:/tool/src:ro
+      - ./sql:/tool/sql:ro
+      - ./node_modules:/tool/node_modules:ro
+      - mock:/data/mock
+      - profile_files:/data/profile_files
+      - company_uploads:/data/company_uploads
+      - recruitment_cvs:/data/recruitment_cvs
+  api-gateway:
+    <<: *java
+    image: ${IMAGE_API_GATEWAY:?}
+    environment:
+      <<: *env
+      SERVER_PORT: "8080"
+  identity-service:
+    <<: *java
+    image: ${IMAGE_IDENTITY_SERVICE:?}
+    environment:
+      <<: *env
+      SERVER_PORT: "8081"
+  profile-service:
+    <<: *java
+    image: ${IMAGE_PROFILE_SERVICE:?}
+    environment:
+      <<: *env
+      SERVER_PORT: "8082"
+      PROFILE_FILES_DIR: /app/data/profile-files
+    volumes:
+      - profile_files:/app/data/profile-files
+  recruitment-service:
+    <<: *java
+    image: ${IMAGE_RECRUITMENT_SERVICE:?}
+    environment:
+      <<: *env
+      SERVER_PORT: "8083"
+      RECRUITMENT_CV_STORAGE_DIR: /app/data/cv-snapshots
+    volumes:
+      - recruitment_cvs:/app/data/cv-snapshots
+  learning-service:
+    <<: *java
+    image: ${IMAGE_LEARNING_SERVICE:?}
+    environment:
+      <<: *env
+      SERVER_PORT: "8084"
+  company-service:
+    <<: *java
+    image: ${IMAGE_COMPANY_SERVICE:?}
+    environment:
+      <<: *env
+      SERVER_PORT: "8085"
+      COMPANY_UPLOAD_DIR: /app/data/uploads
+    volumes:
+      - company_uploads:/app/data/uploads
+  internship-service:
+    <<: *java
+    image: ${IMAGE_INTERNSHIP_SERVICE:?}
+    environment:
+      <<: *env
+      SERVER_PORT: "8086"
+  assessment-service:
+    <<: *java
+    image: ${IMAGE_ASSESSMENT_SERVICE:?}
+    environment:
+      <<: *env
+      SERVER_PORT: "8087"
+  ai-service:
+    <<: *java
+    image: ${IMAGE_AI_SERVICE:?}
+    environment:
+      <<: *env
+      SERVER_PORT: "8088"
+volumes:
+  database: {labels: *owner}
+  mock: {labels: *owner}
+  profile_files: {labels: *owner}
+  company_uploads: {labels: *owner}
+  recruitment_cvs: {labels: *owner}
+networks:
+  default:
+    internal: true
+    labels: *owner

@@ -8,6 +8,7 @@ import com.rikkei.jobs.identity.dto.request.LmsVerifyRequest;
 import com.rikkei.jobs.identity.dto.response.DevSsoTicketResponse;
 import com.rikkei.jobs.identity.dto.response.LmsTicketInfo;
 import com.rikkei.jobs.identity.dto.response.LmsVerifyResponse;
+import com.rikkei.jobs.identity.service.SampleDirectory.SamplePage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -70,12 +71,37 @@ public class HttpLmsClient implements LmsClient {
     }
 
     @Override
+    public Optional<SamplePage> sampleUsers(Map<String, ?> filters) {
+        try {
+            return Optional.ofNullable(restClient.get().uri(builder -> {
+                builder.path("/lms/sso/sample-users");
+                filters.keySet().forEach(key -> builder.queryParam(key, "{" + key + "}"));
+                return builder.build(filters);
+            }).retrieve().body(SamplePage.class));
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404) return Optional.empty();
+            throw new ApiException(ErrorCode.LMS_UNAVAILABLE);
+        } catch (RestClientException e) {
+            throw new ApiException(ErrorCode.LMS_UNAVAILABLE);
+        }
+    }
+
+    @Override
     public DevSsoTicketResponse issueTicket(String lmsUserId) {
+        return issue(lmsUserId, Map.of("lmsUserId", lmsUserId));
+    }
+
+    @Override
+    public DevSsoTicketResponse issueProtectedTicket(String lmsUserId, Role role) {
+        return issue(lmsUserId, Map.of("lmsUserId", lmsUserId, "protectedRole", role));
+    }
+
+    private DevSsoTicketResponse issue(String lmsUserId, Map<String, ?> request) {
         try {
             DevSsoTicketResponse response = restClient.post()
                     .uri("/lms/sso/tickets")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("lmsUserId", lmsUserId))
+                    .body(request)
                     .retrieve()
                     .body(DevSsoTicketResponse.class);
             if (response == null || response.ticket() == null) {

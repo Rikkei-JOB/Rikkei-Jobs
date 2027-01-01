@@ -40,6 +40,7 @@ public class ProfileSecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/internal/profiles/*/lms-course-evidence",
                                 "/internal/profiles/*/assessment-mentor-skills").permitAll()
                         .requestMatchers(HttpMethod.GET, "/internal/profiles/recruitment-course").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/internal/samples/owners/*/cvs/*/pdf").permitAll()
                         // DT-04: learning-service lấy cohort không có JWT; khoá nội bộ (X-Internal-Key) là lớp
                         // bảo vệ duy nhất. Chỉ mở đúng mẫu này, KHÔNG mở cả /internal/**.
                         .requestMatchers(HttpMethod.GET, "/internal/profiles/*/cohort").permitAll()

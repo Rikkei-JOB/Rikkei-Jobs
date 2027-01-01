@@ -115,7 +115,18 @@ function mountJdCv(app, getData) {
     if (!cv) return error(res, 404, 'NOT_FOUND', 'Không tìm thấy CV.');
     if (cv.ownerId.toLowerCase() !== req.candidateId) return error(res, 403, 'FORBIDDEN', 'CV không thuộc ứng viên này.');
     let pdf;
-    try { pdf = fs.readFileSync(PDF_FILE); }
+    try {
+      let file = PDF_FILE;
+      if (cv.sample === true) {
+        const root = path.dirname(process.env.LMS_STATE_FILE);
+        const directory = path.join(root, 'cvs', req.candidateId);
+        file = path.join(directory, req.params.cvId.toLowerCase() + '.pdf');
+        if (fs.realpathSync(file) !== path.join(fs.realpathSync(root), 'cvs', req.candidateId, path.basename(file))) {
+          throw new Error('Invalid sample path');
+        }
+      }
+      pdf = fs.readFileSync(file);
+    }
     catch { return error(res, 503, 'CV_STORAGE_UNAVAILABLE', 'Không đọc được PDF fixture.'); }
     res.type('application/pdf').set('Cache-Control', 'private, no-store')
       .set('Content-Disposition', `attachment; filename="cv-${cv.id}.pdf"`).send(pdf);

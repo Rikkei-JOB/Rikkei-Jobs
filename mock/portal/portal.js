@@ -87,7 +87,8 @@ form.addEventListener('submit', event => {
   event.preventDefault();
   const id = account.value.trim();
   validate(account, !id ? 'Nhập email hoặc mã LMS.' :
-    !/^(lms-[a-z]{2}-\d{3}|[a-z0-9._-]+@rikkeijobs\.test)$/i.test(id) ? 'Nhập mã LMS được cấp hoặc email có đuôi @rikkeijobs.test.' : '');
+    !/^(lms-[a-z]{2}-\d{3}|lms-sample-((demo|testing|bulk)-(candidate|mentor)-\d{4}|shared-staff-0001)|[a-z0-9._-]+@(sample\.)?rikkeijobs\.test)$/i.test(id)
+      ? 'Nhập mã LMS hoặc email được cấp.' : '');
   validate(password, !password.value ? 'Nhập mật khẩu.' :
     new TextEncoder().encode(password.value).length > 72 ? 'Mật khẩu quá dài.' : '');
   const invalid = form.querySelector('[aria-invalid=true]');

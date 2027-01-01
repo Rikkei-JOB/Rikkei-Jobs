@@ -1,0 +1,76 @@
+name: Manage Sample Data
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        type: choice
+        options: [ec2, demo, staging]
+        required: true
+      action:
+        type: choice
+        options: [status, verify, seed, update, reset, clean]
+        required: true
+      scope:
+        type: choice
+        options: [shared, run]
+        required: true
+      group:
+        type: choice
+        options: [all, demo, testing, bulk]
+        required: true
+      size:
+        type: choice
+        options: [full, compact]
+        required: true
+      scenario:
+        type: string
+        description: 'Mã kịch bản khi tạo bản sao'
+      runId:
+        type: string
+        description: 'UUID của bản sao hiện có'
+      requestId:
+        type: string
+        description: 'Khi thử lại, mở lượt mới và giữ nguyên requestId cùng tham số tạo bản sao'
+      anchor:
+        type: string
+        description: 'Ngày YYYY-MM-DD cho seed/reset bộ chung'
+      dry-run:
+        type: boolean
+        description: 'Chỉ xem trước'
+        required: true
+        default: true
+
+permissions: {}
+
+jobs:
+  manage:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == '1' && github.triggering_actor == github.actor &&
+      (inputs.env == 'ec2' || inputs.env == 'demo' || inputs.env == 'staging')
+    runs-on: ubuntu-latest
+    # Protect each Environment with required reviewers, main only and its own restricted SSH key.
+    environment: ${{ inputs.env }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: npm ci --prefix scripts/sample-data --ignore-scripts --omit=dev
+      - name: Manage samples
+        env:
+          SAMPLE_INPUT: ${{ toJSON(inputs) }}
+          SAMPLE_RELEASE_ID: ${{ vars.SAMPLE_RELEASE_ID }}
+          SAMPLE_USER: ${{ vars.SAMPLE_USER }}
+          SAMPLE_HOST: ${{ vars.SAMPLE_HOST }}
+          SAMPLE_SSH_PRIVATE_KEY: ${{ secrets.SAMPLE_SSH_PRIVATE_KEY }}
+          SAMPLE_SSH_KNOWN_HOSTS: ${{ secrets.SAMPLE_SSH_KNOWN_HOSTS }}
+        run: |
+          echo "[Kịch bản]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/sample-data/scenarios.md) · [Vận hành]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/scripts/sample-data/ops/dispatch.md)" >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/sample-data/ops/send-samples.sh

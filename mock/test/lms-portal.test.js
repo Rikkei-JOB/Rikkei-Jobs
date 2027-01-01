@@ -12,13 +12,13 @@ const password = 'sample password';
 const payload = { state: 'a'.repeat(32), account: 'candidate1@rikkeijobs.test', password };
 const config = { LMS_PORTAL_ORIGIN: origin, MOCK_WEB_ORIGIN: jobs, LMS_PORTAL_HASH: bcrypt.hashSync(password, 10) };
 
-async function fixture(t, options = {}) {
+async function fixture(t, options = {}, active = () => []) {
   const app = express();
   const issued = [];
   const reset = mountPortal(app, () => users, id => {
     issued.push(id);
     return { ticket: 'f'.repeat(32) };
-  }, { ...config, ...options });
+  }, { ...config, ...options }, active);
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => { server.close(); server.closeAllConnections(); });
@@ -138,4 +138,32 @@ test('temporary demo passwords expire, remain account specific and cannot enable
   assert.equal((await send('lms-mt-001')).status, 401);
   assert.equal((await send('lms-ad-001')).status, 401);
   assert.equal((await post(payload)).status, 200);
+});
+
+test('portal restricts synthetic accounts to the active catalog and retires saved sessions', async t => {
+  const staff = { lmsUserId: 'lms-extended', email: 'staff@sample.rikkeijobs.test', fullName: 'Cán bộ', role: 'STAFF' };
+  const candidate = { ...staff, role: 'CANDIDATE', email: 'sv@sample.rikkeijobs.test', lmsUserId: 'lms-other' };
+  const admin = { ...staff, role: 'ADMIN', email: 'admin@sample.rikkeijobs.test', lmsUserId: 'lms-extra' };
+  let active = [staff, candidate, admin];
+  const staffPassword = require('node:crypto').randomUUID();
+  const { post, issued, session } = await fixture(t, { LMS_PORTAL_STAFF_HASH: bcrypt.hashSync(staffPassword, 10) }, () => active);
+  const login = (account, secret = password) => post({ ...payload, account, password: secret, remember: true });
+  assert.equal((await login('lms-unlisted-009')).status, 401);
+  assert.equal((await login(admin.lmsUserId)).status, 401);
+  assert.equal((await login(staff.email)).status, 401);
+  assert.equal((await login(candidate.lmsUserId)).status, 200);
+  const result = await login(staff.email.toUpperCase(), staffPassword);
+  assert.equal(result.status, 200);
+  const cookie = result.headers.get('set-cookie').split(';')[0];
+  assert.equal((await session(cookie)).account.email, staff.email);
+  active = [{ ...staff, role: 'MENTOR' }];
+  assert.equal((await session(cookie)).account, null);
+  assert.equal((await post({ state: payload.state, resume: true }, cookie)).status, 401);
+  assert.deepEqual(issued, [candidate.lmsUserId, staff.lmsUserId]);
+});
+
+test('staff cannot reuse a candidate password even with a different salt', async t => {
+  const staff = { lmsUserId: 'lms-extended', email: 'staff@sample.rikkeijobs.test', role: 'STAFF' };
+  const { post } = await fixture(t, { LMS_PORTAL_STAFF_HASH: bcrypt.hashSync(password, 10) }, () => [staff]);
+  assert.equal((await post({ ...payload, account: staff.lmsUserId })).status, 401);
 });

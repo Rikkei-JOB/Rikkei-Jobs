@@ -5,6 +5,7 @@ import com.rikkei.jobs.recruitment.entity.ApplicationStatusHistory;
 import com.rikkei.jobs.recruitment.entity.ApplicationStatus;
 import com.rikkei.jobs.recruitment.repository.OfferRepository;
 import com.rikkei.jobs.recruitment.service.ApplicationStatusMailSender;
+import com.rikkei.jobs.recruitment.service.SampleDeliveryPolicy;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +14,7 @@ import java.text.NumberFormat;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -24,13 +26,21 @@ public class SmtpApplicationStatusMailSender implements ApplicationStatusMailSen
     private static final DateTimeFormatter OFFER_DEADLINE = DateTimeFormatter.ofPattern("HH:mm dd/MM/uuuu")
         .withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
     private final JavaMailSender sender;
+    private final SampleDeliveryPolicy policy;
     private final OfferRepository offers;
     private final String from;
     private final String webBaseUrl;
 
+
+    public SmtpApplicationStatusMailSender(JavaMailSender sender, OfferRepository offers, String from, String webBaseUrl) {
+        this(sender, offers, from, webBaseUrl, SampleDeliveryPolicy.disabled());
+    }
+
+    @Autowired
     public SmtpApplicationStatusMailSender(JavaMailSender sender, OfferRepository offers,
         @Value("${app.recruitment.mail-from}") String from,
-        @Value("${app.recruitment.web-base-url:http://localhost:3000}") String webBaseUrl) {
+        @Value("${app.recruitment.web-base-url:http://localhost:3000}") String webBaseUrl, SampleDeliveryPolicy policy) {
+        this.policy = policy;
         this.sender = sender;
         this.offers = offers;
         this.from = from;
@@ -40,7 +50,8 @@ public class SmtpApplicationStatusMailSender implements ApplicationStatusMailSen
     @Override
     public void send(UUID notificationId, String email, ApplicationStatusHistory history, Application application) {
         try {
-            var message = new MimeMessage(sender.createMimeMessage().getSession()) {
+            JavaMailSender transport = policy.status(sender, application, history.getActorId(), email);
+            var message = new MimeMessage(transport.createMimeMessage().getSession()) {
                 @Override protected void updateMessageID() throws MessagingException {
                     setHeader("Message-ID", "<" + notificationId + "@rikkei-jobs.local>");
                 }
@@ -73,7 +84,7 @@ public class SmtpApplicationStatusMailSender implements ApplicationStatusMailSen
                     + ".\nMã đơn: " + application.getId()
                     + "\nVui lòng đăng nhập để xem chi tiết.");
             }
-            sender.send(message);
+            transport.send(message);
         } catch (MessagingException ex) {
             throw new MailPreparationException("Không thể chuẩn bị email trạng thái đơn.", ex);
         }
