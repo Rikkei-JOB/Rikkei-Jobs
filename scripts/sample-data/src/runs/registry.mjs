@@ -6,7 +6,7 @@ import { authorize } from './auth.mjs';
 /** @import { RunAction, RunActor } from './auth.mjs' */
 /** @import { SqlClient } from '../store/registry.mjs' */
 /**
- * @typedef {{images: Record<string, string>}} Release
+ * @typedef {{images: Record<string, string>, revision?: string}} Release
  * @typedef {{kind: string, name: string}} Resource
  * @typedef {{env: Environment, runId: string, generation: number, owner: string, scenario: string,
  *   requestId: string, version: string, anchor: string, digest: string, release: Release,
@@ -47,7 +47,9 @@ export function runRegistry(client, release) {
       || typeof image !== 'string' || !/^[a-z0-9][a-z0-9./_:-]*@sha256:[a-f0-9]{64}$/.test(image))) {
     throw new Error('INVALID_RELEASE');
   }
-  const pinned = JSON.stringify({ images: Object.fromEntries(images) });
+  const { revision } = release;
+  if (revision !== undefined && !/^[a-f0-9]{40}$/.test(revision)) throw new Error('INVALID_RELEASE');
+  const pinned = JSON.stringify({ images: Object.fromEntries(images), revision });
 
   /** @param {RunActor} actor @param {Environment} env @param {string} runId
    * @param {RunAction} action @returns {Promise<Run>} */

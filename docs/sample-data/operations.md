@@ -73,6 +73,12 @@ bash ops/execute.sh clean --env=local --scope=run --runId="$RUN_ID"
 
 Thêm `--apply` sau khi xem trước update, reset hoặc clean. Update yêu cầu bản sao chưa thay đổi. Reset bỏ tiến độ của chủ bản sao, giữ runId và mốc cũ, đổi thế hệ và URL. Clean thu hồi cổng và chỉ dọn tài nguyên thuộc đúng bản sao đã xác minh sau backup. Xác nhận trạng thái CLEANED, kiểm B vẫn đăng nhập được. Giữ lịch sử và backup riêng theo thời hạn của nhóm. Không dùng clean bộ chung hoặc xóa volume hàng loạt.
 
+### Nâng cấp phiên bản
+
+Trước khi đổi bản phát hành, hoàn tất các thao tác đang phục hồi. Phối hợp với từng chủ bản sao để xem trước và chạy `clean --apply` trên phiên bản cũ, kiểm tra backup và trạng thái CLEANED. Sau khi nâng cấp, dùng `seed` với requestId mới để nhận runId và URL mới. Bản sao mới không giữ tiến độ cũ.
+
+Nếu SHA của công cụ hoặc digest bất kỳ image nào khác lúc tạo bản sao, hoặc bản sao cũ thiếu SHA, `reset` và `update` trả mã 4 (`RELEASE_MISMATCH`) trước khi thu hồi cổng. Không sửa registry để bỏ qua kiểm tra. Nếu đã đổi phiên bản, liên hệ người vận hành để khôi phục đúng bản phát hành cùng công cụ và image đã dùng trước khi tiếp tục thao tác dang dở. Với bản sao thiếu SHA, dọn trên bản cũ và tạo lại sau khi nâng cấp.
+
 ## Dừng và phục hồi
 
 - Mã 2 báo tham số hoặc quyền sai. Mã 3 báo xung đột. Giữ nguyên dữ liệu và kiểm liên kết team, phiên, tệp và thế hệ. Mã 4 yêu cầu kiểm release, khóa, tài nguyên và điều kiện an toàn. Mã 5 báo thao tác chưa hoàn tất. Xem status và nhật ký riêng trước khi tiếp tục.

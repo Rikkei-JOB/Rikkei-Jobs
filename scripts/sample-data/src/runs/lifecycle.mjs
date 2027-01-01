@@ -96,6 +96,12 @@ async function locked(host, actor, req, registry, runId) {
   if (action === 'seed' && run.state === 'READY' && !run.lifecycle) return result(run,'READY',{origin:run.origin});
   if (run.state === 'CLEANED') return action === 'clean' || action === 'seed'
     ? result(run,run.state) : failed(run,'NOT_READY',3);
+  // Compose mounts the installed generator. Check its revision and the entire
+  // service inventory before recording withdrawal or resuming an interrupted build.
+  if (['reset','update','seed'].includes(action) && (!run.release.revision
+      || run.release.revision !== host.revision || !isDeepStrictEqual(run.release.images,host.release.images))) {
+    return failed(run,'RELEASE_MISMATCH',4);
+  }
   let job = run.lifecycle;
   if (job && job.action !== action) {
     // Withdrawal finished, but a last-minute edit invalidated the update.
@@ -208,7 +214,7 @@ export async function executeRun(host, actor, req) {
     if (req.scope !== 'run' || env !== host.env || typeof req.dryRun !== 'boolean'
       || !['status','verify','seed','reset','clean','update'].includes(action)) throw new Error('DENIED');
     authorize(actor,{env,owner:actor.subject,state:'RESERVED'},action);
-    const registry = runRegistry(host.pool,host.release);
+    const registry = runRegistry(host.pool,{images:host.release.images, revision:host.revision});
     /** @param {Run} run */
     const apply = run => host.withLock({env,scopeId:run.runId,generation:run.generation},
       () => locked(host,actor,req,registry,run.runId));

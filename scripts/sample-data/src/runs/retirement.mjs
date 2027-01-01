@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { routeManager } from '../../edge/routes.mjs';
@@ -181,6 +181,14 @@ export async function retire(run,receipts,proof,host) {
   await rm(join(cmd.project.directory,'private.json'),{force:true});
 }
 
+/** @param {string} path */
+async function optionalStat(path) {
+  try { return await lstat(path); } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
 /** @param {RouteHost} host */
 export function projectDriver(host) {
   return {
@@ -192,13 +200,28 @@ export function projectDriver(host) {
       const project = projectSpec(run,host);
       requireOwned(isDeepStrictEqual(project.resources,run.resources));
       requireOwned((await lstat(host.stateDir)).isDirectory());
-      try {
-        requireOwned((await lstat(join(host.stateDir,'runs'))).isDirectory());
-        requireOwned((await lstat(project.directory)).isDirectory());
-      } catch (err) {
-        if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) throw err;
-        // Intent is durable before the first mkdir. Only retry as a fresh
-        // launch if neither labels nor reserved names indicate any project.
+      const parent = await optionalStat(join(host.stateDir,'runs'));
+      requireOwned(!parent || parent.isDirectory());
+      const directory = await optionalStat(project.directory);
+      requireOwned(!directory || directory.isDirectory());
+      const credentials = await optionalStat(join(project.directory,'private.json'));
+      requireOwned(!credentials || credentials.isFile());
+      if (!credentials) {
+        // An interruption before credentials can leave an empty directory
+        // or only the preparation journal. Never reuse unrelated files.
+        if (directory) {
+          const files = await readdir(project.directory,{withFileTypes:true});
+          for (const file of files) {
+            requireOwned(file.name === 'journal.jsonl' && file.isFile());
+            const path = join(project.directory,file.name);
+            requireOwned((await lstat(path)).nlink === 1);
+            for (const line of lines((await readFile(path,'utf8')).trim())) {
+              const event = JSON.parse(line);
+              requireOwned(event.runId === run.runId && event.generation === run.generation && event.phase === 'prepare');
+            }
+          }
+        }
+        // Recheck labels and reserved names before allowing a fresh launch.
         const docker = (/** @type {string[]} */ args) => (host.docker ?? dockerCommand)({},args);
         const actual = await inventory({project,docker},true);
         requireOwned(Object.values(actual).every(list => !list.length));
@@ -211,7 +234,7 @@ export function projectDriver(host) {
         try { releaseReservation(project); } catch (error) {
           if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
         }
-        await provision(run,{...host,recordResources:async () => {}});
+        await provision(run,{...host,recordResources:async () => {}},Boolean(directory));
         return;
       }
       const cmd = await commands(run,host);

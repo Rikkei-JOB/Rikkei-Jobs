@@ -6,7 +6,7 @@ import { installRegistry } from '../src/store/registry.mjs';
 import { executeRun, deliver } from '../src/runs/lifecycle.mjs';
 import { runRegistry } from '../src/runs/registry.mjs';
 import { services, projectSpec } from '../src/runs/project.mjs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { projectDriver } from '../src/runs/retirement.mjs';
 import { admit } from '../src/runs/capacity.mjs';
@@ -25,7 +25,7 @@ test('lateEvent, failed withdrawals, backup and rebuild recovery', t => withDb(a
     if (failure === name) throw new Error('secret in transport');
   };
   const host = {
-    pool, env:'local', domain:'localhost', stateDir:tmpdir(), version:'v1', seed:'fixture',
+    pool, env:'local', domain:'localhost', revision:'a'.repeat(40), stateDir:tmpdir(), version:'v1', seed:'fixture',
     release:{ images:Object.fromEntries(services.map(s => [s,'example/image@sha256:'+'a'.repeat(64)])) },
     withLock:async (s,work) => { step(s.requestId ? 'request' : 'lock'); return work(); },
     withRouteLock:async work => work(),
@@ -71,6 +71,22 @@ test('lateEvent, failed withdrawals, backup and rebuild recovery', t => withDb(a
   log.mock.restore();
   assert.equal((await call('open',false,{...actor,permissions:['read']})).exitCode,2);
   const original=await read();
+  const images=host.release.images;
+  for (const change of ['revision','images']) {
+    if (change==='revision') host.revision='b'.repeat(40);
+    else host.release.images={...images,runner:'example/image@sha256:'+'b'.repeat(64)};
+    for (const action of ['reset','update']) {
+      for (const preview of [true,false]) {
+        const denied=await call(action,preview);
+        assert.equal(denied.exitCode,4);
+        assert.equal(denied.conflicts[0].code,'RELEASE_MISMATCH');
+      }
+    }
+    assert.deepEqual(await read(),original);
+    assert.equal(trace.includes('withdraw'),false);
+    host.revision='a'.repeat(40);
+    host.release.images=images;
+  }
   await pool.query("UPDATE sample_data.runs SET resources='[]' WHERE run_id=$1",[runId]);
   assert.equal((await call('reset')).exitCode,3);
   assert.equal(trace.includes('withdraw'),false);
@@ -148,39 +164,57 @@ test('lateEvent, failed withdrawals, backup and rebuild recovery', t => withDb(a
   assert.ok(history.rows.some(r => r.backup?.bytes === 99 && r.generation === 1));
 }));
 
-test('resume after inventory intent with no directory or Docker writes', async t => {
-  const stateDir=await mkdtemp(join(tmpdir(),'sample-intent-'));
-  t.after(() => rm(stateDir,{recursive:true,force:true}));
-  const vector=n => ({ram:n,cpu:n,disk:n});
-  const host={stateDir,env:'local',domain:'localhost',revision:'a'.repeat(40),
-    capacity:{local:{peak:vector(1),limit:vector(10),reserve:vector(1),startupMs:1000}},
-    measure:async () => vector(10),recordResources:async () => assert.fail('already recorded')};
-  const run={runId:'12345678-1234-4321-8123-123456789abc',owner:'alice',generation:1,env:'local',state:'BUILDING',
-    release:{images:Object.fromEntries(services.map(s => [s,'example/image@sha256:'+'a'.repeat(64)]))}};
-  const project=projectSpec(run,host);
-  run.resources=project.resources;
-  admit(project,vector(10));
-  let foreign=true, launches=0, seeds=0;
-  host.docker=async (_,args) => {
-    if (args[0]==='compose') {
-      if (args.includes('config')) return JSON.stringify({
-        networks:{default:{internal:true,name:project.network}},
-        volumes:project.volumes.map(name => ({name})),
-        services:Object.fromEntries(services.map(key => [key,{image:run.release.images[key],labels:project.labels}])),
-      });
-      if (args.includes('up')) { launches++; return ''; }
-      if (args.includes('exec')) {
-        seeds++;
-        return JSON.stringify({runId:run.runId,generation:1,catalog:'a'.repeat(64)});
-      }
-      assert.fail('unexpected compose operation');
+for (const interruption of ['registry','reservation','directory','prepare']) {
+  test('resume before Docker writes after interrupted '+interruption, async t => {
+    const stateDir=await mkdtemp(join(tmpdir(),'sample-intent-'));
+    t.after(() => rm(stateDir,{recursive:true,force:true}));
+    const vector=n => ({ram:n,cpu:n,disk:n});
+    const host={stateDir,env:'local',domain:'localhost',revision:'a'.repeat(40),
+      capacity:{local:{peak:vector(1),limit:vector(10),reserve:vector(1),startupMs:1000}},
+      measure:async () => vector(10),recordResources:async () => assert.fail('already recorded')};
+    const run={runId:'12345678-1234-4321-8123-123456789abc',owner:'alice',generation:1,env:'local',state:'BUILDING',
+      release:{images:Object.fromEntries(services.map(s => [s,'example/image@sha256:'+'a'.repeat(64)]))}};
+    const project=projectSpec(run,host);
+    run.resources=[];
+    const record=async (_,resources) => { run.resources=resources; };
+    if (interruption==='registry') {
+      await assert.rejects(projectDriver(host).provision(run,async () => { throw new Error('registry'); }),/registry/);
+    } else if (interruption==='reservation') {
+      run.resources=project.resources;
+      admit(project,vector(10));
+    } else {
+      host.onPhase=async () => { throw new Error('prepare'); };
+      await assert.rejects(projectDriver(host).provision(run,record),/prepare/);
+      delete host.onPhase;
+      if (interruption==='directory') await unlink(join(project.directory,'journal.jsonl'));
+      const foreignPath=join(project.directory,'unrelated');
+      await writeFile(foreignPath,'foreign');
+      await assert.rejects(projectDriver(host).resume(run),/UNOWNED_PROJECT/);
+      await unlink(foreignPath);
     }
-    assert.equal(args[1],'ls');
-    return foreign && args[0]==='volume' && args.includes('name='+project.name) ? project.volumes[0] : '';
-  };
-  await assert.rejects(projectDriver(host).resume(run),/UNOWNED_PROJECT/);
-  foreign=false;
-  await projectDriver(host).resume(run);
-  assert.equal(launches,1);
-  assert.equal(seeds,1);
-});
+    let foreign=true, launches=0, seeds=0;
+    host.docker=async (_,args) => {
+      if (args[0]==='compose') {
+        if (args.includes('config')) return JSON.stringify({
+          networks:{default:{internal:true,name:project.network}},
+          volumes:project.volumes.map(name => ({name})),
+          services:Object.fromEntries(services.map(key => [key,{image:run.release.images[key],labels:project.labels}])),
+        });
+        if (args.includes('up')) { launches++; return ''; }
+        if (args.includes('exec')) {
+          seeds++;
+          return JSON.stringify({runId:run.runId,generation:1,catalog:'a'.repeat(64)});
+        }
+        assert.fail('unexpected compose operation');
+      }
+      assert.equal(args[1],'ls');
+      return foreign && args[0]==='volume' && args.includes('name='+project.name) ? project.volumes[0] : '';
+    };
+    if (interruption!=='registry') await assert.rejects(projectDriver(host).resume(run),/UNOWNED_PROJECT/);
+    foreign=false;
+    if (interruption==='registry') await projectDriver(host).provision(run,record);
+    else await projectDriver(host).resume(run);
+    assert.equal(launches,1);
+    assert.equal(seeds,1);
+  });
+}

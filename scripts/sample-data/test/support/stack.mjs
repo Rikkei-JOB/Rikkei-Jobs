@@ -342,7 +342,7 @@ export async function withRunProjects(count, fn, onPhase, { size = 'compact', al
       reserve: { ram: (alongsideReport ? 256 : 512)*mib, disk: 2048*mib, cpu: 1500 }, startupMs: 210000, limit };
     await withDb(async pool => {
       await installRegistry(pool);
-      const { reserve, recordResources, transition } = runRegistry(pool, { images });
+      const { reserve, recordResources, transition } = runRegistry(pool, { images, revision });
       const host = {
         stateDir, revision, recordResources, env: 'local', domain: 'localhost', onPhase,
         capacity: { local }, measure: async () => limit,

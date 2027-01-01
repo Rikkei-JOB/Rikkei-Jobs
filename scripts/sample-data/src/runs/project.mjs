@@ -24,7 +24,7 @@ export const services = [...java, 'web', 'mock', 'postgres', 'mailhog', 'runner'
 const pinned = /^[a-z0-9][a-z0-9./_:-]*@sha256:[a-f0-9]{64}$/;
 
 // Use under the deploy lock when reserving a new generation. Resets use
-// run.release from C1, even after the host has moved to a newer release.
+// the saved digests only after the lifecycle checks the host revision.
 /** @param {string} stateDir @param {Variables} infrastructure */
 export async function currentRelease(stateDir, infrastructure) {
   const { images, git_sha: revision } = JSON.parse(await readFile(join(stateDir, 'current.json'), 'utf8'));
@@ -159,15 +159,14 @@ export async function projectCommands(project, host) {
 }
 
 /** @param {Run} run @param {Host} host */
-export async function provision(run, host) {
+export async function provision(run, host, preparedDirectory = false) {
   const project = projectSpec(run, host);
   if (run.state !== 'BUILDING') throw new Error('STALE_RUN');
-  const { startupMs } = admit(project, await host.measure?.(project));
-  // Record intent before any Docker write. Recovery retains the reservation
-  // on failure and reconciles the actual resources under the same run lock.
+  // Persist intent before reserving capacity so every reservation has a retry path.
   await host.recordResources(run, project.resources);
+  const { startupMs } = admit(project, await host.measure?.(project));
   await mkdir(join(host.stateDir, 'runs'), { recursive: true, mode: 0o700 });
-  await mkdir(project.directory, { mode: 0o700 });
+  if (!preparedDirectory) await mkdir(project.directory, { mode: 0o700 });
   /** @param {string} phase */
   const log = async phase => {
     const event = { runId: run.runId, generation: run.generation, phase, time: Date.now() };

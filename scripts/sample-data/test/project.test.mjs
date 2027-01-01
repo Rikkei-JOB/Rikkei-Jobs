@@ -38,7 +38,7 @@ test('missing evidence or inadequate capacity for two fails before any spawn', a
   t.after(() => rm(stateDir, { recursive: true, force: true }));
   let spawnCount = 0;
   for (const available of [undefined, {}, { ...limit, ram: 20 }, { ...limit, disk: 40 }, { ...limit, cpu: 6 }]) {
-    await assert.rejects(provision(run, { ...host, stateDir, measure: async () => available,
+    await assert.rejects(provision(run, { ...host, stateDir, recordResources: async () => {}, measure: async () => available,
       docker() { spawnCount++; } }), /CAPACITY/);
   }
   assert.throws(() => admit(projectSpec(run, { ...host, capacity: {} }), limit), /CAPACITY/);
