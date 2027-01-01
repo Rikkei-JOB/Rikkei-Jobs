@@ -34,6 +34,9 @@ export interface ImageGalleryFieldProps {
   onUploadingChange?: (uploading: boolean) => void;
 }
 
+/** Nơi cần đưa focus bàn phím sau khi danh sách ảnh được vẽ lại. */
+type PendingFocus = { index: number; action: "left" | "right" | "remove" } | { add: true };
+
 interface PendingUpload {
   id: string;
   previewUrl: string;
@@ -106,6 +109,7 @@ function GalleryImageItem({
   return (
     <li
       ref={setTileRef}
+      data-image-tile
       style={
         transform
           ? {
@@ -158,6 +162,7 @@ function GalleryImageItem({
         <button
           type="button"
           aria-label={`Đưa ảnh ${index + 1} sang trái`}
+          data-action="left"
           disabled={disabled || index === 0}
           onClick={() => onMoveLeft(index)}
           className={TILE_ACTION_BUTTON_CLASS}
@@ -167,6 +172,7 @@ function GalleryImageItem({
         <button
           type="button"
           aria-label={`Đưa ảnh ${index + 1} sang phải`}
+          data-action="right"
           disabled={disabled || index === total - 1}
           onClick={() => onMoveRight(index)}
           className={TILE_ACTION_BUTTON_CLASS}
@@ -176,6 +182,7 @@ function GalleryImageItem({
         <button
           type="button"
           aria-label={`Xoá ảnh ${index + 1}`}
+          data-action="remove"
           disabled={disabled}
           onClick={() => onRemove(index)}
           className={cn(
@@ -203,6 +210,8 @@ export function ImageGalleryField({
   onUploadingChange,
 }: ImageGalleryFieldProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const pendingFocusRef = React.useRef<PendingFocus | null>(null);
   const [pendingUploads, setPendingUploads] = React.useState<PendingUpload[]>([]);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -255,18 +264,48 @@ export function ImageGalleryField({
     onChangeRef.current(next);
   }
 
+  // Đổi thứ tự/xoá làm nút đang focus bị di chuyển, khoá hoặc gỡ khỏi DOM nên phải đặt lại focus.
+  // - Đổi thứ tự: focus nút cùng hướng của ảnh vừa chuyển; nếu nút đó bị khoá (ảnh tới mép) thì nút hướng ngược lại.
+  // - Xoá: focus nút Xoá của ô vừa dồn vào vị trí đó, nếu không có thì ô liền trước, cuối cùng là nút Thêm ảnh.
+  React.useLayoutEffect(() => {
+    const pending = pendingFocusRef.current;
+    const container = containerRef.current;
+    if (!pending || !container) return;
+    pendingFocusRef.current = null;
+
+    const addButton = container.querySelector<HTMLButtonElement>("[data-gallery-add]");
+    if ("add" in pending) {
+      addButton?.focus();
+      return;
+    }
+
+    const tiles = container.querySelectorAll("li[data-image-tile]");
+    const button = (action: "left" | "right" | "remove") =>
+      tiles[pending.index]?.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);
+    let target = button(pending.action);
+    if (target?.disabled && pending.action !== "remove") {
+      target = button(pending.action === "left" ? "right" : "left");
+    }
+    target?.focus();
+  }, [value]);
+
   function handleMoveLeft(index: number) {
     if (disabled || index <= 0) return;
+    pendingFocusRef.current = { index: index - 1, action: "left" };
     commitChange(moveItem(value, index, index - 1));
   }
 
   function handleMoveRight(index: number) {
     if (disabled || index >= value.length - 1) return;
+    pendingFocusRef.current = { index: index + 1, action: "right" };
     commitChange(moveItem(value, index, index + 1));
   }
 
   function handleRemove(index: number) {
     if (disabled) return;
+    const remaining = value.length - 1;
+    pendingFocusRef.current =
+      remaining > 0 ? { index: Math.min(index, remaining - 1), action: "remove" } : { add: true };
     commitChange(value.filter((_, idx) => idx !== index));
   }
 
@@ -404,6 +443,7 @@ export function ImageGalleryField({
 
   return (
     <div
+      ref={containerRef}
       className={cn(
         "space-y-3 rounded-lg border p-3",
         invalid ? "border-destructive" : "border-border",
@@ -464,6 +504,10 @@ export function ImageGalleryField({
             variant="outline"
             size="sm"
             id={id}
+            data-gallery-add
+            // Nhãn của FormField trỏ tới nút này; giữ tên truy cập đúng với chữ hiển thị.
+            aria-label="Thêm ảnh"
+            aria-describedby={`${id}-hint`}
             disabled={disabled}
             aria-invalid={invalid}
             onBlur={onBlur}
@@ -475,7 +519,7 @@ export function ImageGalleryField({
           <p className="text-xs font-medium text-muted-foreground">{`Đã đủ ${max} ảnh`}</p>
         )}
 
-        <p className="text-xs text-muted-foreground">
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
           {`JPG hoặc PNG, tối đa 2MB mỗi ảnh, tối đa ${max} ảnh. Ảnh đầu tiên là ảnh đại diện. Kéo thả hoặc dùng nút mũi tên để đổi thứ tự.`}
         </p>
 

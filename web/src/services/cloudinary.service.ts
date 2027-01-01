@@ -5,6 +5,7 @@
  */
 import { api } from "@/services/api";
 import type { CloudinarySignature } from "@/interface/company";
+import { CLOUDINARY_IMAGE_URL } from "@/schemas/image.schema";
 
 export const CLOUDINARY_UPLOAD_FAILED = "Không tải được ảnh lên, vui lòng thử lại";
 
@@ -36,7 +37,7 @@ export const cloudinaryService = {
         typeof data === "object" && data !== null && "secure_url" in data
           ? (data as { secure_url?: unknown }).secure_url
           : undefined;
-      if (typeof secureUrl !== "string" || secureUrl.length === 0) {
+      if (typeof secureUrl !== "string" || !CLOUDINARY_IMAGE_URL.test(secureUrl)) {
         throw new Error(CLOUDINARY_UPLOAD_FAILED);
       }
       return secureUrl;

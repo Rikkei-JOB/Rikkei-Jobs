@@ -11,11 +11,11 @@ interface IntroImageGalleryProps {
 
 /** Hiển thị lưới ảnh giới thiệu từ Cloudinary; tự bỏ URL không hợp lệ và ẩn ảnh tải lỗi. */
 export function IntroImageGallery({ images, altPrefix, className }: IntroImageGalleryProps) {
-  const [failed, setFailed] = useState<Set<number>>(() => new Set());
+  const [failed, setFailed] = useState<Set<string>>(() => new Set());
   const list = (images ?? []).filter((u) => CLOUDINARY_IMAGE_URL.test(u));
   const visible = list
     .map((url, index) => ({ url, index }))
-    .filter(({ index }) => !failed.has(index));
+    .filter(({ url }) => !failed.has(url));
 
   if (visible.length === 0) return null;
 
@@ -38,9 +38,9 @@ export function IntroImageGallery({ images, altPrefix, className }: IntroImageGa
               className="aspect-[4/3] w-full object-cover"
               onError={() =>
                 setFailed((prev) => {
-                  if (prev.has(index)) return prev;
+                  if (prev.has(url)) return prev;
                   const next = new Set(prev);
-                  next.add(index);
+                  next.add(url);
                   return next;
                 })
               }

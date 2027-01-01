@@ -55,7 +55,7 @@ interface SavedCompanyBody {
   [key: string]: unknown;
 }
 
-// Nút "Thêm ảnh" được FormField gắn nhãn nên tên truy cập là "Ảnh giới thiệu công ty"; tìm theo chữ hiển thị.
+// Tìm theo chữ hiển thị của nút "Thêm ảnh".
 const addImageButton = (page: Page) => page.locator("main button", { hasText: "Thêm ảnh" });
 
 /** Giả lập phiên đăng nhập, toàn bộ API /api/v1/** và các endpoint Cloudinary cho luồng ảnh giới thiệu công ty. */
@@ -302,6 +302,25 @@ test("taiHaiAnh_doiThuTu_xoa_luuDungThuTu", async ({ page }) => {
     expect(body).toContain("allowed_formats");
     expect(body).toContain("timestamp");
   }
+});
+
+test("banPhim_giuFocusSauKhiDoiThuTuVaXoa", async ({ page }) => {
+  await setup(page, { images: [A, B] });
+  await page.goto("/hr/company");
+
+  // Quy tắc: sau khi chuyển, focus nút cùng hướng của ảnh vừa chuyển; nếu nút đó bị khoá (ảnh tới mép)
+  // thì focus nút hướng ngược lại. Ảnh A sang ô 2 nên "sang phải" bị khoá.
+  const moveRight = page.getByRole("button", { name: "Đưa ảnh 1 sang phải" });
+  await moveRight.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Đưa ảnh 2 sang trái" })).toBeFocused();
+
+  // Sau khi xoá, focus nút Xoá của ảnh vừa dồn vào cùng vị trí.
+  const removeFirst = page.getByRole("button", { name: "Xoá ảnh 1" });
+  await removeFirst.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByAltText(/^Ảnh giới thiệu công ty \d+$/)).toHaveCount(1);
+  await expect(removeFirst).toBeFocused();
 });
 
 test("fileSaiDinhDang_khongGoiKy", async ({ page }) => {
