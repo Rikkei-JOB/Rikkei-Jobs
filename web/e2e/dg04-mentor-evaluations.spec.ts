@@ -8,7 +8,7 @@ const round = "10000000-0000-0000-0000-0000000000e1";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Authorization,Content-Type",
-  "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS",
+  "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
 };
 
 type Score = { criterionId: string; score: number | null; comment: string | null };
@@ -16,7 +16,12 @@ type Score = { criterionId: string; score: number | null; comment: string | null
 /** Máy chủ giả giữ trạng thái phiếu để tải lại trang vẫn đọc được bản nháp đã lưu. */
 async function fixtures(page: Page, needsTemplate = false) {
   const state = {
-    status: null as null | "DRAFT" | "SUBMITTED",
+    status: null as null | "DRAFT" | "SUBMITTED" | "CANCELLED",
+    cancelReason: null as string | null,
+    /** Việc của Trần Bảo Ngọc chưa có phiếu; có lý do nghĩa là đã hủy. */
+    todoCancelReason: null as string | null,
+    cancelCalls: 0,
+    failCancel: false,
     scores: [] as Score[],
     overallComment: null as string | null,
     saves: 0,
@@ -30,7 +35,8 @@ async function fixtures(page: Page, needsTemplate = false) {
       { criterionId: sqlId, skillCode: "SQL", description: "Thiết kế bảng và viết truy vấn đúng.", weight: 0.4 },
     ],
   });
-  const intern = (userId: string, candidateName: string, batchId: string, title: string, status: string, evaluationId: string | null) => ({
+  const intern = (userId: string, candidateName: string, batchId: string, title: string, status: string, evaluationId: string | null, cancelReason: string | null = null) => ({
+    cancelReason, cancelledAt: cancelReason && "2026-12-20T03:00:00Z",
     context: "INTERNSHIP", userId, candidateName, batchId, interviewRoundId: null, title, detail: "Cổng tuyển dụng nội bộ",
     dueAt: batchId === "IOC-12" ? "2099-12-30T16:59:59Z" : "2026-10-30T16:59:59Z", status, evaluationId, templateId: needsTemplate ? null : template,
   });
@@ -46,6 +52,14 @@ async function fixtures(page: Page, needsTemplate = false) {
     if (url.pathname.endsWith("/auth/me")) return respond({ id: "mentor-user", fullName: "Mentor Một", role: "MENTOR" });
     if (url.pathname.endsWith("/skills")) return respond([{ code: "JAVA", name: "Lập trình Java" }, { code: "SQL", name: "Cơ sở dữ liệu SQL" }]);
     if (url.pathname.endsWith("/evaluation-templates")) return respond([{ id: template, name: "Phiếu thực tập Backend", position: "Backend" }]);
+    if (url.pathname.endsWith("/mentor/evaluation-tasks/cancel")) {
+      state.cancelCalls += 1;
+      if (state.failCancel) return respond({ code: "CONFLICT", message: "Phiếu đã gửi, không thể sửa" }, 409);
+      const body = request.postDataJSON();
+      if (body.userId === "u2") state.todoCancelReason = body.reason;
+      else { state.status = "CANCELLED"; state.cancelReason = body.reason; }
+      return route.fulfill({ status: 204, headers: cors });
+    }
     if (url.pathname.endsWith("/mentor/evaluation-tasks")) {
       if (method === "POST") {
         state.opened = request.postDataJSON();
@@ -60,11 +74,11 @@ async function fixtures(page: Page, needsTemplate = false) {
         }] });
       }
       const items = [
-        intern("u1", "Nguyễn Minh An", "IOC-09", "Đợt tháng 9", state.status ?? "TODO", state.status && formA),
-        intern("u2", "Trần Bảo Ngọc", "IOC-12", "Đợt tháng 12", "TODO", null),
+        intern("u1", "Nguyễn Minh An", "IOC-09", "Đợt tháng 9", state.status ?? "TODO", state.status && formA, state.cancelReason),
+        intern("u2", "Trần Bảo Ngọc", "IOC-12", "Đợt tháng 12", state.todoCancelReason ? "CANCELLED" : "TODO", null, state.todoCancelReason),
         intern("u1", "Nguyễn Minh An", "IOC-06", "Đợt tháng 6", "SUBMITTED", "10000000-0000-0000-0000-0000000000a2"),
       ];
-      return respond({ items, remaining: items.filter((item) => item.status !== "SUBMITTED").length });
+      return respond({ items, remaining: items.filter((item) => ["TODO", "DRAFT"].includes(item.status)).length });
     }
     if (url.pathname.endsWith(`/evaluations/${formA}/candidate`)) {
       return respond({
@@ -82,6 +96,10 @@ async function fixtures(page: Page, needsTemplate = false) {
       return respond(form());
     }
     if (url.pathname.endsWith(`/evaluations/${formA}`)) {
+      if (method === "DELETE") {
+        Object.assign(state, { status: null, scores: [], overallComment: null });
+        return route.fulfill({ status: 204, headers: cors });
+      }
       if (method === "PUT") {
         if (state.failSave) return respond({ code: "INTERNAL_ERROR", message: "Lưu thất bại" }, 500);
         const body = request.postDataJSON();
@@ -141,7 +159,7 @@ test("phiếu đã gửi: mới nhất lên đầu, mỗi lần hiện 20 phiế
     })) },
   }));
   await page.goto("/mentor/evaluations");
-  await expect(page.getByText("Bạn đã gửi hết phiếu.")).toBeVisible();
+  await expect(page.getByText("Không còn phiếu cần làm.")).toBeVisible();
   await page.getByRole("button", { name: "Đã gửi (25)" }).click();
   const rows = page.getByRole("region", { name: "Danh sách cần đánh giá" }).getByRole("row");
   await expect(rows).toHaveCount(21);
@@ -280,6 +298,161 @@ test("từ 1440 xuống 360 px không tràn ngang, nút hành động luôn th�
     await expect(page.getByText("API quản lý tin tuyển dụng")).toBeVisible();
     expect(await overflow()).toBe(0);
   }
+});
+
+const menuOf = (page: Page, name: string) => page.getByRole("button", { name: `Thao tác khác: ${name}` }).filter({ visible: true });
+
+test("hủy bản nháp: xác nhận, về Chưa làm, vẫn quá hạn và bắt đầu lại từ phiếu trống", async ({ page }) => {
+  const state = await fixtures(page);
+  state.status = "DRAFT";
+  state.scores = [{ criterionId: javaId, score: 85, comment: "Tốt" }];
+  await page.goto("/mentor/evaluations");
+  await menuOf(page, "Nguyễn Minh An, Đợt tháng 9").click();
+  await page.getByRole("menuitem", { name: "Hủy bản nháp" }).click();
+  const dialog = page.getByRole("dialog", { name: "Hủy bản nháp?" });
+  await expect(dialog).toContainText("Toàn bộ điểm số và nhận xét đã nhập sẽ bị xóa.");
+  await dialog.getByRole("button", { name: "Quay lại" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.status).toBe("DRAFT");
+
+  await menuOf(page, "Nguyễn Minh An, Đợt tháng 9").click();
+  await page.getByRole("menuitem", { name: "Hủy bản nháp" }).click();
+  await dialog.getByRole("button", { name: "Hủy bản nháp" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Đã hủy bản nháp của Nguyễn Minh An" })).toBeVisible();
+  await expect(page.getByText("Còn 2 phiếu chưa gửi, 1 quá hạn")).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "Đợt tháng 9" });
+  await expect(row).toContainText("Chưa làm");
+  await expect(row).toContainText("Quá hạn");
+
+  await page.getByRole("button", { name: /Bắt đầu: Nguyễn Minh An/ }).click();
+  await expect(score(page, "Lập trình Java")).toHaveValue("");
+});
+
+test("hủy đánh giá phiếu nháp: bắt buộc lý do, chống bấm hai lần, chuyển sang Đã hủy và chỉ xem", async ({ page }) => {
+  const state = await fixtures(page);
+  state.status = "DRAFT";
+  state.scores = [{ criterionId: javaId, score: 85, comment: "Tốt" }];
+  await page.goto("/mentor");
+  await expect(page.getByText("Còn 2 phiếu chưa gửi.")).toBeVisible();
+  await page.getByRole("link", { name: "Xem phiếu đánh giá" }).click();
+  await menuOf(page, "Nguyễn Minh An, Đợt tháng 9").click();
+  await page.getByRole("menuitem", { name: "Hủy đánh giá" }).click();
+  const dialog = page.getByRole("dialog", { name: "Hủy đánh giá?" });
+  await expect(dialog).toContainText("Nguyễn Minh An");
+  await expect(dialog).toContainText("Đợt tháng 9");
+  const confirm = dialog.getByRole("button", { name: "Xác nhận hủy" });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole("textbox").fill("   ");
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole("textbox").fill("x".repeat(600));
+  await expect(dialog.getByRole("textbox")).toHaveValue("x".repeat(500));
+  await dialog.getByRole("textbox").fill("  Thực tập sinh nghỉ giữa đợt ");
+  await confirm.dblclick();
+
+  await expect(page.getByRole("status").filter({ hasText: "Đã hủy đánh giá Nguyễn Minh An" })).toBeVisible();
+  expect(state.cancelCalls).toBe(1);
+  expect(state.cancelReason).toBe("Thực tập sinh nghỉ giữa đợt");
+  await expect(page.getByRole("button", { name: "Cần làm (1)" })).toBeVisible();
+  await expect(page.getByText("Còn 1 phiếu chưa gửi")).toBeVisible();
+  await expect(page.getByText("quá hạn", { exact: false })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Đã hủy (1)" }).click();
+  await expect(page).toHaveURL(/view=cancelled/);
+  const row = page.getByRole("row").filter({ hasText: "Đợt tháng 9" });
+  await expect(row).toContainText("Lý do: Thực tập sinh nghỉ giữa đợt");
+  await expect(row).toContainText("20/12/2026");
+  await expect(row).not.toContainText("Quá hạn");
+  await expect(menuOf(page, "Nguyễn Minh An, Đợt tháng 9")).toHaveCount(0);
+
+  await page.getByRole("link", { name: /Xem chi tiết: Nguyễn Minh An/ }).click();
+  await expect(page.getByText("Đã hủy · Chỉ xem")).toBeVisible();
+  await expect(page.getByText("Lý do: Thực tập sinh nghỉ giữa đợt")).toBeVisible();
+  await expect(page.getByText("85 / 100", { exact: true })).toBeVisible();
+  await expect(page.locator("form input, form textarea")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Gửi đánh giá|Lưu nháp/ })).toHaveCount(0);
+  await page.getByRole("link", { name: "Tổng quan" }).first().click();
+  await expect(page.getByText("Còn 1 phiếu chưa gửi.")).toBeVisible();
+});
+
+test("hủy việc chưa có phiếu trên mobile, xem chi tiết và báo lỗi khi máy chủ từ chối", async ({ page }) => {
+  const state = await fixtures(page, true);
+  state.failCancel = true;
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/mentor/evaluations");
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const cancelNgoc = async () => {
+    await menuOf(page, "Trần Bảo Ngọc").click();
+    await expect(page.getByRole("menuitem", { name: "Hủy bản nháp" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Hủy đánh giá" }).click();
+    await page.getByRole("dialog").getByRole("textbox").fill("Chuyển sang đợt khác");
+    await expect(page.getByRole("button", { name: "Xác nhận hủy" })).toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "Xác nhận hủy" }).click();
+  };
+  await cancelNgoc();
+  await expect(page.getByRole("alert").filter({ hasText: "Phiếu đã gửi, không thể sửa" })).toBeVisible();
+  state.failCancel = false;
+  await cancelNgoc();
+  await page.getByRole("button", { name: "Đã hủy (1)" }).click();
+  expect(await overflow()).toBe(0);
+  await page.getByRole("button", { name: /Xem chi tiết: Trần Bảo Ngọc/ }).filter({ visible: true }).click();
+  await expect(page.getByRole("dialog", { name: "Phiếu đã hủy" })).toContainText("Chuyển sang đợt khác");
+});
+
+test("trong trang phiếu: hủy bản nháp dừng tự lưu, về danh sách và không cảnh báo chưa lưu", async ({ page }) => {
+  const state = await fixtures(page);
+  state.status = "DRAFT";
+  state.failSave = true;
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => { dialogs.push(dialog.type()); void dialog.accept(); });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`/mentor/evaluations/${formA}`);
+  await score(page, "Lập trình Java").fill("70");
+  await menuOf(page, "Nguyễn Minh An").click();
+  await expect(page.getByRole("alert").filter({ hasText: "Lưu thất bại" })).toBeVisible();
+
+  // Hủy đánh giá phải giữ nội dung vừa nhập: chưa lưu được thì chưa hủy.
+  await page.getByRole("menuitem", { name: "Hủy đánh giá" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("Nghỉ thực tập");
+  await page.getByRole("button", { name: "Xác nhận hủy" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Chưa lưu được nội dung vừa nhập" })).toBeVisible();
+  expect(state.cancelCalls).toBe(0);
+
+  await menuOf(page, "Nguyễn Minh An").click();
+  await page.getByRole("menuitem", { name: "Hủy bản nháp" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Hủy bản nháp" }).click();
+  await expect(page).toHaveURL("/mentor/evaluations");
+  await expect(page.getByRole("status").filter({ hasText: "Đã hủy bản nháp của Nguyễn Minh An" })).toBeVisible();
+  await expect(page.getByText("Còn 2 phiếu chưa gửi")).toBeVisible();
+  expect(dialogs).toEqual([]);
+});
+
+test("trong trang phiếu: hủy đánh giá lưu nội dung vừa nhập, lỗi thì vẫn chấm tiếp được", async ({ page }) => {
+  const state = await fixtures(page);
+  state.status = "DRAFT";
+  state.failCancel = true;
+  await page.goto(`/mentor/evaluations/${formA}`);
+  await score(page, "Lập trình Java").fill("70");
+  const cancel = async () => {
+    await menuOf(page, "Nguyễn Minh An").click();
+    await page.getByRole("menuitem", { name: "Hủy đánh giá" }).click();
+    await page.getByRole("dialog").getByRole("textbox").fill("Nghỉ thực tập");
+    await page.getByRole("button", { name: "Xác nhận hủy" }).click();
+  };
+  await cancel();
+  await expect(page.getByRole("alert").filter({ hasText: "Phiếu đã gửi, không thể sửa" })).toBeVisible();
+  // Tự lưu chạy lại sau khi hủy không thành.
+  await score(page, "Lập trình Java").fill("75");
+  await score(page, "Lập trình Java").blur();
+  await expect.poll(() => state.scores[0]?.score).toBe(75);
+
+  state.failCancel = false;
+  await cancel();
+  await expect(page).toHaveURL("/mentor/evaluations");
+  await expect(page.getByRole("button", { name: "Đã hủy (1)" })).toBeVisible();
+  expect(state.scores[0].score).toBe(75);
+  await page.goto(`/mentor/evaluations/${formA}`);
+  await expect(page.getByText("Đã hủy · Chỉ xem")).toBeVisible();
+  await expect(menuOf(page, "Nguyễn Minh An")).toHaveCount(0);
 });
 
 test("Mentor only sees internship tasks from old interview links", async ({ page }) => {

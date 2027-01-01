@@ -32,6 +32,21 @@ public class AiConfig {
     @Enumerated(EnumType.STRING)
     private AiProvider provider;
 
+    /** Tên do quản trị gõ, ghi vào ai_logs. */
+    @Column(name = "provider_name")
+    private String providerName;
+
+    /** null khi dùng Mock. */
+    @Column(name = "base_url")
+    private String baseUrl;
+
+    /** API key đã mã hoá (AiKeyCrypto), null khi chưa nhập. */
+    @Column(name = "key_encrypted")
+    private String keyEncrypted;
+
+    @Column(name = "key_last4")
+    private String keyLast4;
+
     private String model;
 
     private BigDecimal temperature;

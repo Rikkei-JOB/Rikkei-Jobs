@@ -25,6 +25,20 @@ public class InternshipEvaluationAccess {
         }
     }
 
+    /** Mentor đang được lms-pm phân công cho thực tập sinh trong đợt; trả lỗi 403 nếu không. */
+    public void requireCurrentAssignment(UUID candidateId, UUID batchId, UUID mentorId) {
+        requireAssignment(candidateId, batches.findById(batchId).orElseThrow(InternshipEvaluationAccess::unmapped), mentorId);
+    }
+
+    private void requireAssignment(UUID candidateId, EvaluationBatchRepository.Batch batch, UUID mentorId) {
+        requireAssignment(identity.candidateLmsId(candidateId), batch.pmCode(), identity.mentorEmail(mentorId));
+    }
+
+    private static EvaluationLinkException unmapped() {
+        return new EvaluationLinkException(HttpStatus.CONFLICT, "EVALUATION_BATCH_UNMAPPED",
+                "Đợt thực tập chưa có ánh xạ đánh giá");
+    }
+
     public void authorizeCreation(UUID candidateId, UUID batchId, UUID mentorId, UUID templateId,
             boolean allowUnconfiguredBatch) {
         authorize(candidateId, batchId, mentorId, templateId, true, allowUnconfiguredBatch);
@@ -40,10 +54,9 @@ public class InternshipEvaluationAccess {
         if (batchId == null) {
             throw new BadRequestException("Cần chọn đợt khi tạo hoặc gửi phiếu thực tập");
         }
-        var batch = (lockBatch ? batches.lockForId(batchId) : batches.findById(batchId)).orElseThrow(() ->
-                new EvaluationLinkException(HttpStatus.CONFLICT, "EVALUATION_BATCH_UNMAPPED",
-                        "Đợt thực tập chưa có ánh xạ đánh giá"));
-        requireAssignment(identity.candidateLmsId(candidateId), batch.pmCode(), identity.mentorEmail(mentorId));
+        var batch = (lockBatch ? batches.lockForId(batchId) : batches.findById(batchId))
+                .orElseThrow(InternshipEvaluationAccess::unmapped);
+        requireAssignment(candidateId, batch, mentorId);
         if (batch.templateId() == null && allowUnconfiguredBatch) {
             return;
         }

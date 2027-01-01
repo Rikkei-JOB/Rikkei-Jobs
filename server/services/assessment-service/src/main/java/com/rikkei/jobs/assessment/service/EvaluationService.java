@@ -20,6 +20,16 @@ public interface EvaluationService {
     /** Cập nhật phiếu đánh giá nháp (DRAFT) do chính mentor gọi tạo; thay toàn bộ tập điểm và nhận xét chung. */
     EvaluationResponse update(UUID id, UpdateEvaluationRequest request, AuthPrincipal principal);
 
+    /** Hủy bản nháp: xóa phiếu DRAFT của chính mentor cùng điểm, việc đánh giá trở về TODO. */
+    void discardDraft(UUID id, AuthPrincipal principal);
+
+    /**
+     * Hủy đánh giá thực tập, kể cả khi chưa có phiếu. Phiếu nháp nếu có thì giữ nguyên nội dung và thành CANCELLED.
+     *
+     * @param batchId mã đợt nội bộ (evaluation_batch_id)
+     */
+    void cancelTask(UUID userId, UUID batchId, String reason, AuthPrincipal principal);
+
     /** Xem chi tiết một phiếu đánh giá; MENTOR chỉ xem được phiếu do chính mình tạo. */
     EvaluationResponse get(UUID id, AuthPrincipal principal);
 

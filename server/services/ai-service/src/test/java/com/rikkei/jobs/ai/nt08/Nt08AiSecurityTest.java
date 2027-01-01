@@ -68,7 +68,7 @@ class Nt08AiSecurityTest {
 
     @Test
     void onlyAdminChangesAiConfig() throws Exception {
-        String body = "{\"provider\":\"MOCK\",\"model\":\"mock\",\"temperature\":0.2,\"maxTokens\":512,"
+        String body = "{\"providerName\":\"Mock\",\"model\":\"mock\",\"temperature\":0.2,\"maxTokens\":512,"
             + "\"dailyLimitPerUser\":20,\"enabled\":false}";
         mvc.perform(put("/admin/ai-config").header("Authorization", bearer(Role.STAFF))
             .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
@@ -91,8 +91,8 @@ class Nt08AiSecurityTest {
 
     @Test
     void databaseRejectsInvalidRows() {
-        String insert = "insert into ai.ai_config(id, provider, model, temperature, max_tokens, daily_limit_per_user, "
-            + "enabled, updated_at) values (?, ?, 'm', ?, 100, 10, true, current_timestamp)";
+        String insert = "insert into ai.ai_config(id, provider, provider_name, model, temperature, max_tokens, daily_limit_per_user, "
+            + "enabled, updated_at) values (?, ?, 'n', 'm', ?, 100, 10, true, current_timestamp)";
         assertThatThrownBy(() -> jdbc.update(insert, 2, "MOCK", 0.5))
             .as("check một dòng cấu hình").isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update(insert, 1, "HACKER", 0.5))

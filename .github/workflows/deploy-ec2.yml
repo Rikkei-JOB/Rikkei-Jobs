@@ -114,7 +114,7 @@ jobs:
             if [[ -z "$changed" ]]; then migration_backup=false; fi
           fi
           jq -n --slurpfile baseline "$temp/baseline.json" --slurpfile release "$release" \
-            --argjson migration_backup_required "$migration_backup" \
+            --argjson migration_backup "$migration_backup" \
             '{expected_baseline: $baseline[0], release: $release[0], migration_backup_required: $migration_backup}' \
             > "$temp/request.json"
           "${remote[@]}" apply < "$temp/request.json" | tee "$temp/result.log"

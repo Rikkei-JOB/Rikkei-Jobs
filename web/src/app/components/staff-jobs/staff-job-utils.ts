@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { StaffJobStatus } from "@/interface/staff-job";
 
-/** Đường dẫn gốc của màn Duyệt JD: /staff/jobs cho cán bộ, /admin/jobs cho quản trị (cùng component). */
+/** Đường dẫn gốc của màn Duyệt JD của cán bộ: /staff/jobs (prop base cho phép tái dùng component ở nơi khác). */
 export const JobsBase = createContext("/staff/jobs");
 export const useJobsBase = () => useContext(JobsBase);
 

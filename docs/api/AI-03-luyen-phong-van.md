@@ -59,7 +59,7 @@ docker compose --env-file .env up -d --build
 
 Đăng nhập thử bằng Nguyễn Văn An (`lms-sv-001`), mở menu Phát triển → Luyện phỏng vấn, chọn một tin đang tuyển (dữ liệu mẫu của DN-02) rồi bấm "Bắt đầu luyện".
 
-Dùng AI thật: vào Quản trị → Cấu hình AI (AI-05) đổi provider, đặt khoá trong `AI_OPENAI_API_KEY` / `AI_GEMINI_API_KEY` / `AI_CLAUDE_API_KEY`. Nên tăng `maxTokens` lên khoảng 1000 vì câu hỏi và gợi ý tiếng Việt khá dài.
+Dùng AI thật: vào Quản trị → Cấu hình AI (AI-05) đổi provider, nhập API key ở cùng màn. Nên tăng `maxTokens` lên khoảng 1000 vì câu hỏi và gợi ý tiếng Việt khá dài.
 
 Test: `mvn -f server/pom.xml -pl services/ai-service -am test`; FE: `npx playwright test ai03` (trong `web/`).
 

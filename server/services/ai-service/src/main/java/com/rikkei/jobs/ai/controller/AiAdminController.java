@@ -43,8 +43,8 @@ public class AiAdminController {
     private final AiConfigService configService;
     private final AiService aiService;
 
-    @Operation(summary = "Cấu hình AI đang dùng", description = "Vai trò: ADMIN. providers.keyConfigured cho biết "
-            + "provider đã có API key trong biến môi trường chưa (key không lưu DB, không trả về).")
+    @Operation(summary = "Cấu hình AI đang dùng", description = "Vai trò: ADMIN. "
+            + "keyLast4 là 4 ký tự cuối của API key đang dùng; không bao giờ trả cả key.")
     @ApiResponse(responseCode = "200", description = "Cấu hình hiện tại")
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải ADMIN")
     @GetMapping("/admin/ai-config")
@@ -53,9 +53,12 @@ public class AiAdminController {
     }
 
     @Operation(summary = "Đổi cấu hình AI", description = "Vai trò: ADMIN. Có hiệu lực ngay cho lần gọi AI tiếp theo, "
-            + "không cần khởi động lại. enabled=false: mọi tính năng AI báo \"AI đang tạm tắt\".")
+            + "không cần khởi động lại. apiKey trống thì giữ key cũ nếu baseUrl không đổi. Khi bật AI, đổi địa chỉ, model hoặc key thì hỏi thử nhà cung cấp trước, lỗi thì không lưu. enabled=false: mọi tính năng AI báo \"AI đang tạm tắt\".")
     @ApiResponse(responseCode = "200", description = "Cấu hình sau khi lưu")
-    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: nhiệt độ 0–2, max token 1–8192, hạn mức 1–10000")
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: nhiệt độ 0–2, max token 1–8192, hạn mức 1–10000. "
+            + "BAD_REQUEST: địa chỉ API không hợp lệ, thiếu hoặc sai model, key")
+    @ApiResponse(responseCode = "503", description = "AI_UNAVAILABLE: chưa kiểm tra được với nhà cung cấp; "
+            + "AI_KEY_STORAGE_UNAVAILABLE: máy chủ chưa đặt AI_KEY_ENCRYPTION_KEY")
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải ADMIN")
     @PutMapping("/admin/ai-config")
     public AiConfigResponse update(@Valid @RequestBody AiConfigRequest request,

@@ -25,7 +25,8 @@ class SampleAiTest {
     private final AiConfigService configs = mock(AiConfigService.class);
     private final AiUsageService usage = mock(AiUsageService.class);
     private final AiLogRepository logs = mock(AiLogRepository.class);
-    private final AiConfig config = new AiConfig((short) 1, AiProvider.OPENAI, "model", BigDecimal.ONE,
+    private final AiConfig config = new AiConfig((short) 1, AiProvider.OPENAI, "Configured",
+            "https://example.test", "encrypted", "1234", "model", BigDecimal.ONE,
             100, 5, true, null, Instant.EPOCH);
     private final JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(
             "jdbc:h2:mem:" + user + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1"));
@@ -55,8 +56,11 @@ class SampleAiTest {
         verifyNoInteractions(realAi);
         verify(usage, times(3)).tryConsume(user, 5);
         verify(logs, times(3)).save(argThat(log -> log.getStatus() == AiCallStatus.OK
-                && "MOCK".equals(log.getProvider()) && !log.getPromptMasked().contains("cv@example.test")));
+                && AiProvider.MOCK.label().equals(log.getProvider()) && !log.getPromptMasked().contains("cv@example.test")));
+        verify(configs, times(3)).options(argThat(c -> c.getProvider() == AiProvider.MOCK
+                && c.getBaseUrl() == null && c.getKeyEncrypted() == null && c.getKeyLast4() == null));
         assertEquals(AiProvider.OPENAI, config.getProvider());
+        assertEquals("Configured", config.getProviderName());
         assertEquals("model", config.getModel());
     }
 

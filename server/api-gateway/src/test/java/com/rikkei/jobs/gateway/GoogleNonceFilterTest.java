@@ -18,7 +18,7 @@ class GoogleNonceFilterTest {
     void verify(HttpMethod method, String path, String nonce, String expected) {
         var exchange = MockServerWebExchange.from(MockServerHttpRequest.method(method, path)
                 .cookie(new HttpCookie("__Host-rikkei", "session"), new HttpCookie("__Host-rj-google", nonce)));
-        new BrowserSessionFilter().filter(exchange, outgoing -> {
+        new BrowserSessionFilter("http://localhost:3000").filter(exchange, outgoing -> {
             assertEquals(expected, outgoing.getRequest().getHeaders().getFirst(HttpHeaders.COOKIE));
             assertNull(outgoing.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION));
             return Mono.empty();

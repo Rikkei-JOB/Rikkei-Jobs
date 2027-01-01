@@ -2,10 +2,7 @@ package com.rikkei.jobs.ai.service;
 
 import com.rikkei.jobs.common.pagination.PageBounds;
 
-import com.rikkei.jobs.ai.config.AiProperties;
-import com.rikkei.jobs.ai.config.AiProvider;
 import com.rikkei.jobs.ai.dto.response.AiConfigResponse;
-import com.rikkei.jobs.ai.dto.response.AiConfigResponse.ProviderOption;
 import com.rikkei.jobs.ai.dto.response.AiLogResponse;
 import com.rikkei.jobs.ai.dto.response.AiStatusResponse;
 import com.rikkei.jobs.ai.dto.response.AiUsageSummaryResponse;
@@ -25,7 +22,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -50,18 +46,15 @@ public class AiAdminService {
     private final AiConfigService configService;
     private final AiUsageService usageService;
     private final AiLogRepository logs;
-    private final AiProperties props;
 
     public AiConfigResponse config() {
         return toResponse(configService.current());
     }
 
     public AiConfigResponse toResponse(AiConfig c) {
-        List<ProviderOption> providers = Arrays.stream(AiProvider.values())
-                .map(p -> new ProviderOption(p, p.defaultModel(), p == AiProvider.MOCK || props.apiKeyFor(p) != null))
-                .toList();
-        return new AiConfigResponse(c.getProvider(), c.getModel(), c.getTemperature(), c.getMaxTokens(),
-                c.getDailyLimitPerUser(), c.isEnabled(), c.getUpdatedBy(), c.getUpdatedAt(), providers);
+        return new AiConfigResponse(c.getProviderName(), c.getBaseUrl(), c.getModel(), c.getTemperature(), c.getMaxTokens(),
+                c.getDailyLimitPerUser(), c.isEnabled(), c.getUpdatedBy(), c.getUpdatedAt(),
+                configService.keyStorageReady(), configService.usableKeyLast4(c));
     }
 
     public AiStatusResponse status(UUID userId) {

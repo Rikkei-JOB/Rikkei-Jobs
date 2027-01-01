@@ -43,6 +43,15 @@ export const evaluationService = {
     return data;
   },
 
+  /** Hủy bản nháp: xóa phiếu nháp cùng điểm, việc trở về "Chưa làm". */
+  async discardDraft(id: string): Promise<void> {
+    await api.delete(`/evaluations/${encodeURIComponent(id)}`);
+  },
+
+  async cancelTask({ context, userId, batchId }: EvaluationTask, reason: string): Promise<void> {
+    await api.post("/mentor/evaluation-tasks/cancel", { context, userId, batchId, reason });
+  },
+
   async listTemplates(context: EvaluationContext, signal?: AbortSignal): Promise<EvaluationTemplate[]> {
     const { data } = await api.get<EvaluationTemplate[]>("/evaluation-templates", { params: { context }, signal });
     return data;
@@ -103,6 +112,17 @@ export function useOpenEvaluationTask() {
   return useMutation({
     mutationFn: ({ task, templateId }: { task: EvaluationTask; templateId: string | null }) =>
       evaluationService.openTask(task, templateId),
+    onSettled: () => client.invalidateQueries({ queryKey: evaluationKeys.tasks(viewerId) }),
+  });
+}
+
+/** Hủy bản nháp (không có reason) hoặc hủy đánh giá. Chờ danh sách tải lại xong mới kết thúc. */
+export function useCancelEvaluation() {
+  const client = useQueryClient();
+  const viewerId = useAuthStore((state) => state.user?.id);
+  return useMutation({
+    mutationFn: ({ task, reason }: { task: EvaluationTask; reason: string | null }) =>
+      reason === null ? evaluationService.discardDraft(task.evaluationId!) : evaluationService.cancelTask(task, reason),
     onSettled: () => client.invalidateQueries({ queryKey: evaluationKeys.tasks(viewerId) }),
   });
 }

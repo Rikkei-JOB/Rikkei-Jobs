@@ -47,7 +47,7 @@ Ngoài phạm vi:
 - Trạng thái "Tạm dừng", tự đóng khi "đủ người".
 - Trang `/candidate/jobs` và `/candidate/jobs/{id}` (DN-04, đã merge): DN-07 không sửa. Trang việc làm để demo tiêu chí 1 và 3 là `/jobs` của UI-01, không cần cấu hình gì thêm.
 
-**Quyền.** Thiết kế ban đầu ghi "chỉ STAFF, không ADMIN" (người thiết kế chọn theo đề). Thực tế theo UI-01: `/staff/jobs/**` (gồm `close` của DN-07) là **`STAFF_OR_ADMIN`** theo ma trận quyền NT-01, còn `/staff/companies/**` của DN-05/DN-07 (chi tiết công ty, khoá / mở khoá, lịch sử) vẫn **chỉ `STAFF`**. Giữ nguyên hai mức này; ADMIN duyệt / trả lại / đóng được JD nhưng không khoá được công ty và không xem được lịch sử.
+**Quyền.** Thiết kế ban đầu ghi "chỉ STAFF, không ADMIN" (người thiết kế chọn theo đề). UI-01 từng mở `/staff/jobs/**` thành `STAFF_OR_ADMIN`. **Cập nhật (siết lại theo yêu cầu nghiệp vụ):** cả `/staff/jobs/**` và `/staff/companies/**` của DN-05/DN-07 đều **chỉ `STAFF`** — quay lại đúng ý định ban đầu "không ADMIN". Token ADMIN gọi bất kỳ endpoint nào của hai nhóm này (kể cả các endpoint *đọc* của `/staff/jobs/**`) đều nhận 403 `FORBIDDEN`; giao diện quản trị cũng đã gỡ hẳn mục JD. Ma trận quyền NT-01 đã bỏ "Duyệt JD" ở cột Quản trị.
 
 ## 2. Ranh giới service (chốt phương án A cho khoá công ty)
 
@@ -256,7 +256,7 @@ Test backend không cần Postgres (H2 + Flyway như các service hiện có). G
 | 7 | Khoá công ty A: `LOCKED`, dòng `LOCK` kèm lý do, identity nhận đúng danh sách HR (lô ≤ 100) với `locked: true`; JD của A biến khỏi `GET /public/jobs`, JD của B còn; `GET /public/jobs/{idA}` → 404; HR của A gọi API company-service → 401 `ACCOUNT_DISABLED`; mở khoá → `ACTIVE`, `UNLOCK`, identity `locked: false`, JD hiện lại | company | 3, 4 |
 | 8 | Khoá khi đã khoá / mở khoá khi đang hoạt động → 409; thiếu lý do khoá → 400; identity lỗi → 503 và công ty không đổi, không có dòng lịch sử | company | 3 |
 | 9 | Lịch sử: đúng thứ tự mới nhất trước, có `staff.fullName`, `job.title`, `reason`; identity lỗi → 200 với `fullName` null; phân trang | company | 4 |
-| 10 | Token HR/CANDIDATE gọi `/staff/jobs/**` → 403; token HR/CANDIDATE/ADMIN gọi lock/unlock/history → 403 (ADMIN **được** gọi `/staff/jobs/**`) | company | — |
+| 10 | Token HR/CANDIDATE/**ADMIN** gọi `/staff/jobs/**` (kể cả các endpoint đọc) → 403; token HR/CANDIDATE/ADMIN gọi lock/unlock/history → 403 | company | — |
 | 11 | Xung đột `@Version` khi hai cán bộ cùng duyệt → một bên 409 | company | — |
 | 12 | Job tự đóng: JD `APPROVED` hạn hôm qua → `CLOSED`; hạn hôm nay giữ nguyên; JD `PENDING` quá hạn giữ nguyên; chạy hai lần không lỗi | company | — |
 | 13 | identity `company-lock`: thiếu / sai khoá nội bộ → 401; khoá → HR đăng nhập 403 `ACCOUNT_DISABLED`, token cũ 401, quên mật khẩu bị chặn, `lookup` `LOCKED` + `companyLocked`; mở khoá → đăng nhập lại được; HR đang khoá riêng vẫn bị khoá sau khi mở khoá công ty; mở khoá riêng không xoá cờ công ty; id không phải HR bị bỏ qua | identity | 3 |
