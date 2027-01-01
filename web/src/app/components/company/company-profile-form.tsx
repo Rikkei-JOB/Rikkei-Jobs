@@ -43,6 +43,7 @@ function toFormValues(company: Company): CompanyProfileValues {
     website: company.website ?? "",
     // Giữ nguyên chuỗi gốc từ server (editor tự đổi văn bản thuần cũ thành đoạn mà không làm form dirty).
     description: company.description ?? "",
+    images: company.images ?? [],
   };
 }
 
