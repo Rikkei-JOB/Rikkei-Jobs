@@ -2,6 +2,10 @@
 
 Tài liệu này dựng lại toàn bộ hệ thống trên một máy Ubuntu trống: DB, 8 service, gateway, web, mock LMS, HTTPS, sao lưu hằng ngày và cảnh báo lỗi. Làm lần lượt từ mục 1 đến mục 7 là chạy được; các mục sau dùng khi vận hành.
 
+## Dữ liệu mẫu tùy chọn
+
+Deploy không nạp dữ liệu mẫu. Theo [quy trình nghiệm thu và vận hành](sample-data/operations.md) trước khi bật bộ chung hoặc bản sao. Kiểm tra release và khóa triển khai, dùng cùng thư mục Campus qua các lần nâng cấp và rollback. Chỉ cho phép ghi sau khi kiểm điều kiện trên máy đích và duyệt yêu cầu riêng. Kết quả thử local không xác nhận sức chứa EC2.
+
 ## Sơ đồ
 
 ```text

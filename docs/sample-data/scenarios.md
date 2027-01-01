@@ -6,6 +6,12 @@ Mở danh sách riêng do người vận hành cấp sau khi bộ mẫu đã qua
 
 Mỗi dòng dưới đây giả định đã đăng nhập đúng vai trò, đúng công ty và còn hiệu lực tại ngày mốc. Bước ghi cần môi trường thử riêng. Để làm lại, đóng phiên, dựng lại bộ thử tạm theo cùng phiên bản và ngày mốc. Không chạy reset trên dữ liệu đã được người khác dùng. Nếu có xung đột, giữ nguyên và gửi mã bản ghi cho người vận hành. Riêng tin đã lưu, bấm **Bỏ lưu** trong cùng trình duyệt.
 
+## Làm lại UT-OFFER-01 trên bản sao
+
+Theo [hướng dẫn tạo và gỡ riêng](operations.md#tạo-và-gỡ-riêng-một-bản-sao), A và B tự tạo cùng kịch bản. Dùng hai hồ sơ trình duyệt độc lập và URL riêng của mỗi người. Trong từng bản sao, HR gửi offer ở chi tiết đơn, sau đó ứng viên A chấp nhận. B để offer đang chờ. A đặt lại đúng runId của mình. Khi A đang dựng lại, B tải lại đơn và kiểm tra vẫn có thể thu hồi offer. A mở URL mới, xác nhận có nút **Gửi offer** và gửi lại. Sau khi A dọn bản sao, ứng viên B vẫn có thể chấp nhận offer ban đầu. Phiên chung dùng để đối chiếu báo cáo. Không dùng số liệu riêng của A hoặc B để tính chỉ tiêu bộ chung.
+
+## Danh mục
+
 Cột cuối chỉ tới bài kiểm tra trong [suite live](../../scripts/sample-data/test/live) cho phần đã nêu. “Thủ công” là phần chưa tự động kiểm chứng. Đối chiếu mã với [hợp đồng API](../api/). Dùng `node scripts/sample-data/test/live.mjs shared` để kiểm tra hai kích thước trên hạ tầng tạm, bao gồm [Playwright](../../web/e2e/sample-shared.spec.ts). Lệnh verify tĩnh không tạo phiên.
 
 | Mã | Vai trò và bước | Kết quả | Kiểm tra |

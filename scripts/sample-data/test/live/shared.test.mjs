@@ -4,7 +4,7 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { buildTimeline } from '../../src/domain/calendar.mjs';
 import { setTimeout as pause } from 'node:timers/promises';
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { references } from '../../src/store/references.mjs';
 import { withStack } from '../support/stack.mjs';
 import { scenario } from '../../src/scenarios.mjs';
@@ -37,6 +37,7 @@ async function allRoles({ manifest, host, gateway, login, urls }, cvs) {
       const doc = await task.promise;
       const page = await doc.getPage(1);
       const content = await page.getTextContent();
+      assert.ok((await page.getOperatorList()).fnArray.includes(OPS.paintImageXObject), 'missing avatar');
       const text = content.items.map(i => i.str).join('').replace(/\s+/g, '');
       for (const value of [data.fullName, data.position.toUpperCase(), 'Học viện Công nghệ Minh Hải']) {
         assert.ok(text.includes(value.replace(/\s+/g, '')));
@@ -54,8 +55,13 @@ async function allRoles({ manifest, host, gateway, login, urls }, cvs) {
     assert.equal(loginsOk, 116);
     assert.equal(readablePdfs, 100);
   }
-  assert.equal((await login('lms-ad-001')).user.role, 'ADMIN');
-  console.log(manifest.size, 'logins', loginsOk, 'plus baseline admin');
+  const baseline = JSON.parse(await host.internal.campus.snapshotCampus()).catalog.users.slice(0,6);
+  assert.equal(baseline.length, 6);
+  for (const { lmsUserId, role } of baseline) {
+    await pause(460);
+    assert.equal((await login(lmsUserId)).user.role, role);
+  }
+  console.log(manifest.size, 'logins', loginsOk, 'plus six baseline accounts');
 }
 
 for (const size of ['compact', 'full']) test('allRoles ' + size, t =>
@@ -68,8 +74,16 @@ for (const size of ['compact', 'full']) test('allRoles ' + size, t =>
       assert.equal(report.exitCode, 0, JSON.stringify(report.conflicts.slice(0, 3)));
       return report;
     };
-    await check('seed');
-    assert.equal((await check('seed')).counts.created, 0);
+    const first = await check('seed');
+    const repeat = await check('seed');
+    assert.equal(repeat.counts.created, 0);
+    const groups = {};
+    for (const { group, kind } of manifest.items) {
+      const counts = groups[group] ??= {};
+      counts[kind] = (counts[kind] ?? 0) + 1;
+    }
+    console.log('SHARED_METRICS', JSON.stringify({ size, version: manifest.version, anchor: manifest.anchor,
+      resources: first.counts.actual, seedMs: first.elapsedMs, repeatMs: repeat.elapsedMs, bytes: repeat.bytes, groups }));
     const { rows: [totals] } = await pool.query(`SELECT
       (SELECT count(*)::int FROM recruitment.applications) AS applications,
       (SELECT count(*)::int FROM recruitment.interview_schedules) AS schedules`);

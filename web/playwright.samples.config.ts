@@ -22,7 +22,7 @@ if (!access) {
 }
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: access ? /sample-access\.spec\.ts$/ : /sample-shared\.spec\.ts$/,
+  testMatch: access ? /sample-access\.spec\.ts$/ : process.env.SAMPLE_RUNS === "1" ? /sample-runs\.spec\.ts$/ : /sample-shared\.spec\.ts$/,
   forbidOnly: true,
   workers: 1,
   reporter: "list",

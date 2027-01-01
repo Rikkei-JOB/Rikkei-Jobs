@@ -1,38 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { withRunProjects } from '../support/stack.mjs';
-import { dockerCommand } from '../../src/runs/project.mjs';
-
-function mib(value) {
-  const [, number, unit] = /([0-9.]+)([a-zA-Z]+)/.exec(value);
-  return Number(number) * ({ B: 1/1048576, KiB: 1/1024, MiB: 1, GiB: 1024 })[unit];
-}
-
-async function sample(name) {
-  const docker = (...args) => dockerCommand({}, args);
-  const ids = await docker('ps', '-q', '--filter', 'label=com.docker.compose.project=' + name);
-  if (!ids) return;
-  const stats = await docker('stats', '--no-stream', '--format', '{{.MemUsage}}|{{.CPUPerc}}', ...ids.split(/\s+/));
-  const totals = { ramMiB: 0, cores: 0, diskMiB: 0 };
-  for (const line of stats.split(/\r?\n/)) {
-    const [ram, cpu] = line.split('|');
-    totals.ramMiB += mib(ram);
-    totals.cores += parseFloat(cpu)/100;
-  }
-  const layers = await docker('inspect', '--size', '--format', '{{.SizeRw}}', ...ids.split(/\s+/));
-  totals.diskMiB = layers.split(/\s+/).reduce((sum, bytes) => sum + Number(bytes)/1048576, 0);
-  for (const [service, path] of [['runner','/data'],['postgres','/var/lib/postgresql/data']]) {
-    const kb = await docker('exec', name + '-' + service + '-1', 'du', '-sk', path);
-    totals.diskMiB += parseInt(kb, 10)/1024;
-  }
-  return totals;
-}
+import { sample } from '../support/measure.mjs';
 
 test('two isolated projects reach health and cannot reach the other database', async t => {
   const start = Date.now();
   const phases = new Map();
   const peaks = {};
   const tasks = new Map();
+  const gaps = {};
+  const times = {};
+  const timers = new Map();
   async function measure(name) {
     const phase = phases.get(name);
     const values = await sample(name);
@@ -43,15 +21,24 @@ test('two isolated projects reach health and cannot reach the other database', a
     }
   }
   async function onPhase({name}, phase) {
-    t.diagnostic(name + ' ' + phase + ' ' + (Date.now()-start) + 'ms');
+    (times[name] ??= {})[phase] = Date.now()-start;
     phases.set(name, phase);
     if (phase === 'startup') {
       const timer = setInterval(() => {
         if (tasks.has(name)) return;
-        tasks.set(name, measure(name).catch(() => {}).finally(() => tasks.delete(name)));
+        const key = name + '/' + phases.get(name);
+        tasks.set(name, measure(name).catch(() => {
+          gaps[key] = (gaps[key] ?? 0) + 1;
+          t.diagnostic('Docker sample unavailable ' + key);
+        }).finally(() => tasks.delete(name)));
       }, 3000);
+      timers.set(name, timer);
       t.after(() => clearInterval(timer));
     } else if (phase === 'seed' || phase === 'verified') {
+      if (phase === 'verified') {
+        clearInterval(timers.get(name));
+        await tasks.get(name);
+      }
       await measure(name);
     }
   }
@@ -72,6 +59,6 @@ test('two isolated projects reach health and cannot reach the other database', a
         assert.ok(data?.ramMiB > 0 && data.diskMiB > 0 && data.cores >= 0);
       }
     }
-    t.diagnostic(JSON.stringify(peaks));
-  }, onPhase);
+    t.diagnostic('CAPACITY_METRICS ' + JSON.stringify({ peaks, gaps, times, budget: projects[0].project.capacity }));
+  }, onPhase, { size: process.env.ACCEPTANCE_SIZE ?? 'compact' });
 });

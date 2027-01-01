@@ -86,7 +86,7 @@ if (import.meta.main && process.send) {
   process.send('ready');
 }
 
-async function fixture(rootDir, web) {
+async function fixture(rootDir, web, alongsideRuns) {
   const id = secret().slice(0, 24);
   const project = 'jobs-sample-' + id;
   const env = {
@@ -106,7 +106,15 @@ async function fixture(rootDir, web) {
       throw new Error('FIXTURE_DOCKER_FAILED_' + (service ?? args[0]));
     }
   };
-  const compose = (...args) => docker('compose', '--env-file', empty, '-f', 'compose.test.yaml', '-p', project, ...args);
+  const files = ['-f', 'compose.test.yaml'];
+  if (alongsideRuns) {
+    const { java } = await import('../../src/runs/project.mjs');
+    const override = join(rootDir, 'heap.json');
+    const command = ['java', '-Xms16m', '-Xmx96m', '-XX:ActiveProcessorCount=2', '-jar', '/app.jar'];
+    await fs.writeFile(override, JSON.stringify({ services: Object.fromEntries(java.map(s => [s, { command }])) }));
+    files.push('-f', override);
+  }
+  const compose = (...args) => docker('compose', '--env-file', empty, ...files, '-p', project, ...args);
   const owned = async () => {
     for (const type of ['container', 'network', 'volume']) {
       const ids = await docker(type, 'ls', ...(type === 'container' ? ['-a'] : []),
@@ -157,6 +165,11 @@ async function fixture(rootDir, web) {
       if (!Object.keys(config.services).every(name => urls[name])) throw new Error('MISSING_SERVICE');
       return urls;
     },
+    async retainReportServices() {
+      await owned();
+      await compose('stop', '--timeout', '5', 'profile-service', 'learning-service',
+        'internship-service', 'assessment-service', 'ai-service');
+    },
     async down() {
       if (!started) return;
       await owned();
@@ -182,7 +195,7 @@ async function sso(gateway, lmsUserId) {
   return { ...result, userId: result.user.id };
 }
 
-export async function withStack({ kinds, web = false, group = 'demo', size = 'compact' }, fn) {
+export async function withStack({ kinds, web = false, alongsideRuns = false, group = 'demo', size = 'compact' }, fn) {
   const dir = await fs.mkdtemp(join(tmpdir(), 'jobs-sample-'));
   let stack, pool, browser, webDir;
   try {
@@ -201,7 +214,7 @@ export async function withStack({ kinds, web = false, group = 'demo', size = 'co
       webDir = await fs.mkdtemp(join(root, '../../jobs-test-'));
       browser = await startWeb(webDir);
     }
-    stack = await fixture(dir, browser);
+    stack = await fixture(dir, browser, alongsideRuns);
     const urls = await stack.up();
     pool = new pg.Pool({
       host: '127.0.0.1', port: Number(new URL(urls.postgres).port), user: 'fixture', database: 'jobs',
@@ -260,7 +273,7 @@ export async function withStack({ kinds, web = false, group = 'demo', size = 'co
     const gateway = urls['api-gateway'];
     await browser?.connect(gateway);
     const browserEnv = browser && { SAMPLE_BASE_URL: browser.origin, SAMPLE_FIXTURE_ID: stack.env.FIXTURE_ID };
-    await fn({ browserEnv, pool, urls, gateway, campus, host, manifest, registry, run, publish, login: id => sso(gateway, id) });
+    await fn({ browserEnv, retainReportServices: stack.retainReportServices, pool, urls, gateway, campus, host, manifest, registry, run, publish, login: id => sso(gateway, id) });
   } finally {
     try {
       await Promise.all([browser?.close(), pool?.end()]);
@@ -277,7 +290,7 @@ export async function withStack({ kinds, web = false, group = 'demo', size = 'co
 
 // Same closed topology and release checks as a run. Use locally packaged
 // application artifacts on read-only mounts instead of pulling app images.
-export async function withRunProjects(count, fn, onPhase) {
+export async function withRunProjects(count, fn, onPhase, { size = 'compact', alongsideReport = false } = {}) {
   const { java, services, dockerCommand, projectSpec, projectCommands, provision } =
     await import('../../src/runs/project.mjs');
   const { runRegistry } = await import('../../src/runs/registry.mjs');
@@ -311,7 +324,8 @@ export async function withRunProjects(count, fn, onPhase) {
       const jar = '../../server/' + (service === 'api-gateway' ? '' : 'services/') +
         service + '/target/' + service + '-' + release + '.jar';
       await fs.access(join(root, jar));
-      artifacts[service] = { user: '10001:10001', command: ['java','-jar','/app.jar'], volumes: [jar + ':/app.jar:ro'] };
+      const caps = alongsideReport ? ['-Xms16m', '-Xmx96m'] : [];
+      artifacts[service] = { user: '10001:10001', command: ['java', ...caps, '-jar', '/app.jar'], volumes: [jar + ':/app.jar:ro'] };
     }
     await fs.writeFile(override, JSON.stringify({ services: artifacts }));
     const revision = (await exec('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim();
@@ -324,8 +338,8 @@ export async function withRunProjects(count, fn, onPhase) {
     const limit = { ram: Number(memory.split(/\s+/)[1])*1024, cpu: Number(cpus)*1000,
       disk: Math.min(disk.bavail * disk.bsize, Number(filesystem.split(/\s+/)[3])*1024) };
     const mib = 1024 ** 2;
-    const local = { peak: { ram: 2800*mib, disk: 1024*mib, cpu: 6600 },
-      reserve: { ram: 512*mib, disk: 2048*mib, cpu: 1500 }, startupMs: 210000, limit };
+    const local = { peak: { ram: (alongsideReport ? 2480 : 2800)*mib, disk: 1024*mib, cpu: 6600 },
+      reserve: { ram: (alongsideReport ? 256 : 512)*mib, disk: 2048*mib, cpu: 1500 }, startupMs: 210000, limit };
     await withDb(async pool => {
       await installRegistry(pool);
       const { reserve, recordResources, transition } = runRegistry(pool, { images });
@@ -337,7 +351,7 @@ export async function withRunProjects(count, fn, onPhase) {
           return dockerCommand(env, args, input);
         },
       };
-      const req = { env: 'local', scope: 'run', group: 'all', size: 'compact', action: 'seed',
+      const req = { env: 'local', scope: 'run', group: 'all', size, action: 'seed',
         dryRun: false, scenario: 'UT-OFFER-01', requestId: 'fixture' };
       const anchor = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
       const manifest = buildManifest(req, { version: 'v1', seed: 'sample', anchor });
@@ -348,12 +362,17 @@ export async function withRunProjects(count, fn, onPhase) {
         const project = projectSpec(run, host);
         projects.push({ run, project, host, commands: () => projectCommands(project, host) });
       }
-      const result = await Promise.allSettled(projects.map(async p => {
+      const start = async p => {
         p.receipts = await provision(p.run, host);
         p.run = await transition(p.run, 'BUILDING', 'READY');
         assert.deepEqual(p.run.resources, p.receipts);
-      }));
-      for (const attempt of result) if (attempt.status === 'rejected') throw attempt.reason;
+      };
+      if (alongsideReport) {
+        for (const p of projects) await start(p);
+      } else {
+        const result = await Promise.allSettled(projects.map(start));
+        for (const attempt of result) if (attempt.status === 'rejected') throw attempt.reason;
+      }
       await fn(projects, pool);
     });
   } finally {
