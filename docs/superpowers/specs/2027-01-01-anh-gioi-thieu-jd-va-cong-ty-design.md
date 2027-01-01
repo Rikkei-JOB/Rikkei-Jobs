@@ -174,7 +174,7 @@ POST /companies/images/sign   (@PreAuthorize(Roles.HR))
 
 - API secret chỉ ở company-service (env) để ký; frontend chỉ nhận chữ ký một lần.
 - Backend chỉ lưu URL thuộc Cloudinary cloud của nhóm (regex host + định dạng) → chặn URL lạ render ở trang công khai.
-- Kiểm jpg/png + 2 MB cả client lẫn cấu hình ký Cloudinary.
+- Định dạng jpg/png được chặn cả ở client lẫn Cloudinary (tham số ký `allowed_formats=jpg,png`). Giới hạn 2 MB chỉ kiểm ở client: upload có chữ ký của Cloudinary không có tham số giới hạn dung lượng theo request; trần thật là giới hạn của gói tài khoản.
 - Không nhúng ảnh vào HTML → không phát sinh bề mặt XSS mới ở tầng rich text.
 
 ## 7. Kiểm thử
