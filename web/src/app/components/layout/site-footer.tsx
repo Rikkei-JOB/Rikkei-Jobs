@@ -94,15 +94,15 @@ export function SiteFooter({ compact = false }: { compact?: boolean }) {
             <h2 className="mb-4 text-xs font-semibold tracking-[0.12em] text-white uppercase">Liên hệ</h2>
             <p className="flex items-center gap-2.5">
               <Phone className="size-4 shrink-0 text-[#F0444B]" aria-hidden="true" />
-              <a href="tel:02437562186" className="hover:text-white">024 3756 2186</a>
+              <a href="tel:+84862069233" className="hover:text-white">0862 069 233</a>
             </p>
             <p className="flex items-center gap-2.5">
               <Mail className="size-4 shrink-0 text-[#F0444B]" aria-hidden="true" />
-              <a href="mailto:support@rikkeijobs.edu.vn" className="break-all hover:text-white">support@rikkeijobs.edu.vn</a>
+              <a href="mailto:academy@rikkeisoft.com" className="break-all hover:text-white">academy@rikkeisoft.com</a>
             </p>
             <p className="flex items-start gap-2.5">
               <MapPin className="mt-0.5 size-4 shrink-0 text-[#F0444B]" aria-hidden="true" />
-              <span>Tòa nhà công nghệ Rikkei &amp; Trung tâm Đổi mới Sáng tạo, Hà Nội &amp; TP. Hồ Chí Minh</span>
+              <a href="https://rikkei.edu.vn/lien-he/" className="hover:text-white">Tòa nhà HPC Landmark 105, 105 Tố Hữu, La Khê, Hà Đông, Hà Nội</a>
             </p>
           </address>
         </div>
