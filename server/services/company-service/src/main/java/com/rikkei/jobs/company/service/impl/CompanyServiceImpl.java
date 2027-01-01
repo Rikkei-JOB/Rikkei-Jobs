@@ -9,6 +9,7 @@ import com.rikkei.jobs.common.config.security.principle.AuthPrincipal;
 import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.common.util.HtmlSanitizer;
 import com.rikkei.jobs.common.util.RichTextRules;
+import com.rikkei.jobs.company.config.AppProperties;
 import com.rikkei.jobs.company.config.exception.CompanyErrorCode;
 import com.rikkei.jobs.company.config.exception.CompanyException;
 import com.rikkei.jobs.company.config.exception.JobValidationException;
@@ -23,9 +24,12 @@ import com.rikkei.jobs.company.repository.CompanyHrRepository;
 import com.rikkei.jobs.company.repository.CompanyRepository;
 import com.rikkei.jobs.company.service.CompanyService;
 import com.rikkei.jobs.company.service.LogoStorage;
+import com.rikkei.jobs.company.util.CloudinaryImages;
 import com.rikkei.jobs.company.util.CompanyRules;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +45,7 @@ public class CompanyServiceImpl implements CompanyService {
     private final CompanyHrRepository companyHrRepository;
     private final CompanyMapper companyMapper;
     private final LogoStorage logoStorage;
+    private final AppProperties appProperties;
 
     private static final String LOGO_URL_PREFIX = "/companies/logos/";
     private static final int MAX_DESCRIPTION_LENGTH = 3000;
@@ -110,6 +115,7 @@ public class CompanyServiceImpl implements CompanyService {
             throw new CompanyException(CompanyErrorCode.COMPANY_LOCKED);
         }
         validateDescription(request.getDescription());
+        validateImages(request.getImages(), company.getImages());
         company.setName(request.getName().strip());
         company.setIndustry(blankToNull(request.getIndustry()));
         company.setSize(blankToNull(request.getSize()));
@@ -117,6 +123,9 @@ public class CompanyServiceImpl implements CompanyService {
         company.setCity(blankToNull(request.getCity()));
         company.setWebsite(blankToNull(request.getWebsite()));
         company.setDescription(sanitizeDescription(request.getDescription()));
+        if (request.getImages() != null) {
+            company.setImages(new ArrayList<>(request.getImages()));
+        }
         return companyMapper.toResponse(companyRepository.save(company));
     }
 
@@ -179,6 +188,14 @@ public class CompanyServiceImpl implements CompanyService {
         if (!RichTextRules.withinLimits(value, MAX_DESCRIPTION_LENGTH)) {
             throw new JobValidationException(Map.of("description", "Tối đa 3000 ký tự"));
         }
+    }
+
+    /** Kiểm tra danh sách URL ảnh giới thiệu theo cấu hình Cloudinary hiện tại trước khi ghi. */
+    private void validateImages(List<String> images, List<String> existing) {
+        CloudinaryImages.firstError(images, appProperties.getCloudinary().getCloudName(), existing)
+                .ifPresent(msg -> {
+                    throw new JobValidationException(Map.of("images", msg));
+                });
     }
 
     /** Lọc HTML cho mô tả công ty; nếu sau khi lọc văn bản thuần rỗng (chỉ thẻ trống hoặc &nbsp;) thì lưu null. */

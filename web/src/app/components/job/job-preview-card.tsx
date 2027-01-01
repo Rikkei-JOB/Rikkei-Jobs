@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useWatch, type Control } from "react-hook-form"
 import { CompanyMark } from "@/app/components/company/company-mark"
+import { CoverThumbnail } from "@/app/components/media/cover-thumbnail"
 import { formatDate, WORK_MODE_LABEL } from "@/app/components/job/job-labels"
 import { useProvinces } from "@/hooks/use-provinces"
 import { stripHtml } from "@/lib/rich-text"
@@ -51,6 +52,7 @@ export function JobPreviewCard({ values, companyName, companyLogoUrl, skillNames
   const required = skills.filter((s) => s.required)
   const optional = skills.filter((s) => !s.required)
   const description = stripHtml(values.description)
+  const images = values.images ?? []
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700 shadow-[0_2px_8px_rgb(15_23_42/0.04)]">
@@ -58,6 +60,7 @@ export function JobPreviewCard({ values, companyName, companyLogoUrl, skillNames
       <div className="flex items-center gap-2 text-slate-500">
         <CompanyMark name={companyName} logoUrl={companyLogoUrl} size={24} brand />
         <span className="min-w-0 break-words">{companyName}</span>
+        <CoverThumbnail url={images[0] ?? null} className="ml-auto" />
       </div>
       <h2 className={`mt-2 mb-3 text-lg leading-[26px] font-semibold break-words ${title ? "text-[#18233a]" : "text-slate-400"}`}>
         {title || "Tiêu đề JD"}
@@ -78,6 +81,7 @@ export function JobPreviewCard({ values, companyName, companyLogoUrl, skillNames
         </ul>
       ) : null}
       {description ? <p className="mt-3 line-clamp-4 break-words text-slate-500">{description}</p> : null}
+      {images.length > 0 ? <p className="mt-3 text-xs text-slate-500">Trang JD có {images.length} ảnh</p> : null}
     </div>
   )
 }

@@ -78,7 +78,7 @@ PUT {{gw}}/companies/me
 Authorization: Bearer {{hr1Login.response.body.accessToken}}
 Content-Type: application/json
 
-{ "id": "{{B}}", "name": "Cong ty A (da sua)", "industry": "Phan mem", "size": "51-200", "city": "Ha Noi" }
+{ "id": "{{B}}", "name": "Cong ty A (da sua)", "industry": "Phan mem", "size": "51-200", "city": "Ha Noi", "images": [] }
 
 ### 3d. hr1 goi PUT /companies/{B} -> 404 NOT_FOUND "Không tìm thấy công ty", cong ty B khong doi (HR chi sua duoc cong ty minh; PUT /companies/{A} -> 200 nhu PUT /companies/me)
 PUT {{gw}}/companies/{{B}}
@@ -132,6 +132,12 @@ Content-Type: image/png
 
 ### 4c. Xem logo công khai (không cần token) -> 200 image/png. Cần chạy 4a thành công trước trong cùng phiên.
 GET {{gw}}{{uploadLogo.response.body.$.logoUrl}}
+
+### 4d. hr1 ky upload anh gioi thieu -> 200 {cloudName, apiKey, timestamp, signature, folder, allowedFormats}; response khong co apiSecret
+# Frontend POST file anh thang len https://api.cloudinary.com/v1_1/<cloudName>/image/upload kem cac truong tren (khong qua gateway).
+# Neu CLOUDINARY_* trong company-service de trong -> 503 IMAGE_UPLOAD_NOT_CONFIGURED. Staff/admin goi -> 403 FORBIDDEN.
+POST {{gw}}/companies/images/sign
+Authorization: Bearer {{hr1Login.response.body.accessToken}}
 
 ############################## 5. API noi bo (KHONG qua gateway) ##############################
 

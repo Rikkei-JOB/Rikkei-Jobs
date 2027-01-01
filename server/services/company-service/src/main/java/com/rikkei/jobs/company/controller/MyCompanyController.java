@@ -43,6 +43,7 @@ public class MyCompanyController {
         return companyService.getMine(principal.getUserId());
     }
 
+    /** {@code images}: không gửi thì giữ nguyên ảnh đang lưu, {@code []} thì xoá hết; chỉ nhận URL Cloudinary của hệ thống, tối đa 8 ảnh. */
     @PutMapping
     @PreAuthorize(Roles.HR)
     public CompanyResponse update(@Valid @RequestBody UpdateCompanyRequest request,

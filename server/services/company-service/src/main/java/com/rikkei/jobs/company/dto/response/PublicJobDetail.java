@@ -8,7 +8,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** GET /public/jobs/{id}: nội dung JD ứng viên được xem; không có trạng thái duyệt, lý do trả lại hay người tạo. */
+/** GET /public/jobs/{id}: nội dung JD ứng viên được xem (gồm ảnh của JD theo thứ tự hiển thị); không có trạng thái duyệt, lý do trả lại hay người tạo. */
 public record PublicJobDetail(
         UUID id,
         String title,
@@ -27,5 +27,6 @@ public record PublicJobDetail(
         LocalDate deadline,
         Instant createdAt,
         List<JobSkillResponse> skills,
-        PublicCompanySummary company) {
+        PublicCompanySummary company,
+        List<String> images) {
 }

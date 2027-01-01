@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form"
+import { ImageGalleryField } from "@/app/components/media/image-gallery-field"
 import { ProvinceMultiSelect } from "@/app/components/province/province-multi-select"
 import { RichTextEditor } from "@/app/components/rich-text/rich-text-editor"
 import { SelectMenu } from "@/app/components/ui/select-menu"
@@ -34,10 +35,13 @@ function formatSalary(value: string): string | null {
 export function JobGeneralStep({
   form,
   legacyCity,
+  onUploadingChange,
 }: {
   form: UseFormReturn<JobFormValues>
   /** Địa điểm cũ (city) của JD chưa có tỉnh; null với JD mới. */
   legacyCity: string | null
+  /** Báo form cha còn ảnh đang tải để khoá nút lưu. */
+  onUploadingChange?: (uploading: boolean) => void
 }) {
   const {
     register,
@@ -207,6 +211,32 @@ export function JobGeneralStep({
           )}
         />
       </FormField>
+
+      {/* Không hiện nhãn (ô tự nói rõ bằng nút "Thêm ảnh"); giữ tên nhóm cho trình đọc màn hình và chỗ báo lỗi dưới ô. */}
+      <div role="group" aria-label="Ảnh của JD" className="space-y-2">
+        <Controller
+          name="images"
+          control={control}
+          render={({ field: f }) => (
+            <ImageGalleryField
+              id="job-images"
+              altPrefix="Ảnh của JD"
+              value={f.value ?? []}
+              onChange={f.onChange}
+              onBlur={f.onBlur}
+              disabled={fieldsetDisabled}
+              invalid={Boolean(errors.images)}
+              describedBy={errors.images ? "job-images-error" : undefined}
+              onUploadingChange={onUploadingChange}
+            />
+          )}
+        />
+        {errors.images?.message ? (
+          <p id="job-images-error" role="alert" className="text-xs font-medium text-destructive">
+            {errors.images.message}
+          </p>
+        ) : null}
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
         <FormField label="Yêu cầu khác" htmlFor="job-requirements" error={error("requirements")}>

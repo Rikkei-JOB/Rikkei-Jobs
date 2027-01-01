@@ -55,7 +55,7 @@ function describeError(error: unknown): { fieldErrors?: FieldErrorMap; message?:
     const others: string[] = []
     for (const [key, value] of Object.entries(error.errors as Record<string, unknown>)) {
       if (typeof value !== "string") continue
-      const field = key.startsWith("skills") ? "skills" : key
+      const field = key.startsWith("skills") ? "skills" : key.startsWith("images") ? "images" : key
       if (FORM_FIELDS.has(field)) fieldErrors[field as JobFormField] ??= value
       else others.push(value)
     }
@@ -111,13 +111,22 @@ export function JobForm({ job, companyLocked }: JobFormProps) {
   const submit = useSubmitJob()
   const close = useCloseJob()
   const busy = action !== null || save.isPending || submit.isPending || close.isPending
+  // Còn ảnh đang tải thì khoá nút hành động (không khoá ô nhập) để không gửi JD thiếu ảnh.
+  const [uploadingImages, setUploadingImages] = React.useState(false)
+  const locked = busy || uploadingImages
 
   const pendingFocus = React.useRef<JobFormField | null>(null)
   React.useEffect(() => {
     if (busy || !pendingFocus.current) return
     const field = pendingFocus.current
     pendingFocus.current = null
-    setFocus(field)
+    if (field !== "images") {
+      setFocus(field)
+      return
+    }
+    // Controller của ô ảnh không gắn ref nên setFocus không làm gì. Nút "Thêm ảnh" chỉ hết khoá sau khi
+    // JobGeneralStep nhận lại trạng thái fieldset, nên chờ hai khung hình; đủ 8 ảnh thì không có nút.
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("job-images")?.focus()))
   }, [busy, step, setFocus])
 
   React.useEffect(() => {
@@ -176,7 +185,7 @@ export function JobForm({ job, companyLocked }: JobFormProps) {
   }
 
   async function run(kind: Action, task: () => Promise<Outcome>) {
-    if (workingRef.current) return
+    if (workingRef.current || uploadingImages) return
     workingRef.current = true
     setAction(kind)
     setFormError(null)
@@ -344,7 +353,11 @@ export function JobForm({ job, companyLocked }: JobFormProps) {
               <fieldset disabled={readOnly || busy} className="min-w-0">
                 {/* Giữ cả hai bước trong DOM để chuyển bước không mất trạng thái ô nhập. */}
                 <div hidden={step !== 1}>
-                  <JobGeneralStep form={form} legacyCity={job?.city ?? null} />
+                  <JobGeneralStep
+                    form={form}
+                    legacyCity={job?.city ?? null}
+                    onUploadingChange={setUploadingImages}
+                  />
                 </div>
                 <div hidden={step !== 2}>
                   <JobSkillsStep form={form} catalog={catalog} readOnly={readOnly} disabled={busy} />
@@ -411,7 +424,9 @@ export function JobForm({ job, companyLocked }: JobFormProps) {
       {readOnly ? null : (
         <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2 border-t bg-background/95 py-3 backdrop-blur">
           <p role="status" className="text-xs text-muted-foreground">
-            {isDirty ? (
+            {uploadingImages ? (
+              <span>Đang tải ảnh lên, chờ xong rồi lưu</span>
+            ) : isDirty ? (
               "Có thay đổi chưa lưu"
             ) : savedAt && !busy ? (
               <span className="text-emerald-700 dark:text-emerald-400">
@@ -421,15 +436,15 @@ export function JobForm({ job, companyLocked }: JobFormProps) {
           </p>
           <div className="flex flex-wrap gap-2">
             {approved ? (
-              <Button type="button" variant="destructive" disabled={busy} onClick={() => setDialog("close")}>
+              <Button type="button" variant="destructive" disabled={locked} onClick={() => setDialog("close")}>
                 Đóng JD
               </Button>
             ) : null}
-            <Button type="button" variant={step === 2 && !canSubmit ? "default" : "outline"} disabled={busy} onClick={onSave}>
+            <Button type="button" variant={step === 2 && !canSubmit ? "default" : "outline"} disabled={locked} onClick={onSave}>
               {action === "save" ? "Đang lưu..." : saveLabel}
             </Button>
             {step === 2 && canSubmit ? (
-              <Button type="button" disabled={busy} onClick={sendForReview}>
+              <Button type="button" disabled={locked} onClick={sendForReview}>
                 {action === "submit" ? "Đang gửi..." : "Gửi duyệt"}
               </Button>
             ) : null}

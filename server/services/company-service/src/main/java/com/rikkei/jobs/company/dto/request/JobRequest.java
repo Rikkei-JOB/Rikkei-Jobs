@@ -63,6 +63,9 @@ public class JobRequest {
 
     private String benefits;
 
+    /** Ảnh của JD (DN-02): null = giữ nguyên ảnh đang lưu (tạo mới thì rỗng), [] = xoá hết; thứ tự là thứ tự hiển thị. Kiểm ở service bằng CloudinaryImages. */
+    private List<String> images;
+
     private LocalDate deadline;
 
     /** null = không đổi kỹ năng. */

@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     "Chính sách bảo mật dữ liệu và sử dụng Google API Services User Data của nền tảng Rikkei Jobs.",
 };
 
-const UPDATED_AT = "31/12/2026";
+const UPDATED_AT = "01/01/2027";
 const SUPPORT_EMAIL = "support@rikkeijobs.edu.vn";
 
 export default function PrivacyPolicyPage() {
@@ -63,12 +63,6 @@ export default function PrivacyPolicyPage() {
                 application history, education, skills, and evaluation records submitted on the
                 Platform or synchronized from connected training systems (LMS, exam records, IOC
                 internships).
-              </li>
-              <li>
-                <strong>Google Sign-In Data (HR accounts):</strong> When an employer
-                representative signs in or requests registration via Google Identity Services, we
-                receive their verified Google email address and unique Google subject identifier (
-                <code>sub</code>) solely for authentication and account approval.
               </li>
               <li>
                 <strong>Google Meet OAuth Data (per-company connection):</strong> When an
@@ -252,11 +246,6 @@ export default function PrivacyPolicyPage() {
                 trò (ứng viên, HR, mentor, cán bộ, quản trị), thông tin doanh nghiệp, CV, lịch sử
                 ứng tuyển, học vấn, kỹ năng và phiếu đánh giá trên hệ thống hoặc đồng bộ từ LMS,
                 khảo thí và thực tập IOC.
-              </li>
-              <li>
-                <strong>Đăng nhập bằng Google (tài khoản HR):</strong> Khi HR đăng nhập hoặc gửi
-                yêu cầu đăng ký qua Google, chúng tôi chỉ lấy email đã xác minh và mã định danh
-                Google (<code>sub</code>) để xác thực tài khoản và xét duyệt doanh nghiệp.
               </li>
               <li>
                 <strong>Kết nối Google Meet doanh nghiệp:</strong> Khi HR chủ động kết nối tài

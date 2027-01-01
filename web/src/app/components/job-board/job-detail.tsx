@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Briefcase, Building2, CalendarClock, Clock, Layers, MapPin, Users } from "lucide-react";
 import { ApplyButton } from "@/app/components/applications/apply-button";
 import { LEVEL_LABEL, TYPE_LABEL, WORK_MODE_LABEL, formatDate } from "@/app/components/job/job-labels";
+import { IntroImageGallery } from "@/app/components/media/intro-image-gallery";
 import { RichTextView } from "@/app/components/rich-text/rich-text-view";
 import { isRichEmpty } from "@/lib/rich-text";
 import { postedAgo, type BoardCompany, type BoardJobDetail } from "@/services/job-board.service";
@@ -45,6 +46,7 @@ export function JobDetailView({ job, basePath, variant, loginReturnTo }: { job: 
       {job.skills.length > 0 && <section className="jb-detail-block"><h2>Kỹ năng</h2>
         <div className="jb-skills-row">{job.skills.map(skill => <Link key={skill} className="jb-tag" href={`${basePath}?q=${encodeURIComponent(skill)}`}>{skill}</Link>)}</div></section>}
       {!isRichEmpty(job.description) && <section className="jb-detail-block"><h2>Mô tả công việc</h2><RichTextView value={job.description} /></section>}
+      {job.images?.length ? <section className="jb-detail-block"><h2>Hình ảnh</h2><IntroImageGallery images={job.images} altPrefix="Ảnh của JD" /></section> : null}
       {!isRichEmpty(job.requirements) && <section className="jb-detail-block"><h2>Yêu cầu công việc</h2><RichTextView value={job.requirements} /></section>}
       {!isRichEmpty(job.benefits) && <section className="jb-detail-block"><h2>Quyền lợi</h2><RichTextView value={job.benefits} /></section>}
       {variant === "preview" && <section className="jb-detail-block"><h2>Về {job.company.name}</h2><CompanySummary company={job.company} /></section>}

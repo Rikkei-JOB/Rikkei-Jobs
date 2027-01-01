@@ -88,6 +88,7 @@ Content-Type: application/json
   "workMode": "ONSITE",
   "deadline": "2099-12-31",
   "description": "Hoc va lam du an Java noi bo.",
+  "images": [],
   "skills": [
     { "skillId": "{{GIT}}", "required": false, "minScore": 40 },
     { "skillId": "{{JAVA}}", "required": true, "minScore": 40 }
@@ -151,7 +152,8 @@ Content-Type: application/json
   "salaryMin": 12000000,
   "salaryMax": 20000000,
   "deadline": "2099-12-31",
-  "description": "Phat trien API Spring Boot."
+  "description": "Phat trien API Spring Boot.",
+  "images": []
 }
 
 ### 4d. Gui duyet khi chi co ky nang uu tien -> 400, errors = { "skills": "Cần ít nhất một kỹ năng bắt buộc" }

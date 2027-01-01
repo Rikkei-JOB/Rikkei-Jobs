@@ -43,9 +43,10 @@ public class JobController {
     @Operation(
             summary = "Tạo JD",
             description = "Vai trò: HR. Tạo JD nháp (DRAFT) cho công ty của HR. Chỉ title bắt buộc; skills tuỳ chọn, "
-                    + "có skills thì kiểm danh mục kỹ năng của profile-service.")
+                    + "có skills thì kiểm danh mục kỹ năng của profile-service."
+                    + " images tuỳ chọn: chỉ nhận URL Cloudinary của hệ thống, tối đa 8 ảnh, ảnh đầu là ảnh đại diện.")
     @ApiResponse(responseCode = "201", description = "JD vừa tạo")
-    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: dữ liệu sai (errors theo field); BAD_REQUEST: JSON hỏng hoặc enum sai")
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: dữ liệu sai (errors theo field, kể cả errors.images); BAD_REQUEST: JSON hỏng hoặc enum sai")
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token; ACCOUNT_DISABLED: HR bị khoá")
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải HR; COMPANY_LOCKED: công ty đang bị khoá")
     @ApiResponse(responseCode = "404", description = "NOT_FOUND: HR chưa được liên kết công ty")
@@ -64,9 +65,10 @@ public class JobController {
             summary = "Sửa JD",
             description = "Vai trò: HR. Thay toàn bộ thông tin chung (field không gửi bị xoá, trừ title). skills có mặt "
                     + "(kể cả mảng rỗng) thì thay luôn kỹ năng trong cùng transaction; vắng mặt thì giữ nguyên. "
-                    + "Sửa JD APPROVED phải qua kiểm tra gửi duyệt và chuyển về PENDING.")
+                    + "Sửa JD APPROVED phải qua kiểm tra gửi duyệt và chuyển về PENDING."
+                    + " images: không gửi thì giữ nguyên ảnh đang lưu (ngoại lệ của quy tắc thay toàn bộ), [] thì xoá hết; chỉ nhận URL Cloudinary của hệ thống, tối đa 8 ảnh.")
     @ApiResponse(responseCode = "200", description = "JD sau khi sửa")
-    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: dữ liệu sai hoặc JD APPROVED không đủ điều kiện gửi duyệt; BAD_REQUEST: JSON hỏng, enum sai, id không phải UUID")
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: dữ liệu sai (kể cả errors.images) hoặc JD APPROVED không đủ điều kiện gửi duyệt; BAD_REQUEST: JSON hỏng, enum sai, id không phải UUID")
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token; ACCOUNT_DISABLED: HR bị khoá")
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải HR; COMPANY_LOCKED: công ty đang bị khoá")
     @ApiResponse(responseCode = "404", description = "NOT_FOUND: không có JD hoặc JD của công ty khác")
