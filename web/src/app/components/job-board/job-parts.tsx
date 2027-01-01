@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Briefcase, CalendarClock, CircleDollarSign, Clock, Flame, Heart, MapPin, Search, Sparkles } from "lucide-react";
 import { CompanyMark } from "@/app/components/company/company-mark";
+import { CoverThumbnail } from "@/app/components/media/cover-thumbnail";
 import { SelectMenu } from "@/app/components/ui/select-menu";
 import { usePrefetchBoardJob, useSavedJobs } from "@/hooks/use-job-board";
 import { LEVEL_LABEL, WORK_MODE_LABEL, formatDate } from "@/app/components/job/job-labels";
@@ -64,7 +65,7 @@ export function JobCard({ job, href, selected = false, onSelect }: { job: BoardJ
   return <article className="jb-card" aria-current={selected ? "true" : undefined}>
     <div className="jb-card-top"><span>Đăng {postedAgo(job.createdAt).toLowerCase()}</span><span className="jb-card-flags"><MatchBadge score={job.matchScore} /><JobBadges job={job} /></span></div>
     <h3 className="jb-card-title"><Link href={href} onClick={handleClick} onMouseEnter={() => prefetch(job.id)} onFocus={() => prefetch(job.id)} className="jb-card-link">{job.title}</Link></h3>
-    <div className="jb-card-company"><CompanyLogo company={job.company} /><span>{job.company.name}</span></div>
+    <div className="jb-card-company"><CompanyLogo company={job.company} /><span>{job.company.name}</span><CoverThumbnail url={job.coverImage} className="ml-auto" /></div>
     <Salary job={job} />
     <div className="jb-card-divider" />
     <div className="jb-meta">

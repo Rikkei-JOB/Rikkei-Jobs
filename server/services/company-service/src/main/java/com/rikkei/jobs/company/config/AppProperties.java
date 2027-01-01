@@ -14,6 +14,7 @@ public class AppProperties {
     private Recruitment recruitment = new Recruitment();
     private Internal internal = new Internal();
     private Upload upload = new Upload();
+    private Cloudinary cloudinary = new Cloudinary();
     private DevData devData = new DevData();
     private Search search = new Search();
     private Invite invite = new Invite();
@@ -92,6 +93,52 @@ public class AppProperties {
     @Setter
     public static class Upload {
         private String dir = "./data/uploads";
+    }
+
+    /**
+     * DN-01/DN-02: cấu hình ký upload ảnh giới thiệu lên Cloudinary.
+     * Không gắn {@code @ToString}/{@code @Data} để {@code apiSecret} không bao giờ lọt vào log.
+     */
+    @Getter
+    @Setter
+    public static class Cloudinary {
+        private String cloudName = "";
+        private String apiKey = "";
+        private String apiSecret = "";
+        private String uploadFolder = "rikkei-jobs/intro";
+
+        // Cắt khoảng trắng một lần ở đây để giá trị trả cho client và giá trị validator dùng luôn là một.
+        public void setCloudName(String cloudName) {
+            this.cloudName = trimToEmpty(cloudName);
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = trimToEmpty(apiKey);
+        }
+
+        public void setApiSecret(String apiSecret) {
+            this.apiSecret = trimToEmpty(apiSecret);
+        }
+
+        /** Thư mục rỗng thì giữ thư mục mặc định. */
+        public void setUploadFolder(String uploadFolder) {
+            String trimmed = trimToEmpty(uploadFolder);
+            if (!trimmed.isEmpty()) {
+                this.uploadFolder = trimmed;
+            }
+        }
+
+        private static String trimToEmpty(String value) {
+            return value == null ? "" : value.trim();
+        }
+
+        public boolean isConfigured() {
+            return notBlank(cloudName) && notBlank(apiKey) && notBlank(apiSecret);
+        }
+
+        private static boolean notBlank(String value) {
+            return value != null && !value.isBlank();
+        }
     }
 
     @Getter

@@ -21,7 +21,7 @@ function validate(input, text) {
 
 function pending(value) {
   busy = value;
-  for (const control of document.querySelectorAll('input,button')) control.disabled = value;
+  for (const control of document.querySelectorAll('section[aria-labelledby] input, section[aria-labelledby] button')) control.disabled = value;
   field('status').textContent = value ? 'Đang xác thực…' : '';
 }
 
@@ -122,3 +122,64 @@ field('change').addEventListener('click', async () => {
 field('retry').addEventListener('click', start);
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 void start();
+
+// Slide giống trang đăng nhập Rikkei Jobs: tự chuyển mỗi 5 giây, dừng khi rê chuột hoặc focus vào slide,
+// ngừng hẳn khi người dùng tự chọn ảnh (bấm chấm hoặc vuốt), không tự chuyển khi bật giảm chuyển động.
+function startGallery() {
+  const gallery = document.querySelector('.campus');
+  const photos = gallery.querySelectorAll('img');
+  const dots = gallery.querySelectorAll('.dots button');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let index = 0;
+  let timer;
+  let touch = null;
+  let hovering = false;
+  let focusWithin = false;
+  let stopped = false;
+
+  function schedule() {
+    clearTimeout(timer);
+    if (hovering || focusWithin || stopped || reducedMotion.matches) return;
+    timer = setTimeout(() => show(index + 1), 5000);
+  }
+
+  function show(n) {
+    index = (n % photos.length + photos.length) % photos.length;
+    photos.forEach((photo, i) => photo.setAttribute('aria-hidden', String(i !== index)));
+    dots.forEach((dot, i) => {
+      if (i === index) dot.setAttribute('aria-current', 'true');
+      else dot.removeAttribute('aria-current');
+    });
+    schedule();
+  }
+
+  function select(n) {
+    stopped = true;
+    show(n);
+  }
+
+  dots.forEach((dot, i) => dot.addEventListener('click', () => select(i)));
+  gallery.addEventListener('mouseenter', () => { hovering = true; schedule(); });
+  gallery.addEventListener('mouseleave', () => { hovering = false; schedule(); });
+  gallery.addEventListener('focusin', () => { focusWithin = true; schedule(); });
+  gallery.addEventListener('focusout', event => {
+    if (!(event.relatedTarget instanceof Node) || !gallery.contains(event.relatedTarget)) {
+      focusWithin = false;
+      schedule();
+    }
+  });
+  reducedMotion.addEventListener('change', schedule);
+  gallery.addEventListener('touchstart', event => {
+    touch = event.touches.length === 1 ? event.touches[0].clientX : null;
+  });
+  gallery.addEventListener('touchcancel', () => { touch = null; });
+  gallery.addEventListener('touchend', event => {
+    if (touch === null || event.changedTouches.length === 0) return;
+    const delta = event.changedTouches[0].clientX - touch;
+    if (Math.abs(delta) > 40) select(index + (delta < 0 ? 1 : -1));
+    touch = null;
+  });
+  show(0);
+  gallery.dataset.ready = 'true';
+}
+startGallery();

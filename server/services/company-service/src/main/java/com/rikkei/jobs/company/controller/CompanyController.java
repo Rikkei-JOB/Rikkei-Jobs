@@ -47,9 +47,10 @@ public class CompanyController {
             summary = "Sửa thông tin công ty theo id",
             description = "Vai trò: HR (DN-01). Chỉ sửa được công ty mình được liên kết (company_hr), xử lý y như "
                     + "PUT /companies/me; công ty khác hoặc không tồn tại trả 404 như nhau. Không sửa được mã số thuế, "
-                    + "trạng thái, logo.")
+                    + "trạng thái, logo. images: không gửi thì giữ nguyên ảnh đang lưu, [] thì xoá hết; chỉ nhận URL "
+                    + "Cloudinary của hệ thống, tối đa 8 ảnh.")
     @ApiResponse(responseCode = "200", description = "Thông tin công ty sau khi lưu")
-    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: dữ liệu không hợp lệ (errors theo trường)")
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: dữ liệu không hợp lệ (errors theo trường, kể cả errors.images)")
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED: thiếu hoặc sai token; ACCOUNT_DISABLED: HR bị khoá")
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: không phải HR; COMPANY_LOCKED: công ty đang bị khoá")
     @ApiResponse(responseCode = "404", description = "NOT_FOUND: không có công ty, hoặc không phải công ty của HR đang gọi")

@@ -31,7 +31,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="ptit-hero-surface flex flex-1 flex-col items-center justify-center px-4 py-10 sm:py-14">
+      <main className="ptit-hero-surface flex flex-1 flex-col items-center justify-center px-4 py-10 sm:py-14 max-lg:has-[.login-page]:justify-start max-lg:has-[.login-page]:py-6">
         {children}
       </main>
 

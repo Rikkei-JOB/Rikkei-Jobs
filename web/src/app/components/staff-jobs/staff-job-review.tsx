@@ -8,6 +8,7 @@ import { AlertCircle, AlertTriangle, ArrowLeft, ArrowRight, Ban, Briefcase, Buil
 import { Button } from "@/app/components/ui/button";
 import { LEVEL_LABEL, TYPE_LABEL, WORK_MODE_LABEL, formatDate } from "@/app/components/job/job-labels";
 import { CompanyMark } from "@/app/components/company/company-mark";
+import { IntroImageGallery } from "@/app/components/media/intro-image-gallery";
 import { RichTextView } from "@/app/components/rich-text/rich-text-view";
 import { useNow } from "@/hooks/use-now";
 import { useReviewStaffJob, useStaffJob } from "@/hooks/use-staff-jobs";
@@ -95,6 +96,7 @@ function ReviewView({ detail }: { detail: StaffJobDetail }) {
     <div className="sjr-grid">
       <div className="space-y-5 min-w-0">
         <section className="sjr-panel"><h2>Mô tả công việc</h2>{isRichEmpty(job.description) ? <p className="sjr-missing">Chưa có nội dung.</p> : <RichTextView value={job.description} />}</section>
+        {job.images?.length ? <section className="sjr-panel"><h2>Hình ảnh <small>{job.images.length} ảnh</small></h2><IntroImageGallery images={job.images} altPrefix="Ảnh của JD" /></section> : null}
         <section className="sjr-panel"><h2>Yêu cầu công việc</h2>{isRichEmpty(job.requirements) ? <p className="sjr-missing">Chưa có nội dung.</p> : <RichTextView value={job.requirements} />}</section>
         <section className="sjr-panel"><h2>Quyền lợi</h2>{isRichEmpty(job.benefits) ? <p className="sjr-missing">Chưa có nội dung.</p> : <RichTextView value={job.benefits} />}</section>
         <section className="sjr-panel">

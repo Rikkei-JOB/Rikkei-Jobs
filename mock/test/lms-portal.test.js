@@ -36,9 +36,29 @@ test('Campus LMS uses clear labels and explains which password to use', async t 
   const login = await fetch(url + 'login');
   assert.equal(login.status, 200);
   const html = await login.text();
+  assert.equal(html.match(/src="data:image\/webp;base64,/g)?.length, 3);
+  assert.match(html, /href="\/lms-demo\/portal\.css"/);
+  const css = await fetch(url + 'portal.css');
+  assert.equal(css.status, 200);
+  assert.equal((await css.text()).match(/data:font\/woff2;base64,/g)?.length, 3);
   assert.match(html, /Email hoặc mã LMS<\/label>/);
   assert.match(html, /Không nhập mật khẩu LMS của trường/);
   assert.doesNotMatch(html, /mô phỏng|mẫu|môi trường phát triển/i);
+});
+
+test('Campus LMS dùng bố cục và chấm slide giống trang đăng nhập Rikkei Jobs', async t => {
+  const { url } = await fixture(t);
+  const html = await (await fetch(url + 'login')).text();
+  // Form đứng trước slide trong DOM để điện thoại và phím Tab gặp form trước.
+  assert.ok(html.indexOf('aria-labelledby="title"') < html.indexOf('class="campus"'));
+  assert.match(html, /<section class="card" aria-labelledby="title">/);
+  assert.match(html, /role="group" aria-label="Chọn ảnh"/);
+  for (const n of [1, 2, 3]) assert.match(html, new RegExp(`aria-label="Ảnh ${n} trên 3"`));
+  assert.equal(html.match(/aria-current="true"/g)?.length, 1);
+  for (const old of ['Ảnh trước', 'Ảnh tiếp theo', 'Phát ảnh', 'id="counter"']) assert.ok(!html.includes(old), old);
+  const css = await (await fetch(url + 'portal.css')).text();
+  assert.match(css, /linear-gradient\(112deg, #FFF1F2/);
+  assert.match(css, /\.dots \{[^}]*background: rgb\(0 0 0 \/ 50%\)/);
 });
 
 test('portal is opt-in and rejects unsafe configuration', async t => {

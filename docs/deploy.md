@@ -81,6 +81,13 @@ nano .env.production      # điền DOMAIN, ACME_EMAIL, 4 khoá trên, kênh c�
 
 - `.env.production` bị `.gitignore` chặn (`.env.*`). Không commit, không gửi qua chat; ai cần thì vào server đọc.
 - Thiếu khoá bắt buộc thì `docker compose` dừng ngay và báo tên biến. Service còn tự từ chối khởi động nếu khoá trùng giá trị mặc định trong repo (`APP_SECURITY_REQUIRE_STRONG_SECRETS=true`, lớp `StrongSecretsCheck`).
+- **Ảnh giới thiệu (company-service, DN-01/DN-02):** bốn biến Cloudinary đặt trong `.env.production`; `compose.yaml` truyền chúng vào `company-service`:
+  - `CLOUDINARY_CLOUD_NAME`: tên cloud của tài khoản Cloudinary của nhóm.
+  - `CLOUDINARY_API_KEY`: API key của tài khoản đó.
+  - `CLOUDINARY_API_SECRET`: API secret, **chỉ đặt ở backend** (dùng để ký upload). Không đặt vào `NEXT_PUBLIC_*` hay bất kỳ biến nào của web, không ghi vào log.
+  - `CLOUDINARY_UPLOAD_FOLDER`: thư mục lưu ảnh trên Cloudinary, mặc định `rikkei-jobs/intro`.
+  - API key phải có quyền tạo tài nguyên (upload). Thiếu quyền, Cloudinary trả 403 `missing permissions (actions=["create"])` khi upload; thêm quyền cho API key trong Cloudinary rồi thử lại.
+  - Để trống các biến này thì endpoint ký `POST /companies/images/sign` trả 503 `IMAGE_UPLOAD_NOT_CONFIGURED`, còn service vẫn chạy bình thường. Sau khi sửa `.env.production`, chạy lại `sh scripts/deploy/deploy.sh`.
 - `AI_KEY_ENCRYPTION_KEY` (cần khi dùng AI thật): tạo bằng `openssl rand -base64 32`, sau đó nhập API key ở Quản trị → Cấu hình AI. Các biến `AI_API_KEY`, `AI_*_API_KEY` cũ không còn tác dụng. Đổi hoặc mất khoá này thì phải nhập lại API key.
 - Đổi `POSTGRES_PASSWORD` **sau** khi DB đã được tạo thì phải đổi cả trong Postgres (`ALTER USER postgres PASSWORD '...'`), vì mật khẩu chỉ được đặt ở lần khởi tạo volume đầu tiên.
 

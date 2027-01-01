@@ -3,7 +3,6 @@
 import * as React from "react"
 import { EmployerRegistration } from "./employer-registration"
 import { Button } from "@/app/components/ui/button"
-import { GoogleHrLogin } from "@/app/components/auth/google-hr-login"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
@@ -83,7 +82,6 @@ export function HrLoginForm() {
           onClick={() => setRegistering(true)}>Đăng ký</Button>
       </div>
     </form>
-    <GoogleHrLogin />
     {registering ? <EmployerRegistration onClose={() => setRegistering(false)} /> : null}
     </div>
   )
