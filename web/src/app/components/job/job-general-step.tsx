@@ -212,7 +212,8 @@ export function JobGeneralStep({
         />
       </FormField>
 
-      <FormField label="Ảnh của JD" htmlFor="job-images" error={errors.images?.message}>
+      {/* Không hiện nhãn (ô tự nói rõ bằng nút "Thêm ảnh"); giữ tên nhóm cho trình đọc màn hình và chỗ báo lỗi dưới ô. */}
+      <div role="group" aria-label="Ảnh của JD" className="space-y-2">
         <Controller
           name="images"
           control={control}
@@ -229,7 +230,12 @@ export function JobGeneralStep({
             />
           )}
         />
-      </FormField>
+        {errors.images?.message ? (
+          <p id="job-images-error" role="alert" className="text-xs font-medium text-destructive">
+            {errors.images.message}
+          </p>
+        ) : null}
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
         <FormField label="Yêu cầu khác" htmlFor="job-requirements" error={error("requirements")}>
