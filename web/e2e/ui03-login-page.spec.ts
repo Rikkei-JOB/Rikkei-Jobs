@@ -163,3 +163,20 @@ test.describe("UI-03 vuốt", () => {
     await expectActive(page, 2);
   });
 });
+
+test.describe("UI-03 M2: không còn Google Sign-In", () => {
+  test("CSP không còn nguồn Google Sign-In", async ({ page }) => {
+    const response = await page.goto("/login");
+    const csp = response?.headers()["content-security-policy"] ?? "";
+    expect(csp).not.toContain("accounts.google.com");
+    expect(csp).toContain("https://api.cloudinary.com");
+    expect(csp).toContain("frame-ancestors 'none'");
+  });
+  test("chính sách quyền riêng tư bỏ Google Sign-In, giữ Google Meet", async ({ page }) => {
+    await page.goto("/privacy");
+    await expect(page.getByText("Google Sign-In Data (HR accounts)")).toHaveCount(0);
+    await expect(page.getByText("Đăng nhập bằng Google (tài khoản HR)")).toHaveCount(0);
+    await expect(page.getByText("Google Meet OAuth Data (per-company connection):")).toBeVisible();
+    await expect(page.getByText("Kết nối Google Meet doanh nghiệp:")).toBeVisible();
+  });
+});

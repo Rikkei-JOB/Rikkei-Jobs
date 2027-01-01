@@ -65,12 +65,6 @@ export default function PrivacyPolicyPage() {
                 internships).
               </li>
               <li>
-                <strong>Google Sign-In Data (HR accounts):</strong> When an employer
-                representative signs in or requests registration via Google Identity Services, we
-                receive their verified Google email address and unique Google subject identifier (
-                <code>sub</code>) solely for authentication and account approval.
-              </li>
-              <li>
                 <strong>Google Meet OAuth Data (per-company connection):</strong> When an
                 authorized HR user voluntarily connects a company recruitment Google account at{" "}
                 <code>/hr/company/google</code>, we request only the following OAuth 2.0 scopes:
@@ -252,11 +246,6 @@ export default function PrivacyPolicyPage() {
                 trò (ứng viên, HR, mentor, cán bộ, quản trị), thông tin doanh nghiệp, CV, lịch sử
                 ứng tuyển, học vấn, kỹ năng và phiếu đánh giá trên hệ thống hoặc đồng bộ từ LMS,
                 khảo thí và thực tập IOC.
-              </li>
-              <li>
-                <strong>Đăng nhập bằng Google (tài khoản HR):</strong> Khi HR đăng nhập hoặc gửi
-                yêu cầu đăng ký qua Google, chúng tôi chỉ lấy email đã xác minh và mã định danh
-                Google (<code>sub</code>) để xác thực tài khoản và xét duyệt doanh nghiệp.
               </li>
               <li>
                 <strong>Kết nối Google Meet doanh nghiệp:</strong> Khi HR chủ động kết nối tài
