@@ -36,6 +36,11 @@ test('Campus LMS uses clear labels and explains which password to use', async t 
   const login = await fetch(url + 'login');
   assert.equal(login.status, 200);
   const html = await login.text();
+  assert.equal(html.match(/src="data:image\/webp;base64,/g)?.length, 3);
+  assert.match(html, /href="\/lms-demo\/portal\.css"/);
+  const css = await fetch(url + 'portal.css');
+  assert.equal(css.status, 200);
+  assert.equal((await css.text()).match(/data:font\/woff2;base64,/g)?.length, 3);
   assert.match(html, /Email hoặc mã LMS<\/label>/);
   assert.match(html, /Không nhập mật khẩu LMS của trường/);
   assert.doesNotMatch(html, /mô phỏng|mẫu|môi trường phát triển/i);

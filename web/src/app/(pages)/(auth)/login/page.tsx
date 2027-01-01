@@ -2,8 +2,6 @@
 
 import { Suspense } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Building2, GraduationCap, LogIn } from "lucide-react"
-import { AuthCard } from "@/app/components/auth/auth-card"
 import { HrLoginForm } from "@/app/components/auth/hr-login-form"
 import { LmsLoginPanel } from "@/app/components/auth/lms-login-panel"
 import { LoginShowcase } from "@/app/components/auth/login-showcase"
@@ -16,15 +14,16 @@ export default function LoginPage() {
   useRedirectIfAuthenticated()
 
   return (
-    <div className="grid w-full max-w-[1080px] items-center gap-12 lg:grid-cols-[minmax(0,1fr)_440px]">
+    <div className="login-page grid w-full grid-cols-[minmax(0,400px)] items-center justify-center gap-6 lg:grid-cols-[minmax(0,600px)_400px] lg:gap-16 xl:gap-24">
       <LoginShowcase />
-      <div className="flex justify-center lg:justify-end">
-        <AuthCard title="Đăng nhập" description="Chọn cách đăng nhập phù hợp với tài khoản của bạn." icon={LogIn}>
-          <Suspense fallback={<LoginTabs tab="lms" />}>
-            <LoginTabsFromUrl />
-          </Suspense>
-        </AuthCard>
-      </div>
+      <section aria-labelledby="login-title">
+        <h1 id="login-title" className="mb-6 text-2xl font-bold tracking-tight text-heading sm:text-3xl">
+          Đăng nhập
+        </h1>
+        <Suspense fallback={<LoginTabs tab="lms" />}>
+          <LoginTabsFromUrl />
+        </Suspense>
+      </section>
     </div>
   )
 }
@@ -51,9 +50,9 @@ function LoginTabsFromUrl() {
 function LoginTabs({ tab, onChange }: { tab: LoginTab; onChange?: (tab: LoginTab) => void }) {
   return (
     <Tabs value={tab} onValueChange={(value) => onChange?.(value as LoginTab)}>
-      <TabsList>
-        <TabsTrigger value="lms" className="gap-2"><GraduationCap className="size-4" aria-hidden="true" />Qua LMS</TabsTrigger>
-        <TabsTrigger value="hr" className="gap-2"><Building2 className="size-4" aria-hidden="true" />Doanh nghiệp</TabsTrigger>
+      <TabsList aria-label="Cách đăng nhập" className="rounded-lg">
+        <TabsTrigger value="lms" className="min-h-11 px-1">Qua LMS</TabsTrigger>
+        <TabsTrigger value="hr" className="min-h-11 px-1">Doanh nghiệp</TabsTrigger>
       </TabsList>
       <TabsContent value="lms">
         <LmsLoginPanel />

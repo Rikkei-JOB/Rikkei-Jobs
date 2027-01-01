@@ -21,7 +21,7 @@ function validate(input, text) {
 
 function pending(value) {
   busy = value;
-  for (const control of document.querySelectorAll('input,button')) control.disabled = value;
+  for (const control of document.querySelectorAll('section[aria-labelledby] input, section[aria-labelledby] button')) control.disabled = value;
   field('status').textContent = value ? 'Đang xác thực…' : '';
 }
 
@@ -121,3 +121,43 @@ field('change').addEventListener('click', async () => {
 field('retry').addEventListener('click', start);
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 void start();
+
+function startGallery() {
+  const gallery = document.querySelector('.campus');
+  const photos = gallery.querySelectorAll('img');
+  const play = field('play');
+  let index = 0;
+  let timer;
+  let touch = null;
+  let playing = true;
+
+  function move(step) {
+    index = (index + step + photos.length) % photos.length;
+    photos.forEach((photo, i) => photo.setAttribute('aria-hidden', String(i !== index)));
+    field('counter').textContent = (index + 1) + ' / ' + photos.length;
+    clearTimeout(timer);
+    if (playing) timer = setTimeout(() => move(1), 3000);
+  }
+
+  function setPlaying(value) {
+    playing = value;
+    play.classList.toggle('playing', playing);
+    play.setAttribute('aria-label', playing ? 'Tạm dừng' : 'Phát ảnh');
+    move(0);
+  }
+
+  field('prev').addEventListener('click', () => move(-1));
+  field('next').addEventListener('click', () => move(1));
+  play.addEventListener('click', () => setPlaying(!playing));
+  gallery.addEventListener('touchstart', event => {
+    touch = event.touches.length === 1 ? event.touches[0].clientX : null;
+  });
+  gallery.addEventListener('touchend', event => {
+    if (touch === null) return;
+    const delta = event.changedTouches[0].clientX - touch;
+    if (Math.abs(delta) > 40) move(delta < 0 ? 1 : -1);
+    touch = null;
+  });
+  setPlaying(playing);
+}
+startGallery();

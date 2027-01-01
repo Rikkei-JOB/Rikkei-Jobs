@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { randomBytes } = require('node:crypto');
 const path = require('node:path');
+const { readFileSync } = require('node:fs');
 
 const prefix = '/lms-demo';
 const sessionMs = 15 * 60_000;
@@ -61,7 +62,7 @@ function mountPortal(app, users, issueTicket, config = process.env) {
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'",
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'",
     });
     if (req.method === 'POST' && (req.get('origin') !== lms || !req.is('application/json'))) {
       return res.sendStatus(403);
@@ -70,9 +71,16 @@ function mountPortal(app, users, issueTicket, config = process.env) {
   });
   // Mount before the general mock logger. Never put passwords or session IDs in /mock/requests.
   router.use(express.json({ limit: '2kb' }));
-  for (const [url, file] of [['/login', 'login.html'], ['/portal.css', 'portal.css'], ['/portal.js', 'portal.js']]) {
-    router.get(url, (_req, res) => res.sendFile(path.join(__dirname, 'portal', file)));
-  }
+  // Keep the existing three static routes supported by the EC2 reverse proxy.
+  // Resolve only the assets referenced in the local templates, once at startup.
+  const read = file => readFileSync(path.join(__dirname, 'portal', file));
+  const html = read('login.html').toString().replace(/\/lms-demo\/([a-z-]+\.webp)/g,
+    (_, file) => 'data:image/webp;base64,' + read(file).toString('base64'));
+  const css = read('login.css').toString().replace(/lexend-[a-z-]+\.woff2/g,
+    file => 'data:font/woff2;base64,' + read(file).toString('base64'));
+  router.get('/login', (_req, res) => res.type('html').send(html));
+  router.get('/portal.css', (_req, res) => res.type('css').send(css));
+  router.get('/portal.js', (_req, res) => res.sendFile(path.join(__dirname, 'portal', 'portal.js')));
 
   function sessionId(req) {
     const field = (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith(cookie + '='));
