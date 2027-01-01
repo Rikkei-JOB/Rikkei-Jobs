@@ -15,8 +15,10 @@ export default function LoginPage() {
 
   return (
     <div className="login-page grid w-full grid-cols-[minmax(0,400px)] items-center justify-center gap-6 lg:grid-cols-[minmax(0,600px)_400px] lg:gap-16 xl:gap-24">
-      <LoginShowcase />
-      <section aria-labelledby="login-title">
+      <section
+        aria-labelledby="login-title"
+        className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8 lg:order-last"
+      >
         <h1 id="login-title" className="mb-6 text-2xl font-bold tracking-tight text-heading sm:text-3xl">
           Đăng nhập
         </h1>
@@ -24,6 +26,7 @@ export default function LoginPage() {
           <LoginTabsFromUrl />
         </Suspense>
       </section>
+      <LoginShowcase />
     </div>
   )
 }

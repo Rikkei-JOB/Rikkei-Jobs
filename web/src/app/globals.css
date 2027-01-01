@@ -91,6 +91,12 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+    /* Nền hero dùng chung cho .ptit-hero-surface, .ptit-hero-dots và vùng chính trang login. */
+    --ptit-hero-gradient:
+      radial-gradient(circle at 12% 28%, rgba(218, 37, 29, 0.09) 0%, transparent 45%),
+      radial-gradient(circle at 88% 20%, rgba(29, 78, 216, 0.08) 0%, transparent 48%),
+      linear-gradient(112deg, #FFF1F2 0%, #FFF7F8 42%, #F8FAFC 72%, #EFF6FF 100%);
+    --ptit-hero-dot-layer: radial-gradient(rgba(180, 35, 45, 0.14) 1.25px, transparent 1.25px);
 }
 
 /* Khung cán bộ (StaffShell) và các trang đăng nhập/mật khẩu (.auth-theme): đỏ Rikkei, nền xám nhạt; không đụng :root.
@@ -189,21 +195,19 @@ body:has(.candidate-brand) {
   .ptit-hero-surface {
     position: relative;
     overflow: hidden;
-    background:
-      radial-gradient(circle at 12% 28%, rgba(218, 37, 29, 0.09) 0%, transparent 45%),
-      radial-gradient(circle at 88% 20%, rgba(29, 78, 216, 0.08) 0%, transparent 48%),
-      linear-gradient(112deg, #FFF1F2 0%, #FFF7F8 42%, #F8FAFC 72%, #EFF6FF 100%);
+    background: var(--ptit-hero-gradient);
     border-bottom: 1px solid #FECDD3;
   }
 
+  /* Trang login: lớp chấm của .ptit-hero-dots đặt trên gradient của .ptit-hero-surface. */
   .auth-theme main:has(> .login-page) {
-    background: var(--surface);
+    background: var(--ptit-hero-dot-layer) 0 0 / 18px 18px, var(--ptit-hero-gradient);
     border-color: var(--surface-border);
     min-height: calc(100svh - 4rem);
   }
 
   .ptit-hero-dots {
-    background-image: radial-gradient(rgba(180, 35, 45, 0.14) 1.25px, transparent 1.25px);
+    background-image: var(--ptit-hero-dot-layer);
     background-size: 18px 18px;
   }
 

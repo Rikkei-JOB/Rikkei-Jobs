@@ -46,6 +46,21 @@ test('Campus LMS uses clear labels and explains which password to use', async t 
   assert.doesNotMatch(html, /mô phỏng|mẫu|môi trường phát triển/i);
 });
 
+test('Campus LMS dùng bố cục và chấm slide giống trang đăng nhập Rikkei Jobs', async t => {
+  const { url } = await fixture(t);
+  const html = await (await fetch(url + 'login')).text();
+  // Form đứng trước slide trong DOM để điện thoại và phím Tab gặp form trước.
+  assert.ok(html.indexOf('aria-labelledby="title"') < html.indexOf('class="campus"'));
+  assert.match(html, /<section class="card" aria-labelledby="title">/);
+  assert.match(html, /role="group" aria-label="Chọn ảnh"/);
+  for (const n of [1, 2, 3]) assert.match(html, new RegExp(`aria-label="Ảnh ${n} trên 3"`));
+  assert.equal(html.match(/aria-current="true"/g)?.length, 1);
+  for (const old of ['Ảnh trước', 'Ảnh tiếp theo', 'Phát ảnh', 'id="counter"']) assert.ok(!html.includes(old), old);
+  const css = await (await fetch(url + 'portal.css')).text();
+  assert.match(css, /linear-gradient\(112deg, #FFF1F2/);
+  assert.match(css, /\.dots \{[^}]*background: rgb\(0 0 0 \/ 50%\)/);
+});
+
 test('portal is opt-in and rejects unsafe configuration', async t => {
   const { post } = await fixture(t, { LMS_PORTAL_ORIGIN: '' });
   assert.equal((await post(payload)).status, 404);
