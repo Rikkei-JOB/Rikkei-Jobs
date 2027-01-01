@@ -179,6 +179,7 @@ export function CompanyProfileForm({ company, disabled, tab, onTabChange, onDirt
                 onBlur={field.onBlur}
                 disabled={disabled}
                 invalid={Boolean(errors.images)}
+                describedBy={errors.images ? "images-error" : undefined}
                 onUploadingChange={setUploadingImages}
               />
             )}

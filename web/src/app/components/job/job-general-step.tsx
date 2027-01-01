@@ -226,6 +226,7 @@ export function JobGeneralStep({
               onBlur={f.onBlur}
               disabled={fieldsetDisabled}
               invalid={Boolean(errors.images)}
+              describedBy={errors.images ? "job-images-error" : undefined}
               onUploadingChange={onUploadingChange}
             />
           )}

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Request, type Route } from "@playwright/test";
 import type { Job, JobSkill, JobStatus } from "../src/interface/job";
+import type { StaffJobDetail } from "../src/interface/staff-job";
 import { GALLERY_TRANSFORM, THUMB_TRANSFORM, cloudinaryVariant } from "../src/schemas/image.schema";
 
 const A = "https://res.cloudinary.com/demo/image/upload/v1/rikkei-jobs/intro/a.png";
@@ -244,6 +245,50 @@ async function setupPublic(page: Page, jobs: ReturnType<typeof publicJob>[]) {
   });
 }
 
+/** Giả lập phiên STAFF và GET /staff/jobs/{id} cho màn duyệt JD. */
+async function setupStaffReview(page: Page, job: Job) {
+  const user = {
+    id: "staff-user",
+    role: "STAFF" as const,
+    fullName: "Cán bộ A",
+    email: "staff@example.test",
+    companyId: null,
+    mustChangePassword: false,
+  };
+  await page.addInitScript(
+    (u) => localStorage.setItem("rikkei-jobs-auth", JSON.stringify({ state: { token: "test-token", user: u }, version: 0 })),
+    user,
+  );
+
+  const detail: StaffJobDetail = {
+    job,
+    reviewedBy: null,
+    company: {
+      id: "company-1",
+      name: "Rikkei Technology",
+      status: "ACTIVE",
+      industry: null,
+      size: null,
+      city: null,
+      logoUrl: null,
+    },
+  };
+
+  await serveCdn(page);
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+
+    const path = new URL(request.url()).pathname;
+    const json = (data: unknown) => route.fulfill({ status: 200, headers: cors, json: data });
+
+    if (path.endsWith("/auth/me")) return json(user);
+    if (path.endsWith("/skills")) return json(skills);
+    if (path.endsWith(`/staff/jobs/${job.id}`)) return json(detail);
+    return json({});
+  });
+}
+
 const addImageButton = (page: Page) => page.locator("main button", { hasText: "Thêm ảnh" });
 const saveButton = (page: Page) => page.getByRole("button", { name: "Lưu nháp", exact: true });
 const formImage = (page: Page, position: number) => page.locator(`img[alt="Ảnh của JD ${position}"]`);
@@ -447,6 +492,27 @@ test.describe("DN-02 ảnh của JD", () => {
     await expect(page.locator("article.jb-card")).toHaveCount(2);
     await expect(page.getByRole("heading", { name: "Hình ảnh", exact: true })).toHaveCount(0);
     await expect(page.locator('img[src^="https://res.cloudinary.com"]')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("staffDuyetJD_thayAnhCuaJD", async ({ page }) => {
+    await setupStaffReview(page, draftJob({ status: "PENDING", images: [B, A] }));
+    await page.goto(`/staff/jobs/${existingJobId}`);
+
+    await expect(page.getByRole("heading", { name: /^Hình ảnh/ })).toBeVisible();
+    await expect(page.locator('img[alt="Ảnh của JD 1"]')).toHaveAttribute("src", cloudinaryVariant(B, GALLERY_TRANSFORM));
+  });
+
+  test("staffDuyetJD_khongCoImages_khongHienKhoi", async ({ page }) => {
+    const errors: Error[] = [];
+    page.on("pageerror", (error) => errors.push(error));
+    const legacy = draftJob({ status: "PENDING" });
+    delete legacy.images;
+    await setupStaffReview(page, legacy);
+    await page.goto(`/staff/jobs/${existingJobId}`);
+
+    await expect(page.getByRole("heading", { name: "Mô tả công việc" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Hình ảnh/ })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });

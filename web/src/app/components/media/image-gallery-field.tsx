@@ -10,7 +10,10 @@ import {
   useDroppable,
   useSensor,
   useSensors,
+  type Announcements,
   type DragEndEvent,
+  type ScreenReaderInstructions,
+  type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
 import { cn } from "cn";
@@ -29,6 +32,8 @@ export interface ImageGalleryFieldProps {
   onBlur?: () => void;
   disabled?: boolean;
   invalid?: boolean;
+  /** id phần tử mô tả thêm cho nút "Thêm ảnh", ví dụ thông báo lỗi. */
+  describedBy?: string;
   /** Số ảnh tối đa, mặc định MAX_INTRO_IMAGES (8). */
   max?: number;
   onUploadingChange?: (uploading: boolean) => void;
@@ -54,6 +59,28 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
   const [moved] = next.splice(from, 1);
   next.splice(to, 0, moved);
   return next;
+}
+
+const SCREEN_READER_INSTRUCTIONS: ScreenReaderInstructions = {
+  draggable:
+    "Để đổi thứ tự ảnh, nhấn Space hoặc Enter để nhấc ảnh, dùng phím mũi tên để di chuyển, nhấn Space hoặc Enter để thả, Esc để huỷ.",
+};
+
+/** Thông báo kéo thả cho trình đọc màn hình: gọi ảnh theo số thứ tự, không đọc URL. */
+function dragAnnouncements(list: readonly string[]): Announcements {
+  const position = (id: UniqueIdentifier) => list.indexOf(String(id)) + 1;
+  return {
+    onDragStart: ({ active }) => `Đã nhấc ảnh ${position(active.id)}.`,
+    onDragOver: ({ active, over }) =>
+      over
+        ? `Ảnh ${position(active.id)} đang ở trên vị trí ${position(over.id)}.`
+        : `Ảnh ${position(active.id)} không ở trên vị trí nào.`,
+    onDragEnd: ({ active, over }) =>
+      over
+        ? `Đã chuyển ảnh ${position(active.id)} tới vị trí ${position(over.id)}.`
+        : `Đã thả ảnh ${position(active.id)}.`,
+    onDragCancel: ({ active }) => `Đã huỷ kéo ảnh ${position(active.id)}.`,
+  };
 }
 
 interface GalleryImageItemProps {
@@ -206,6 +233,7 @@ export function ImageGalleryField({
   onBlur,
   disabled = false,
   invalid = false,
+  describedBy,
   max = MAX_INTRO_IMAGES,
   onUploadingChange,
 }: ImageGalleryFieldProps) {
@@ -438,6 +466,7 @@ export function ImageGalleryField({
     void uploadBatch(filesToUpload);
   }
 
+  const announcements = React.useMemo(() => dragAnnouncements(value), [value]);
   const isUploading = pendingUploads.length > 0;
   const hasTiles = value.length > 0 || isUploading;
 
@@ -461,7 +490,12 @@ export function ImageGalleryField({
       />
 
       {hasTiles ? (
-        <DndContext id={`${id}-dnd`} sensors={sensors} onDragEnd={handleDragEnd}>
+        <DndContext
+          id={`${id}-dnd`}
+          sensors={sensors}
+          onDragEnd={handleDragEnd}
+          accessibility={{ announcements, screenReaderInstructions: SCREEN_READER_INSTRUCTIONS }}
+        >
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {value.map((url, index) => (
               <GalleryImageItem
@@ -507,7 +541,7 @@ export function ImageGalleryField({
             data-gallery-add
             // Nhãn của FormField trỏ tới nút này; giữ tên truy cập đúng với chữ hiển thị.
             aria-label="Thêm ảnh"
-            aria-describedby={`${id}-hint`}
+            aria-describedby={[`${id}-hint`, describedBy].filter(Boolean).join(" ")}
             disabled={disabled}
             aria-invalid={invalid}
             onBlur={onBlur}
