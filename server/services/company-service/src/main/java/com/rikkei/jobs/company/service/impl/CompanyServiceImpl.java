@@ -115,7 +115,7 @@ public class CompanyServiceImpl implements CompanyService {
             throw new CompanyException(CompanyErrorCode.COMPANY_LOCKED);
         }
         validateDescription(request.getDescription());
-        validateImages(request.getImages());
+        validateImages(request.getImages(), company.getImages());
         company.setName(request.getName().strip());
         company.setIndustry(blankToNull(request.getIndustry()));
         company.setSize(blankToNull(request.getSize()));
@@ -191,8 +191,8 @@ public class CompanyServiceImpl implements CompanyService {
     }
 
     /** Kiểm tra danh sách URL ảnh giới thiệu theo cấu hình Cloudinary hiện tại trước khi ghi. */
-    private void validateImages(List<String> images) {
-        CloudinaryImages.firstError(images, appProperties.getCloudinary().getCloudName())
+    private void validateImages(List<String> images, List<String> existing) {
+        CloudinaryImages.firstError(images, appProperties.getCloudinary().getCloudName(), existing)
                 .ifPresent(msg -> {
                     throw new JobValidationException(Map.of("images", msg));
                 });

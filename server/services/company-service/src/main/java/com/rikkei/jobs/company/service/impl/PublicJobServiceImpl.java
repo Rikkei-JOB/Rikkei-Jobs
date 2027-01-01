@@ -181,7 +181,7 @@ public class PublicJobServiceImpl implements PublicJobService {
                 .orElseThrow(() -> new ResourceNotFoundException(JOB_NOT_FOUND));
         List<JobSkillResponse> skills = jobSkillRepository.findByJobId(job.getId()).stream()
                 .sorted(SKILL_ORDER).map(PublicJobServiceImpl::skill).toList();
-        List<String> images = job.getImages() == null ? List.of() : List.copyOf(job.getImages());
+        List<String> images = nonNullImages(job.getImages());
         PublicJobDetail detail = new PublicJobDetail(job.getId(), job.getTitle(), job.getPosition(), job.getLevel(),
                 job.getType(), job.getQuantity(), job.getCity(), job.getAddress(), job.getWorkMode(),
                 job.getSalaryMin(), job.getSalaryMax(), job.getDescription(), job.getRequirements(), job.getBenefits(),
@@ -210,7 +210,7 @@ public class PublicJobServiceImpl implements PublicJobService {
         Company c = companyRepository.findById(companyId)
                 .filter(found -> found.getStatus() == CompanyStatus.ACTIVE)
                 .orElseThrow(() -> new ResourceNotFoundException(COMPANY_NOT_FOUND));
-        List<String> images = c.getImages() == null ? List.of() : List.copyOf(c.getImages());
+        List<String> images = nonNullImages(c.getImages());
         return new PublicCompanyDetail(c.getId(), c.getName(), c.getLogoUrl(), c.getIndustry(), c.getSize(),
                 c.getCity(), c.getAddress(), c.getWebsite(), c.getDescription(),
                 openJobCounts().getOrDefault(c.getId(), 0L), images);
@@ -229,8 +229,13 @@ public class PublicJobServiceImpl implements PublicJobService {
     }
 
     private static String coverImage(Job job) {
-        List<String> images = job.getImages();
-        return images == null || images.isEmpty() ? null : images.get(0);
+        List<String> images = nonNullImages(job.getImages());
+        return images.isEmpty() ? null : images.get(0);
+    }
+
+    /** Bỏ phần tử null (dữ liệu sửa tay) để trang công khai không lỗi 500. */
+    private static List<String> nonNullImages(List<String> images) {
+        return images == null ? List.of() : images.stream().filter(Objects::nonNull).toList();
     }
 
     /** Dùng chung với MatchServiceImpl (AI-01). */

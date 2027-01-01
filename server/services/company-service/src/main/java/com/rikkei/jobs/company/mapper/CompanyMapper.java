@@ -3,13 +3,16 @@ package com.rikkei.jobs.company.mapper;
 import com.rikkei.jobs.company.dto.response.CompanyResponse;
 import com.rikkei.jobs.company.entity.Company;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 @Component
 public class CompanyMapper {
 
     public CompanyResponse toResponse(Company company) {
-        List<String> images = company.getImages() == null ? List.of() : List.copyOf(company.getImages());
+        List<String> images = company.getImages() == null
+                ? List.of()
+                : company.getImages().stream().filter(Objects::nonNull).toList();
         return CompanyResponse.builder()
                 .id(company.getId())
                 .name(company.getName())

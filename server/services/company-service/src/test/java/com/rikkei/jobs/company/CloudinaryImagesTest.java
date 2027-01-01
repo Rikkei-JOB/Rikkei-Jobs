@@ -57,6 +57,34 @@ class CloudinaryImagesTest {
         assertThat(CloudinaryImages.firstError(List.of(url), "demo"))
                 .contains("Ảnh phải được tải lên qua chức năng thêm ảnh của hệ thống");
     }
+    static final String OTHER = "https://res.cloudinary.com/old/image/upload/v1/rikkei-jobs/intro/cu.png";
+    static final String SAI_HOST = "https://evil.com/demo/image/upload/a.png";
+
+    @Test void urlDaLuuThuocCloudKhacVanHopLe() {
+        assertThat(CloudinaryImages.firstError(List.of(OTHER, OK), "demo", List.of(OTHER))).isEmpty();
+    }
+    @Test void urlMoiSaiHostBiChanDuKemUrlDaLuu() {
+        assertThat(CloudinaryImages.firstError(List.of(OTHER, SAI_HOST), "demo", List.of(OTHER)))
+                .contains("Ảnh phải được tải lên qua chức năng thêm ảnh của hệ thống");
+    }
+    @Test void chuaCauHinhNhungToanAnhDaLuuThiHopLe() {
+        assertThat(CloudinaryImages.firstError(List.of(OK, OTHER), "", List.of(OTHER, OK))).isEmpty();
+    }
+    @Test void chuaCauHinhMaCoAnhMoiThiBiChan() {
+        assertThat(CloudinaryImages.firstError(List.of(OTHER, OK), "", List.of(OTHER)))
+                .contains("Chưa cấu hình dịch vụ lưu ảnh nên chưa nhận được ảnh");
+    }
+    @Test void anhDaLuuVanBiKiemSoLuongVaTrung() {
+        List<String> nine = IntStream.range(0, 9)
+                .mapToObj(i -> "https://res.cloudinary.com/demo/image/upload/a" + i + ".png").toList();
+        assertThat(CloudinaryImages.firstError(nine, "demo", nine)).contains("Tối đa 8 ảnh");
+        assertThat(CloudinaryImages.firstError(List.of(OK, OK), "", List.of(OK))).contains("Ảnh bị trùng");
+    }
+    @Test void existingNullCoiNhuRong() {
+        assertThat(CloudinaryImages.firstError(List.of(OK), "demo", null)).isEmpty();
+        assertThat(CloudinaryImages.firstError(List.of(SAI_HOST), "demo", null))
+                .contains("Ảnh phải được tải lên qua chức năng thêm ảnh của hệ thống");
+    }
     @Test void tuChoiAnhTrung() {
         assertThat(CloudinaryImages.firstError(List.of(OK, OK), "demo")).contains("Ảnh bị trùng");
     }

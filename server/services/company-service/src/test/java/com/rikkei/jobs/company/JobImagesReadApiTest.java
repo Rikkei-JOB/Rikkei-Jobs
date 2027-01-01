@@ -15,6 +15,7 @@ import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.support.CompanyApiTestSupport;
 import com.rikkei.jobs.company.util.JobRules;
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -82,6 +83,29 @@ class JobImagesReadApiTest extends CompanyApiTestSupport {
         mvc.perform(get("/public/jobs/" + job.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.images", hasSize(0)));
+    }
+
+    @Test
+    void anhNullTrongDuLieuBiBoQua() throws Exception {
+        Job job = approved("JD dữ liệu sửa tay", Arrays.asList(null, A, null));
+        company.setImages(Arrays.asList(B, null));
+        companies.save(company);
+
+        mvc.perform(get("/public/jobs/" + job.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.images", contains(A)));
+        mvc.perform(get("/public/jobs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.id=='" + job.getId() + "')].coverImage", contains(A)));
+        mvc.perform(get("/public/companies/" + company.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.images", contains(B)));
+        mvc.perform(get("/jobs/" + job.getId()).header("Authorization", "Bearer " + token(HR1, Role.HR)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.images", contains(A)));
+        mvc.perform(get("/companies/me").header("Authorization", "Bearer " + token(HR1, Role.HR)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.images", contains(B)));
     }
 
     @Test

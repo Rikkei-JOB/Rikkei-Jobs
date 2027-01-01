@@ -73,6 +73,20 @@ class CompanyImagesUnconfiguredApiTest extends CompanyApiTestSupport {
     }
 
     @Test
+    void chuaCauHinh_guiLaiAnhDaLuu_vanLuuDuoc() throws Exception {
+        company.setImages(List.of(A));
+        company = companies.save(company);
+
+        hrPutMe(body("name", "Tên mới", "images", List.of(A)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Tên mới"))
+                .andExpect(jsonPath("$.images", hasSize(1)))
+                .andExpect(jsonPath("$.images[0]").value(A));
+
+        assertThat(companies.findById(company.getId()).orElseThrow().getImages()).containsExactly(A);
+    }
+
+    @Test
     void chuaCauHinh_guiAnh_bi400() throws Exception {
         hrPutMe(body("name", "Tên mới", "images", List.of(A)))
                 .andExpect(status().isBadRequest())

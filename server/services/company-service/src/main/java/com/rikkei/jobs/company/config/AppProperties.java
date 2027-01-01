@@ -107,6 +107,31 @@ public class AppProperties {
         private String apiSecret = "";
         private String uploadFolder = "rikkei-jobs/intro";
 
+        // Cắt khoảng trắng một lần ở đây để giá trị trả cho client và giá trị validator dùng luôn là một.
+        public void setCloudName(String cloudName) {
+            this.cloudName = trimToEmpty(cloudName);
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = trimToEmpty(apiKey);
+        }
+
+        public void setApiSecret(String apiSecret) {
+            this.apiSecret = trimToEmpty(apiSecret);
+        }
+
+        /** Thư mục rỗng thì giữ thư mục mặc định. */
+        public void setUploadFolder(String uploadFolder) {
+            String trimmed = trimToEmpty(uploadFolder);
+            if (!trimmed.isEmpty()) {
+                this.uploadFolder = trimmed;
+            }
+        }
+
+        private static String trimToEmpty(String value) {
+            return value == null ? "" : value.trim();
+        }
+
         public boolean isConfigured() {
             return notBlank(cloudName) && notBlank(apiKey) && notBlank(apiSecret);
         }

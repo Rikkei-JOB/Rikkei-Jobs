@@ -12,6 +12,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.company.entity.Company;
 import com.rikkei.jobs.company.entity.CompanyStatus;
+import com.rikkei.jobs.company.entity.Job;
+import com.rikkei.jobs.company.entity.JobStatus;
 import com.rikkei.jobs.company.support.CompanyApiTestSupport;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -96,6 +98,19 @@ class JobImagesUnconfiguredApiTest extends CompanyApiTestSupport {
         postJob(body("title", "Backend Java", "images", List.of()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.images", hasSize(0)));
+    }
+
+    @Test
+    void chuaCauHinh_guiLaiAnhDaLuu_vanLuuDuoc() throws Exception {
+        Job job = saveJob(company.getId(), JobStatus.DRAFT);
+        job.setImages(List.of(A));
+        jobs.save(job);
+
+        putJob(job.getId(), body("title", "JD mới", "images", List.of(A)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("JD mới"))
+                .andExpect(jsonPath("$.images", hasSize(1)))
+                .andExpect(jsonPath("$.images[0]").value(A));
     }
 
     @Test

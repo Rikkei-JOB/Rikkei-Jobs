@@ -85,7 +85,7 @@ public class JobServiceImpl implements JobService {
     @Transactional
     public JobResponse create(UUID hrUserId, JobRequest req, String authorization) {
         Company company = writableCompany(hrUserId);
-        validateSave(req, authorization);
+        validateSave(req, List.of(), authorization);
         List<ProvinceResponse> provinces = provinceService.resolve(req.getProvinceCodes());
 
         Job job = new Job();
@@ -109,7 +109,7 @@ public class JobServiceImpl implements JobService {
     public JobResponse update(UUID hrUserId, UUID jobId, JobRequest req, String authorization) {
         Company company = writableCompany(hrUserId);
         Job job = editableJob(company, jobId);
-        validateSave(req, authorization);
+        validateSave(req, job.getImages(), authorization);
         applyGeneral(job, req);
         // images null = client không gửi ảnh → giữ nguyên; mảng (kể cả rỗng) thì thay.
         if (req.getImages() != null) {
@@ -264,7 +264,7 @@ public class JobServiceImpl implements JobService {
     }
 
     /** Kiểm tra mức "mọi lần lưu", rồi danh mục kỹ năng nếu request có skills. */
-    private void validateSave(JobRequest req, String authorization) {
+    private void validateSave(JobRequest req, List<String> existingImages, String authorization) {
         if (req.getProvinceCodes() != null
                 && req.getProvinceCodes().stream().anyMatch(code -> !provinceService.exists(code))) {
             throw new JobValidationException(Map.of("provinceCodes", "Tỉnh/thành không hợp lệ"));
@@ -277,7 +277,7 @@ public class JobServiceImpl implements JobService {
             throw new JobValidationException(Map.of("preferredBatch", "Mã đợt không được để trống"));
         }
         Map<String, String> errors = new LinkedHashMap<>(JobRules.saveErrors(req, JobRules.today(clock)));
-        CloudinaryImages.firstError(req.getImages(), appProperties.getCloudinary().getCloudName())
+        CloudinaryImages.firstError(req.getImages(), appProperties.getCloudinary().getCloudName(), existingImages)
                 .ifPresent(msg -> errors.put("images", msg));
         if (req.getSkills() != null && !errors.containsKey(SKILLS)) {
             String error = skillsError(req.getSkills());
