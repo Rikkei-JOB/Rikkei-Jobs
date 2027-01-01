@@ -22,6 +22,8 @@ export interface BoardCompanyDetail extends BoardCompanyItem {
   address: string | null;
   website: string | null;
   description: string | null;
+  /** Ảnh giới thiệu (GET /public/companies/{id}); thiếu ở dữ liệu cũ. */
+  images?: string[];
 }
 
 /** Tin công khai; `skills` đã ghép tên từ danh mục GET /skills (backend chỉ trả id). */
