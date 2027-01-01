@@ -42,6 +42,12 @@ app:
     service-key: ${INTERNAL_SERVICE_KEY}
   upload:
     dir: ${COMPANY_UPLOAD_DIR:./data/uploads}
+  # DN-01/DN-02: ký upload ảnh giới thiệu lên Cloudinary. Để trống thì service vẫn chạy, endpoint ký trả 503.
+  cloudinary:
+    cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+    api-key: ${CLOUDINARY_API_KEY:}
+    api-secret: ${CLOUDINARY_API_SECRET:}
+    upload-folder: ${CLOUDINARY_UPLOAD_FOLDER:rikkei-jobs/intro}
   dev-data:
     enabled: ${DEV_DATA_ENABLED:false}
   jobs:

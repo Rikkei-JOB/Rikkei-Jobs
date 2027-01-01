@@ -22,7 +22,9 @@ public enum CompanyErrorCode {
     INVITE_ALREADY_APPLIED(HttpStatus.CONFLICT, "Ứng viên đã nộp đơn cho JD này"),
     // …còn lý do thuộc về ứng viên luôn là đúng một câu trung tính này, cho cả năm trường hợp khác nhau,
     // để HR không suy ra được ứng viên đã chặn mình, đang tạm nghỉ hay đã đầy hộp lời mời.
-    INVITE_NOT_ACCEPTING(HttpStatus.CONFLICT, "Ứng viên hiện không nhận lời mời");
+    INVITE_NOT_ACCEPTING(HttpStatus.CONFLICT, "Ứng viên hiện không nhận lời mời"),
+    // DN-01/DN-02: ảnh giới thiệu (Cloudinary).
+    IMAGE_UPLOAD_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "Chưa cấu hình dịch vụ lưu ảnh, vui lòng thử lại sau");
 
     private final HttpStatus status;
     private final String defaultMessage;
