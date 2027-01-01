@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { AlertCircle, Briefcase, Building2, ChevronRight, Globe, MapPin, SearchX, Users } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
+import { IntroImageGallery } from "@/app/components/media/intro-image-gallery";
 import { RichTextView } from "@/app/components/rich-text/rich-text-view";
 import { useBoardCompanies, useBoardCompany, useBoardJobView, useBoardSearch } from "@/hooks/use-job-board";
 import { isRichEmpty } from "@/lib/rich-text";
@@ -111,14 +112,22 @@ export function CompanyProfile({ companyId }: { companyId: string }) {
     <div className="jb-container jb-page">
       <nav className="jb-breadcrumb" aria-label="Đường dẫn"><Link href="/companies">Công ty</Link><ChevronRight aria-hidden="true" /><span aria-current="page">{company.name}</span></nav>
       <div className="jb-page-grid">
-        <section aria-label="Việc làm đang tuyển">
-          <div className="jb-results-head"><h2><em>{company.openJobs}</em> việc làm đang tuyển</h2></div>
-          {search.error ? <Failure error={search.error} onRetry={() => search.refetch()} />
-            : search.isPending ? <div className="jb-skeleton" role="status" aria-label="Đang tải" />
-            : jobs.length ? <div className="jb-list">{jobs.map(job => <JobCard key={job.id} job={job} href={jobHref("/jobs", job.id)} />)}
-              {search.hasNextPage && <Button variant="outline" className="h-11" disabled={search.isFetchingNextPage} onClick={() => search.fetchNextPage()}>Xem thêm</Button>}</div>
-            : <div className="jb-empty"><SearchX aria-hidden="true" /><h3>Chưa có vị trí đang mở</h3><p>Hãy quay lại sau để cập nhật cơ hội mới.</p></div>}
-        </section>
+        <div className="space-y-4">
+          {company.images?.length ? (
+            <section className="jb-panel jb-panel-pad" aria-label="Hình ảnh công ty">
+              <div className="jb-results-head"><h2>Hình ảnh công ty</h2></div>
+              <IntroImageGallery images={company.images} altPrefix="Ảnh giới thiệu công ty" />
+            </section>
+          ) : null}
+          <section aria-label="Việc làm đang tuyển">
+            <div className="jb-results-head"><h2><em>{company.openJobs}</em> việc làm đang tuyển</h2></div>
+            {search.error ? <Failure error={search.error} onRetry={() => search.refetch()} />
+              : search.isPending ? <div className="jb-skeleton" role="status" aria-label="Đang tải" />
+              : jobs.length ? <div className="jb-list">{jobs.map(job => <JobCard key={job.id} job={job} href={jobHref("/jobs", job.id)} />)}
+                {search.hasNextPage && <Button variant="outline" className="h-11" disabled={search.isFetchingNextPage} onClick={() => search.fetchNextPage()}>Xem thêm</Button>}</div>
+              : <div className="jb-empty"><SearchX aria-hidden="true" /><h3>Chưa có vị trí đang mở</h3><p>Hãy quay lại sau để cập nhật cơ hội mới.</p></div>}
+          </section>
+        </div>
         <aside className="jb-page-aside jb-panel jb-panel-pad jb-company-card" aria-label="Giới thiệu công ty">
           <h3>Giới thiệu</h3>
           {!isRichEmpty(company.description) ? (

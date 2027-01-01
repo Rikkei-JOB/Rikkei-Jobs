@@ -3,6 +3,7 @@ import { CompanyMark } from "@/app/components/company/company-mark";
 import { LOCKED_JOBS_NOTICE } from "@/app/components/company/company-open-jobs";
 import { LEVEL_LABEL, formatDate } from "@/app/components/job/job-labels";
 import { deadlineHint } from "@/app/components/job/job-deadline";
+import { IntroImageGallery } from "@/app/components/media/intro-image-gallery";
 import { RichTextView } from "@/app/components/rich-text/rich-text-view";
 import type { Company } from "@/interface/company";
 import type { JobSummary } from "@/interface/job";
@@ -31,6 +32,13 @@ export function CompanyPublicView({ company, jobs, jobsState = null }: { company
           <p className="text-xs text-muted-foreground">Công ty chưa có phần giới thiệu.</p>
         )}
       </section>
+
+      {company.images?.length ? (
+        <section className={SECTION_CLASS}>
+          <h2 className="font-heading text-sm font-semibold">Hình ảnh công ty</h2>
+          <IntroImageGallery images={company.images} altPrefix="Ảnh giới thiệu công ty" />
+        </section>
+      ) : null}
 
       <section className={SECTION_CLASS}>
         <h2 className="font-heading text-sm font-semibold">Thông tin liên hệ</h2>

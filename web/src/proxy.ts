@@ -12,7 +12,7 @@ export function proxy(request: NextRequest) {
     "frame-src 'self' https://accounts.google.com/gsi/",
     "img-src 'self' blob: data: https:" + api,
     "font-src 'self' data:",
-    "connect-src 'self' https://accounts.google.com/gsi/" + api + (dev ? " ws: wss:" : ""),
+    "connect-src 'self' https://accounts.google.com/gsi/ https://api.cloudinary.com" + api + (dev ? " ws: wss:" : ""),
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

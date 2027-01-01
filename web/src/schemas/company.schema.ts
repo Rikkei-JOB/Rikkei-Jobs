@@ -1,6 +1,7 @@
 import { z } from "zod";
-import type { CreateCompanyPayload, UpdateCompanyPayload } from "@/interface/company";
+import type { CompanyProfileFields, CreateCompanyPayload, UpdateCompanyPayload } from "@/interface/company";
 import { isRichEmpty, plainTextLength } from "@/lib/rich-text";
+import { introImagesSchema } from "@/schemas/image.schema";
 
 export const COMPANY_SIZES = ["1-50", "51-200", "201-1000", "1000+"] as const;
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
@@ -25,6 +26,7 @@ export const companyProfileSchema = z.object({
       (v) => v.length <= MAX_RAW_HTML_LENGTH && plainTextLength(v) <= MAX_COMPANY_DESCRIPTION_LENGTH,
       `Tối đa ${MAX_COMPANY_DESCRIPTION_LENGTH} ký tự`,
     ),
+  images: introImagesSchema,
 });
 export type CompanyProfileValues = z.infer<typeof companyProfileSchema>;
 
@@ -37,7 +39,7 @@ const orNull = (value: string) => {
 const richOrNull = (value: string) => (isRichEmpty(value) ? null : value);
 
 /** Chuỗi rỗng (sau trim) -> null để backend lưu "chưa có". */
-export function toUpdatePayload(values: CompanyProfileValues): UpdateCompanyPayload {
+function toProfileFields(values: Omit<CompanyProfileValues, "images">): CompanyProfileFields {
   return {
     name: values.name.trim(),
     industry: orNull(values.industry),
@@ -49,16 +51,20 @@ export function toUpdatePayload(values: CompanyProfileValues): UpdateCompanyPayl
   };
 }
 
+export function toUpdatePayload(values: CompanyProfileValues): UpdateCompanyPayload {
+  return { ...toProfileFields(values), images: [...values.images] };
+}
+
 export const TAX_CODE_MESSAGE = "Mã số thuế phải gồm 10 hoặc 13 chữ số";
 
-/** Cán bộ tạo công ty: cùng luật với hồ sơ công ty, thêm mã số thuế (khớp CreateCompanyRequest ở backend). */
-export const createCompanySchema = companyProfileSchema.extend({
+/** Cán bộ tạo công ty: cùng luật với hồ sơ công ty trừ ảnh giới thiệu, thêm mã số thuế (khớp CreateCompanyRequest ở backend). */
+export const createCompanySchema = companyProfileSchema.omit({ images: true }).extend({
   taxCode: z.string().trim().regex(/^(\d{10}|\d{13})$/, TAX_CODE_MESSAGE),
 });
 export type CreateCompanyValues = z.infer<typeof createCompanySchema>;
 
 export function toCreatePayload(values: CreateCompanyValues): CreateCompanyPayload {
-  return { ...toUpdatePayload(values), taxCode: values.taxCode.trim() };
+  return { ...toProfileFields(values), taxCode: values.taxCode.trim() };
 }
 
 /** Kiểm tra sơ bộ ở trình duyệt; backend vẫn kiểm tra lại. Trả message lỗi hoặc null. */

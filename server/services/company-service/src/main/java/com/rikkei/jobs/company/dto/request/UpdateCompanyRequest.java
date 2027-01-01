@@ -6,6 +6,7 @@ import static com.rikkei.jobs.company.util.CompanyRules.WEBSITE_REGEX;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import lombok.Data;
 
 /** HR sửa hồ sơ công ty của mình. Cố ý không có id, taxCode, status, logoUrl: các trường này không sửa được ở đây. */
@@ -33,4 +34,7 @@ public class UpdateCompanyRequest {
     private String website;
 
     private String description;
+
+    /** Ảnh giới thiệu (DN-01): null = giữ nguyên ảnh đang lưu, [] = xoá hết; thứ tự là thứ tự hiển thị. Kiểm ở service bằng CloudinaryImages. */
+    private List<String> images;
 }

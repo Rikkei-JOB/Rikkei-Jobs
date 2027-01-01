@@ -22,6 +22,8 @@ export interface BoardCompanyDetail extends BoardCompanyItem {
   address: string | null;
   website: string | null;
   description: string | null;
+  /** Ảnh giới thiệu (GET /public/companies/{id}); thiếu ở dữ liệu cũ. */
+  images?: string[];
 }
 
 /** Tin công khai; `skills` đã ghép tên từ danh mục GET /skills (backend chỉ trả id). */
@@ -40,6 +42,8 @@ export interface BoardJob {
   /** Điểm khớp 0–100 cho ứng viên đăng nhập, khách thì không có. */
   matchScore?: number | null;
   company: BoardCompany;
+  /** Ảnh đầu của JD (GET /public/jobs); thiếu ở dữ liệu cũ. */
+  coverImage?: string | null;
 }
 
 /** GET /public/jobs/{id}: thêm nội dung JD. */
@@ -50,6 +54,8 @@ export interface BoardJobDetail extends BoardJob {
   description: string | null;
   requirements: string | null;
   benefits: string | null;
+  /** Ảnh của JD theo thứ tự (GET /public/jobs/{id}); thiếu ở dữ liệu cũ. */
+  images?: string[];
 }
 
 interface ApiJob extends Omit<BoardJob, "skills"> { skills: JobSkill[] }

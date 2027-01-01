@@ -49,6 +49,7 @@ Schema `company`, migration `V3__jobs.sql` (V1, V2 của DN-01/DN-05 giữ nguy�
 | `work_mode` | VARCHAR(10) | CHECK `ONSITE`, `REMOTE`, `HYBRID` |
 | `salary_min`, `salary_max` | BIGINT | VND, `>= 0`, CHECK `salary_min <= salary_max` khi có cả hai; để trống = thoả thuận |
 | `description`, `requirements`, `benefits` | TEXT | `requirements` là "Yêu cầu khác"; lưu HTML tối giản đã lọc hoặc văn bản thuần cũ (xem mục 3) |
+| `images` | JSONB, NOT NULL, mặc định `[]` | URL ảnh của JD theo thứ tự hiển thị, tối đa 8; `[0]` là ảnh đại diện (`coverImage`) (`V18__job_images.sql`, mặc định `JSON_ARRAY()`) |
 | `deadline` | DATE | ngày cuối nhận hồ sơ theo giờ `Asia/Ho_Chi_Minh`, nhận hết ngày đó |
 | `status` | VARCHAR(10), NOT NULL, mặc định `DRAFT` | CHECK `DRAFT`, `PENDING`, `APPROVED`, `REJECTED`, `CLOSED` |
 | `reviewed_by`, `reviewed_at`, `reject_reason` | UUID, TIMESTAMPTZ, VARCHAR(1000) | cán bộ duyệt / trả lại / đóng ghi vào đây (DN-07) |
@@ -104,6 +105,14 @@ Body `JobRequest`: `title` (bắt buộc), `position`, `level`, `type`, `quantit
 - `skills` có mặt (kể cả `[]`) → thay toàn bộ kỹ năng **trong cùng transaction** với thông tin chung; vắng mặt → giữ nguyên. Frontend luôn lưu bằng **một** lời gọi `POST /jobs` hoặc `PUT /jobs/{id}` kèm `skills`, để JD `APPROVED` không bị hai lần đổi trạng thái và không lưu dở dang khi profile-service lỗi.
 - Có `skills` thì company-service gọi `GET ${PROFILE_SERVICE_URL}/skills`, chuyển tiếp header `Authorization` của HR (RestClient, timeout kết nối/đọc 5 giây, không thử lại, không cache). profile-service tắt, timeout hoặc lỗi → 503 `EXTERNAL_UNAVAILABLE` "Không kiểm tra được danh mục kỹ năng, vui lòng thử lại.", trước khi ghi nên JD không đổi.
 
+Ảnh của JD (`images`), cùng quy tắc với ảnh công ty ở [DN-01 mục 3](DN-01-company-hr.md#3-api):
+
+- `POST /jobs` và `PUT /jobs/{id}` nhận `images`: mảng URL theo thứ tự hiển thị, phần tử đầu là ảnh đại diện. `PUT` không gửi `images` (hoặc `null`) thì giữ nguyên ảnh đang lưu, `[]` thì xoá hết (ngoại lệ của quy tắc thay toàn bộ ở trên).
+- Tối đa 8 ảnh; mỗi URL không rỗng, tối đa 500 ký tự, không trùng; chỉ nhận URL Cloudinary của hệ thống có đuôi `jpg`, `jpeg` hoặc `png` (ví dụ `https://res.cloudinary.com/<cloud>/image/upload/v1/rikkei-jobs/intro/a.png`), không chứa `..`. URL đã có sẵn trên JD và được gửi lại không kiểm lại host và định dạng. Vi phạm → 400 `VALIDATION_ERROR`, `errors.images`.
+- Ảnh được tải lên qua `POST /companies/images/sign` (xem [DN-01 mục 3](DN-01-company-hr.md#3-api)); backend chỉ lưu URL.
+- Mọi `PUT /jobs/{id}` lên JD `APPROVED`, kể cả chỉ đổi ảnh, đưa JD về `PENDING` sau khi qua kiểm tra gửi duyệt. Lỗi ảnh được kiểm trước khi ghi nên JD không đổi.
+- Trang công khai: `GET /public/jobs` trả `coverImage` (= `images[0]`, `null` khi JD không có ảnh) trên mỗi JD; `GET /public/jobs/{id}` trả `images` đầy đủ theo thứ tự hiển thị.
+
 Quy tắc địa điểm (`provinceCodes`), thay cho quy tắc gắn chi nhánh cũ:
 
 1. **Lưu (`POST /jobs`, `PUT /jobs/{id}`):** JD chọn **nhiều tỉnh/thành** bằng `provinceCodes`; backend lưu mỗi tỉnh một dòng `job_provinces` (`V15__job_provinces.sql`) và ghép `city` từ tên các tỉnh, nối bằng `", "` theo thứ tự danh mục. `city`, `address`, `branchId` gửi trong body bị bỏ qua. Mã không có trong danh mục → 400 `VALIDATION_ERROR`, `errors.provinceCodes`: `"Tỉnh/thành không hợp lệ"`. `PUT /jobs/{id}` thay toàn bộ tỉnh; thiếu hoặc rỗng là xoá hết tỉnh.
@@ -142,7 +151,7 @@ Ví dụ request `POST /jobs` có nội dung HTML:
 }
 ```
 
-`JobResponse`: `id, companyId, title, position, level, type, quantity, city, address, provinces, branchId, branchName, workMode, salaryMin, salaryMax, description, requirements, benefits, deadline, status, rejectReason, reviewedAt, createdAt, updatedAt, skills`. `provinces` là mảng `[{code, name}]` theo thứ tự danh mục (`[]` khi chưa chọn); `city` là chuỗi hiển thị do hệ thống ghép; `address`, `branchId` và `branchName` là dữ liệu cũ chỉ đọc, `null` với JD mới. `description`, `requirements`, `benefits` trả HTML tối giản đã lọc (hoặc văn bản thuần cũ). `rejectReason` chỉ khác `null` khi `REJECTED`. `skills` sắp bắt buộc trước rồi `minScore` giảm dần; backend không trả tên kỹ năng, frontend ghép với danh mục `GET /skills`.
+`JobResponse`: `id, companyId, title, position, level, type, quantity, city, address, provinces, branchId, branchName, workMode, salaryMin, salaryMax, description, requirements, benefits, images, deadline, status, rejectReason, reviewedAt, createdAt, updatedAt, skills`. `provinces` là mảng `[{code, name}]` theo thứ tự danh mục (`[]` khi chưa chọn); `city` là chuỗi hiển thị do hệ thống ghép; `address`, `branchId` và `branchName` là dữ liệu cũ chỉ đọc, `null` với JD mới. `description`, `requirements`, `benefits` trả HTML tối giản đã lọc (hoặc văn bản thuần cũ). `rejectReason` chỉ khác `null` khi `REJECTED`. `images` là mảng URL ảnh của JD (`[]` khi chưa có), theo thứ tự hiển thị. `skills` sắp bắt buộc trước rồi `minScore` giảm dần; backend không trả tên kỹ năng, frontend ghép với danh mục `GET /skills`.
 
 ### Kiểm tra dữ liệu
 
@@ -150,7 +159,7 @@ Lỗi quy tắc nghiệp vụ → 400 `VALIDATION_ERROR`, message "Dữ liệu k
 
 | Mức | Khi nào | Điều kiện |
 | --- | --- | --- |
-| Mọi lần lưu | `POST /jobs`, `PUT /jobs/{id}` | `title` không rỗng, ≤ 255; `quantity >= 1`; `salaryMin`, `salaryMax >= 0`; `salaryMin <= salaryMax` khi có cả hai (`errors.salaryMax`); `deadline >= hôm nay` theo `Asia/Ho_Chi_Minh` (`errors.deadline`, áp dụng cả khi lưu nháp); độ dài chuỗi theo cột; nội dung HTML `description` ≤ 5.000, `requirements` ≤ 3.000, `benefits` ≤ 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự (`errors.description`, `errors.requirements`, `errors.benefits`), server lọc trước khi lưu; mọi mã trong `provinceCodes` có trong danh mục (`errors.provinceCodes` `"Tỉnh/thành không hợp lệ"`) |
+| Mọi lần lưu | `POST /jobs`, `PUT /jobs/{id}` | `title` không rỗng, ≤ 255; `quantity >= 1`; `salaryMin`, `salaryMax >= 0`; `salaryMin <= salaryMax` khi có cả hai (`errors.salaryMax`); `deadline >= hôm nay` theo `Asia/Ho_Chi_Minh` (`errors.deadline`, áp dụng cả khi lưu nháp); độ dài chuỗi theo cột; nội dung HTML `description` ≤ 5.000, `requirements` ≤ 3.000, `benefits` ≤ 3.000 ký tự văn bản thuần và trần HTML thô 50.000 ký tự (`errors.description`, `errors.requirements`, `errors.benefits`), server lọc trước khi lưu; ảnh `images` đúng quy tắc mục 3 (`errors.images`); mọi mã trong `provinceCodes` có trong danh mục (`errors.provinceCodes` `"Tỉnh/thành không hợp lệ"`) |
 | Kỹ năng | `skills` trong `POST`/`PUT`, hoặc `PUT /jobs/{id}/skills` | tối đa 20, không trùng `skillId`, `minScore` nguyên 1–100, `required` không null, mọi `skillId` có trong danh mục (`errors.skills` hoặc `errors["skills[i].minScore"]`); mảng rỗng hợp lệ |
 | Gửi duyệt | `submit`, và mọi lần sửa JD `APPROVED` (gồm `PUT /jobs/{id}/skills`) | đủ `title`, `position`, `level`, `type`, `quantity`, ít nhất một tỉnh (`errors.provinceCodes` `"Vui lòng chọn ít nhất một tỉnh/thành"`), `workMode`, `deadline`, `description` (chỉ có thẻ HTML rỗng hoặc khoảng trắng/`&nbsp;` bị coi là thiếu, `errors.description` `"Không được để trống"`); `deadline >= hôm nay`; lương đúng quy tắc trên; ≥ 1 kỹ năng `required = true` (`errors.skills` "Cần ít nhất một kỹ năng bắt buộc"); không còn ràng buộc chi nhánh. `errors` liệt kê **mọi** điều kiện sai cùng lúc |
 

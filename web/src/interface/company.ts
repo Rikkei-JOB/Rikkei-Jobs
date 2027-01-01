@@ -13,13 +13,15 @@ export interface Company {
   website: string | null;
   logoUrl: string | null;
   description: string | null;
+  /** Ảnh giới thiệu (URL Cloudinary) theo thứ tự hiển thị; thiếu ở dữ liệu cũ/fixture nên đọc bằng `?? []`. */
+  images?: string[];
   status: CompanyStatus;
   createdAt: string;
   updatedAt: string;
 }
 
-/** Body PUT /companies/me: thay thế toàn bộ, trường để trống gửi null. */
-export interface UpdateCompanyPayload {
+/** Các trường thông tin hồ sơ công ty dùng chung cho tạo mới và cập nhật. */
+export interface CompanyProfileFields {
   name: string;
   industry: string | null;
   size: CompanySize | null;
@@ -29,9 +31,24 @@ export interface UpdateCompanyPayload {
   description: string | null;
 }
 
-/** Body của POST /staff/companies (cán bộ tạo công ty): như hồ sơ công ty, thêm mã số thuế. */
-export interface CreateCompanyPayload extends UpdateCompanyPayload {
+/** Body PUT /companies/me: thay thế toàn bộ, trường để trống gửi null; `images` gửi cả mảng (`[]` là xoá hết). */
+export interface UpdateCompanyPayload extends CompanyProfileFields {
+  images: string[];
+}
+
+/** Body của POST /staff/companies (cán bộ tạo công ty): như hồ sơ công ty, thêm mã số thuế (không có ảnh giới thiệu). */
+export interface CreateCompanyPayload extends CompanyProfileFields {
   taxCode: string;
+}
+
+/** Response POST /companies/images/sign để upload thẳng lên Cloudinary; không bao giờ chứa secret. */
+export interface CloudinarySignature {
+  cloudName: string;
+  apiKey: string;
+  timestamp: number;
+  signature: string;
+  folder: string;
+  allowedFormats: string;
 }
 
 /** Danh sách phân trang của backend: { items, total, page, size }, page bắt đầu từ 1. */

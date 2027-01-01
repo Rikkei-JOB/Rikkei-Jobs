@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Job, JobLevel, JobPayload, JobType, WorkMode } from "@/interface/job";
 import { isRichEmpty, plainTextLength } from "@/lib/rich-text";
+import { introImagesSchema } from "@/schemas/image.schema";
 
 export const JOB_LEVELS = ["INTERN", "FRESHER", "JUNIOR", "MIDDLE", "SENIOR"] as const satisfies readonly JobLevel[];
 export const JOB_TYPES = ["FULLTIME", "PARTTIME", "INTERNSHIP"] as const satisfies readonly JobType[];
@@ -89,6 +90,7 @@ export const jobFormSchema = z
       .array(jobSkillSchema)
       .max(MAX_JOB_SKILLS, `Tối đa ${MAX_JOB_SKILLS} kỹ năng`)
       .refine((skills) => new Set(skills.map((s) => s.skillId)).size === skills.length, "Kỹ năng bị trùng"),
+    images: introImagesSchema,
   })
   .superRefine((values, ctx) => {
     if (values.type === "INTERNSHIP") {
@@ -126,6 +128,7 @@ export const EMPTY_JOB_FORM: JobFormValues = {
   requirements: "",
   benefits: "",
   skills: [],
+  images: [],
 };
 
 function salaryInverted(min: string, max: string): boolean {
@@ -191,6 +194,7 @@ export function toJobPayload(values: JobFormValues): JobPayload {
     benefits: richTextOrNull(values.benefits),
     deadline: values.deadline === "" ? null : values.deadline,
     skills: values.skills.map(({ skillId, required, minScore }) => ({ skillId, required, minScore })),
+    images: [...values.images],
   };
 }
 
@@ -215,5 +219,6 @@ export function fromJob(job: Job): JobFormValues {
     requirements: job.requirements ?? "",
     benefits: job.benefits ?? "",
     skills: job.skills.map(({ skillId, required, minScore }) => ({ skillId, required, minScore })),
+    images: [...(job.images ?? [])],
   };
 }
