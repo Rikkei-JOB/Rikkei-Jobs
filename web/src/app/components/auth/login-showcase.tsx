@@ -1,7 +1,6 @@
 "use client"
 
 import Image from "next/image"
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 // Nguồn dữ liệu duy nhất của slide; sau này có thể thay bằng dữ liệu admin.
@@ -16,20 +15,17 @@ const slides: { file: string; alt: string; position: string }[] = [
 
 export function LoginShowcase() {
   const [index, setIndex] = useState(0)
-  const [playing, setPlaying] = useState(true)
   const touch = useRef<number | null>(null)
 
   useEffect(() => {
-    if (!playing) return
     const timer = window.setTimeout(() => setIndex((index + 1) % slides.length), 3000)
     return () => window.clearTimeout(timer)
-  }, [index, playing])
+  }, [index])
 
-  function move(step: number) {
-    setIndex((current) => (current + step + slides.length) % slides.length)
+  function select(n: number) {
+    setIndex(((n % slides.length) + slides.length) % slides.length)
   }
 
-  const control = "grid size-11 cursor-pointer place-items-center rounded-full hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white"
   return (
     <div className="min-w-0">
       <h2 className="mb-4 text-2xl font-extrabold tracking-tight text-heading sm:text-3xl lg:mb-2">
@@ -45,23 +41,42 @@ export function LoginShowcase() {
         onTouchEnd={(event) => {
           if (touch.current === null) return
           const delta = event.changedTouches[0].clientX - touch.current
-          if (Math.abs(delta) > 40) move(delta < 0 ? 1 : -1)
+          if (Math.abs(delta) > 40) select(index + (delta < 0 ? 1 : -1))
           touch.current = null
         }}
       >
         {slides.map(({ file, alt, position }, i) => (
-          <Image key={file} src={`/brand/${file}.webp`} alt={alt} fill unoptimized
-            aria-hidden={index !== i} style={{ objectPosition: position }}
-            className={`object-cover transition-opacity duration-200 motion-reduce:transition-none ${index === i ? "opacity-100" : "opacity-0"}`}
+          <Image
+            key={file}
+            src={`/brand/${file}.webp`}
+            alt={alt}
+            fill
+            unoptimized
+            loading={i === 0 ? "eager" : undefined}
+            aria-hidden={index === i ? undefined : true}
+            style={{ objectPosition: position }}
+            className={`object-cover transition-opacity duration-500 motion-reduce:transition-none ${index === i ? "opacity-100" : "opacity-0"}`}
           />
         ))}
-        <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-linear-to-t from-black/75 to-transparent px-2 pt-6 pb-1 text-white">
-          <button type="button" className={control} aria-label="Ảnh trước" onClick={() => move(-1)}><ChevronLeft size={22} /></button>
-          <button type="button" className={control} aria-label="Ảnh tiếp theo" onClick={() => move(1)}><ChevronRight size={22} /></button>
-          <span className="ml-auto text-sm tabular-nums">{index + 1} / {slides.length}</span>
-          <button type="button" className={control} aria-label={playing ? "Tạm dừng" : "Phát ảnh"} onClick={() => setPlaying(!playing)}>
-            {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
-          </button>
+        <div role="group" aria-label="Chọn ảnh" className="absolute inset-x-0 bottom-3 flex justify-center">
+          {slides.map(({ file }, i) => {
+            const active = index === i
+            return (
+              <button
+                key={file}
+                type="button"
+                aria-label={`Ảnh ${i + 1} trên ${slides.length}`}
+                aria-current={active ? "true" : undefined}
+                onClick={() => select(i)}
+                className="flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-full px-1.5 focus-visible:bg-black/25 focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2 rounded-full shadow-xs ring-1 ring-black/20 transition-all duration-300 motion-reduce:transition-none ${active ? "w-[22px] bg-white" : "w-2 bg-white/60"}`}
+                />
+              </button>
+            )
+          })}
         </div>
       </section>
     </div>

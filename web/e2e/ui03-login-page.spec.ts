@@ -5,10 +5,14 @@ const SLOGAN = "Việc làm IT chất lượng, tuyển dụng dựa trên năng
 const LEAD = "Kết nối hồ sơ năng lực xác thực từ LMS, thực tập IOC với doanh nghiệp công nghệ đang tuyển dụng.";
 const slide = (page: Page) => page.getByRole("region", { name: SLIDE });
 const form = (page: Page) => page.locator("section[aria-labelledby='login-title']");
+const dot = (page: Page, n: number) => page.getByRole("button", { name: `Ảnh ${n} trên 3` });
 const radialLayers = (page: Page) =>
   page.locator("main").evaluate((el) => (getComputedStyle(el).backgroundImage.match(/radial-gradient\(/g) ?? []).length);
 async function expectNoHorizontalOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+}
+async function expectActive(page: Page, n: number) {
+  await expect(dot(page, n)).toHaveAttribute("aria-current", "true");
 }
 
 test.describe("UI-03 nền trang login", () => {
@@ -61,5 +65,42 @@ test.describe("UI-03 khẩu hiệu", () => {
     await page.goto("/login");
     await expect(page.getByRole("heading", { level: 2, name: SLOGAN })).toBeVisible();
     await expect(page.getByText(LEAD)).toBeHidden();
+  });
+});
+
+test.describe("UI-03 chấm slide", () => {
+  test("bỏ điều khiển cũ", async ({ page }) => {
+    await page.goto("/login");
+    for (const name of ["Ảnh trước", "Ảnh tiếp theo", "Tạm dừng", "Phát ảnh"])
+      await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+    await expect(slide(page).getByText("1 / 3")).toHaveCount(0);
+  });
+  test("3 chấm ở giữa, chấm đầu đang chọn, vùng bấm đủ lớn", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.goto("/login");
+    await expectActive(page, 1);
+    const g = (await page.getByRole("group", { name: "Chọn ảnh" }).boundingBox())!;
+    const s = (await slide(page).boundingBox())!;
+    expect(Math.abs(g.x + g.width / 2 - (s.x + s.width / 2))).toBeLessThanOrEqual(4);
+    for (const n of [1, 2, 3]) {
+      const b = (await dot(page, n).boundingBox())!;
+      expect(b.width).toBeGreaterThanOrEqual(24);
+      expect(b.height).toBeGreaterThanOrEqual(24);
+    }
+  });
+  test("bấm chấm đổi ảnh", async ({ page }) => {
+    await page.goto("/login");
+    await dot(page, 3).click();
+    await expectActive(page, 3);
+    await expect(dot(page, 1)).not.toHaveAttribute("aria-current", "true");
+    const visible = slide(page).locator("img:not([aria-hidden='true'])");
+    await expect(visible).toHaveCount(1);
+    await expect(visible).toHaveAttribute("src", /japan-career-talk/);
+  });
+  test("ảnh lỗi vẫn giữ khung và chữ", async ({ page }) => {
+    await page.route("**/brand/*.webp", (route) => route.fulfill({ status: 404 }));
+    await page.goto("/login");
+    expect((await slide(page).boundingBox())!.height).toBeGreaterThan(200);
+    await expect(page.getByRole("heading", { level: 2, name: SLOGAN })).toBeVisible();
   });
 });
