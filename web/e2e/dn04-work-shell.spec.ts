@@ -63,7 +63,7 @@ async function signIn(page: Page, role: TestRole) {
   });
 }
 
-test("staff desktop menu has direct links and three dropdown groups", async ({ page }) => {
+test("staff desktop menu has direct links and four dropdown groups", async ({ page }) => {
   await signIn(page, "STAFF");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/staff");
@@ -71,14 +71,18 @@ test("staff desktop menu has direct links and three dropdown groups", async ({ p
   const nav = page.getByRole("navigation", { name: "Menu cán bộ", exact: true });
   await expect(nav).toBeVisible();
 
-  for (const label of ["Tổng quan", "Đơn ứng tuyển", "Doanh nghiệp"]) {
+  for (const label of ["Tổng quan", "Doanh nghiệp"]) {
     await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
   }
-  await expect(nav.getByRole("button", { name: "Duyệt", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Thực tập & đào tạo", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Hệ thống", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button")).toHaveCount(3);
+  for (const label of ["Duyệt", "Tuyển dụng", "Thực tập & đào tạo", "Hệ thống"]) {
+    await expect(nav.getByRole("button", { name: label, exact: true })).toBeVisible();
+  }
+  await expect(nav.getByRole("button")).toHaveCount(4);
   await expect(nav.getByRole("link", { name: "Ghép thực tập", exact: true })).toHaveCount(0);
+  // Ba mục tuyển dụng nằm trong nhóm "Tuyển dụng", không còn là link trực tiếp trên thanh ngang.
+  for (const label of ["Bảng tuyển dụng", "Đơn ứng tuyển", "Báo cáo tuyển dụng"]) {
+    await expect(nav.getByRole("link", { name: label, exact: true })).toHaveCount(0);
+  }
   await expect(nav.getByRole("link", { name: "Tổng quan", exact: true })).toHaveAttribute("aria-current", "page");
 
   // Không còn thanh bên quản trị hay các nhóm rail cũ của cán bộ.
@@ -102,6 +106,16 @@ test("staff dropdown opens, navigates and marks the group current", async ({ pag
   await page.getByRole("menuitem", { name: "Duyệt JD", exact: true }).click();
   await expect(page).toHaveURL(/\/staff\/jobs$/);
   await expect(reviewButton).toHaveAttribute("data-current", "");
+
+  // Nhóm "Tuyển dụng": đủ ba mục, đi tới Đơn ứng tuyển và nhóm được đánh dấu đang chọn.
+  const recruitmentButton = nav.getByRole("button", { name: "Tuyển dụng", exact: true });
+  await recruitmentButton.click();
+  for (const label of ["Bảng tuyển dụng", "Đơn ứng tuyển", "Báo cáo tuyển dụng"]) {
+    await expect(page.getByRole("menuitem", { name: label, exact: true })).toBeVisible();
+  }
+  await page.getByRole("menuitem", { name: "Đơn ứng tuyển", exact: true }).click();
+  await expect(page).toHaveURL(/\/staff\/applications$/);
+  await expect(recruitmentButton).toHaveAttribute("data-current", "");
 
   // Nhóm "Thực tập & đào tạo": mở, đi tới Đào tạo bổ sung và nhóm được đánh dấu đang chọn.
   const trainingButton = nav.getByRole("button", { name: "Thực tập & đào tạo", exact: true });
@@ -186,6 +200,7 @@ test("staff mobile menu lists every item with group headings", async ({ page }) 
     await expect(mobileNav.getByRole("link", { name: label, exact: true })).toBeVisible();
   }
   await expect(mobileNav.getByText("Duyệt", { exact: true })).toBeVisible();
+  await expect(mobileNav.getByText("Tuyển dụng", { exact: true })).toBeVisible();
   await expect(mobileNav.getByText("Thực tập & đào tạo", { exact: true })).toBeVisible();
   await expect(mobileNav.getByText("Hệ thống", { exact: true })).toBeVisible();
 
@@ -195,6 +210,42 @@ test("staff mobile menu lists every item with group headings", async ({ page }) 
   await mobileNav.getByRole("link", { name: "Báo cáo", exact: true }).click();
   await expect(page).toHaveURL(/\/staff\/reports$/);
   await expect(mobileNav).toHaveCount(0);
+});
+
+/** Menu ngang của HR và cán bộ phải nằm gọn một hàng trên màn laptop (không đè chip tài khoản, trang không cuộn ngang). */
+const LAPTOP_SHELLS = [
+  { role: "STAFF", home: "/staff", nav: "Menu cán bộ", account: "Tài khoản cán bộ", openMenu: "Mở menu cán bộ" },
+  { role: "HR", home: "/hr", nav: "Menu HR", account: "Tài khoản HR", openMenu: "Mở menu HR" },
+] as const;
+
+for (const shell of LAPTOP_SHELLS) {
+  for (const width of [1200, 1280, 1366]) {
+    test(`${shell.role.toLowerCase()} desktop menu fits one row at ${width}px`, async ({ page }) => {
+      await signIn(page, shell.role);
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(shell.home);
+
+      const nav = page.getByRole("navigation", { name: shell.nav, exact: true });
+      await expect(nav).toBeVisible();
+      await expect(page.getByRole("button", { name: shell.openMenu })).toBeHidden();
+
+      const navBox = await nav.boundingBox();
+      const accountBox = await page.getByRole("button", { name: shell.account }).boundingBox();
+      expect(navBox && accountBox).toBeTruthy();
+      expect(navBox!.x + navBox!.width).toBeLessThanOrEqual(accountBox!.x);
+      expect(accountBox!.x + accountBox!.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+  }
+}
+
+test("staff menu collapses to hamburger at 1199px", async ({ page }) => {
+  await signIn(page, "STAFF");
+  await page.setViewportSize({ width: 1199, height: 800 });
+  await page.goto("/staff");
+
+  await expect(page.getByRole("navigation", { name: "Menu cán bộ", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Mở menu cán bộ" })).toBeVisible();
 });
 
 test("admin keeps the sidebar", async ({ page }) => {

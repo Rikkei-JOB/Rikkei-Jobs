@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type Ref } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Check, ChevronDown, X } from "lucide-react";
 import { useProvinces } from "@/hooks/use-provinces";
@@ -22,6 +22,8 @@ export interface ProvinceSelectProps {
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
   onBlur?(): void;
+  /** Ref tới ô nhập, để form (react-hook-form) focus được ô này khi có lỗi. */
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 /**
@@ -29,7 +31,7 @@ export interface ProvinceSelectProps {
  * (bàn phím, trình đọc màn hình, input ẩn theo `name` do Base UI đảm nhiệm).
  */
 export function ProvinceSelect({
-  value, onValueChange, id, name, disabled, placeholder = "Chọn tỉnh/thành", clearable = false, onBlur, ...aria
+  value, onValueChange, id, name, disabled, placeholder = "Chọn tỉnh/thành", clearable = false, onBlur, inputRef, ...aria
 }: ProvinceSelectProps) {
   const { data, isPending, isError, refetch } = useProvinces();
   const provinces = useMemo(() => data ?? [], [data]);
@@ -44,10 +46,15 @@ export function ProvinceSelect({
   const filtered = useMemo(() => filterByQuery(provinces, query, p => p.name), [provinces, query]);
 
   if (isError) {
-    return <div className="province-select-error" role="alert">
-      <span>Không tải được danh sách tỉnh/thành</span>
-      <button type="button" className="province-select-retry" onClick={() => void refetch()}>Thử lại</button>
-    </div>;
+    const errorId = id ? `${id}-load-error` : undefined;
+    // Giữ một ô (ẩn, đang khoá) mang `id` để nhãn của form vẫn trỏ tới ô thật và đọc kèm lý do lỗi.
+    return <>
+      {id && <input id={id} ref={inputRef} className="sr-only" disabled aria-describedby={errorId} />}
+      <div className="province-select-error" role="alert">
+        <span id={errorId}>Không tải được danh sách tỉnh/thành</span>
+        <button type="button" className="province-select-retry" onClick={() => void refetch()}>Thử lại</button>
+      </div>
+    </>;
   }
 
   const loading = isPending;
@@ -67,6 +74,7 @@ export function ProvinceSelect({
     <div className="province-select-field">
       <Combobox.Input
         id={id}
+        ref={inputRef}
         className="province-select-input"
         placeholder={loading ? "Đang tải danh sách…" : placeholder}
         aria-invalid={aria["aria-invalid"] || undefined}
