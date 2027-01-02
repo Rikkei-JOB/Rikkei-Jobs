@@ -205,6 +205,7 @@ export function CompanyProfileForm({ company, disabled, tab, onTabChange, onDirt
                   value={field.value}
                   onValueChange={field.onChange}
                   onBlur={field.onBlur}
+                  inputRef={field.ref}
                   disabled={disabled}
                   clearable
                   aria-invalid={Boolean(errors.city)}

@@ -164,13 +164,43 @@ test("hrCongTy_cityChuan_hienTenVaKhongDirty", async ({ page }) => {
 
   await expect(page.getByText("Tỉnh/Thành phố", { exact: true })).toBeVisible();
   await expect(page.locator("#city")).toHaveValue("Hà Nội");
+  // Chờ danh mục tải xong (ô hết khoá) rồi mới kiểm, để bắt cả trường hợp form bị đổi sau khi danh mục về.
+  await expect(page.locator("#city")).toBeEnabled();
   await expect(page.getByText("Có thay đổi chưa lưu")).toHaveCount(0);
+});
+
+test("hrCongTy_cityNull_oTrongVaKhongDirty", async ({ page }) => {
+  await hrFixture(page, { city: null });
+
+  await expect(page.locator("#city")).toBeEnabled();
+  await expect(page.locator("#city")).toHaveValue("");
+  await expect(page.getByText("Có thay đổi chưa lưu")).toHaveCount(0);
+});
+
+test("hrCongTy_cityDangNFD_vanChonDungTinh", async ({ page }) => {
+  // Tên dán từ nguồn lưu dạng tổ hợp (NFD, ví dụ macOS) vẫn phải khớp tỉnh trong danh mục.
+  await hrFixture(page, { city: "Hà Nội".normalize("NFD") });
+
+  await expect(page.locator("#city")).toHaveValue("Hà Nội");
+  await expect(page.getByText("Có thay đổi chưa lưu")).toHaveCount(0);
+});
+
+test("hrCongTy_cityQuaDai_focusOTinhKhiLuu", async ({ page }) => {
+  // Tên cũ quá 100 ký tự không qua được kiểm tra: bấm lưu thì con trỏ nhảy vào ô tỉnh để sửa.
+  const puts = await hrFixture(page, { city: "x".repeat(101) });
+
+  await expect(page.locator("#city")).toBeEnabled();
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(page.getByText("Thành phố tối đa 100 ký tự")).toBeVisible();
+  await expect(page.locator("#city")).toBeFocused();
+  expect(puts).toHaveLength(0);
 });
 
 test("hrCongTy_cityLa_giuNguyenKhiLuuTruongKhac", async ({ page }) => {
   const puts = await hrFixture(page, { city: "HN" });
 
   await expect(page.locator("#city")).toHaveValue("HN");
+  await expect(page.locator("#city")).toBeEnabled();
   await expect(page.getByText("Có thay đổi chưa lưu")).toHaveCount(0);
   await page.locator("#address").fill("Số 1 Duy Tân");
 
@@ -208,6 +238,8 @@ test("hrCongTy_loiDanhSachTinh_vanLuuTruongKhac", async ({ page }) => {
   const puts = await hrFixture(page, { city: "Hà Nội", provincesFail: true });
 
   await expect(page.getByText("Không tải được danh sách tỉnh/thành")).toBeVisible();
+  // Nhãn "Tỉnh/Thành phố" vẫn trỏ tới một ô thật (đang khoá) thay vì id không tồn tại.
+  await expect(page.getByLabel("Tỉnh/Thành phố", { exact: true })).toBeDisabled();
   await page.locator("#address").fill("Số 1 Duy Tân");
 
   const body = await saveAndReadBody(page, puts);

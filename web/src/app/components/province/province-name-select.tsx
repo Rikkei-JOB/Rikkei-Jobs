@@ -11,7 +11,8 @@ export interface ProvinceNameSelectProps extends Omit<ProvinceSelectProps, "valu
   onValueChange(name: string): void;
 }
 
-const key = (text: string) => text.trim().toLocaleLowerCase("vi");
+// Chuẩn hoá NFC để tên lưu dạng tổ hợp (NFD, ví dụ dán từ macOS) vẫn khớp tên trong danh mục.
+const key = (text: string) => text.normalize("NFC").trim().toLocaleLowerCase("vi");
 
 /**
  * Ô chọn một tỉnh/thành cho trường lưu TÊN tỉnh (ví dụ `city` của công ty), dựa trên {@link ProvinceSelect} (làm việc với mã).
