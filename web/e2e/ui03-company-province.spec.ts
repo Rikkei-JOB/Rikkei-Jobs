@@ -107,3 +107,109 @@ test("staffTaoCongTy_chonRoiXoa_guiNull", async ({ page }) => {
   const body = await submitAndReadBody(page, created);
   expect(body.city).toBeNull();
 });
+
+/** Đăng nhập HR và giả lập API trang /hr/company; trả về các body PUT /companies/me đã nhận. */
+async function hrFixture(page: Page, { city, provincesFail = false }: { city: string | null; provincesFail?: boolean }) {
+  const user = { id: "hr-user", fullName: "HR Thử", email: "hr@example.test", role: "HR", companyId: "company-1", mustChangePassword: false };
+  let company: Record<string, unknown> = {
+    id: "company-1",
+    name: "Rikkei Solutions",
+    taxCode: "0100000000",
+    industry: null,
+    size: null,
+    address: null,
+    city,
+    website: null,
+    logoUrl: null,
+    description: null,
+    images: [],
+    status: "ACTIVE",
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  const puts: Record<string, unknown>[] = [];
+  await signInScript(page, user);
+  await page.route("**/api/v1/**", async route => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const path = new URL(request.url()).pathname;
+    const json = (body: unknown, status = 200) => route.fulfill({ status, headers: cors, json: body });
+    if (path.endsWith("/auth/me")) return json(user);
+    if (path.endsWith("/companies/provinces")) {
+      return provincesFail ? json({ code: "INTERNAL_ERROR", message: "Lỗi" }, 500) : json(provinces);
+    }
+    if (request.method() === "GET" && path.endsWith("/companies/me")) return json(company);
+    if (request.method() === "PUT" && path.endsWith("/companies/me")) {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      puts.push(body);
+      company = { ...company, ...body };
+      return json(company);
+    }
+    if (path.endsWith("/companies/me/branches")) return json([]);
+    return json({ items: [], total: 0, page: 1, size: 20 });
+  });
+  await page.goto("/hr/company");
+  await page.getByRole("tab", { name: "Thông tin liên hệ" }).click();
+  return puts;
+}
+
+async function saveAndReadBody(page: Page, puts: Record<string, unknown>[]) {
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect.poll(() => puts.length).toBe(1);
+  return puts[0];
+}
+
+test("hrCongTy_cityChuan_hienTenVaKhongDirty", async ({ page }) => {
+  await hrFixture(page, { city: "Hà Nội" });
+
+  await expect(page.getByText("Tỉnh/Thành phố", { exact: true })).toBeVisible();
+  await expect(page.locator("#city")).toHaveValue("Hà Nội");
+  await expect(page.getByText("Có thay đổi chưa lưu")).toHaveCount(0);
+});
+
+test("hrCongTy_cityLa_giuNguyenKhiLuuTruongKhac", async ({ page }) => {
+  const puts = await hrFixture(page, { city: "HN" });
+
+  await expect(page.locator("#city")).toHaveValue("HN");
+  await expect(page.getByText("Có thay đổi chưa lưu")).toHaveCount(0);
+  await page.locator("#address").fill("Số 1 Duy Tân");
+
+  const body = await saveAndReadBody(page, puts);
+  expect(body.city).toBe("HN");
+  expect(body.address).toBe("Số 1 Duy Tân");
+});
+
+test("hrCongTy_chonTinhMoi_guiTenTinh", async ({ page }) => {
+  const puts = await hrFixture(page, { city: "Hà Nội" });
+
+  const city = page.locator("#city");
+  await expect(city).toHaveValue("Hà Nội");
+  await city.click();
+  await city.fill("ho chi");
+  await page.getByRole("option", { name: "Hồ Chí Minh", exact: true }).click();
+  await expect(city).toHaveValue("Hồ Chí Minh");
+
+  const body = await saveAndReadBody(page, puts);
+  expect(body.city).toBe("Hồ Chí Minh");
+});
+
+test("hrCongTy_xoaTinh_guiNull", async ({ page }) => {
+  const puts = await hrFixture(page, { city: "Hà Nội" });
+
+  await expect(page.locator("#city")).toHaveValue("Hà Nội");
+  await page.getByRole("button", { name: "Xoá lựa chọn" }).click();
+  await expect(page.locator("#city")).toHaveValue("");
+
+  const body = await saveAndReadBody(page, puts);
+  expect(body.city).toBeNull();
+});
+
+test("hrCongTy_loiDanhSachTinh_vanLuuTruongKhac", async ({ page }) => {
+  const puts = await hrFixture(page, { city: "Hà Nội", provincesFail: true });
+
+  await expect(page.getByText("Không tải được danh sách tỉnh/thành")).toBeVisible();
+  await page.locator("#address").fill("Số 1 Duy Tân");
+
+  const body = await saveAndReadBody(page, puts);
+  expect(body.city).toBe("Hà Nội");
+});

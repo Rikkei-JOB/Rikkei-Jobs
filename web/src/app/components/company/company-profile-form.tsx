@@ -7,6 +7,7 @@ import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { FormField } from "@/app/components/auth/form-field";
 import { CompanyLogoField } from "@/app/components/company/company-logo-field";
+import { ProvinceNameSelect } from "@/app/components/province/province-name-select";
 import { ImageGalleryField } from "@/app/components/media/image-gallery-field";
 import { RichTextEditor } from "@/app/components/rich-text/rich-text-editor";
 import { zodResolver } from "@/helper/zod-resolver";
@@ -193,8 +194,23 @@ export function CompanyProfileForm({ company, disabled, tab, onTabChange, onDirt
           <Input id="address" disabled={disabled} aria-invalid={Boolean(errors.address)} {...register("address")} />
         </FormField>
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Thành phố" htmlFor="city" error={errors.city?.message}>
-            <Input id="city" disabled={disabled} aria-invalid={Boolean(errors.city)} {...register("city")} />
+          <FormField label="Tỉnh/Thành phố" htmlFor="city" error={errors.city?.message}>
+            <Controller
+              name="city"
+              control={control}
+              render={({ field }) => (
+                <ProvinceNameSelect
+                  id="city"
+                  name={field.name}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  onBlur={field.onBlur}
+                  disabled={disabled}
+                  clearable
+                  aria-invalid={Boolean(errors.city)}
+                />
+              )}
+            />
           </FormField>
           <FormField label="Website" htmlFor="website" error={errors.website?.message}>
             <Input
