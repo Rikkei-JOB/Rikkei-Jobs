@@ -95,7 +95,7 @@
 @media (max-width: 1535px) { .hr-desktop-nav { gap: 16px; } .hr-topbar { gap: 20px; } }
 /* Dưới 1440px còn thiếu chỗ cho tên dài: thu khoảng cách menu thêm và cắt tên tài khoản ở 100px (ba chấm). */
 @media (max-width: 1439px) { .hr-desktop-nav { gap: 14px; } .hr-account-name { max-width: 100px; } }
-/* Ngưỡng thu về nút menu: 1199px. @media không đọc được var(), nên Staff (Task 6) ghi đè bằng khối @media riêng. */
+/* Ngưỡng thu về nút menu: 1199px, dùng chung cho HR, cán bộ và Mentor. Menu cán bộ gom nhóm để vừa từ 1200px, không có khối @media riêng. */
 @media (max-width: 1199px) { .hr-desktop-nav { display: none; } .hr-mobile-trigger { display: inline-flex; } .hr-topbar { padding: 0 24px; gap: 16px; } }
 @media (max-width: 767px) {
   .hr-topbar { padding: 0 16px; gap: 8px; } .hr-brand { width: 140px; font-size: 20px; }

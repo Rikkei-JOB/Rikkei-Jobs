@@ -124,10 +124,9 @@ export const ROLE_NAV_GROUPS: Partial<Record<Role, NavGroup[]>> = {
   STAFF: [
     { label: "Tổng quan", items: pick("STAFF", "/staff") },
     { label: "Duyệt", items: pick("STAFF", "/staff/profile-reviews", "/staff/jobs", "/staff/contact-requests", "/staff/employers") },
-    ...pick("STAFF", "/staff/recruitment-board", "/staff/applications", "/staff/companies", "/staff/recruitment-report").map((item) => ({
-      label: item.label,
-      items: [item],
-    })),
+    // UI-03: gom ba mục tuyển dụng vào một nhóm để menu ngang vừa màn laptop từ 1200px.
+    { label: "Tuyển dụng", items: pick("STAFF", "/staff/recruitment-board", "/staff/applications", "/staff/recruitment-report") },
+    { label: "Doanh nghiệp", items: pick("STAFF", "/staff/companies") },
     { label: "Thực tập & đào tạo", items: pick("STAFF", "/staff/internship-placements", "/staff/upskilling") },
     { label: "Hệ thống", items: pick("STAFF", "/staff/sync", "/staff/reports", "/staff/contact-access-logs") },
   ],
