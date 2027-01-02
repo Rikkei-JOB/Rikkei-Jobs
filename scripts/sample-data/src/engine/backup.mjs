@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
+import { optionalLstat } from '../optional-lstat.mjs';
 import { runIdPattern } from '../request.mjs';
 import { forget, readDataset, record } from '../store/registry.mjs';
 import { operationKey, transaction } from './journal.mjs';
@@ -66,7 +67,7 @@ async function inventory(source, target, campus = false) {
     // The live lease is renewed every ten seconds. Never restore an old
     // authorization token or let renewal invalidate a consistent archive.
     if (campus && /^sample-catalog\/lease\.json(?:\.tmp)?$/.test(path)) {
-      const lease = await fs.lstat(file, { throwIfNoEntry: false });
+      const lease = await optionalLstat(file);
       if (lease && (!lease.isFile() || lease.nlink !== 1)) throw incomplete();
       return;
     }

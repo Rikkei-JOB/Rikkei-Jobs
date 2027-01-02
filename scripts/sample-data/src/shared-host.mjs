@@ -33,7 +33,14 @@ export function inspectStack(config, req, release, containers) {
       && [...internal,...optional,proxy].includes(key) && c.State.Running && !c.State.Paused
       && c.HostConfig.NetworkMode !== 'host');
     if (release.ids[key]) safe(c.Image === release.ids[key]);
-    if (!req.dryRun || key !== proxy) safe(!Object.values(c.NetworkSettings.Ports ?? {}).some(p=>p?.length));
+    if (!req.dryRun || key !== proxy) {
+      for (const [port, bindings] of Object.entries(c.NetworkSettings.Ports ?? {})) {
+        if (!bindings?.length) continue;
+        // EC2 operators access the existing inbox over SSH. SMTP stays internal.
+        safe(config.env === 'ec2' && key === 'mailhog' && port === '8025/tcp'
+          && bindings.length === 1 && bindings[0].HostIp === '127.0.0.1' && bindings[0].HostPort === '8025');
+      }
+    }
     if (!req.dryRun) safe(key !== proxy && Object.keys(c.NetworkSettings.Networks).length === 1
       && c.NetworkSettings.Networks[config.project+'_rikkei-network']);
     services.set(key,c);

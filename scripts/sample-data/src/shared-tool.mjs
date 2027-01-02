@@ -1,4 +1,5 @@
-import { access, lstat, readFile, realpath, statfs } from 'node:fs/promises';
+import { access, readFile, realpath, statfs } from 'node:fs/promises';
+import { optionalLstat } from './optional-lstat.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { text } from 'node:stream/consumers';
@@ -26,9 +27,8 @@ const release = '1.0.0-SNAPSHOT';
 /** @param {string} url */
 const get = async url => (await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000)})).ok;
 
-async function pointer() {
-  const file = '/data/mock/sample-catalog/active.json';
-  const info = await lstat(file,{throwIfNoEntry:false});
+export async function readCampusVersion(file = '/data/mock/sample-catalog/active.json') {
+  const info = await optionalLstat(file);
   if (!info) return 'base';
   if (!info.isFile() || info.nlink !== 1 || await realpath(file) !== file) throw new Error('INVALID_POINTER');
   const {version,pending} = JSON.parse(await readFile(file,'utf8'));
@@ -42,7 +42,7 @@ async function pointer() {
  * @param {ReturnType<typeof createCampus>} campus @param {Request} req */
 export async function publish(pool, scope, campus, req) {
   const dataset = await readDataset(pool,scope);
-  if (!dataset && req.action === 'clean' && await pointer() === 'base') return;
+  if (!dataset && req.action === 'clean' && await readCampusVersion() === 'base') return;
   if (dataset?.state !== 'READY') throw new Error('NOT_READY');
   const entries = await listEntries(pool,scope);
   if (!entries.length) {
@@ -65,7 +65,7 @@ export async function publish(pool, scope, campus, req) {
 async function run(input,req,pool) {
   const {env,version,seed,revision,user,database,dbPassword,allowWrites,requiredBytes} = input;
   if (req.scope !== 'shared' || req.env !== env) throw new Error('INVALID_SCOPE');
-  const campus = createCampus({url:urls.mock,key:input.catalogKey,expectedVersion:await pointer()});
+  const campus = createCampus({url:urls.mock,key:input.catalogKey,expectedVersion:await readCampusVersion()});
   const snapshotCampus = async () => {
     const data = await campus.snapshotCampus();
     await verifyCampusFile(volumes.mock,data);

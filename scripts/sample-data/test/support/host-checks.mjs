@@ -19,6 +19,8 @@ const put = (file,data) => writeFile(join(stateDir,file),JSON.stringify(data));
 
 test('interrupted deploy, stale release, unpinned image and linked current block launch', async () => {
   await put('current.json',current);
+  assert.equal((await readRelease(config)).images.runner,infrastructure.runner);
+  await assert.rejects(readRelease({...config,env:'ec2'}),/HOST_UNSAFE/);
   await put('deployment.json',{phase:'applying',target:current});
   await assert.rejects(readRelease(config));
   await put('deployment.json',{phase:'complete',target:current});
@@ -38,6 +40,27 @@ test('run preview needs no database, no registry or backup and trusts only insta
   assert.equal(await launch(config,argv,'bob'),2);
   assert.equal(await launch(config,[...argv,'--subject','alice'],'bob'),2);
   assert.deepEqual(await readdir(stateDir),before);
+});
+
+test('first Campus preview reads base without creating a pointer and rejects unsafe state', async () => {
+  const {readCampusVersion} = await import('../../src/shared-tool.mjs');
+  const dir = join(stateDir,'sample-catalog');
+  const file = join(dir,'active.json');
+  assert.equal(await readCampusVersion(file),'base');
+  await mkdir(dir);
+  assert.equal(await readCampusVersion(file),'base');
+  assert.deepEqual(await readdir(dir),[]);
+  const version = 'a'.repeat(64);
+  await writeFile(file,JSON.stringify({version}));
+  assert.equal(await readCampusVersion(file),version);
+  await writeFile(file,JSON.stringify({version,pending:{}}));
+  await assert.rejects(readCampusVersion(file),/INVALID_POINTER/);
+  await writeFile(file,'{');
+  await assert.rejects(readCampusVersion(file),SyntaxError);
+  const link = join(dir,'link');
+  await symlink(join(dir,'missing'),link);
+  await assert.rejects(readCampusVersion(link),/INVALID_POINTER/);
+  await assert.rejects(readCampusVersion(join(file,'child')),{code:'ENOTDIR'});
 });
 
 test('Campus snapshot must match disk and refuse links',async () => {
@@ -102,6 +125,30 @@ test('stack checks allow online preview and require maintenance, internal ports 
   assert.ok(run(true));
   assert.throws(()=>run(false));
   stack.pop();
+  const mail = stack.find(c=>c.Config.Labels['com.docker.compose.service']==='mailhog');
+  const ui = {HostIp:'127.0.0.1',HostPort:'8025'};
+  const ports = {'1025/tcp':null,'8025/tcp':[ui]};
+  mail.NetworkSettings.Ports = ports;
+  assert.throws(()=>run(true));
+  cfg.env = 'ec2';
+  assert.ok(run(true));
+  assert.ok(run(false));
+  for (const invalid of [
+    {'8025/tcp':[{...ui,HostIp:'0.0.0.0'}]},
+    {'8025/tcp':[ui,{...ui,HostIp:'::'}]},
+    {'8025/tcp':[{...ui,HostPort:'8026'}]},
+    {...ports,'1025/tcp':[{...ui,HostPort:'1025'}]},
+    {'1025/tcp':[ui]},
+  ]) {
+    mail.NetworkSettings.Ports = invalid;
+    assert.throws(()=>run(true),/UNSAFE_DEPLOYMENT/);
+    assert.throws(()=>run(false),/UNSAFE_DEPLOYMENT/);
+  }
+  mail.NetworkSettings.Ports = {};
+  stack[0].NetworkSettings.Ports = ports;
+  assert.throws(()=>run(true),/UNSAFE_DEPLOYMENT/);
+  stack[0].NetworkSettings.Ports = {};
+  cfg.env = 'local';
   const campus = stack.find(c=>c.Config.Labels['com.docker.compose.service']==='mock');
   campus.Config.User = '1000:1000';
   assert.throws(()=>run(false));
