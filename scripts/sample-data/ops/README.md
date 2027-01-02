@@ -11,7 +11,13 @@ Mỗi đích dùng một bản cài cố định ngoài cây ứng dụng và m�
 
 Dùng project có mạng mặc định `<project>_rikkei-network` và ba volume Compose sẵn có profile_files, company_uploads, recruitment_cvs. Đặt compose.samples.yaml sau các tệp Compose nền và trước compose.release.yaml do deploy sinh ra. Đặt proxyService theo tên service thật, nginx trên EC2 hoặc caddy cho compose.prod.yaml. Kiểm tra bằng `docker compose … config --quiet` với cùng project và tệp biến riêng. Giữ các cờ bảo vệ gửi thư, AI và đăng nhập khi phục vụ mẫu. Overlay tắt các tác vụ ghi định kỳ trong cửa sổ bảo trì. Sau khi mở lại, có thể bật lại lịch đã kiểm tra theo quy trình vận hành. Không thêm tool vào danh sách service deploy.
 
+### MailHog trên EC2
+
+Cấu hình mặc định của `compose.samples.yaml` không công bố cổng MailHog. Nếu EC2 đang chạy MailHog với duy nhất giao diện `127.0.0.1:8025->8025/tcp`, có thể giữ nguyên container khi xem trước và khi ghi bộ chung. Không chạy lại MailHog chỉ để đổi cổng vì thư được giữ trong bộ nhớ. Không chuyển tiếp giao diện này qua proxy công khai. Cổng SMTP 1025 phải nằm trong mạng Docker. Công cụ chặn địa chỉ lắng nghe công khai, nhiều địa chỉ, cổng khác và trường hợp tương tự trên dịch vụ khác.
+
 ### Chuyển giao Campus trên EC2
+
+Khi chưa có `sample-catalog/active.json`, công cụ đọc phiên bản `base` mà không tạo tệp. Không tự tạo hoặc ghi đè tệp này để chạy thử. Nếu tệp tồn tại nhưng hỏng, là liên kết hoặc đang chuyển phiên bản, dừng và đối chiếu trạng thái Campus trước khi tiếp tục.
 
 1. Tạm dừng CD và tác vụ ghi, đợi khóa deploy trống. Nếu mock còn lưu trong bộ nhớ, hoàn tất stage-campus và chuyển sang release hỗ trợ lưu tệp theo runbook EC2 trước. Bước đó dùng UID 1000. Giữ LMS_LEGACY_IMAGE_ID gốc. Không chạy lại stage-campus khi đã chuyển sang UID 10001.
 2. Dừng nhận yêu cầu, đợi xử lý xong, đối chiếu dữ liệu đang phục vụ với enrollments.json và dừng mock. Sao lưu riêng toàn bộ cây Campus, gồm sample-catalog nếu đã có. Chuyển quyền sở hữu cây gốc đã kiểm tra sang 10001:10001 cho mock và tool. Giữ thư mục riêng tư ngoài runtime, không symlink. Dùng **một** thư mục đang hoạt động, không chia bản sao cho seed và deploy. backupDir phải là thư mục khác, riêng tư và UID 10001 đọc ghi được.
