@@ -1,0 +1,189 @@
+# Standalone on purpose. No inherited dev container names, ports, .env or shared volumes.
+x-owner: &owner
+  jobs.sample.fixture: ${FIXTURE_ID:?}
+x-env: &env
+  JAVA_TOOL_OPTIONS: -Xms64m -Xmx256m -XX:MaxMetaspaceSize=192m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Duser.timezone=Asia/Ho_Chi_Minh
+  SPRING_PROFILES_ACTIVE: dev
+  MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+  DEV_DATA_ENABLED: "false"
+  PROFILE_DEMO_DATA_ENABLED: "false"
+  INTERVIEW_JOBS_ENABLED: "false"
+  RECRUITMENT_OUTBOX_ENABLED: "false"
+  LEARNING_REFRESH_ENABLED: "false"
+  WEB_BASE_URL: ${FIXTURE_WEB:-http://127.0.0.1}
+  POSTGRES_HOST: postgres
+  POSTGRES_DB: jobs
+  POSTGRES_USER: fixture
+  POSTGRES_PASSWORD: ${DB_SECRET:?}
+  JWT_SECRET: ${TOKEN_SECRET:?}
+  EVALUATION_SESSION_SECRET: ${EVAL_SECRET:?}
+  INTERNAL_SERVICE_KEY: ${SERVICE_SECRET:?}
+  SAMPLE_DATA_ENABLED: "true"
+  SESSION_CHECK_ENABLED: "true"
+  LMS_SAMPLE_ENABLED: "true"
+  LMS_DEV_TICKETS_ENABLED: "true"
+  LMS_SAMPLE_DEV_TICKETS: "true"
+  LMS_BASE_URL: http://mock:9000
+  LMS_PM_URL: http://mock:9000
+  LMS_SERVICE_KEY: ${LMS_SECRET:?}
+  PM_EVALUATION_SERVICE_KEY: ${LMS_SECRET:?}
+  RIKKEI_MEET_SERVICE_KEY: ${LMS_SECRET:?}
+  RIKKEI_MEET_URL: http://mock:9000
+  MEET_PROVIDER: mock
+  AI_PROVIDER: mock
+  MAIL_HOST: mailhog
+  MAIL_PORT: "1025"
+  MAIL_DEMO_HOST: mailhog
+  MAIL_DEMO_PORT: "1025"
+  IDENTITY_SERVICE_URL: http://identity-service:8081
+  PROFILE_SERVICE_URL: http://profile-service:8082
+  RECRUITMENT_SERVICE_URL: http://recruitment-service:8083
+  LEARNING_SERVICE_URL: http://learning-service:8084
+  COMPANY_SERVICE_URL: http://company-service:8085
+  MATCH_SERVICE_URL: http://company-service:8085
+  INTERNSHIP_SERVICE_URL: http://internship-service:8086
+  ASSESSMENT_SERVICE_URL: http://assessment-service:8087
+  AI_SERVICE_URL: http://ai-service:8088
+
+x-java: &java
+  image: eclipse-temurin:21-jre-alpine
+  labels: *owner
+  command: [java, -jar, /app.jar]
+  depends_on:
+    postgres: {condition: service_healthy}
+    mailhog: {condition: service_started}
+    mock: {condition: service_started}
+  healthcheck:
+    test: [CMD-SHELL, 'wget -qO /dev/null http://127.0.0.1:$$SERVER_PORT/actuator/health && wget -qO /dev/null http://127.0.0.1:$$SERVER_PORT/actuator/health/readiness']
+    interval: 3s
+    timeout: 5s
+    start_period: 90s
+    retries: 10
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    labels: *owner
+    environment:
+      POSTGRES_DB: jobs
+      POSTGRES_USER: fixture
+      POSTGRES_PASSWORD: ${DB_SECRET:?}
+    ports: ["127.0.0.1::5432"]
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ${FIXTURE_ROOT:?}/backup:/backup
+      - ${FIXTURE_ROOT:?}/snapshot.sh:/snapshot.sh:ro
+    healthcheck:
+      test: [CMD, pg_isready, -U, fixture, -d, jobs]
+      interval: 2s
+      retries: 30
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    labels: *owner
+    ports: ["127.0.0.1::8025"]
+  mock:
+    image: node:24-alpine
+    labels: *owner
+    working_dir: /app
+    command: [node, server.js]
+    environment:
+      PORT: "9000"
+      LMS_STATE_FILE: /state/enrollments.json
+      SERVICE_KEY: ${LMS_SECRET:?}
+      INTERNAL_SERVICE_KEY: ${SERVICE_SECRET:?}
+      JWT_SECRET: ${TOKEN_SECRET:?}
+      LMS_SAMPLE_KEY: ${CATALOG_SECRET:?}
+      LMS_SAMPLE_ENABLED: "true"
+      LMS_SAMPLE_DEV_TICKETS: "true"
+    ports: ["127.0.0.1::9000"]
+    volumes:
+      - ../../mock:/app:ro
+      - ${FIXTURE_ROOT:?}/mock:/state
+  api-gateway:
+    <<: *java
+    labels:
+      <<: *owner
+      jobs.sample.web: ${FIXTURE_WEB:-disabled}
+    environment:
+      <<: *env
+      SERVER_PORT: "8080"
+    ports: ["127.0.0.1::8080"]
+    volumes:
+      - ../../server/api-gateway/target/api-gateway-1.0.0-SNAPSHOT.jar:/app.jar:ro
+  identity-service:
+    <<: *java
+    environment:
+      <<: *env
+      SERVER_PORT: "8081"
+    ports: ["127.0.0.1::8081"]
+    volumes:
+      - ../../server/services/identity-service/target/identity-service-1.0.0-SNAPSHOT.jar:/app.jar:ro
+  profile-service:
+    <<: *java
+    environment:
+      <<: *env
+      SERVER_PORT: "8082"
+      PROFILE_FILES_DIR: /app/data/profile-files
+    ports: ["127.0.0.1::8082"]
+    volumes:
+      - ../../server/services/profile-service/target/profile-service-1.0.0-SNAPSHOT.jar:/app.jar:ro
+      - ${FIXTURE_ROOT:?}/profile_files:/app/data/profile-files
+  recruitment-service:
+    <<: *java
+    environment:
+      <<: *env
+      SERVER_PORT: "8083"
+      RECRUITMENT_CV_STORAGE_DIR: /app/data/cv-snapshots
+    ports: ["127.0.0.1::8083"]
+    volumes:
+      - ../../server/services/recruitment-service/target/recruitment-service-1.0.0-SNAPSHOT.jar:/app.jar:ro
+      - ${FIXTURE_ROOT:?}/recruitment_cvs:/app/data/cv-snapshots
+  learning-service:
+    <<: *java
+    environment:
+      <<: *env
+      SERVER_PORT: "8084"
+    ports: ["127.0.0.1::8084"]
+    volumes:
+      - ../../server/services/learning-service/target/learning-service-1.0.0-SNAPSHOT.jar:/app.jar:ro
+  company-service:
+    <<: *java
+    environment:
+      <<: *env
+      SERVER_PORT: "8085"
+      COMPANY_UPLOAD_DIR: /app/data/uploads
+    ports: ["127.0.0.1::8085"]
+    volumes:
+      - ../../server/services/company-service/target/company-service-1.0.0-SNAPSHOT.jar:/app.jar:ro
+      - ${FIXTURE_ROOT:?}/company_uploads:/app/data/uploads
+  internship-service:
+    <<: *java
+    environment:
+      <<: *env
+      SERVER_PORT: "8086"
+    ports: ["127.0.0.1::8086"]
+    volumes:
+      - ../../server/services/internship-service/target/internship-service-1.0.0-SNAPSHOT.jar:/app.jar:ro
+  assessment-service:
+    <<: *java
+    environment:
+      <<: *env
+      SERVER_PORT: "8087"
+    ports: ["127.0.0.1::8087"]
+    volumes:
+      - ../../server/services/assessment-service/target/assessment-service-1.0.0-SNAPSHOT.jar:/app.jar:ro
+  ai-service:
+    <<: *java
+    environment:
+      <<: *env
+      SERVER_PORT: "8088"
+    ports: ["127.0.0.1::8088"]
+    volumes:
+      - ../../server/services/ai-service/target/ai-service-1.0.0-SNAPSHOT.jar:/app.jar:ro
+volumes:
+  database:
+    labels: *owner
+networks:
+  default:
+    labels: *owner

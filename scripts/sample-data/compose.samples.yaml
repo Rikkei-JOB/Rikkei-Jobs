@@ -1,0 +1,88 @@
+# Operator-only overlay. Never part of release automation. Drain ingress
+# and stop the public proxy before shared apply. Keep the gateway internal.
+x-sample: &sample
+  SAMPLE_DATA_ENABLED: "true"
+  MAIL_HOST: mailhog
+  MAIL_PORT: "1025"
+  MAIL_DEMO_HOST: mailhog
+  MAIL_DEMO_PORT: "1025"
+  MAIL_SMTP_AUTH: "false"
+  MAIL_SMTP_STARTTLS: "false"
+  MAIL_USER: ""
+  MAIL_PASSWORD: ""
+services:
+  postgres:
+    ports: !reset []
+  mailhog:
+    ports: !reset []
+  db-manager:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  rabbitmq:
+    ports: !reset []
+  api-gateway:
+    ports: !reset []
+  mock:
+    ports: !reset []
+    user: "10001:10001"
+    environment:
+      LMS_STATE_FILE: /campus/enrollments.json
+      LMS_SAMPLE_ENABLED: "true"
+      LMS_SAMPLE_KEY: ${LMS_SAMPLE_KEY:?}
+      LMS_SAMPLE_DEV_TICKETS: "false"
+      LMS_PORTAL_ORIGIN: ${LMS_PORTAL_ORIGIN:?}
+      LMS_PORTAL_HASH: ${LMS_PORTAL_HASH:?}
+      LMS_PORTAL_STAFF_HASH: ${LMS_PORTAL_STAFF_HASH:?}
+    volumes:
+      - type: bind
+        source: ${SAMPLE_CAMPUS:?}
+        target: /campus
+        bind: {create_host_path: false}
+  identity-service:
+    ports: !reset []
+    environment:
+      <<: *sample
+      LMS_SAMPLE_ENABLED: "true"
+      LMS_SAMPLE_DEV_TICKETS: "false"
+      LMS_DEV_TICKETS_ENABLED: "false"
+      LMS_BASE_URL: http://mock:9000
+  profile-service:
+    ports: !reset []
+    environment:
+      <<: *sample
+      LMS_BASE_URL: http://mock:9000
+  recruitment-service:
+    ports: !reset []
+    environment:
+      <<: *sample
+      INTERVIEW_JOBS_ENABLED: "false"
+      RECRUITMENT_OUTBOX_ENABLED: "false"
+      LMS_PM_URL: http://mock:9000
+      RIKKEI_MEET_URL: http://mock:9000
+      MEET_PROVIDER: mock
+  company-service:
+    ports: !reset []
+    environment:
+      <<: *sample
+      JOB_AUTO_CLOSE_ENABLED: "false"
+      SEARCH_WARM_ENABLED: "false"
+  learning-service:
+    ports: !reset []
+    environment:
+      <<: *sample
+      LEARNING_REFRESH_ENABLED: "false"
+      LMS_BASE_URL: http://mock:9000
+  internship-service:
+    ports: !reset []
+    environment: *sample
+  assessment-service:
+    ports: !reset []
+    environment:
+      <<: *sample
+      LMS_BASE_URL: http://mock:9000
+  ai-service:
+    ports: !reset []
+    environment:
+      <<: *sample
+      AI_PROVIDER: mock

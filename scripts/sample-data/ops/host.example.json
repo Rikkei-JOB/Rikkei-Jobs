@@ -1,0 +1,35 @@
+{
+  "env": "local",
+  "proxyService": "caddy",
+  "project": "rikkei-jobs",
+  "stateDir": "/var/lib/jobs/local",
+  "campusDir": "/var/lib/jobs/campus",
+  "backupDir": "/var/lib/jobs/sample-backups",
+  "revision": "<40 lowercase hex from current.json git_sha>",
+  "releaseId": "<current.json release_id>",
+  "tool": "<repository>@sha256:<digest>",
+  "infrastructure": {
+    "postgres": "postgres@sha256:<PostgreSQL 16 digest>",
+    "mailhog": "mailhog/mailhog@sha256:<digest>",
+    "runner": "node@sha256:<Node 24 Alpine digest>"
+  },
+  "version": "v1",
+  "seed": "sample",
+  "allowWrites": false,
+  "maintenance": false,
+  "password": "",
+  "requiredBytes": {"compact": 1073741824, "full": 4294967296},
+  "domain": "localhost",
+  "registry": {
+    "host": "127.0.0.1",
+    "port": 5432,
+    "database": "jobs_sample_control",
+    "user": "jobs_sample_control",
+    "password": ""
+  },
+  "capacity": {},
+  "actors": [
+    {"subject": "local-operator", "environments": ["local"], "permissions": ["read", "write:shared"]},
+    {"subject": "local-tester", "environments": ["local"], "permissions": ["read", "manage:run"], "hash": ""}
+  ]
+}

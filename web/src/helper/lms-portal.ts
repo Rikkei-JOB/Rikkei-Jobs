@@ -6,7 +6,10 @@ const lifetime = 10 * 60_000
 /** Only for the optional mock LMS. Never take a destination from a URL parameter. */
 export function startPortal() {
   const url = new URL("/lms-demo/login", env.lmsLoginUrl || window.location.origin)
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) {
+  const localRun = url.origin === window.location.origin &&
+    /^jobs-[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}-g[1-9]\d{0,9}\.localhost$/.test(url.hostname)
+  const loopback = localRun || ["localhost", "127.0.0.1"].includes(url.hostname)
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
     throw new Error("Invalid LMS origin")
   }
   const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("")

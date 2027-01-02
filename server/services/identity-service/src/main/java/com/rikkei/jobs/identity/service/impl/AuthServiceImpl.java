@@ -23,6 +23,7 @@ import com.rikkei.jobs.identity.service.GoogleIdentity;
 import com.rikkei.jobs.common.config.security.principle.Role;
 import com.rikkei.jobs.identity.service.LoginService;
 import com.rikkei.jobs.identity.service.SsoTicketService;
+import com.rikkei.jobs.identity.service.SampleDirectory;
 import com.rikkei.jobs.identity.service.SsoUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -44,6 +45,7 @@ public class AuthServiceImpl implements AuthService {
     private final LoginService loginService;
     private final GoogleHrReviews reviews;
     private final UserRepository userRepository;
+    private final SampleDirectory directory;
     private final PasswordResetTokenRepository resetTokens;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
@@ -68,6 +70,7 @@ public class AuthServiceImpl implements AuthService {
             throw new ApiException(ErrorCode.TICKET_EXPIRED);
         }
 
+        directory.validateExchange(info);
         ssoTicketService.consume(request.getTicket());
 
         User user;

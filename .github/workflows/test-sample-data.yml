@@ -1,0 +1,42 @@
+name: Test Sample Data
+
+on:
+  push:
+    paths:
+      - 'scripts/sample-data/**'
+      - 'scripts/deploy/**'
+      - 'mock/**'
+      - 'server/**/db/migration/**'
+      - 'compose*.yaml'
+      - 'infra/compose.yaml'
+      - '.github/workflows/*sample-data.yml'
+  pull_request:
+    paths:
+      - 'scripts/sample-data/**'
+      - 'scripts/deploy/**'
+      - 'mock/**'
+      - 'server/**/db/migration/**'
+      - 'compose*.yaml'
+      - 'infra/compose.yaml'
+      - '.github/workflows/*sample-data.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: npm ci --prefix mock
+      - run: npm test --prefix mock
+      - run: npm ci --prefix scripts/sample-data
+      - run: node --test --test-concurrency=1 "scripts/sample-data/test/*.test.mjs"
+      - run: bash scripts/sample-data/test/host.test.sh
+      - run: bash scripts/sample-data/test/host-ec2.test.sh
+      - run: bash scripts/sample-data/test/workflow.test.sh
