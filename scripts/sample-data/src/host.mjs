@@ -7,6 +7,7 @@ import { availableParallelism, freemem, loadavg, userInfo } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { optionalLstat } from './optional-lstat.mjs';
 import { parseRequest } from './request.mjs';
 import { main } from './cli.mjs';
 import { java, currentRelease, dockerCommand } from './runs/project.mjs';
@@ -87,7 +88,7 @@ export async function readRelease(config) {
   const current = await json(join(stateDir,'current.json'));
   requireSafe(current.git_sha === revision && current.release_id === releaseId);
   const journal = join(stateDir,'deployment.json');
-  const present = await lstat(journal,{throwIfNoEntry:false});
+  const present = await optionalLstat(journal);
   if (present) {
     const {phase,target,previous} = await json(journal);
     requireSafe(isDeepStrictEqual(current,phase === 'complete' ? target : phase === 'rolled_back' ? previous : null));
@@ -141,7 +142,7 @@ async function runs(config, actor, argv, req, release) {
     if (!(req.dryRun && req.action === 'seed')) {
       for (const name of ['runs','sample-capacity','run-backups']) {
         const dir = join(stateDir,name);
-        if (await lstat(dir,{throwIfNoEntry:false})) await checkedPath(dir,true);
+        if (await optionalLstat(dir)) await checkedPath(dir,true);
       }
       requireSafe(registry?.host && registry.database && registry.user);
       if (!req.dryRun && req.action === 'seed') {
