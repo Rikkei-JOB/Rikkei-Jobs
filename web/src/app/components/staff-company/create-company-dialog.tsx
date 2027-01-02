@@ -16,6 +16,7 @@ import {
 } from "@/schemas/company.schema"
 import { ApiError, getErrorMessage } from "@/services/api"
 import { SelectMenu } from "@/app/components/ui/select-menu"
+import { ProvinceNameSelect } from "@/app/components/province/province-name-select"
 
 type Field = keyof CreateCompanyValues
 type FieldErrors = Partial<Record<Field, string>>
@@ -155,8 +156,15 @@ export function CreateCompanyDialog({ onClose, onCreated }: { onClose: () => voi
             <div className="grid gap-3 sm:grid-cols-2">
               {row(
                 "city",
-                "Thành phố",
-                <Input id="create-company-city" value={values.city} onChange={(e) => set("city", e.target.value)} disabled={disabled} />,
+                "Tỉnh/Thành phố",
+                <ProvinceNameSelect
+                  id="create-company-city"
+                  value={values.city}
+                  onValueChange={(name) => set("city", name)}
+                  disabled={disabled}
+                  clearable
+                  aria-invalid={Boolean(fieldErrors.city)}
+                />,
               )}
               {row(
                 "website",
